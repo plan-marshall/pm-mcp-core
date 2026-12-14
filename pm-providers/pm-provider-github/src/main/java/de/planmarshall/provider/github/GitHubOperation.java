@@ -43,7 +43,24 @@ public enum GitHubOperation {
      * Reading one pull request ({@code ci.pr-view}): the permission set the specification names for this read.
      */
     PULL_REQUEST_READ(Map.of(Permission.PULL_REQUESTS, Permission.READ, Permission.CONTENTS, Permission.READ,
-            Permission.METADATA, Permission.READ));
+            Permission.METADATA, Permission.READ)),
+    /**
+     * Reading the checks of a commit ({@code ci.checks}): the permission set the specification names for the check
+     * visibility rule ({@code checks: read} and {@code statuses: read}).
+     */
+    CHECKS_READ(Map.of(Permission.CHECKS, Permission.READ, Permission.STATUSES, Permission.READ)),
+    /** Creating a pull request or editing its body ({@code ci.pr-create}). */
+    PULL_REQUEST_WRITE(Map.of(Permission.PULL_REQUESTS, Permission.WRITE)),
+    /**
+     * Closing a pull request ({@code ci.pr-close}): the close itself is a pull-request write, and the reason comment
+     * travels through the issue-comment endpoint, which needs {@code pull_requests: write} for a pull request.
+     */
+    PULL_REQUEST_CLOSE(Map.of(Permission.PULL_REQUESTS, Permission.WRITE)),
+    /**
+     * Cancelling the workflow runs of a head ({@code ci.cancel-run}): {@code actions: write}, the one member the
+     * specification's App permission list lacks (it names {@code actions: read} only), reported to the operator.
+     */
+    RUNS_CANCEL(Map.of(Permission.ACTIONS, Permission.WRITE));
 
     private final Map<String, String> permissions;
 
@@ -65,6 +82,9 @@ public enum GitHubOperation {
         static final String ISSUES = "issues";
         static final String CONTENTS = "contents";
         static final String METADATA = "metadata";
+        static final String CHECKS = "checks";
+        static final String STATUSES = "statuses";
+        static final String ACTIONS = "actions";
         static final String READ = "read";
         static final String WRITE = "write";
 

@@ -85,7 +85,7 @@ class WorktreeShaDigestTest {
 
     @BeforeEach
     void generate() {
-        head = JGitCacheRepositoryTest.commitId();
+        head = JGitOperationsFixtures.commitId();
         // distinct lower-case names, so the byte order of the paths is the order of the strings
         names = GitGenerators.repositoryNames();
     }

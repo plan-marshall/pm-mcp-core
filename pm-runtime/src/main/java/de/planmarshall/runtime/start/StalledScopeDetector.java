@@ -29,6 +29,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.WorkflowStatus;
 
 /**

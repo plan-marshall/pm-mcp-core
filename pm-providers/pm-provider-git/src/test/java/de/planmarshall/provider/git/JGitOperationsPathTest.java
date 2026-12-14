@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -255,7 +256,7 @@ class JGitOperationsPathTest extends JGitOperationsFixtures {
                 () -> assertEquals(GitOutcome.PATH_REFUSED, result.outcome(),
                         "a staged directory is refused without HEAD"),
                 () -> assertEquals(directory, result.detail(), "the refusal names the staged directory"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.log(fresh, HEAD, 1).outcome(),
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.log(fresh, HEAD, 1).outcome(),
                         "the repository still has no commit"));
     }
 

@@ -49,7 +49,7 @@ public final class PullRequestObservationRows {
                     .mergeQueueRequired(Boolean.TRUE)
                     .headSha("3333333333333333333333333333333333333333").author("ghost").build(),
             Row.builder().name("closed, unknown behind").prState(PullRequest.State.CLOSED).baseBranch("main")
-                    .queueState(PullRequestObservation.QueueState.UNOBSERVABLE)
+                    .queueState(PullRequestObservation.QueueState.NOT_QUEUED).mergeQueueRequired(Boolean.FALSE)
                     .headSha("4444444444444444444444444444444444444444").author("octocat").build(),
             Row.builder().name("merged, with a merge commit").prState(PullRequest.State.MERGED).baseBranch("main")
                     .queueState(PullRequestObservation.QueueState.NOT_QUEUED)
@@ -81,8 +81,8 @@ public final class PullRequestObservationRows {
      */
     @Builder
     public record Row(String name, PullRequest.State prState, String baseBranch,
-                      PullRequestObservation.QueueState queueState, @Nullable Boolean behind,
-                      @Nullable Boolean mergeQueueRequired, @Nullable String mergeCommitSha, String headSha, String author) {
+    PullRequestObservation.QueueState queueState, @Nullable Boolean behind,
+    @Nullable Boolean mergeQueueRequired, @Nullable String mergeCommitSha, String headSha, String author) {
 
         /**
          * @param observedAt the instant the adapter's read is expected to stamp

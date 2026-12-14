@@ -1298,6 +1298,8 @@ Guard:: Parity fixture (local `HEAD` equal to the remote branch tip): the sub-wo
 the result `{commit: null, pushed: true, clean: true, landed: false}` through the parity outcome `synced`, the
 transport counts no push, and `branch_pushed_at` is unchanged; matched control: one new commit ends `git.done` after
 an executed push (`git.push` outcome `pushed`) and refreshes `branch_pushed_at`.
+Disposition:: Kept for the `git.commit_and_push` sub-workflow package: PLAN-PV-04 reads `ci.pr-find` at stage 6 and changes no parity outcome.
+
 Source:: design review.
 
 [#PM-WATCH-PHASE-74]
@@ -1321,6 +1323,8 @@ commits and never force-pushing over them. `finalize.merge-sync` also compares t
 last recorded push of the plan ends the sync as before, and a remote head the plan's `HEAD` contains (the foreign head a
 remediation rebased onto) is no foreign head: the sync pushes with the lease on that head instead of ending
 `foreign_head` again.
+Disposition:: Kept for the `git.commit_and_push` sub-workflow package: PLAN-PV-04's `ci.pr-find` changes no push lease.
+
 Source:: design review.
 
 [#PM-WATCH-PHASE-75]
@@ -1592,7 +1596,10 @@ Guard:: Fault-injection test on the epic inbox: a read-back that finds the recor
 the landing schema (`failed`) enters `finalize.emit-landing-failed`, appends, reads back, and validates again within
 the server-rule retry budget, and records `verified` or, budget spent, `landing_delivery: pending` with the envelope
 kept as `landing-envelope.json`; matched controls: a valid read-back records `verified` at once, and a
-`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing.
+`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing. The read-back, the budget
+decision, the keep rule and the reconciliation are covered by `LandingDeliveryTest`, `KeptLandingEnvelopeTest` and
+`LandingStoreTest`; what remains is the unit text and the `emit-landing` step, owed to
+`plan-marshall/plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-102]

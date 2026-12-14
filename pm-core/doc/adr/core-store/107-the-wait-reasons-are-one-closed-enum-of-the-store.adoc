@@ -1,0 +1,54 @@
+= ADR core-store/107: The Wait Reasons Are One Closed Enum of the Store
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-13.
+
+== Context
+
+Every interval a plan spends waiting carries exactly one reason, and the set is closed: `metrics.schema.json` declares
+the thirteen values of `wait_reason` (Job Runtime Specification § Wait Attribution). Three writers need the set: the
+metrics store writes it on the `wait` row, the runtime's registry labels the `work.waits` figure with it, and the
+workflow engine's writer seam records the waits of the plan.
+
+A second enum per module would let one of them drift from the schema, and a figure labelled with a reason the store
+cannot write is a figure no reader can join to a row.
+
+== Decision
+
+`WaitReason` (`de.planmarshall.core.store` of `pm-core`) is the one enum: thirteen values with their wire names and
+`fromWireName`, in the schema's declared order. `pm-runtime` names no enum of reasons; its `MetricCatalogue` labels
+`work.waits` with `WaitReason.wireName()`.
+
+`WaitReasonSchemaParityTest` derives the expected set from `metrics.schema.json` at run time — the schema loader of
+`pm-core:tests` reads the resource, the test walks to `$defs.waitRow.properties.wait_reason.enum` — and asserts the enum
+equals it in size and order. That is the R15 item 4 shape: the expected set is derived from the contract, never restated
+in the test.
+
+== Alternatives Considered
+
+* *One enum per module, mapped at the boundary*: refused. Two enums need a mapping table whose omissions are silent, and
+  the store and the registry would disagree about a reason the schema declares.
+* *A `String` reason validated by each writer*: refused. A misspelling would reach the store as a foreign value the strict
+  reader refuses only at the next read, not at the write.
+
+== Consequences
+
+* The typed `wait` row (`WaitRow`) takes the enum, not a string, so an undeclared reason cannot be written.
+* A change of the schema fails the parity test until the enum follows; a new reason is one enum value and one entry in
+  the schema.
+* The pre-existing `SeededWaitBudget.WaitKind` of `runtime.job` is untouched: it seeds a wait's expected duration (CI,
+  review bot) and is no reason of a recorded wait.
+
+== Source
+
+The pull request of PLAN-CL-26 (`feature/cl-26-runtime-metrics`); work package
+link:../../../../doc/plans/runtime-metrics.adoc[`runtime-metrics`], task 2;
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution]; `pm-core/src/main/resources/de/planmarshall/core/store/metrics.schema.json`; orchestrator
+decision 2026-12-11 (grilling pass 4, D-12).

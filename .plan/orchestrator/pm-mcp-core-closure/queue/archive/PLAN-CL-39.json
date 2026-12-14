@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-39",
+  "slug": "self-review-submission-shape",
+  "workstream": "WS-07",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-39-self-review-submission-shape",
+  "pr": "879",
+  "landing": "landings/PLAN-CL-39.md",
+  "seq": 39
+}

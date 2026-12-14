@@ -14,6 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RefusingFS;
+import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.URI;
@@ -82,9 +86,9 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
 
         write(file(), text());
         commit(text());
-        assertEquals(GitOutcome.REJECTED_NON_FAST_FORWARD, push(repo, null).outcome(),
+        assertEquals(GitOutcome.REJECTED, push(repo, null).outcome(),
                 "a push behind the remote is no fast-forward");
-        assertEquals(GitOutcome.REJECTED_LEASE, push(repo, head).outcome(), "a stale lease is rejected");
+        assertEquals(GitOutcome.LEASE_REFUSED, push(repo, head).outcome(), "a stale lease is rejected");
 
         var fetched = git.fetch(new RemoteInput(repo, ORIGIN, List.of(), null));
         assertAll(fetched.detail(),
@@ -104,16 +108,16 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
         var credential = generated;
 
         assertAll(
-                () -> assertEquals(GitOutcome.REMOTE_ORIGIN_MISMATCH,
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY,
                         httpsOnly.fetch(new RemoteInput(repo, ORIGIN, List.of(), credential)).outcome(),
                         "a fetch outside the policy is refused"),
-                () -> assertEquals(GitOutcome.REMOTE_ORIGIN_MISMATCH, httpsOnly.push(new PushInput(repo, ORIGIN,
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, httpsOnly.push(new PushInput(repo, ORIGIN,
                                 HEAD, remoteHead, null, credential)).outcome(),
                         "a push outside the policy is refused"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION,
+                () -> assertEquals(GitOutcome.NOT_FOUND,
                         git.fetch(new RemoteInput(repo, names.next(), List.of(), null)).outcome(),
                         "a fetch from an unknown remote is refused"),
-                () -> assertEquals(GitOutcome.UNKNOWN_REVISION, git.push(new PushInput(repo, ORIGIN, names.next(),
+                () -> assertEquals(GitOutcome.NOT_FOUND, git.push(new PushInput(repo, ORIGIN, names.next(),
                                 remoteHead, null, null)).outcome(),
                         "a push of an unknown ref is refused"),
                 () -> assertFalse(credential.toString().contains(secret),

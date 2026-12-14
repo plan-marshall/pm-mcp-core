@@ -402,132 +402,135 @@ carry it, and the break-the-code evidence (the production line broken and the re
 |`pm-core` `CoverageMetricsBuilderContractTest`
 |`GeneratedBuilderContractTest` (`CoverageMetrics`)
 |the builder builds the value the canonical constructor builds
-|a hand-written builder whose `line` setter drops the component; the check failed (commit `b450bd17`, `/home/oliver/git/pm-mcp-core/.plan/local/plans/NO_PLAN/build-results/pm-core/maven-2026-12-10-094155.log`)
+|a hand-written builder whose `line` setter drops the component; the check failed on `de.planmarshall.core.build.CoverageMetrics (equal)` (commit `b450bd17`)
 
 |`pm-core` `CoverageVerdictBuilderContractTest`
 |`GeneratedBuilderContractTest` (`CoverageVerdict`)
 |the builder builds the value the canonical constructor builds (the distinct placeholders satisfy the passed/threshold relation)
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `SupportedVersionsBuilderContractTest`
 |`GeneratedBuilderContractTest` (`SupportedVersions.Version`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `ScopeTransactionBuilderContractTest`
 |`GeneratedBuilderContractTest` (`ScopeTransaction.PendingTarget`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-core` `UsagePointersBuilderContractTest`
 |`GeneratedBuilderContractTest` (`UsagePointers`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `AuditVerificationRecordsTest`
 |`GeneratedBuilderContractTest` (`AuditVerification.State`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `SubprocessJobRunnerRecordsTest`
 |`GeneratedBuilderContractTest` (`SubprocessJobRunner.Ended`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `LspClientRecordsTest`
 |`GeneratedBuilderContractTest` (`LspClient.LspLocation`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `JobRecoveryStepRecordsTest`
 |`GeneratedBuilderContractTest` (`JobRecoveryStep.Handling`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `RuntimeDrainRecordsTest`
 |`GeneratedBuilderContractTest` (`RuntimeDrain.Outcome`)
-|the builder builds the value the canonical constructor builds
-|as above
+|the builder builds the value the canonical constructor builds, with the three lists distinct per component
+|the `ended` and `terminated` setters crossed; the check failed on `de.planmarshall.runtime.start.RuntimeDrain$Outcome (equal)` (commit `01f3ad2cd`)
 
 |`pm-runtime` `StartupSequenceRecordsTest`
 |`GeneratedBuilderContractTest` (`StartupSequence`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-runtime` `ActivityEventMapperRecordsTest`
 |`GeneratedBuilderContractTest` (`ActivityEventMapper.Mapped`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `InstanceHeaderRecordsTest`
 |`GeneratedBuilderContractTest` (`InstanceHeader`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `OutcomeTransitionRecordsTest`
 |`GeneratedBuilderContractTest` (`OutcomeTransition`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `ParamSpecRecordsTest`
 |`GeneratedBuilderContractTest` (`ParamSpec`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `StateNodeRecordsTest`
 |`GeneratedBuilderContractTest` (`StateNode`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `UnitFrontmatterRecordsTest`
 |`GeneratedBuilderContractTest` (`UnitFrontmatter`)
-|the builder builds the value the canonical constructor builds
-|as above
+|the builder builds the value the canonical constructor builds, with the six lists distinct per component
+|the `entries` and `exits` setters crossed; the check failed on `de.planmarshall.workflow.ast.UnitFrontmatter (equal)` (commit `01f3ad2cd`)
 
 |`pm-workflow` `WorkflowDefinitionRecordsTest`
 |`GeneratedBuilderContractTest` (`WorkflowDefinition`)
-|the builder builds the value the canonical constructor builds
-|as above
+|the builder builds the value the canonical constructor builds, with the maps and lists distinct per component
+|the `declarations` and `decisions` setters crossed; the check failed on `de.planmarshall.workflow.ast.WorkflowDefinition (equal)` (commit `01f3ad2cd`)
 
 |`pm-workflow` `DiagnosticRecordsTest`
 |`GeneratedBuilderContractTest` (`Diagnostic`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `TokenRecordsTest`
 |`GeneratedBuilderContractTest` (`Token`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `ModelCallResultRecordsTest`
 |`GeneratedBuilderContractTest` (`ModelCallResult.Queued`, `ModelCallResult.Closed`)
 |both builders build the values the canonical constructors build
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `CompositionCauseRecordsTest`
 |`GeneratedBuilderContractTest` (`CompositionCause`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 
 |`pm-workflow` `InstancePrunerRecordsTest`
 |`GeneratedBuilderContractTest` (`InstancePruner.Pruned`)
-|the builder builds the value the canonical constructor builds
-|as above
+|the builder builds the value the canonical constructor builds, with the maps and lists distinct per component
+|the `states` and `settled` setters crossed; the check failed on `de.planmarshall.workflow.plan.InstancePruner$Pruned (equal)` (commit `01f3ad2cd`)
 
 |`pm-workflow` `PlanInstanceComposerRecordsTest`
 |`GeneratedBuilderContractTest` (`PlanInstanceComposer.Composed`)
-|the builder builds the value the canonical constructor builds
-|as above
+|the builder builds the value the canonical constructor builds, with the lists and sets distinct per component
+|the `subUnits` and `unresolved` setters crossed; the check failed on `de.planmarshall.workflow.plan.PlanInstanceComposer$Composed (equal)` (commit `01f3ad2cd`)
 
 |`pm-workflow` `UnitLoadResultRecordsTest`
 |`GeneratedBuilderContractTest` (`UnitLoadResult.Refusal`)
 |the builder builds the value the canonical constructor builds
-|as above
+|the `CoverageMetrics` mutation above (commit `b450bd17`)
 |===
 
-The check is one code path per module: the `CoverageMetrics` mutation proves that code path once, and every row's record
-runs it — the dynamic test's display name ends `(equal)` when the equality branch is the one executed, so a row whose
-record fell into the refusal branch is visible in the run, not silent.
+The check is one code path per module, and the placeholder kinds are proved once each: the container kinds by the
+crossed-setters runs on `RuntimeDrain$Outcome` (lists), `WorkflowDefinition` (maps) and `PlanInstanceComposer$Composed`
+(sets), the boolean kind by the crossed `enabled`/`lan` setters on `WebState` (all at commit `01f3ad2cd`). A record
+whose constructor refuses the placeholders is a named exception beside `WITHOUT_LOMBOK_BUILDER`, so the `(equal)`
+display-name suffix is no longer the guard: an unnamed record on the refusal branch, or one whose component placeholder
+is null, fails the run.
 
 A class the generated check does *not* carry keeps its file and is named here:
 
@@ -542,16 +545,16 @@ A class the generated check does *not* carry keeps its file and is named here:
 |the check's placeholder for the `JsonNode` document is `null`, which the constructor accepts, so a dropped `document` setter is invisible; the class asserts a real document and byte array
 
 |`pm-core` `HarnessProfileBuilderContractTest`
-|the check's restriction set is empty, so a setter that stores an empty set passes; the class asserts `Set.of("acme/*")` and the populated model maps
+|the check now populates the restriction set and the model maps (`ToolSet` and `RoleClass` are enums, so each has a placeholder), so it carries the equality; the class is kept, and this plan deletes no further test
 
 |`pm-runtime` `WebStateRecordsTest`
-|the check gives every boolean placeholder the same value, so a boolean setter that ignores its argument passes; the class draws each flag
+|the check's boolean placeholders alternate by position, so the two same-parity flags (`lan` and `open`) carry the same value and a setter that swaps or drops either is invisible; the class draws each flag
 
 |`pm-workflow` `InstanceInputsRecordsTest`
-|the check's template and sub-unit lists are empty, so a setter that swaps or drops them passes; the class asserts two populated lists
+|the check now populates both `List<UnitRef>` components with distinct per-component elements, so it carries the equality; the class is kept, and this plan deletes no further test
 
 |`pm-workflow` `LinkSpecRecordsTest`
-|the check's `freeParams` list is empty, so a setter that drops it passes; the class asserts a populated list
+|the check now populates `freeParams` with one distinct element, so it carries the equality of that list; the class is kept, and this plan deletes no further test
 
 |`pm-core` `VerificationRecordBuilderContractTest`
 |its `Stage` record refuses the placeholder value; the class asserts the equality of a valid `Stage`
@@ -618,9 +621,8 @@ The two `TestBases` users that bind no Unix-domain socket take a `@TempDir`; the
 == The Result
 
 Measured on 2026-12-10 through the project's Maven command; the host load is the 1/5/15-minute average at the start of
-each run. The four runs were taken at commit `4b37927e`; the review-fix head `608392eb` reran `verify -Ppre-commit` green
-with 15104 tests (the three `exclusionsAreNamed` guards and the restored `TestCountsBuilderContractTest`), and the
-timing runs were not repeated, so their 15100 is the count of the tree they measured.
+each run. The four timing runs were taken at commit `4b37927e`. The test counts are re-measured at this ADR's merge
+commit `8e294265` with `./mvnw test`: 15111 tests executed and 15147 including the 36 skipped, reproducible there.
 
 [cols="2,3,2,2",options="header"]
 |===
@@ -633,8 +635,9 @@ timing runs were not repeated, so their 15100 is the count of the tree they meas
 |===
 
 The median of the three gate runs is 432 s. ADR 024 measured about 235 s of an *idle* host; these three started at a
-load of 0.5 to 6.1, and the suite has grown from ADR 024's 10150 tests to 15110 at the head. This plan's own change
-removes 25 classes and 26 tests and about 985 lines of test code net, and adds three dynamic checks whose 321 cases and
+load of 0.5 to 6.1, and the suite has grown from ADR 024's 10150 tests to 15111 executed at `8e294265`. This plan's own
+change removes 25 classes and 26 tests and 627 lines of test code net (2765 added, 3392 deleted by
+`git diff --numstat 8e294265^1 8e294265` over the three test trees), and adds three dynamic checks whose 321 cases and
 three guard tests cost under a second in `pm-core`, so it adds no measurable time. The plan's Done-when "`verify -Ppre-commit` is not slower than about
 235 s by more than the run-to-run variance" is therefore **not met as written on this host**; the figures are reported
 as the plan asks, so a regression is visible. The coverage lane took 269 s on this host; ADR 024 recorded 123 s after
@@ -658,12 +661,17 @@ the fork reuse (`024:768-776`) and the earlier 1278 s before it, and the differe
 No module is below its ADR 024 figure, and every module's JaCoCo check passed. The skill and coverage totals are the
 report-level counters of `target/site/jacoco/index.html` of the coverage run.
 
-Test counts: the tree ran 15100 tests in both lanes at `4b37927e` and 15110 at the head (the guard tests and the five
-restored classes net in). ADR 024's rebase ran 10150; the difference is other plans' growth
-since plus this plan's removals: the 25 removed builder classes ran 26 tests, and the three generated checks add 321
-dynamic cases and three guard tests, so this plan's own net is +298 tests; the two merges move 34 and 37 test methods
-without changing either count. The measured split of the 15100 run: `pm-core` and `pm-runtime` together 10402,
-`pm-workflow` 3389, the six provider modules 1309.
+Test counts: the tree ran 15100 tests in both lanes at `4b37927e` and 15111 executed at `8e294265` (15147 including
+the 36 skipped; the guard tests and the five restored classes net in). ADR 024's rebase ran 10150; the difference is
+other plans' growth since plus this plan's removals: the 25 removed builder classes ran 26 tests, and the three
+generated checks add 321 dynamic cases and three guard tests, so this plan's own net is +298 tests; the two merges move
+34 and 37 test methods without changing either count. The measured per-module counts at `8e294265` are `pm-core` 6545
+(29 skipped), `pm-workflow` 3394, `pm-runtime` 3899 (7 skipped) and the six provider modules 1309 — 15111 executed. The
+measured split of the 15100 run at `4b37927e`: `pm-core` and `pm-runtime` together 10402, `pm-workflow` 3389, the six
+provider modules 1309. The F1 population is measured at `8e294265^1` and `8e294265` (later plans have since added
+more): `pm-core` 81 → 76 test files (`*BuilderContractTest.java`, five removed) and 77 files including the generated
+check, `pm-runtime` 44 → 37 builder and records classes (seven removed) and 38 including the check, `pm-workflow` 57 →
+44 `*RecordsTest` (thirteen removed) and 45 including the check (`git ls-tree` over `src/test/java` at both commits).
 
 == Source
 

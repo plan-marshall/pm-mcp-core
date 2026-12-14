@@ -28,7 +28,8 @@
  * Java result with a Python result, live or recorded.</li>
  * <li>The legacy-to-target mapping lives only in this package and its data. For {@code git.worktree-sha} it is held
  * by {@link de.planmarshall.provider.git.ported.WorktreeShaScenario}: the original's {@code None} is
- * {@code GitOutcome.UNAVAILABLE}, and its {@code str | Path} argument is a {@link java.nio.file.Path}.</li>
+ * {@code GitOutcome.FAILED} with a detail that opens {@code unavailable:}, and its {@code str | Path} argument is a
+ * {@link java.nio.file.Path}.</li>
  * </ul>
  * <p>
  * Owner and removal trigger of the legacy mapping: this package owns it. The mapping of a primitive is removed when

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-04",
+  "slug": "ci-checks-and-remaining-operations",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-04-ci-checks-and-remaining-operations",
+  "pr": "900",
+  "landing": "landings/PLAN-PV-04.md",
+  "seq": 4
+}

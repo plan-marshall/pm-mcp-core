@@ -54,6 +54,12 @@
         <!-- pm-api of pm-mcp-clients, resolved from the organisation registry: always the latest SNAPSHOT, it
              is never released. -->
         <version.pm-mcp-clients>0.1.0-SNAPSHOT</version.pm-mcp-clients>
+        <!-- git-core and git-testing of git-document-repository, the shared JGit foundation pm-provider-git stands on
+             after PLAN-PV-10. The library releases its reactor at one version, so this one property moves the
+             dependency to the first release (ADR provider-git/017). It is a SNAPSHOT because the library has no
+             release yet; route A of .mvn/settings.xml (profile cuioss-snapshots) resolves it from the Central
+             snapshot repository. -->
+        <version.git-document-repository>0.1.0-SNAPSHOT</version.git-document-repository>
         <!-- Switches of the dependency rules that hold for some modules only (see the enforcer executions) -->
         <pm.guard.foundation.skip>true</pm.guard.foundation.skip>
         <pm.guard.workflow.skip>true</pm.guard.workflow.skip>
@@ -165,6 +171,19 @@
                 <artifactId>pm-provider-git</artifactId>
                 <version>${project.version}</version>
                 <type>test-jar</type>
+            </dependency>
+            <!-- The shared JGit foundation of git-document-repository: the repository and working-tree operations
+                 pm-provider-git delegates to (PLAN-PV-10). git-testing carries its generators and fixtures for the
+                 module's test scope. Both versions come from the one property of that library's reactor. -->
+            <dependency>
+                <groupId>de.cuioss</groupId>
+                <artifactId>git-core</artifactId>
+                <version>${version.git-document-repository}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.cuioss</groupId>
+                <artifactId>git-testing</artifactId>
+                <version>${version.git-document-repository}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -20,6 +20,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -84,6 +85,19 @@ public class CoreGenerators {
     /** @return a generator of valid open register items */
     public static TypedGenerator<EpicRegisterItem> epicRegisterItems() {
         return new EpicRegisterItemGenerator();
+    }
+
+    /** @return a generator of valid landing envelopes with every member set */
+    public static TypedGenerator<LandingEnvelope> landingEnvelopes() {
+        return new LandingEnvelopeGenerator();
+    }
+
+    /**
+     * @param planId the plan id every generated envelope names
+     * @return a generator of valid landing envelopes of one plan
+     */
+    public static TypedGenerator<LandingEnvelope> landingEnvelopes(String planId) {
+        return new LandingEnvelopeGenerator(planId);
     }
 
     /** @return a generator of valid commands */

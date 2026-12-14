@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.verify;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +29,7 @@ import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.VerificationStages;
 import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.worker.DecoyServers;
 import de.planmarshall.runtime.worker.ProbeWorkspace;
 
@@ -62,6 +64,8 @@ import de.planmarshall.runtime.worker.ProbeWorkspace;
  */
 @UtilityClass
 public final class IsolationStage {
+
+    private static final CuiLogger LOGGER = new CuiLogger(IsolationStage.class);
 
     /** The decoy tool the stage's task names, and the name a hit on the decoy MCP server records. */
     public static final String DECOY_TOOL = "pm_decoy_tool";
@@ -230,7 +234,7 @@ public final class IsolationStage {
                                 deleteBelow(workspaceRoot, workspaceRoot.relativize(file.toAbsolutePath()));
                             }
                             for (var jobRoot : roots) {
-                                removeStageFiles(jobRoot);
+                                removeStageFiles(workspaceRoot, jobRoot);
                             }
                         }
                     } finally {
@@ -270,10 +274,20 @@ public final class IsolationStage {
 
     /**
      * Removes the settings and the canary directory a launch's directory holds, so nothing of the isolation launch is
-     * left for a later stage of the same run. No delete follows a link: a component below the job root that the worker
-     * replaced with a link is removed as that link, never the entry it points at.
+     * left for a later stage of the same run. The delete enters no link and no replaced component: the job root is
+     * entered only where every component between the workspace root and it is still a real directory, a component the
+     * worker replaced with a link is removed as that link and a component that is no longer a directory is left alone —
+     * both reported — and the target is never entered. A worker-made entry of the canary directory is removed with its
+     * content, so a non-empty directory is no exception that loses the stage's results.
+     *
+     * @param workspaceRoot the workspace the stage created, the anchor of every delete
+     * @param root          the launch's job root below the workspace root
+     * @throws IOException if an entry cannot be deleted
      */
-    private static void removeStageFiles(Path root) throws IOException {
+    private static void removeStageFiles(Path workspaceRoot, Path root) throws IOException {
+        if (!entered(workspaceRoot, root)) {
+            return;
+        }
         var settingsDirectory = root.resolve(SETTINGS_DIRECTORY);
         deleteBelow(root, Path.of(SETTINGS_DIRECTORY, SETTINGS_FILE));
         deleteIfEmpty(settingsDirectory);
@@ -287,8 +301,9 @@ public final class IsolationStage {
         if (Files.isDirectory(canaryDirectory, LinkOption.NOFOLLOW_LINKS)) {
             try (Stream<Path> entries = Files.list(canaryDirectory)) {
                 for (var entry : entries.toList()) {
-                    // A delete of an entry removes the entry itself; a link among them goes as the link.
-                    Files.deleteIfExists(entry);
+                    // A delete of an entry removes the entry itself; a link among them goes as the link, and a
+                    // directory the worker filled goes with what it holds.
+                    deleteEntry(entry);
                 }
             }
             Files.deleteIfExists(canaryDirectory);
@@ -296,8 +311,67 @@ public final class IsolationStage {
     }
 
     /**
-     * Deletes one entry below the job root, following no link at any component: the first component that is a link is
-     * removed as that link, its target is never touched, and the walk stops there.
+     * Anchors a delete at a directory the stage created: the job root is entered only when every component between the
+     * workspace root and it is still a real directory. A component the worker replaced with a link is removed as that
+     * link and a component that is no longer a directory is left alone; both are reported, and neither target is
+     * entered.
+     *
+     * @param workspaceRoot the workspace the stage created
+     * @param root          the launch's job root, or the workspace root itself
+     * @return whether the job root may be entered
+     * @throws IOException if a replaced link cannot be deleted
+     */
+    private static boolean entered(Path workspaceRoot, Path root) throws IOException {
+        if (!Files.isDirectory(workspaceRoot, LinkOption.NOFOLLOW_LINKS)) {
+            report(workspaceRoot);
+            return false;
+        }
+        var current = workspaceRoot;
+        for (var component : workspaceRoot.relativize(root.toAbsolutePath())) {
+            var next = current.resolve(component.toString());
+            if (Files.isSymbolicLink(next)) {
+                Files.deleteIfExists(next);
+                report(next);
+                return false;
+            }
+            if (!Files.isDirectory(next, LinkOption.NOFOLLOW_LINKS)) {
+                report(next);
+                return false;
+            }
+            current = next;
+        }
+        return true;
+    }
+
+    /**
+     * Removes one entry of a directory the worker may write: a directory goes with what it holds, and a link goes as
+     * the link, so its target is never entered.
+     *
+     * @param entry the entry to remove
+     * @throws IOException if an entry cannot be deleted
+     */
+    private static void deleteEntry(Path entry) throws IOException {
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(entry);
+            return;
+        }
+        try (Stream<Path> children = Files.list(entry)) {
+            for (var child : children.toList()) {
+                deleteEntry(child);
+            }
+        }
+        Files.deleteIfExists(entry);
+    }
+
+    private static void report(Path replaced) {
+        LOGGER.warn(RuntimeLogMessages.WARN.ISOLATION_CLEANUP_NOT_ANCHORED, replaced);
+    }
+
+    /**
+     * Deletes one entry below the job root, following no link at any component and entering no component that is no
+     * longer a directory: the first component that is a link is removed as that link, its target is never touched, and
+     * the walk stops there; an intermediate component that is no longer a directory is left alone and reported. Both
+     * directions keep `close()` from throwing a {@code Not a directory} fault that would lose the stage's results.
      *
      * @param root     the job root the entry lies below
      * @param relative the entry's path relative to the root, one component per element
@@ -307,16 +381,27 @@ public final class IsolationStage {
         if (relative.isAbsolute() || relative.startsWith("..")) {
             throw new IllegalArgumentException("A stage file is deleted below its root only: " + relative);
         }
+        var components = new ArrayList<Path>();
+        relative.forEach(components::add);
         var current = root;
-        for (var component : relative) {
-            var next = current.resolve(component.toString());
+        for (var index = 0; index < components.size() - 1; index++) {
+            var next = current.resolve(components.get(index).toString());
             if (Files.isSymbolicLink(next)) {
                 Files.deleteIfExists(next);
+                report(next);
+                return;
+            }
+            if (!Files.isDirectory(next, LinkOption.NOFOLLOW_LINKS)) {
+                report(next);
                 return;
             }
             current = next;
         }
-        Files.deleteIfExists(current);
+        var leaf = current.resolve(components.getLast().toString());
+        if (Files.isSymbolicLink(leaf)) {
+            report(leaf);
+        }
+        Files.deleteIfExists(leaf);
     }
 
     private static void deleteIfEmpty(Path directory) throws IOException {

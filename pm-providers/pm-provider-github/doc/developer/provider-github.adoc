@@ -231,8 +231,11 @@ about ancestry and are `null`
 (link:../../../pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[`provider.ci` ADR 014])
 
 |`queue_state`
-|`mergeQueueEntry` present is `QUEUED`; absent is `NOT_QUEUED` only where the rules were read and require no queue, and
-`UNOBSERVABLE` where they require one or could not be read
+|`mergeQueueEntry` present is `QUEUED` whatever the pull request's state; absent is `NOT_QUEUED` when the pull request
+is not `OPEN` (it cannot be waiting in a queue), and for an `OPEN` one only where the rules were read and require no
+queue; `UNOBSERVABLE` where they require one or could not be read
+(link:../../../pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[`provider.ci`
+ADR 018])
 
 |`merge_queue_required`
 |the branch rules: `true`, `false`, or `null` where they cannot be read
@@ -242,9 +245,10 @@ about ancestry and are `null`
 |===
 
 *`ejected` is never reported on GitHub.* No field of the pull request reports an ejection, so the state that would be
-`ejected` is `UNOBSERVABLE` — with an entry absent on a queue-requiring base, an ejection and an entry not yet made are
-indistinguishable (settled at the grilling of 2026-12-11). The enum value exists in the contract, so a consumer's
-mapping over it stays exhaustive.
+`ejected` is `UNOBSERVABLE` while the pull request is open — with an entry absent on a queue-requiring base, an
+ejection and an entry not yet made are indistinguishable (settled at the grilling of 2026-12-11). A pull request that
+is no longer open reads `NOT_QUEUED` instead; it cannot be waiting in a queue. The enum value exists in the contract,
+so a consumer's mapping over it stays exhaustive.
 
 [#_the_merge_the_enqueue_and_the_membership]
 === The Merge, the Enqueue and the Membership
@@ -278,6 +282,43 @@ reads the pull request first.
 observation document and classified from its `state` and `mergeStateStatus` (`BEHIND` is `behind`, `DIRTY` `conflict`,
 `DRAFT` `draft`, `BLOCKED` and `HAS_HOOKS` `blocked`, `UNSTABLE` `checks_failed`); a case neither recognises is
 `unknown`. The table and its assumptions are ADR `provider-ci/017`'s.
+
+=== The Check Read
+
+`checks` (`GitHubClient.checks`) attempts the check-run read first:
+`GET /repos/{owner}/{repo}/commits/{sha}/check-runs?filter=latest&per_page=100`, paged through the shared `Link` pagination
+to `MAX_CHECK_PAGES`. A `403` there is the credential the Checks API refuses (a fine-grained personal access token); the
+adapter then reads `.../commits/{sha}/status` and `.../commits/{sha}/check-suites` and answers `CheckRuns.incomplete`
+with its cause. A page cap is `incomplete` too. An answer without a `check_runs` array, or a run without a name or a status,
+is `FAILED`, never defaulted. `filter=latest` reads the newest attempt of a re-run check, so a replaced failure does not
+keep the read red. The permission set is `GitHubOperation.CHECKS_READ` (`checks: read`,
+`statuses: read`), and the rule that an incomplete read is never green is module ADR `provider-ci/020`'s.
+
+=== The Creation and the Body Edit
+
+`createPullRequest` posts `title`, `head`, `base`, `body` and `draft` to `POST /repos/{owner}/{repo}/pulls`; the answer's
+`number` and `html_url` become the created pull request's reference and URL. `editPullRequestBody` sends `body` through
+`PATCH /repos/{owner}/{repo}/pulls/{n}`. Both run with the credential that authors the writes (an App's user access token,
+a token provider's own token) and their permission set is `GitHubOperation.PULL_REQUEST_WRITE`. A `422` "A pull request
+already exists for ..." is `REJECTED` with its detail, never a second pull request.
+
+=== The Find
+
+`findPullRequests` reads `GET /repos/{owner}/{repo}/pulls?head=<owner>:<branch>&state=all&per_page=100`, paged through
+the `Link` pagination. Each entry's `number` and `state` (a `merged_at` on `closed` as `MERGED`, the list schema's member) become a
+`PullRequestLookup.Entry`; none found is an empty complete list; a page cap is `complete` `false`. `head` carries the head
+repository's owner, so a fork's branch is addressed by its owner.
+
+=== The Close and the Run Cancel
+
+`closePullRequest` reads the pull request's state first (`GET .../pulls/{n}`): a merged one is `REJECTED`, an
+already-closed one is `ALREADY_CLOSED`, and an open one gets the reason comment (`POST .../issues/{n}/comments`) and is
+then closed (`PATCH .../pulls/{n}` with `state: closed`). A retry after a close that took effect reads the state first, so it posts no second comment;
+a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
+`cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
+(`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.
+The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
+`actions: write`, the one member the specification's App permission list lacks, reported to the operator.
 
 == Extending the Client
 

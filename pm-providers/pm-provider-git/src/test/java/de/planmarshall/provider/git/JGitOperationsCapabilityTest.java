@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,7 +49,7 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         var result = git.commit(new CommitInput(repo, text(), author, agent, List.of()));
 
         assertAll(
-                () -> assertEquals(GitOutcome.CAPABILITY_MISSING, result.outcome(),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
                         "a present hook is a missing capability"),
                 () -> assertEquals("repository_hook", result.detail(), "the detail names the repository hook"),
                 () -> assertEquals(before, git.open(repo).value().head(),
@@ -72,7 +73,7 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         var result = git.commit(new CommitInput(repo, text(), author, agent, List.of()));
 
         assertAll(
-                () -> assertEquals(GitOutcome.CAPABILITY_MISSING, result.outcome(),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
                         "a filter driver is a missing capability"),
                 () -> assertEquals("process_execution", result.detail(),
                         "the detail names the process execution"));
