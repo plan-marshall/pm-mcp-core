@@ -68,7 +68,7 @@ public class ChatUnitContract {
 
     // The designable unit set of workflow-dsl § Designable Workflow Units and Compiled Invariants.
     private static final Set<String> DESIGNED_UNITS;
-    private static final Set<String> DESIGNED_PREFIXES = Set.of("remediation-", "landing.", "method.", "ask.");
+    private static final Set<String> DESIGNED_PREFIXES = Set.of("remediation.", "landing.", "method.", "ask.");
 
     static {
         var names = new LinkedHashSet<String>();
@@ -177,19 +177,21 @@ public class ChatUnitContract {
         /**
          * Opens a hosted chat for the subject, one at a time per subject.
          *
-         * @param subject the subject the chat is about
-         * @param chatId  the chat's id
+         * @param subject        the subject the chat is about
+         * @param chatId         the chat's id
+         * @param subjectPosition the subject's current state and call stack, which the hosted chat never moves
          * @return the opened hosted chat in its own start state {@code chat.open}
          * @throws IllegalStateException if the subject already has an open hosted chat
          */
-        public HostedChat open(ChatSubject subject, ChatId chatId) {
+        public HostedChat open(ChatSubject subject, ChatId chatId, SubjectPosition subjectPosition) {
             Objects.requireNonNull(subject, "subject");
             Objects.requireNonNull(chatId, "chatId");
+            Objects.requireNonNull(subjectPosition, "subjectPosition");
             var key = key(subject);
             if (openBySubject.containsKey(key)) {
                 throw new IllegalStateException("a hosted chat is already open for the subject: " + subject.id());
             }
-            var hosted = new HostedChat(subject, chatId, "chat.open");
+            var hosted = new HostedChat(subject, chatId, new HostedState("chat.open", subjectPosition));
             openBySubject.put(key, hosted);
             return hosted;
         }
@@ -242,30 +244,82 @@ public class ChatUnitContract {
     }
 
     /**
-     * One hosted chat instance: its subject, its id and its own state.
+     * The subject's current state and call stack as read when the hosted chat opens; the hosted chat carries this
+     * snapshot unchanged and never writes it.
      *
-     * @param subject the subject the chat is about
-     * @param chatId  the chat id
-     * @param state   the chat's own state
+     * @param currentState the subject's current state
+     * @param callStack    the subject's call stack
      * @since 0.1
      */
-    public record HostedChat(ChatSubject subject, ChatId chatId, String state) {
+    public record SubjectPosition(String currentState, List<String> callStack) {
+
+        /**
+         * @throws NullPointerException     if the state or call stack is {@code null}
+         * @throws IllegalArgumentException if the state is blank
+         */
+        public SubjectPosition {
+            Objects.requireNonNull(currentState, "currentState");
+            Objects.requireNonNull(callStack, "callStack");
+            if (currentState.isBlank()) {
+                throw new IllegalArgumentException("A subject current state is not blank");
+            }
+            callStack = List.copyOf(callStack);
+        }
+    }
+
+    /**
+     * One hosted chat instance: its subject, its id, its own state and the subject position it leaves untouched.
+     *
+     * @param subject    the subject the chat is about
+     * @param chatId     the chat id
+     * @param hostedState the chat's own state and the subject position
+     * @since 0.1
+     */
+    public record HostedChat(ChatSubject subject, ChatId chatId, HostedState hostedState) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public HostedChat {
+            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(chatId, "chatId");
+            Objects.requireNonNull(hostedState, "hostedState");
+        }
+
+        /** @return the chat's own state */
+        public String state() {
+            return hostedState.state();
+        }
+
+        /** @return the subject's position, unchanged by the hosted chat */
+        public SubjectPosition subjectPosition() {
+            return hostedState.subjectPosition();
+        }
+
+        private HostedChat to(String nextState) {
+            return new HostedChat(subject, chatId, new HostedState(nextState, hostedState.subjectPosition()));
+        }
+    }
+
+    /**
+     * The hosted chat's own state beside the subject position snapshot it leaves untouched.
+     *
+     * @param state           the chat's own state
+     * @param subjectPosition the subject's current state and call stack
+     * @since 0.1
+     */
+    public record HostedState(String state, SubjectPosition subjectPosition) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
          * @throws IllegalArgumentException if the state is blank
          */
-        public HostedChat {
-            Objects.requireNonNull(subject, "subject");
-            Objects.requireNonNull(chatId, "chatId");
+        public HostedState {
             Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(subjectPosition, "subjectPosition");
             if (state.isBlank()) {
                 throw new IllegalArgumentException("A hosted chat state is not blank");
             }
-        }
-
-        private HostedChat to(String nextState) {
-            return new HostedChat(subject, chatId, nextState);
         }
     }
 }

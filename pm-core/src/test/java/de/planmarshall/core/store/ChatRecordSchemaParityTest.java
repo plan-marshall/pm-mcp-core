@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,7 +26,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.id.ChatId;
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
 import de.planmarshall.core.store.ChatRecord.SubjectKind;
@@ -105,7 +108,40 @@ class ChatRecordSchemaParityTest {
                         "the format version should be the schema const"),
                 () -> assertEquals(ChatId.PATTERN.pattern(),
                         SchemaResource.object(properties.get("chat_id")).get("pattern"),
-                        "the chat id pattern should match the schema"));
+                        "the chat id pattern should match the schema"),
+                () -> assertEquals(RoleName.PATTERN.pattern(),
+                        SchemaResource.object(properties.get("role")).get("pattern"),
+                        "the role pattern should match the schema"),
+                () -> assertEquals(ChatRecord.Subject.ID_PATTERN.pattern(),
+                        SchemaResource.object(SchemaResource.object(subject.get("properties")).get("id"))
+                                .get("pattern"),
+                        "the subject id pattern should match the schema"));
+    }
+
+    @Test
+    @DisplayName("the record and its nested objects are closed")
+    void objectsAreClosed() {
+        assertAll(
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the record object should be closed"),
+                () -> assertEquals(Boolean.FALSE, subject.get("additionalProperties"),
+                        "the subject object should be closed"),
+                () -> assertEquals(Boolean.FALSE, scope.get("additionalProperties"),
+                        "the scope object should be closed"));
+    }
+
+    @Test
+    @DisplayName("a written chat record validates against the schema")
+    void writtenDocumentValidates() {
+        var record = ChatRecord.builder().chatId(ChatId.random())
+                .subject(new ChatRecord.Subject(SubjectKind.PLAN, "plan-alpha")).role("replan")
+                .scope(new ChatRecord.Scope(ScopeType.PLAN, "plan-alpha")).state(State.OPEN).build();
+        var written = new String(ChatRecordCodec.write(record), UTF_8);
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        List<String> violations = SchemaValidation.validate(validator, written).stream()
+                .map(violation -> violation + " in " + written).toList();
+
+        assertEquals(List.of(), violations, "the written document should have no schema violation");
     }
 
     private static List<String> names(Collection<?> values) {

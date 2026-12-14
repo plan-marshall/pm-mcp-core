@@ -87,7 +87,7 @@ public final class ChatOpenPrimitive implements Primitive<ChatOpenPrimitive.Para
                 var record = store.open(parameters.subject().recordSubject(),
                         parameters.subject().recordScope(), enabled.role());
                 yield new PrimitiveResult<>(Outcome.OPENED,
-                        Map.of(CHAT_ID_FACT, record.chatId().value(), ROLE_FACT, enabled.role()), null);
+                        Map.of(CHAT_ID_FACT, record.chatId().value(), ROLE_FACT, record.role()), null);
             }
         };
     }

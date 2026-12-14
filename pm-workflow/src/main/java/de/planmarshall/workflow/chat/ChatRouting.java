@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.workflow.model.QualificationLookup;
@@ -69,11 +70,12 @@ public final class ChatRouting {
             return new Route.Disabled(DisabledReason.ROLE_UNDEFINED, undefined.detail());
         }
         var effective = ((RoleResolution.Defined) resolution).role();
-        if (qualifications.qualifiedForm(role, effective.qualificationDigest(), effective.form()).isEmpty()) {
+        var qualified = qualifications.qualifiedForm(role, effective.qualificationDigest(), effective.form());
+        if (qualified.isEmpty()) {
             return new Route.Disabled(DisabledReason.ROLE_UNQUALIFIED,
                     "no valid qualification record covers the role's qualification digest");
         }
-        return new Route.Enabled(role, effective);
+        return new Route.Enabled(role, effective, qualified.get());
     }
 
     private static Optional<String> planningRole(ChatSubject subject) {
@@ -107,11 +109,13 @@ public final class ChatRouting {
         /**
          * The chat is offered and routed to a qualified role.
          *
-         * @param role          the routed role's name
-         * @param configuration the effective configuration that qualified
+         * @param role            the routed role's name
+         * @param configuration   the effective configuration that qualified
+         * @param qualifiedForm   the form the qualification record qualifies (the artifact's, or {@code fresh} when a
+         *                        warm artifact qualifies only fresh)
          * @since 0.1
          */
-        record Enabled(String role, EffectiveRole configuration) implements Route {
+        record Enabled(String role, EffectiveRole configuration, RoleForm qualifiedForm) implements Route {
         }
 
         /**

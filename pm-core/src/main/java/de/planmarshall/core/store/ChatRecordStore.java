@@ -43,8 +43,11 @@ public final class ChatRecordStore {
     /** The chat directory's name below a scope directory. */
     public static final String DIRECTORY = "chat";
 
-    /** The record's file name inside the chat directory. */
-    public static final String FILE = "chat.json";
+    /** The prefix of a record's file name inside the chat directory. */
+    public static final String FILE_PREFIX = "chat-";
+
+    /** The suffix of a record's file name inside the chat directory. */
+    public static final String FILE_SUFFIX = ".json";
 
     private final Path root;
 
@@ -78,7 +81,8 @@ public final class ChatRecordStore {
                     "pending/" + subject.id() + "/" + DIRECTORY);
             case ENDED_PLAN -> scope.requireType(ScopeType.WORKSPACE,
                     "archive/" + subject.id() + "/" + DIRECTORY);
-            case ENDED_EPIC -> "epics/" + subject.id() + "/" + DIRECTORY;
+            case ENDED_EPIC -> scope.requireType(ScopeType.WORKSPACE,
+                    "epics/" + subject.id() + "/" + DIRECTORY);
         };
     }
 
@@ -100,27 +104,45 @@ public final class ChatRecordStore {
     }
 
     /**
+     * The record file name of one subject in its chat directory: {@code chat-<kind>-<id>.json}, so two subjects
+     * sharing one chat directory keep one record each.
+     *
+     * @param subject a chat subject
+     * @return the record file name
+     */
+    public static String recordFileName(Subject subject) {
+        Objects.requireNonNull(subject, "subject");
+        return FILE_PREFIX + subject.kind().wireName() + "-" + subject.id() + FILE_SUFFIX;
+    }
+
+    /**
      * @param subject a chat subject
      * @param scope   the subject's scope
      * @return the chat record file, absolute and normalized
      */
     public Path recordPath(Subject subject, Scope scope) {
-        return chatDirectory(subject, scope).resolve(FILE);
+        return chatDirectory(subject, scope).resolve(recordFileName(subject));
     }
 
     /**
      * @param subject a chat subject
      * @param scope   the subject's scope
      * @return the current record of the subject; empty when none was written
-     * @throws StoreRefusal if the record exists and cannot be read
+     * @throws StoreRefusal if the record exists and cannot be read or names another subject
      */
     public Optional<ChatRecord> current(Subject subject, Scope scope) {
+        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(scope, "scope");
         var path = recordPath(subject, scope);
         if (!Files.exists(path)) {
             return Optional.empty();
         }
         try {
-            return Optional.of(ChatRecordCodec.read(path, Files.readAllBytes(path)));
+            var record = ChatRecordCodec.read(path, Files.readAllBytes(path));
+            if (!record.subject().equals(subject)) {
+                throw new IllegalArgumentException("The chat record names another subject: " + subject.id());
+            }
+            return Optional.of(record);
         } catch (IOException e) {
             throw new UncheckedIOException("Chat record cannot be read: " + path, e);
         }
@@ -164,7 +186,7 @@ public final class ChatRecordStore {
         Objects.requireNonNull(record, "record");
         var path = recordPath(record.subject(), record.scope());
         var directory = path.getParent();
-        var temporary = directory.resolve(FILE + ".tmp." + UUID.randomUUID());
+        var temporary = directory.resolve(path.getFileName() + ".tmp." + UUID.randomUUID());
         try {
             Files.createDirectories(directory);
             Files.write(temporary, ChatRecordCodec.write(record));

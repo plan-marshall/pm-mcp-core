@@ -21,10 +21,11 @@ state the lock and the isolation from the subject.
 == Decision
 
 `ChatUnitContract` states the contract of the compiled unit `chat`. A hosted chat is a `HostedChat` record holding its
-subject, its `ChatId` and its own state, held by `ChatUnitContract.HostedChats` keyed by the subject's kind and id.
-`HostedChats.open` refuses a second hosted chat for a subject that already holds one; `advance` changes only the
-hosted chat's own state and `close` releases the subject. The host holds no reference to the subject's current state
-or call stack and never writes them.
+subject, its `ChatId`, its own state and the subject's `SubjectPosition` (current state and call stack) captured at
+open, held by `ChatUnitContract.HostedChats` keyed by the subject's kind and id. `HostedChats.open` refuses a second
+hosted chat for a subject that already holds one; `advance` changes only the hosted chat's own state and keeps the
+`SubjectPosition` unchanged; `close` releases the subject. The host never writes the subject's current state or call
+stack.
 
 A called chat stands on the call stack of the caller and carries the phase of the enclosing phase sub-workflow;
 `ChatUnitContract.calledChatPhase` states that contract over a parsed unit and mirrors the phase carry of

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.id;
 
+import java.math.BigInteger;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -59,18 +60,31 @@ public record TurnId(String value) {
     /**
      * @param number the turn's monotonic number
      * @return the id of that number, padded to four digits
+     * @throws NullPointerException     if the number is {@code null}
+     * @throws IllegalArgumentException if the number is negative or the id would exceed the maximum length
+     */
+    public static TurnId of(BigInteger number) {
+        Objects.requireNonNull(number, "number");
+        if (number.signum() < 0) {
+            throw new IllegalArgumentException("A turn number is not negative: " + number);
+        }
+        var digits = number.toString();
+        var padded = digits.length() < 4 ? "0".repeat(4 - digits.length()) + digits : digits;
+        return new TurnId(PREFIX + padded);
+    }
+
+    /**
+     * @param number the turn's monotonic number
+     * @return the id of that number, padded to four digits
      * @throws IllegalArgumentException if the number is negative or the id would exceed the maximum length
      */
     public static TurnId of(long number) {
-        if (number < 0) {
-            throw new IllegalArgumentException("A turn number is not negative: " + number);
-        }
-        return new TurnId(PREFIX + "%04d".formatted(number));
+        return of(BigInteger.valueOf(number));
     }
 
     /** @return the number the turn id carries */
-    public long number() {
-        return Long.parseLong(value.substring(PREFIX.length()));
+    public BigInteger number() {
+        return new BigInteger(value.substring(PREFIX.length()));
     }
 
     /**
@@ -78,7 +92,7 @@ public record TurnId(String value) {
      * @throws IllegalArgumentException if the next id would exceed the maximum length
      */
     public TurnId next() {
-        return of(number() + 1);
+        return of(number().add(BigInteger.ONE));
     }
 
     /** @return the id in its one written form */

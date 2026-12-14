@@ -18,11 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +35,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -72,9 +75,17 @@ class ChatUnitContractTest {
                         "the compiled chat fixture should have no violation"),
                 () -> assertFalse(ChatUnitContract.isDesignable("chat"),
                         "the chat unit should never be designable"),
-                () -> assertEquals(ChatUnitContract.CALL_SITES, Set.of("decision.chat", "start.chat", "start-epic.chat", "decomposition.chat",
-                                "review.chat"),
-                        "the contract should name the five calling states"));
+                () -> assertTrue(ChatUnitContract.isDesignable("remediation.qgate-findings"),
+                        "a remediation unit should be designable"),
+                () -> assertEquals(ChatUnitContract.CALL_SITES, Set.of("decision.chat", "start.chat",
+                                "start-epic.chat", "decomposition.chat", "review.chat"),
+                        "the contract should name the five calling states"),
+                () -> assertEquals(
+                        Arrays.stream(ChatRecord.SubjectKind.values()).map(ChatRecord.SubjectKind::wireName)
+                                .collect(Collectors.toUnmodifiableSet()),
+                        Arrays.stream(ChatSubject.Kind.values()).map(ChatSubject.Kind::wireName)
+                                .collect(Collectors.toUnmodifiableSet()),
+                        "the subject kinds should match the chat record kinds"));
     }
 
     @Test
@@ -129,21 +140,25 @@ class ChatUnitContractTest {
     @DisplayName("a hosted chat keeps its own state and leaves the subject's state and call stack untouched")
     void hostedChatLeavesSubjectUntouched() {
         var hosts = new ChatUnitContract.HostedChats();
-        var subjectState = "phase-5-execute.state";
-        var callStack = List.of("plan", "phase-5-execute");
+        var position = new ChatUnitContract.SubjectPosition("phase-5-execute.state",
+                List.of("plan", "phase-5-execute"));
         var chatId = ChatId.random();
 
-        var opened = hosts.open(subject, chatId);
+        var opened = hosts.open(subject, chatId, position);
         var advanced = hosts.advance(subject, "chat.turn");
 
         assertAll(
                 () -> assertEquals("chat.open", opened.state(), "the hosted chat starts in its own state"),
                 () -> assertEquals("chat.turn", advanced.state(), "the hosted chat advances its own state"),
                 () -> assertEquals(chatId, advanced.chatId(), "the hosted chat keeps its id"),
-                () -> assertEquals("phase-5-execute.state", subjectState,
+                () -> assertEquals("phase-5-execute.state", advanced.subjectPosition().currentState(),
                         "the subject's current state should be untouched"),
-                () -> assertEquals(List.of("plan", "phase-5-execute"), callStack,
+                () -> assertEquals(List.of("plan", "phase-5-execute"), advanced.subjectPosition().callStack(),
                         "the subject's call stack should be untouched"),
+                () -> assertEquals(position, advanced.subjectPosition(),
+                        "the subject's position should be the opened one"),
+                () -> assertFalse(advanced.subjectPosition().callStack().contains("chat"),
+                        "the hosted chat should not stand on the call stack"),
                 () -> assertEquals(Optional.of(advanced), hosts.find(subject),
                         "the host should find the open hosted chat"));
     }
@@ -152,10 +167,12 @@ class ChatUnitContractTest {
     @DisplayName("a second hosted chat on one subject is refused")
     void secondHostedChatOnOneSubjectIsRefused() {
         var hosts = new ChatUnitContract.HostedChats();
-        hosts.open(subject, ChatId.random());
+        hosts.open(subject, ChatId.random(),
+                new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan")));
 
         var refusal = assertThrows(IllegalStateException.class,
-                () -> hosts.open(subject, ChatId.random()),
+                () -> hosts.open(subject, ChatId.random(),
+                        new ChatUnitContract.SubjectPosition("phase-5-execute.state", List.of("plan"))),
                 "a second hosted chat should be refused");
         hosts.close(subject);
 
@@ -175,6 +192,8 @@ class ChatUnitContractTest {
         assertAll(
                 () -> assertEquals(Set.of(RoleClass.READ_ONLY), classes,
                         "the chat-reply kind should require read_only"),
+                () -> assertEquals(Set.of(RoleClass.READ_ONLY), RoleUse.DECLARED_CLASSES.get("chat-reply"),
+                        "the chat-reply kind should be declared in the table"),
                 () -> assertEquals("chat-reply", RoleUse.CHAT_REPLY,
                         "the role use should name the chat-reply constant"),
                 () -> assertEquals(Set.of(RoleClass.READ_ONLY), use.acceptedClasses(),

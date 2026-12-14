@@ -118,17 +118,18 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
      */
     public record Subject(SubjectKind kind, String id) {
 
+        /** The grammar of a subject id: no path separator, 1 to 128 characters, safe as a file name segment. */
+        public static final Pattern ID_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$");
+
         /**
          * @throws NullPointerException     if the kind or the id is {@code null}
-         * @throws IllegalArgumentException if the id is empty or longer than {@value #MAX_SUBJECT_ID} characters
+         * @throws IllegalArgumentException if the id breaks {@link #ID_PATTERN}
          */
         public Subject {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(id, "id");
-            var length = id.codePointCount(0, id.length());
-            if (length < 1 || length > MAX_SUBJECT_ID) {
-                throw new IllegalArgumentException(
-                        "A chat subject id has 1 to %d characters: %s".formatted(MAX_SUBJECT_ID, id));
+            if (!ID_PATTERN.matcher(id).matches()) {
+                throw new IllegalArgumentException("Not a chat subject id: " + id);
             }
         }
     }

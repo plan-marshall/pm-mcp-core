@@ -14,7 +14,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": { "type": "string", "enum": ["plan", "epic", "decomposition_draft", "register", "register_item", "decision", "start_plan", "start_epic", "ended_plan", "ended_epic"] },
-        "id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", "description": "The subject's identifier, a path-safe segment." }
       }
     },
     "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The routed planning role." },

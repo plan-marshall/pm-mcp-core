@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigInteger;
 import java.util.HashSet;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -97,7 +98,22 @@ class ChatIdTest {
                 () -> assertThrows(IllegalArgumentException.class, () -> new TurnId("t-" + "1".repeat(31)),
                         "a 33 character turn id should be refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new TurnId("t-" + "1".repeat(40)),
-                        "a longer turn id should be refused"));
+                        "a longer turn id should be refused"),
+                () -> assertTrue(TurnId.parse("t-" + "1".repeat(31)).isEmpty(),
+                        "parse should refuse a turn id over the limit"));
+    }
+
+    @Test
+    @DisplayName("a long turn id carries a monotonic BigInteger number")
+    void longTurnIdNumber() {
+        var digits = "1".repeat(20);
+        var turn = new TurnId("t-" + digits);
+
+        assertAll(
+                () -> assertEquals(new BigInteger(digits), turn.number(),
+                        "a long turn id should carry its number"),
+                () -> assertEquals("t-" + "1".repeat(19) + "2", turn.next().value(),
+                        "the next long turn id should be monotonic"));
     }
 
     @Test

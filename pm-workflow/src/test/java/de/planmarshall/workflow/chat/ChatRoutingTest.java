@@ -24,6 +24,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
@@ -34,6 +35,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleSkill;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.model.QualificationLookup;
 
 /**
@@ -58,25 +60,29 @@ class ChatRoutingTest {
     @Test
     @DisplayName("each closed chat subject routes to its planning role")
     void eachSubjectRoutesToItsPlanningRole() {
-        var ids = List.of("plan-alpha", "epic-beta", "decision-D-0001", "entry-gamma");
-        var plan = new ChatSubject.Plan(ids.get(0));
-        var epic = new ChatSubject.Epic(ids.get(1));
-        var decision = new ChatSubject.Decision(ids.get(2), plan, ChatSubject.Raiser.SERVER_RULE, null);
-        var epicDecision = new ChatSubject.Decision("D-0002", epic, ChatSubject.Raiser.QUORUM, null);
-        var workerDecision = new ChatSubject.Decision("D-0003", epic, ChatSubject.Raiser.TASK, ASKING);
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        var plan = new ChatSubject.Plan(planId);
+        var epic = new ChatSubject.Epic(epicId);
+        var decision = new ChatSubject.Decision(decisionId(), plan, ChatSubject.Raiser.SERVER_RULE, null);
+        var epicDecision = new ChatSubject.Decision(decisionId(), epic, ChatSubject.Raiser.QUORUM, null);
+        var workerDecision = new ChatSubject.Decision(decisionId(), epic, ChatSubject.Raiser.TASK, ASKING);
+        var workspaceWorkerDecision = new ChatSubject.Decision(decisionId(), null, ChatSubject.Raiser.TASK, ASKING);
         var rows = List.of(
                 Map.entry((ChatSubject) plan, REPLAN),
                 Map.entry((ChatSubject) epic, DECOMPOSE),
-                Map.entry((ChatSubject) new ChatSubject.DecompositionDraft(ids.get(1)), DECOMPOSE),
-                Map.entry((ChatSubject) new ChatSubject.Register(ids.get(1)), DECOMPOSE),
-                Map.entry((ChatSubject) new ChatSubject.RegisterItem(ids.get(1), "EI-1"), DECOMPOSE),
-                Map.entry((ChatSubject) new ChatSubject.StartPlan(ids.get(3)), REFINE),
-                Map.entry((ChatSubject) new ChatSubject.StartEpic(ids.get(3)), DECOMPOSE),
-                Map.entry((ChatSubject) new ChatSubject.EndedPlan(ids.get(0)), REPLAN),
-                Map.entry((ChatSubject) new ChatSubject.EndedEpic(ids.get(1)), DECOMPOSE),
+                Map.entry((ChatSubject) new ChatSubject.DecompositionDraft(epicId), DECOMPOSE),
+                Map.entry((ChatSubject) new ChatSubject.Register(epicId), DECOMPOSE),
+                Map.entry((ChatSubject) new ChatSubject.RegisterItem(epicId, "EI-1"), DECOMPOSE),
+                Map.entry((ChatSubject) new ChatSubject.StartPlan(entryId), REFINE),
+                Map.entry((ChatSubject) new ChatSubject.StartEpic(entryId), DECOMPOSE),
+                Map.entry((ChatSubject) new ChatSubject.EndedPlan(planId), REPLAN),
+                Map.entry((ChatSubject) new ChatSubject.EndedEpic(epicId), DECOMPOSE),
                 Map.entry((ChatSubject) decision, REPLAN),
                 Map.entry((ChatSubject) epicDecision, DECOMPOSE),
-                Map.entry((ChatSubject) workerDecision, ASKING));
+                Map.entry((ChatSubject) workerDecision, ASKING),
+                Map.entry((ChatSubject) workspaceWorkerDecision, ASKING));
         var routing = routing(Set.of(REPLAN, DECOMPOSE, REFINE, ASKING));
 
         assertAll("Each subject yields its routed role", rows.stream().map(row -> () -> {
@@ -89,7 +95,7 @@ class ChatRoutingTest {
     @Test
     @DisplayName("an unqualified role is disabled and the qualified role of the same subject is the matched control")
     void unqualifiedRoleAndQualifiedControl() {
-        var subject = new ChatSubject.Plan("plan-control");
+        var subject = new ChatSubject.Plan("plan-" + CoreGenerators.lowerCaseWords(2, 8).next());
 
         var unqualified = route(subject, Set.of(REPLAN), Optional.empty());
         var qualified = route(subject, Set.of(REPLAN), Optional.of(RoleForm.FRESH));
@@ -106,15 +112,17 @@ class ChatRoutingTest {
                 () -> assertInstanceOf(ChatRouting.Route.Enabled.class, qualified,
                         "the qualified control should enable the chat"),
                 () -> assertEquals(REPLAN, ((ChatRouting.Route.Enabled) qualified).role(),
-                        "the qualified control should name the routed role"));
+                        "the qualified control should name the routed role"),
+                () -> assertEquals(RoleForm.FRESH, ((ChatRouting.Route.Enabled) qualified).qualifiedForm(),
+                        "the qualified control should keep the qualified form"));
     }
 
     @Test
     @DisplayName("an undefined role is disabled naming role_undefined, and a setup workspace decision has no role")
     void undefinedRoleAndWorkspaceDecision() {
-        var plan = new ChatSubject.Plan("plan-missing");
+        var plan = new ChatSubject.Plan("plan-" + CoreGenerators.lowerCaseWords(2, 8).next());
         var undefined = routing(Set.of()).route(plan);
-        var setupDecision = new ChatSubject.Decision("D-0004", null, ChatSubject.Raiser.SETUP_WORKFLOW, null);
+        var setupDecision = new ChatSubject.Decision(decisionId(), null, ChatSubject.Raiser.SETUP_WORKFLOW, null);
         var noRole = routing(Set.of(REPLAN)).route(setupDecision);
 
         assertAll(
@@ -126,6 +134,10 @@ class ChatRoutingTest {
                         assertInstanceOf(ChatRouting.Route.Disabled.class, noRole,
                                 "a setup workflow decision has no planning role").reason(),
                         "a setup decision should be disabled with no_planning_role"));
+    }
+
+    private static String decisionId() {
+        return "D-%04d".formatted(Generators.integers(1, 9999).next());
     }
 
     private static ChatRouting.Route route(ChatSubject subject, Set<String> definedRoles,

@@ -63,7 +63,6 @@ artifact.
 == Developer Documentation
 
 * link:doc/developer/workflow-ast.adoc[Workflow AST (`workflow.ast`)]
-* link:doc/developer/workflow-chat.adoc[The Chat Engine (`workflow.chat`, `workflow.primitive`)]
 * link:doc/developer/workflow-classification.adoc[Change Classification (`workflow.classification`)]
 * link:doc/developer/workflow-consult.adoc[Consultation (`workflow.consult`)]
 * link:doc/developer/workflow-diagram.adoc[Workflow Diagrams (`workflow.diagram`)]
@@ -89,7 +88,6 @@ artifact.
 == ADRs
 
 * link:doc/adr/workflow-ast/[`doc/adr/workflow-ast/`]: the tree of the workflow language.
-* link:doc/adr/workflow-chat/[`doc/adr/workflow-chat/`]: the chat subjects and their routing table, and the hosted chat's one-per-subject lock.
 * link:doc/adr/workflow-consult/[`doc/adr/workflow-consult/`]: the consultation: its delivery, its link rules, its record
   in the asking task and the links its task refuses.
 * link:doc/adr/workflow-diagram/[`doc/adr/workflow-diagram/`]: the documentation generator of a workflow unit.

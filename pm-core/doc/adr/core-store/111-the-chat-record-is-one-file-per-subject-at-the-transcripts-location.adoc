@@ -24,13 +24,15 @@ give the later transcript resolver one subject-to-directory mapping to reuse rat
 carries no id) and `state` (`open`, `ended` or `proposed`). `ChatRecordCodec` reads and writes it strictly over
 `StrictJson`, and `ChatRecordSchemaParityTest` pins the codec members, enums and pattern to the schema.
 
-`ChatRecordStore` takes the per-project machine store root and keeps one record `chat.json` per subject at the
-subject's stated `chat/` directory, written by atomic rename. Its static `relativeDirectory(Subject, Scope)` is the
-one subject-to-directory mapping: a plan in `plans/<plan_id>/chat`, an epic (its decomposition, its register and a
-register item) in `epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or
-`workspace/chat`), an entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic
-in `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when
-none is open; `write` replaces the record.
+`ChatRecordStore` takes the per-project machine store root and keeps one record per subject at the subject's stated
+`chat/` directory, named `chat-<subject_kind>-<subject_id>.json` and written by atomic rename, so two subjects that
+share a chat directory (a plan and a decision of it, an epic and its decomposition or register item) keep one record
+each. Its static `relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping: a plan in
+`plans/<plan_id>/chat`, an epic (its decomposition, its register and a register item) in `epics/<epic_id>/chat`, a
+decision in its scope's chat directory (`plans/...`, `epics/...` or `workspace/chat`), an entry in
+`pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in `epics/<epic_id>/chat`.
+`open` answers an existing open chat for the subject and mints a new `ChatId` only when none is open; `write`
+replaces the record.
 
 The chat-record section of the new store-schemas part `store-schemas/19-chat-records.adoc` is written with the code
 that reads it; the turn-record section is the later turn plan's.

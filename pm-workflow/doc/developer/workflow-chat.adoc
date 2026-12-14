@@ -49,7 +49,9 @@ a valid qualification record through `QualificationLookup`:
 |none (`no_planning_role`)
 |===
 
-`ChatRouting.route(ChatSubject)` answers `Route.Enabled(role, configuration)` or `Route.Disabled(reason, detail)`. The
+`ChatRouting.route(ChatSubject)` answers `Route.Enabled(role, configuration, qualifiedForm)` or
+`Route.Disabled(reason, detail)`; the enabled route carries the form the qualification record qualifies, so a warm
+artifact that qualifies only fresh is not read as warm by a later chat-worker plan. The
 disabled reasons are closed: `role_undefined` (the routed role does not exist or is invalid), `role_unqualified` (no
 valid qualification record covers the routed role), and `no_planning_role` (the setup workflow's workspace decision).
 The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
@@ -63,14 +65,15 @@ Developer Guide]). `QuestionRecord.ChatReference` validates its chat and turn th
 own.
 
 `ChatRecord` names the chat's id, its subject (kind and id), the routed role, its scope and its state (`open`, `ended`
-or `proposed`). `ChatRecordStore` keeps one record `chat.json` per subject at the subject's stated chat directory:
-a plan's in `plans/<plan_id>/chat/`, an epic's (and its decomposition's and its register's) in
-`epics/<epic_id>/chat/`, a decision's with the decision's scope, an entry's in `pending/<entry_id>/chat/`, an ended
-plan's in `archive/<plan_id>/chat/` and an ended epic's in `epics/<epic_id>/chat/`. Opening a subject that already has
-an open chat answers the open chat; a closed chat lets the next open mint a new id. The subject-to-directory mapping
-is stated once in `ChatRecordStore` and is reused by the transcript location resolver of the later chat plans
-(link:../../../pm-core/doc/developer/core-store.adoc#_chat_records[`core.store` Developer Guide § Chat Records]).
-The record schema is link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].
+or `proposed`). `ChatRecordStore` keeps one record per subject, named `chat-<subject_kind>-<subject_id>.json`, at the
+subject's stated chat directory: a plan's in `plans/<plan_id>/chat/`, an epic's (and its decomposition's and its
+register's) in `epics/<epic_id>/chat/`, a decision's with the decision's scope, an entry's in
+`pending/<entry_id>/chat/`, an ended plan's in `archive/<plan_id>/chat/` and an ended epic's in
+`epics/<epic_id>/chat/`. Two subjects sharing one chat directory therefore keep one record each. Opening a subject
+that already has an open chat answers the open chat; a closed chat lets the next open mint a new id. The
+subject-to-directory mapping is stated once in `ChatRecordStore` and is reused by the transcript location resolver of
+the later chat plans (link:../../../pm-core/doc/developer/core-store.adoc#_chat_records[`core.store` Developer Guide §
+Chat Records]). The record schema is link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records].
 
 == The Chat State Primitives
 
@@ -111,8 +114,8 @@ five.
   `review.chat`) stands on the call stack, carries the caller's phase (`ChatUnitContract.calledChatPhase` mirrors the
   engine's call-graph phase carry of `CallGraphExpansion`) and exits `ended` or `proposed`;
 * a hosted chat is an instance with its own state. `ChatUnitContract.HostedChats` holds at most one instance per
-  subject; a second open for the same subject is refused, and advancing or closing the hosted chat never moves the
-  subject's current state or call stack;
+  subject and carries the subject's `SubjectPosition` (current state and call stack) unchanged; a second open for the
+  same subject is refused, and advancing or closing the hosted chat never moves the subject's state or call stack;
 * the task kind `chat-reply` is declared of class `read_only` in `RoleUse.classesOf` (`RoleUse.CHAT_REPLY`); later
   chat plans build the writer-role narrowing, the advisory-set refusal and the chat-skill rule on it.
 

@@ -3885,19 +3885,20 @@ audit record and in the report `plan.ended`, and `terminal_reason` stays the epi
 == Chat Records
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 
-`ChatRecord` is the chat record `chat.json` of a subject's chat directory: `format_version` 1, `chat_id`, a
-`Subject(kind, id)` over the closed subject kinds, the routed `role`, a `Scope(type, id)` (`plan`, `epic` or
-`workspace`), and a `State` (`open`, `ended` or `proposed`). `ChatRecordCodec` reads and writes it strictly over
-`StrictJson`; the schema is `chat-record.schema.json` (link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas §
-Chat Records]).
+`ChatRecord` is the chat record of a subject's chat directory, named `chat-<subject_kind>-<subject_id>.json`:
+`format_version` 1, `chat_id`, a `Subject(kind, id)` over the closed subject kinds and a path-safe id, the routed
+`role`, a `Scope(type, id)` (`plan`, `epic` or `workspace`), and a `State` (`open`, `ended` or `proposed`).
+`ChatRecordCodec` reads and writes it strictly over `StrictJson`; the schema is `chat-record.schema.json`
+(link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]).
 
 `ChatRecordStore` takes the per-project machine store root and keeps one record per subject at the subject's stated
-chat directory. Its static `relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping the later
-transcript resolver reuses: a plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and a
-register item) in `epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or
-`workspace/chat`), an entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic
-in `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when
-none is open; `write` replaces the record by atomic rename.
+chat directory; two subjects sharing one chat directory keep one record each under their own file name. Its static
+`relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping the later transcript resolver reuses: a
+plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and a register item) in
+`epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or `workspace/chat`), an
+entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
+`epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
+is open; `write` replaces the record by atomic rename.
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule and a closed chat minting a new id,
 one record per subject and round trip), `ChatRecordSchemaParityTest` and `ChatIdTest` in `core.id`.

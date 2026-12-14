@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -77,9 +78,13 @@ class ChatRecordStoreTest {
                         "epics/" + epicId + "/chat"),
                 new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.PLAN, planId),
                         "plans/" + planId + "/chat"),
+                new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.EPIC, epicId),
+                        "epics/" + epicId + "/chat"),
                 new DirectoryRow(new Subject(SubjectKind.DECISION, decisionId), new Scope(ScopeType.WORKSPACE, null),
                         "workspace/chat"),
                 new DirectoryRow(new Subject(SubjectKind.START_PLAN, entryId), new Scope(ScopeType.WORKSPACE, null),
+                        "pending/" + entryId + "/chat"),
+                new DirectoryRow(new Subject(SubjectKind.START_EPIC, entryId), new Scope(ScopeType.WORKSPACE, null),
                         "pending/" + entryId + "/chat"),
                 new DirectoryRow(new Subject(SubjectKind.ENDED_PLAN, planId), new Scope(ScopeType.WORKSPACE, null),
                         "archive/" + planId + "/chat"),
@@ -130,7 +135,8 @@ class ChatRecordStoreTest {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
         var opened = store.open(subject, scope, role);
-        var expectedPath = root.resolve("plans").resolve(planId).resolve("chat").resolve("chat.json");
+        var expectedPath = root.resolve("plans").resolve(planId).resolve("chat")
+                .resolve(ChatRecordStore.recordFileName(subject));
 
         var document = Files.readAllBytes(expectedPath);
         var read = ChatRecordCodec.read(expectedPath, document);
@@ -141,10 +147,71 @@ class ChatRecordStoreTest {
 
         assertAll(
                 () -> assertTrue(Files.isRegularFile(expectedPath), "the record should be at the stated location"),
-                () -> assertEquals(List.of("chat.json"), members,
+                () -> assertEquals(List.of("chat-plan-" + planId + ".json"), members,
                         "the subject should hold exactly one chat record"),
                 () -> assertEquals(opened, read, "the record should round-trip through its codec"),
                 () -> assertEquals(State.OPEN, read.state(), "the record should keep its open state"));
+    }
+
+    @Test
+    @DisplayName("two subjects sharing one chat directory keep one record each")
+    void coLocatedSubjectsKeepTheirOwnRecords() {
+        var planRole = "replan";
+        var plan = new Subject(SubjectKind.PLAN, planId);
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var epic = new Subject(SubjectKind.EPIC, epicId);
+        var draft = new Subject(SubjectKind.DECOMPOSITION_DRAFT, epicId);
+        var epicScope = new Scope(ScopeType.EPIC, epicId);
+
+        var planChat = store.open(plan, planScope, planRole);
+        var decisionChat = store.open(decision, planScope, planRole);
+        var epicChat = store.open(epic, epicScope, planRole);
+        var draftChat = store.open(draft, epicScope, planRole);
+
+        assertAll(
+                () -> assertNotEquals(planChat.chatId(), decisionChat.chatId(),
+                        "a plan and its decision should have different chats"),
+                () -> assertNotEquals(epicChat.chatId(), draftChat.chatId(),
+                        "an epic and its draft should have different chats"),
+                () -> assertEquals(plan, store.current(plan, planScope).orElseThrow().subject(),
+                        "the plan record should keep its subject"),
+                () -> assertEquals(decision, store.current(decision, planScope).orElseThrow().subject(),
+                        "the decision record should keep its subject"),
+                () -> assertEquals(epic, store.current(epic, epicScope).orElseThrow().subject(),
+                        "the epic record should keep its subject"),
+                () -> assertEquals(draft, store.current(draft, epicScope).orElseThrow().subject(),
+                        "the draft record should keep its subject"));
+    }
+
+    @Test
+    @DisplayName("the codec refuses another version, an unknown or duplicate field and a bad closed value")
+    void codecRefusesMalformedDocuments() {
+        var record = ChatRecord.builder().chatId(ChatId.random()).subject(new Subject(SubjectKind.PLAN, planId))
+                .role(role).scope(new Scope(ScopeType.PLAN, planId)).state(State.OPEN).build();
+        var valid = new String(ChatRecordCodec.write(record), StandardCharsets.UTF_8);
+        var path = root.resolve("bad-chat.json");
+
+        assertAll(
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ChatRecordCodec.read(path, valid.replace("\"format_version\":1",
+                                "\"format_version\":2").getBytes(StandardCharsets.UTF_8)),
+                        "another format version should be refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ChatRecordCodec.read(path, valid.replace("\"role\":",
+                                "\"extra\":1,\"role\":").getBytes(StandardCharsets.UTF_8)),
+                        "an unknown field should be refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ChatRecordCodec.read(path, valid.replace("\"role\":\"",
+                                "\"role\":\"" + role + "\",\"role\":\"").getBytes(StandardCharsets.UTF_8)),
+                        "a duplicate field should be refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ChatRecordCodec.read(path, valid.replace("\"open\"", "\"closed\"")
+                                .getBytes(StandardCharsets.UTF_8)),
+                        "a state outside the schema should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Subject(SubjectKind.PLAN, "../escape"),
+                        "a subject id with a path separator should be refused"));
     }
 
     @Test
