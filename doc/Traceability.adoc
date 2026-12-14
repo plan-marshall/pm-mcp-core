@@ -1052,7 +1052,8 @@ link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[
 
 Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
 only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
-`origin.epic_id` names, reporting the target's liveness without withholding delivery; the plan's own read as
+`origin.epic_id` names, refusing an unreadable or absent target status as `target_undeliverable` as the outbox does, and
+reporting the target's liveness without withholding delivery to a deliverable target; the plan's own read as
 `facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
 and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
 holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
@@ -1064,6 +1065,7 @@ Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
 
 Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+link:../pm-core/doc/adr/core-store/114-a-mailbox-refuses-an-unreadable-target-status.adoc[ADR core-store/114],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
 
 Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
@@ -1076,7 +1078,9 @@ Verified by (the resume anchor): link:../pm-core/src/test/java/de/planmarshall/c
 Documentation (the resume anchor): link:../pm-core/doc/developer/core-store.adoc#_the_resume_anchor[Scope Stores Developer Guide § The Resume Anchor]
 
 Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
-member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
+member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity — where a
+second `message` event of a known id makes the log unreadable with the duplicate's line and the message folds to
+`unknown`, and the raw-text identity fallback runs only for a line that does not parse — the writers
 under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
 current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
 and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
@@ -1101,7 +1105,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterStoreTest.j
 Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
 link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
-link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103]
+link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103],
+link:../pm-core/doc/adr/core-store/113-a-repeated-message-id-is-a-fault-of-the-log.adoc[ADR core-store/113]
 
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
@@ -1614,6 +1619,49 @@ link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Dev
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
 
+[#PM-WF-24]
+=== PM-WF-24: Chatting with the Planning Role
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24]
+
+Implementation (the engine core of the chat as far as `pm-core` and `pm-workflow` carry it: the closed set of chat
+subjects and their routing to the planning role with the disabled reasons, the typed `chat_id` and `turn_id` with
+`QuestionRecord.ChatReference` validating through them, the chat record and its store with the one
+subject-to-directory mapping the transcripts reuse, the chat primitives `chat.open`, `chat.route`, `chat.apply`,
+`chat.end` and `chat.carried`, and the contract of the compiled unit `chat` called or hosted with the task kind
+`chat-reply` of class `read_only`; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
+content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/id/ChatId.java[ChatId],
+link:../pm-core/src/main/java/de/planmarshall/core/id/TurnId.java[TurnId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecord.java[ChatRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordCodec.java[ChatRecordCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatSubject.java[ChatSubject],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatRouting.java[ChatRouting],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java[ChatUnitContract],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatOpenPrimitive.java[ChatOpenPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatRoutePrimitive.java[ChatRoutePrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatApplyPrimitive.java[ChatApplyPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatEndPrimitive.java[ChatEndPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/id/ChatIdTest.java[ChatIdTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordStoreTest.java[ChatRecordStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordSchemaParityTest.java[ChatRecordSchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatRoutingTest.java[ChatRoutingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/ChatPrimitivesTest.java[ChatPrimitivesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
+link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
+link:../pm-core/doc/developer/core-id.adoc[Identifier Types Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_chat_records[Scope Stores Developer Guide § Chat Records],
+link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001],
+link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
+link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
+link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 
@@ -1797,9 +1845,11 @@ Implementation (as far as the library module `pm-core` carries it and not yet wi
 landing record of `landings.jsonl` with the closed landing envelope of `landing-envelope.schema.json`, its strict codec
 and the hand-written strict envelope codec that enforces the closed top level, the fact and provenance rules, the
 completeness rule and the absent merge facts of a plan that did not merge; the store that appends one record per
-`plan_id` under the epic lock and refuses a second one; the kept envelope in the plan directory, covered by the plan's
+`plan_id` under the epic lock and refuses a second one, and answers indeterminate rather than absent when an unreadable
+line prevents establishing a plan's presence; the kept envelope in the plan directory, covered by the plan's
 digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
-decision against the caller's budget, the linkage keep rule and the reconciliation; the `emit-landing` step, the unit
+decision against the caller's budget, the linkage keep rule and the reconciliation, which skips a plan it cannot
+establish and names it; the `emit-landing` step, the unit
 text, the routes and the assembly's wiring are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
