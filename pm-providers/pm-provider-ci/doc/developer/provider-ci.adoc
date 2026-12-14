@@ -99,7 +99,7 @@ read reached the end of the queue.
 |link:{src}/CheckRuns.java[`CheckRuns`]
 |The answer of `ci.checks`: the checks of one commit (`Check`: name, `State`, `Conclusion`) and the read's `Completeness`
 (`COMPLETE`, `INCOMPLETE` with its cause). `green()` is the only accessor a consumer reads, and it answers `false` for
-every incomplete read.
+every incomplete read and for a complete empty check list (`hasChecks()` tells separately whether any check was seen).
 
 |link:{src}/PullRequestCreation.java[`PullRequestCreation`]
 |The input of `ci.pr-create` (repository, head and base branch, title, body, draft) and its answer `Created` (the new
@@ -304,7 +304,8 @@ answers `CheckRuns`: each check's name, `State` and `Conclusion`, and the read's
 GitHub always attempts the check-run read first. A credential the forge refuses for the Checks API (a fine-grained
 personal access token cannot call it) gets the commit statuses and the check suites the credential can see, and the
 answer is `INCOMPLETE` with its cause. A page cap is `INCOMPLETE` too, never `COMPLETE`. An incomplete read is never
-green, however green the checks it did see: `CheckRuns.green()` answers `false` for it, so the result type itself
+green, however green the checks it did see, and a complete empty check list is never green either: `CheckRuns.green()`
+answers `false` for both while `CheckRuns.hasChecks()` reports whether any check was seen, so the result type itself
 carries the rule (module ADR `provider-ci/020`). A response that lacks a required member is `FAILED`, never a
 defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines.
 
@@ -405,7 +406,8 @@ list unprovable — and a group the credential cannot see).
 |===
 
 A consumer that needs the whole population treats every value but `COMPLETE` as unknown — never as "the organisation
-has no other repository", "nothing else matches" or "the file is empty". Module ADR
+has no other repository", "nothing else matches" or "the file is empty" — and `Result.complete()` mirrors the value's
+completeness across every read that carries one. Module ADR
 link:../adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[provider-ci/023] records the
 decision.
 

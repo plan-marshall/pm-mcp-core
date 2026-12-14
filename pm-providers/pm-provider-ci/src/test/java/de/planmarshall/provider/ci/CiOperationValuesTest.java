@@ -183,6 +183,7 @@ class CiOperationValuesTest {
 
         assertAll("the decoded file",
                 () -> assertTrue(read.isOk(), "a base64 answer is a value"),
+                () -> assertTrue(read.complete(), "a decoded file result is complete"),
                 () -> assertEquals("hello", read.value().content(), "the base64 content is decoded"),
                 () -> assertEquals(path, read.value().path(), "the path the read addressed is carried"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, read.value().completeness(),
@@ -198,6 +199,7 @@ class CiOperationValuesTest {
 
         assertAll("the file without content",
                 () -> assertTrue(read.isOk(), "a file beyond the inline limit is a value"),
+                () -> assertFalse(read.complete(), "an unencoded file result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, read.value().completeness(),
                         "a file without inline content is provider_result_cap"),
                 () -> assertTrue(read.value().content().isEmpty(), "no content is claimed for it"));

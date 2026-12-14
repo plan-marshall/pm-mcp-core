@@ -147,9 +147,48 @@ class GitLabCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the GitLab check read",
                 () -> assertTrue(result.isOk(), "the GitLab check read is an OK result"),
+                () -> assertTrue(result.complete(), "a complete check result is complete"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
+                () -> assertTrue(runs.hasChecks(), "the GitLab check read saw checks"),
                 () -> assertFalse(runs.green(), "a failed job is never green"),
                 () -> assertEquals(3, runs.checks().size(), "the statuses and the jobs are read"));
+    }
+
+    @Test
+    @DisplayName("checks reports a complete empty check read as not green")
+    void checksEmptyIsNotGreen() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100", json("[]"));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        CheckRuns runs = result.value();
+        assertAll("the empty GitLab check read",
+                () -> assertTrue(result.isOk(), "an empty check read is an OK result"),
+                () -> assertTrue(result.complete(), "an empty check result is complete"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(),
+                        "the empty check read is complete"),
+                () -> assertFalse(runs.hasChecks(), "an empty check read saw no checks"),
+                () -> assertFalse(runs.green(), "an empty check read is never green"));
+    }
+
+    @Test
+    @DisplayName("checks mirrors incomplete completeness to Result.complete on page cap")
+    void checksPageCapMirrorsResultCompleteness() {
+        on("GET", PROJECT + "/repository/commits/" + SHA + "/statuses?per_page=100",
+                Routing.response(200, "[{\"name\":\"external\",\"status\":\"success\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        on("GET", pipelinesTarget(), json("[]"));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        assertAll("the cut GitLab check read",
+                () -> assertTrue(result.isOk(), "a cut check read answers OK"),
+                () -> assertFalse(result.complete(), "a cut check result is incomplete"),
+                () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, result.value().completeness(),
+                        "the cut check read is incomplete"),
+                () -> assertFalse(result.value().green(), "a cut check read is never green"));
     }
 
     @Test

@@ -653,8 +653,9 @@ public final class GitLabClient {
         var checks = new ArrayList<CheckRuns.Check>();
         checks.addAll(Objects.requireNonNull(statuses.value()));
         checks.addAll(Objects.requireNonNull(jobs.value()));
-        return Result.ok(statuses.complete() && jobs.complete() ? CheckRuns.complete(checks)
-                : CheckRuns.incomplete(checks, "the check read reached its page cap"));
+        CheckRuns runs = statuses.complete() && jobs.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check read reached its page cap");
+        return Result.ok(runs, runs.completeness().complete());
     }
 
     /** The external and pipeline statuses of a commit ({@code GET .../repository/commits/{sha}/statuses}). */
@@ -989,7 +990,7 @@ public final class GitLabClient {
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
             return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
-                    ? Result.ok(new GroupRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE))
+                    ? Result.ok(new GroupRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE), false)
                     : Result.failed(failed);
         }
         if (!pages.last().isOk()) {
@@ -1008,8 +1009,9 @@ public final class GitLabClient {
                 projects.add(new GroupProject(path.get()));
             }
         }
-        return Result.ok(new GroupRead(projects, pages.complete() ? CheckRuns.Completeness.COMPLETE
-                : CheckRuns.Completeness.PAGE_CAP));
+        var groupRead = new GroupRead(projects, pages.complete() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.PAGE_CAP);
+        return Result.ok(groupRead, groupRead.completeness().complete());
     }
 
     /**
@@ -1054,8 +1056,9 @@ public final class GitLabClient {
                 hits.add(new SearchHit(projectId.get(), path.get(), text(entry, "data").orElse("")));
             }
         }
-        return Result.ok(new SearchAnswer(hits, pages.complete() ? CheckRuns.Completeness.COMPLETE
-                : CheckRuns.Completeness.PAGE_CAP));
+        var answer = new SearchAnswer(hits, pages.complete() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.PAGE_CAP);
+        return Result.ok(answer, answer.completeness().complete());
     }
 
     /**

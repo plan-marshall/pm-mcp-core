@@ -2034,6 +2034,7 @@ class GitHubCiProviderTest {
 
         assertAll("the cut organisation list",
                 () -> assertTrue(result.isOk(), "the organisation read answers with a value"),
+                () -> assertFalse(result.complete(), "a cut organisation result is false"),
                 () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
                         "a list beyond the page bound is page_cap"),
                 () -> assertEquals(List.of(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, "one")),
@@ -2050,6 +2051,7 @@ class GitHubCiProviderTest {
 
         assertAll("the invisible organisation",
                 () -> assertTrue(result.isOk(), "an invisible organisation is no error"),
+                () -> assertFalse(result.complete(), "an invisible org result is false"),
                 () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
                         "a missing installation is not_visible"),
                 () -> assertTrue(result.value().repositories().isEmpty(), "no repository is claimed for it"));
@@ -2121,6 +2123,7 @@ class GitHubCiProviderTest {
 
         assertAll("the incomplete search",
                 () -> assertTrue(result.isOk(), "the search answers with a value"),
+                () -> assertFalse(result.complete(), "an incomplete search result is false"),
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
                         "the incomplete-results flag is provider_result_cap"),
                 () -> assertEquals(1, result.value().matches().size(), "the match the read saw is returned"),
@@ -2142,6 +2145,7 @@ class GitHubCiProviderTest {
         Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
 
         assertAll("the complete search",
+                () -> assertTrue(result.complete(), "a complete search result is true"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
                         "a search that listed its whole count is complete"),
                 () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY),
@@ -2162,8 +2166,10 @@ class GitHubCiProviderTest {
 
         Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
 
-        assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
-                "a search cut by the page bound is page_cap");
+        assertAll("the cut code search",
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a search cut by the page bound is page_cap"),
+                () -> assertFalse(result.complete(), "a cut search result is incomplete"));
     }
 
     @Test

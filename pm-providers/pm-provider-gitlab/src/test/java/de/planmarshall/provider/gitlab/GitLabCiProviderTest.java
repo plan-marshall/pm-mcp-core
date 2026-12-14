@@ -1752,6 +1752,7 @@ class GitLabCiProviderTest {
 
         assertAll("the group project list",
                 () -> assertTrue(result.isOk(), "the group read answers with a value"),
+                () -> assertTrue(result.complete(), "a whole group result is complete"),
                 () -> assertEquals(List.of(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "one"),
                                 new RepositoryRef(FORGE, WEB_ORIGIN, "acme/sub", "two")), result.value().repositories(),
                         "the group path is split into owner and name"),
@@ -1769,6 +1770,7 @@ class GitLabCiProviderTest {
 
         assertAll("the invisible group",
                 () -> assertTrue(result.isOk(), "an invisible group is no error"),
+                () -> assertFalse(result.complete(), "an invisible group result is false"),
                 () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
                         "a group out of sight is not_visible"),
                 () -> assertTrue(result.value().repositories().isEmpty(), "no project is claimed for it"));
@@ -1901,6 +1903,7 @@ class GitLabCiProviderTest {
 
         assertAll("the group search",
                 () -> assertTrue(result.isOk(), "the search answers with a value"),
+                () -> assertTrue(result.complete(), "a whole search result is complete"),
                 () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "tool"),
                         result.value().matches().getFirst().repository(), "the match names its repository"),
                 () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
@@ -1947,8 +1950,10 @@ class GitLabCiProviderTest {
 
         Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle");
 
-        assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
-                "a search cut by the page bound is page_cap");
+        assertAll("the cut group search",
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a search cut by the page bound is page_cap"),
+                () -> assertFalse(result.complete(), "a cut search result is incomplete"));
     }
 
     @Test

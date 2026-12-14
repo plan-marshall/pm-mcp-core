@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param outcome  the outcome
  * @param value    the value for {@link Outcome#OK}; {@code null} otherwise
- * @param complete for reads of a collection: whether every page was read; {@code true} otherwise
+ * @param complete whether the read is complete; mirrors the value's completeness when the value carries one
  * @param resetAt  for {@link Outcome#RATE_LIMITED}: when the operation may be re-issued; {@code null} otherwise
  * @param detail   the detail of a non-OK outcome: the provider's own message where it gave one, otherwise the
  *                 failing step; the client adds no token, no credential and no request body. A provider message
@@ -88,9 +88,9 @@ String detail) {
 
     /**
      * @param value    the value
-     * @param complete whether every page was read
+     * @param complete whether the read is complete; mirrors the value's own completeness when it carries one
      * @param <V>      the value type
-     * @return an OK result of a collection read
+     * @return an OK result carrying the given completeness
      */
     public static <V> Result<V> ok(V value, boolean complete) {
         return new Result<>(Outcome.OK, Objects.requireNonNull(value, "value"), complete, null, "");

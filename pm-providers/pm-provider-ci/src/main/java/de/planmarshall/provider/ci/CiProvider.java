@@ -68,7 +68,8 @@ import de.planmarshall.provider.http.Result;
  * another origin, and a target that is not the operation's kind, before anything is sent. Each of the four answers the
  * {@link CheckRuns.Completeness completeness of the read}, so a list the page bound, the provider's cap or the
  * credential's visibility shortened is never presented as the whole population (the module ADR
- * {@code provider-ci/023}).
+ * {@code provider-ci/023}). Whenever a read's value carries its own completeness (whether
+ * {@link CheckRuns.Completeness} or a {@code complete()} flag), {@link Result#complete()} mirrors that completeness.
  *
  * The closed list of the operations, with the owner of every name the specification names and this contract does not
  * carry yet, is the table of the module's developer guide ({@code provider-ci.adoc} § The Closed List of the CI
@@ -225,8 +226,9 @@ public interface CiProvider {
      * GitHub always attempts the check-run read first. A credential the forge refuses for the Checks API (a
      * fine-grained personal access token cannot call it) gets what the credential can see - the commit statuses and the
      * check suites - and the answer is {@link CheckRuns.Completeness#INCOMPLETE} with its cause. An incomplete read is
-     * never green, however green the checks it did see: {@link CheckRuns#green()} answers {@code false} for it. A page
-     * cap is incomplete too, never complete.
+     * never green, however green the checks it did see: {@link CheckRuns#green()} answers {@code false} for it, and
+     * answers {@code false} for an empty complete list too while {@link CheckRuns#hasChecks()} tells whether any check
+     * was seen. A page cap is incomplete too, never complete.
      * <p>
      * A response that lacks a required member is {@link Result.Outcome#FAILED}, never a defaulted value. A reference on
      * another origin or of another forge, and a blank commit, are {@link Result.Outcome#REJECTED} before anything is

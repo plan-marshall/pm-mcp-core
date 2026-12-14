@@ -30,7 +30,10 @@ bounds as values of the same closed type: `PAGE_CAP` (the server's compiled page
 provider's cap on results, its `incomplete_results` flag, or a file it returns no content for) and `NOT_VISIBLE`
 (repositories the credential cannot see). `INCOMPLETE` keeps its meaning for a read whose cause the type does not
 classify — the check read's credential refusal names its cause in the record. `Completeness.complete()` is the one
-accessor a consumer asks, and only `COMPLETE` answers `true`.
+accessor a consumer asks, and only `COMPLETE` answers `true`. Whenever an operation returns a value that carries its own
+completeness (whether `CheckRuns.Completeness` or a `complete()` flag), `Result.complete()` mirrors that value's
+completeness via `Result.ok(value, complete)`, so a cut read never carries `Result.complete() == true` beside a cut
+value.
 
 `PullRequest.PathCompleteness` stays untouched: it answers the changed-path list of one pull request, a fact of a
 different read, and the two are never converted into each other. No third completeness type is introduced.

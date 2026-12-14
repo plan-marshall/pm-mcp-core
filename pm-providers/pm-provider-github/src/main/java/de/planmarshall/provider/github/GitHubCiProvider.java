@@ -559,7 +559,8 @@ public final class GitHubCiProvider implements CiProvider {
             }
             repositories.add(Objects.requireNonNull(repository.value()));
         }
-        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+        var result = new OrganisationRepositories(repositories, page.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -590,7 +591,8 @@ public final class GitHubCiProvider implements CiProvider {
             }
             matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
         }
-        return Result.ok(new CodeSearch(matches, answer.completeness()));
+        var result = new CodeSearch(matches, answer.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override

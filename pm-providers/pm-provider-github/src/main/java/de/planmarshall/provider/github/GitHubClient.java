@@ -506,14 +506,15 @@ public final class GitHubClient {
                             .flatMap(GitHubClient::count).filter(held -> held == number).isPresent());
             if (member) {
                 // the entry is found, but a page that has a successor was not read to the queue's end
-                return Result.ok(QueueMembership.queued(!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)));
+                boolean complete = !Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE);
+                return Result.ok(QueueMembership.queued(complete), complete);
             }
             if (!Json.bool(connection, PAGE_INFO, HAS_NEXT_PAGE)) {
                 return Result.ok(QueueMembership.absent(true));
             }
             cursor = Json.string(connection, PAGE_INFO, "endCursor").orElse(null);
         }
-        return Result.ok(QueueMembership.absent(false));
+        return Result.ok(QueueMembership.absent(false), false);
     }
 
     /** The provider's own reason in an error body: {@code message} (GitHub) or {@code error}. */
@@ -827,8 +828,9 @@ public final class GitHubClient {
             }
             checks.addAll(Objects.requireNonNull(pageChecks.value()));
         }
-        return Result.ok(pages.complete() ? CheckRuns.complete(checks)
-                : CheckRuns.incomplete(checks, "the check-run read reached its page cap"));
+        CheckRuns runs = pages.complete() ? CheckRuns.complete(checks)
+                : CheckRuns.incomplete(checks, "the check-run read reached its page cap");
+        return Result.ok(runs, runs.completeness().complete());
     }
 
     private static Result<List<CheckRuns.Check>> checkRunPage(String page) {
@@ -877,8 +879,9 @@ public final class GitHubClient {
                 || (suites.status() != 403 && suites.status() != 404)) {
             return Result.failed(suites);
         }
-        return Result.ok(CheckRuns.incomplete(checks,
-                "the credential cannot read the check runs of the commit; read the commit statuses and check suites"));
+        CheckRuns runs = CheckRuns.incomplete(checks,
+                "the credential cannot read the check runs of the commit; read the commit statuses and check suites");
+        return Result.ok(runs, runs.completeness().complete());
     }
 
     private static Result<List<CheckRuns.Check>> commitStatusChecks(Object json) {
@@ -1153,7 +1156,7 @@ public final class GitHubClient {
         if (pages.pages().isEmpty()) {
             Response failed = pages.last();
             return failed.outcome() == Response.Outcome.HTTP_ERROR && (failed.status() == 404 || failed.status() == 403)
-                    ? Result.ok(new OrganisationRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE))
+                    ? Result.ok(new OrganisationRead(List.of(), CheckRuns.Completeness.NOT_VISIBLE), false)
                     : Result.failed(failed);
         }
         if (!pages.last().isOk()) {
@@ -1166,9 +1169,11 @@ public final class GitHubClient {
         List<RepositorySlug> repositories = Objects.requireNonNull(read.value());
         Result<CheckRuns.Completeness> completeness = organisationCompleteness(organisation, pages.complete(),
                 repositories.size());
-        return completeness.isOk()
-                ? Result.ok(new OrganisationRead(repositories, completeness.value()))
-                : completeness.asFailure();
+        if (!completeness.isOk()) {
+            return completeness.asFailure();
+        }
+        CheckRuns.Completeness value = Objects.requireNonNull(completeness.value());
+        return Result.ok(new OrganisationRead(repositories, value), value.complete());
     }
 
     /**
@@ -1278,11 +1283,13 @@ public final class GitHubClient {
             hits.addAll(answer.hits());
             Optional<URI> next = Optional.ofNullable(response.next());
             if (next.isEmpty()) {
-                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+                CheckRuns.Completeness completeness = searchCompleteness(flagged, capped, totalCount, hits.size());
+                return Result.ok(new SearchAnswer(hits, completeness), completeness.complete());
             }
             if (page >= MAX_SEARCH_PAGES || !http.endpoint().sameOrigin(next.get())) {
                 capped = true;
-                return Result.ok(new SearchAnswer(hits, searchCompleteness(flagged, capped, totalCount, hits.size())));
+                CheckRuns.Completeness completeness = searchCompleteness(flagged, capped, totalCount, hits.size());
+                return Result.ok(new SearchAnswer(hits, completeness), completeness.complete());
             }
             response = http.getWithHeaders(next.get().toString(), TEXT_MATCH_HEADERS).response();
         }

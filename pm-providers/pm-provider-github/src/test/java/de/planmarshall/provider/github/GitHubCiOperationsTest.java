@@ -203,9 +203,28 @@ class GitHubCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the complete check read",
                 () -> assertTrue(result.isOk(), "the check read is an OK result"),
+                () -> assertTrue(result.complete(), "a complete check result is complete"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(), "the read is complete"),
+                () -> assertTrue(runs.hasChecks(), "the passing read saw checks"),
                 () -> assertTrue(runs.green(), "a complete passing read is green"),
                 () -> assertEquals(2, runs.checks().size(), "every check of the commit is read"));
+    }
+
+    @Test
+    @DisplayName("checks reports a complete empty check-run list as not green")
+    void checksEmptyIsNotGreen() {
+        on("GET", COMMIT_PATH + "/check-runs?filter=latest&per_page=100", json(checksBody()));
+
+        Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
+
+        CheckRuns runs = result.value();
+        assertAll("the empty check read",
+                () -> assertTrue(result.isOk(), "an empty check read is an OK result"),
+                () -> assertTrue(result.complete(), "an empty check result is complete"),
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, runs.completeness(),
+                        "the empty check read is complete"),
+                () -> assertFalse(runs.hasChecks(), "an empty check read saw no checks"),
+                () -> assertFalse(runs.green(), "an empty check read is never green"));
     }
 
     @Test
@@ -223,6 +242,7 @@ class GitHubCiOperationsTest {
         CheckRuns runs = result.value();
         assertAll("the refused check-run read",
                 () -> assertTrue(result.isOk(), "the fallback read answers OK"),
+                () -> assertFalse(result.complete(), "an incomplete check result is false"),
                 () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, runs.completeness(), "the read is incomplete"),
                 () -> assertFalse(runs.green(), "an all-green incomplete read is never green"),
                 () -> assertEquals("ci/build", runs.checks().getFirst().name(), "the commit status is a check"));
@@ -239,6 +259,7 @@ class GitHubCiOperationsTest {
         Result<CheckRuns> result = provider.checks(REPOSITORY, SHA);
 
         assertAll("the cut check read",
+                () -> assertFalse(result.complete(), "a cut check result is incomplete"),
                 () -> assertEquals(CheckRuns.Completeness.INCOMPLETE, result.value().completeness(),
                         "a page cap is incomplete"),
                 () -> assertFalse(result.value().green(), "a cut read is never green"));

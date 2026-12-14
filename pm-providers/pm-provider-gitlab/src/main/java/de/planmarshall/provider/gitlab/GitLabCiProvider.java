@@ -345,11 +345,12 @@ public final class GitLabCiProvider implements CiProvider {
         if (!membership.isOk()) {
             // a 404 can mean an unavailable route or a hidden project: the absence is not complete
             return membership.outcome() == Result.Outcome.NOT_FOUND
-                    ? Result.ok(QueueMembership.absent(false)) : membership.asFailure();
+                    ? Result.ok(QueueMembership.absent(false), false) : membership.asFailure();
         }
         boolean queued = Boolean.TRUE.equals(membership.value());
-        return Result.ok(queued ? QueueMembership.queued(membership.complete())
-                : QueueMembership.absent(membership.complete()));
+        QueueMembership value = queued ? QueueMembership.queued(membership.complete())
+                : QueueMembership.absent(membership.complete());
+        return Result.ok(value, value.complete());
     }
 
     @Override
@@ -515,7 +516,8 @@ public final class GitLabCiProvider implements CiProvider {
             }
             repositories.add(repository.get());
         }
-        return Result.ok(new OrganisationRepositories(repositories, page.completeness()));
+        var result = new OrganisationRepositories(repositories, page.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
@@ -549,7 +551,8 @@ public final class GitLabCiProvider implements CiProvider {
             }
             matches.add(new CodeSearchMatch(Objects.requireNonNull(repository.value()), hit.path(), hit.excerpt()));
         }
-        return Result.ok(new CodeSearch(matches, answer.completeness()));
+        var result = new CodeSearch(matches, answer.completeness());
+        return Result.ok(result, result.completeness().complete());
     }
 
     @Override
