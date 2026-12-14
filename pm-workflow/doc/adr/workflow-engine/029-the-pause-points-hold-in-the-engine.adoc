@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Accepted. It is amended by ADR workflow-engine/030, which replaces the `finalize.merge` span with the explicit
+non-waiting set.
 
 == Date
 

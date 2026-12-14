@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.HarnessProfile;
@@ -44,6 +45,9 @@ final class ModelFixtures {
     static final String VERSION = "1.42";
     static final String QUEUE_TASK = "qt-0123456789abcdef";
     static final String DIGEST = "a".repeat(64);
+
+    // static: a drawn digest no test compares across draws; the sha256: form is the contract
+    static final String PROFILE_DIGEST = "sha256:" + "%064x".formatted(Generators.longs().next());
 
     private ModelFixtures() {
     }
@@ -75,7 +79,7 @@ final class ModelFixtures {
         return new HarnessProfile(HARNESS, true, true, Set.of("*"), classes,
                 Map.of(MODEL, List.of("medium", "high")),
                 Map.of("frontier", "acme-frontier", "standard", MODEL, "fast", "acme-fast"),
-                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user");
+                400_000, 3, new HarnessProfile.Resumability(true, 600, true, 604_800), "ask_user", PROFILE_DIGEST);
     }
 
     static RoleArtifact artifact(String name, RoleClass roleClass, RoleForm form) {

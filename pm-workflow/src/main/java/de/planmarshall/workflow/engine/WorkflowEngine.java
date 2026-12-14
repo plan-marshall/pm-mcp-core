@@ -196,11 +196,11 @@ public final class WorkflowEngine {
     private static final String ABORTED_OUTCOME = "aborted";
 
     /**
-     * The states of the merge path of {@code branch-cleanup}, the rebase-to-merge critical section of the finalize
-     * phase (Phase Workflows § Merge Path; Runtime Lifecycle § Pausing and Starting a Plan). A pause at {@code now}
-     * never leaves a merge half done: the plan runs the section to its end and holds when it leaves it.
+     * The merge path's rebase-to-merge critical section (Phase Workflows § Merge Path; Runtime Lifecycle § Pausing and
+     * Starting a Plan), which a pause at {@code now} drains before it holds. It is the explicit non-waiting set of
+     * {@link MergeSection}, not a naming prefix: the section's waits release the merge mutex and so hold at once.
      */
-    private static final String MERGE_SECTION_PREFIX = "finalize.merge";
+    private static final Set<String> MERGE_SECTION = MergeSection.STATES;
 
     /** The states the plan unit declares itself that name no phase: they carry the phase the plan called last. */
     private static final Set<String> PLAN_UNIT_OWN_STATES = Set.of("plan.return", "plan.aborted");
@@ -897,7 +897,7 @@ public final class WorkflowEngine {
 
     /** Whether a state belongs to the rebase-to-merge section of the merge path. */
     private static boolean inMergeSection(String stateId) {
-        return stateId.startsWith(MERGE_SECTION_PREFIX);
+        return MERGE_SECTION.contains(stateId);
     }
 
     private EngineStep resolve(Run run, WorkflowStatus status, StateNode node, StateBehavior.QuestionWait question,

@@ -115,7 +115,7 @@ class PlanArchiveTest {
         @DisplayName("a plan whose status is not terminal is not ended")
         void notEndedPhase() throws Exception {
             var planId = planId();
-            PlanArchiveFixtures.writeStatus(store, planId, "phase-5-execute", "merged");
+            PlanArchiveFixtures.writeStatus(store, planId, "phase-5-execute", null);
 
             assertAll("a running plan",
                     () -> assertEquals(new PlanArchive.Refused(PlanArchive.Refusal.NOT_ENDED), archive(planId),
@@ -187,23 +187,22 @@ class PlanArchiveTest {
         }
 
         @Test
-        @DisplayName("a terminal phase whose outcome is not a JSON string with content is not ended")
+        @DisplayName("a terminal phase whose outcome lies outside the closed list is refused, never archived")
         void outcomeShape() {
             var planId = planId();
 
             assertAll("the outcome's shape",
                     () -> assertTrue(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "completed", "merged")),
-                            "a string outcome must permit the archive"),
+                            "a closed outcome must permit the archive"),
                     () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "completed", null)),
                             "an absent outcome must not"),
                     () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusOf(planId, "phase-5-execute",
-                            "merged")), "a running phase must not"),
-                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "0")),
-                            "a number outcome must not"),
-                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "\"\"")),
-                            "an empty string outcome must not"),
-                    () -> assertFalse(PlanArchive.isEnded(PlanArchiveFixtures.statusWithRawOutcome(planId, "null")),
-                            "the literal null must not"));
+                            null)), "a running phase must not"),
+                    () -> assertTrue(PlanOutcome.of("0").isEmpty(), "a number outcome is no outcome"),
+                    () -> assertTrue(PlanOutcome.of("").isEmpty(), "an empty string is no outcome"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> PlanArchiveFixtures.statusOf(planId, "aborted", "merged"),
+                            "an outcome naming another phase is refused"));
         }
 
         @Test

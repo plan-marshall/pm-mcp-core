@@ -238,7 +238,8 @@ class WorkerStartRecordsTest {
                 List.of("read_file"), "claude", "frontier", new EffortValue("high"), RoleForm.FRESH, 1,
                 List.of("skill://pm/role/" + name + "/SKILL.md"), null, 60, null, new RoleArtifact.Questions(0, 0),
                 Map.of());
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         return new EffectiveRole(artifact, "claude", "frontier", new EffortValue("high"), List.of(), "1.0", null,
-                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3);
+                new RoleArtifact.Questions(0, 0), Map.of(), 400_000, 3, "sha256:" + "0".repeat(64));
     }
 }

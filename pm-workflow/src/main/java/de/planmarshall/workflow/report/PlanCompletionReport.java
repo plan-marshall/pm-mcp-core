@@ -63,9 +63,6 @@ public sealed interface PlanCompletionReport
     /** The status of a scope within its directory. */
     String STATUS = "mcp/status.json";
 
-    /** The member of a status that carries the plan's outcome beside the typed set. */
-    String MEMBER_OUTCOME = "outcome";
-
     /** The text a section carries while no reader stands behind its port. */
     String NOT_WIRED = "no reader stands behind the section's port";
 
@@ -138,8 +135,7 @@ public sealed interface PlanCompletionReport
      *         requires the outcome once the phase is terminal), whether or not it is one of the eight this package names
      */
     private static boolean ended(WorkflowStatus status) {
-        return WorkflowStatus.TERMINAL_PHASES.contains(status.phase())
-                && status.retained().containsKey(MEMBER_OUTCOME);
+        return WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) && status.outcome() != null;
     }
 
     /**
@@ -152,8 +148,8 @@ public sealed interface PlanCompletionReport
      *         outcome, and {@code null} where the history states none
      */
     private static Outcome outcome(WorkflowStatus status, List<PlanHistoryLine> history) {
-        var retained = status.retained().get(MEMBER_OUTCOME);
-        var value = retained == null ? null : Outcome.Value.of(retained(retained)).orElse(null);
+        var recorded = status.outcome();
+        var value = recorded == null ? null : Outcome.Value.of(recorded.wireName()).orElse(null);
         return new Outcome(value, value == null ? null : reasonFor(history, value.wireName()));
     }
 
@@ -171,12 +167,6 @@ public sealed interface PlanCompletionReport
             }
         }
         return null;
-    }
-
-    /** @return the JSON string a retained member carries, without its quotes */
-    private static String retained(String json) {
-        return json.length() > 2 && json.startsWith("\"") && json.endsWith("\"")
-                ? json.substring(1, json.length() - 1) : json;
     }
 
     /**
