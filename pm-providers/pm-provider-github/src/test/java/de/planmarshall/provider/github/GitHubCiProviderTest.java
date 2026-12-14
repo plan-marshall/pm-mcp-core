@@ -17,7 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,6 +60,7 @@ import de.planmarshall.provider.ci.TokenKind;
 import de.planmarshall.provider.ci.testing.generators.CiGenerators;
 import de.planmarshall.provider.ci.testing.generators.PullRequestFixture;
 import de.planmarshall.provider.ci.testing.generators.PullRequestObservationRows;
+import de.planmarshall.provider.http.Endpoint;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
@@ -138,10 +141,11 @@ class GitHubCiProviderTest {
     private static final String ISSUES_PATH = REPOSITORY_PATH + "/issues/";
 
     private final List<HttpClient> clients = new CopyOnWriteArrayList<>();
+    private final List<InstallationTokens> tokenMinters = new CopyOnWriteArrayList<>();
     /** The answers of the granted reads a test primes, keyed by method and request target. */
     private final Routing granted = new Routing();
     private final ModuleDispatcherElement grantedElement =
-            granted.dispatcher("/", HttpMethodMapper.GET);
+            granted.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST);
     private final AtomicReference<MockResponse> pullResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> filesResponse = new AtomicReference<>();
     private final AtomicReference<MockResponse> repositoryResponse = new AtomicReference<>();
@@ -190,7 +194,7 @@ class GitHubCiProviderTest {
             @Override
             public Optional<MockResponse> handlePost(RecordedRequest request) {
                 if (!GRAPHQL_PATH.equals(request.getUrl().encodedPath())) {
-                    return Optional.empty();
+                    return grantedElement.handlePost(request);
                 }
                 return Optional.ofNullable(graphqlQueue.isEmpty() ? graphqlResponse.get() : graphqlQueue.removeFirst());
             }
@@ -211,6 +215,7 @@ class GitHubCiProviderTest {
     @AfterEach
     void closeClients() {
         clients.forEach(HttpClient::close);
+        tokenMinters.forEach(InstallationTokens::close);
     }
 
     private HttpClient http(MockWebServer server, TokenSource tokens) {
@@ -242,6 +247,26 @@ class GitHubCiProviderTest {
         GitHubClient appClient = new GitHubClient(http(server, () -> Optional.of(APP_JWT)),
                 GitHubClient.GRAPHQL_PATH);
         return GitHubCiProvider.forApp(WEB_ORIGIN, readHttp, appClient, userHttp);
+    }
+
+    private GitHubCiProvider appProviderWithOrgTokens(MockWebServer server, Instant now) {
+        URI baseUri = URI.create("http://" + server.getHostName() + ":" + server.getPort() + "/");
+        Endpoint endpoint = HttpGenerators.endpointAt(baseUri).next();
+        HttpClient readHttp = http(server, () -> Optional.of(INSTALLATION_TOKEN));
+        HttpClient userHttp = http(server, () -> Optional.of(USER_TOKEN));
+        GitHubClient appClient = new GitHubClient(http(server, () -> Optional.of(APP_JWT)),
+                GitHubClient.GRAPHQL_PATH);
+        var minter = new InstallationTokens(endpoint, "Iv23" + Generators.letterStrings(8, 12).next(),
+                () -> TestKeys.PKCS8_PEM, _ -> {}, Clock.fixed(now, ZoneOffset.UTC));
+        tokenMinters.add(minter);
+        return GitHubCiProvider.forApp(WEB_ORIGIN, readHttp, appClient, userHttp, minter);
+    }
+
+    private static RecordedRequest firstRequest(List<RecordedRequest> requests, String method, String targetPrefix) {
+        return requests.stream()
+                .filter(request -> method.equals(request.getMethod())
+                        && request.getTarget().startsWith(targetPrefix))
+                .findFirst().orElseThrow();
     }
 
     private static String authorization(RecordedRequest request) {
@@ -2464,5 +2489,168 @@ class GitHubCiProviderTest {
         assertAll("the group path",
                 () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a GitHub organisation is one name"),
                 () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
+    }
+
+    @Test
+    @DisplayName("forApp mints the organisation token of GRANTED_READ for orgRepos")
+    void appOrgReposUsesOrganisationToken(MockWebServer server) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", ORGANISATION_PATH, Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1, 0)));
+
+        Result<OrganisationRepositories> result = appProviderWithOrgTokens(server, now).orgRepos(GRANT);
+
+        RecordedRequest mint = firstRequest(granted.requests(), "POST", "/app/installations/");
+        Map<?, ?> mintBody = (Map<?, ?>) Json.parse(mint.getBody().utf8()).orElseThrow();
+        RecordedRequest read = firstRequest(granted.requests(), "GET", ORGANISATION_PATH);
+        assertAll("the App organisation repository read",
+                () -> assertTrue(result.isOk(), "the organisation read answers OK"),
+                () -> assertFalse(mintBody.containsKey("repositories"), "the mint request omits repositories"),
+                () -> assertEquals(GitHubOperation.GRANTED_READ.permissions(), mintBody.get("permissions"),
+                        "the mint carries GRANTED_READ permissions"),
+                () -> assertEquals(BEARER + orgToken, authorization(read),
+                        "the read sends the minted organisation token"));
+    }
+
+    @Test
+    @DisplayName("forApp mints the organisation token of GRANTED_READ for codeSearch")
+    void appCodeSearchUsesOrganisationToken(MockWebServer server) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", SEARCH_PATH, Routing.json(200, searchPage(1, false,
+                searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", "needle here"))));
+
+        Result<CodeSearch> result = appProviderWithOrgTokens(server, now).codeSearch(GRANT, "needle");
+
+        RecordedRequest mint = firstRequest(granted.requests(), "POST", "/app/installations/");
+        Map<?, ?> mintBody = (Map<?, ?>) Json.parse(mint.getBody().utf8()).orElseThrow();
+        RecordedRequest read = firstRequest(granted.requests(), "GET", SEARCH_PATH);
+        assertAll("the App code search",
+                () -> assertTrue(result.isOk(), "the code search answers OK"),
+                () -> assertFalse(mintBody.containsKey("repositories"), "the mint request omits repositories"),
+                () -> assertEquals(GitHubOperation.GRANTED_READ.permissions(), mintBody.get("permissions"),
+                        "the mint carries GRANTED_READ permissions"),
+                () -> assertEquals(BEARER + orgToken, authorization(read),
+                        "the search sends the minted organisation token"));
+    }
+
+    @Test
+    @DisplayName("forApp mints the organisation token of GRANTED_READ for repoFile")
+    void appRepoFileUsesOrganisationToken(MockWebServer server) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", CONTENTS_PATH + "/README.md?ref=main",
+                Routing.json(200, "{\"type\":\"file\",\"encoding\":\"base64\",\"sha\":\"abc123\","
+                        + "\"content\":\"aGVsbG8=\\n\"}"));
+
+        Result<RepositoryFile> result = appProviderWithOrgTokens(server, now).repoFile(
+                GrantedTarget.repository(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)),
+                "README.md", "main");
+
+        RecordedRequest mint = firstRequest(granted.requests(), "POST", "/app/installations/");
+        Map<?, ?> mintBody = (Map<?, ?>) Json.parse(mint.getBody().utf8()).orElseThrow();
+        RecordedRequest read = firstRequest(granted.requests(), "GET", CONTENTS_PATH);
+        assertAll("the App file read",
+                () -> assertTrue(result.isOk(), "the repository file read answers OK"),
+                () -> assertFalse(mintBody.containsKey("repositories"), "the mint request omits repositories"),
+                () -> assertEquals(GitHubOperation.GRANTED_READ.permissions(), mintBody.get("permissions"),
+                        "the mint carries GRANTED_READ permissions"),
+                () -> assertEquals(BEARER + orgToken, authorization(read),
+                        "the file read sends the minted organisation token"));
+    }
+
+    @Test
+    @DisplayName("forApp mints the organisation token of LABELS_READ for labels")
+    void appLabelsUsesOrganisationToken(MockWebServer server) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", LABELS_PATH, Routing.json(200, "[{\"name\":\"bug\"}]"));
+
+        Result<RepositoryLabels> result = appProviderWithOrgTokens(server, now).labels(
+                GrantedTarget.repository(new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY)));
+
+        RecordedRequest mint = firstRequest(granted.requests(), "POST", "/app/installations/");
+        Map<?, ?> mintBody = (Map<?, ?>) Json.parse(mint.getBody().utf8()).orElseThrow();
+        RecordedRequest read = firstRequest(granted.requests(), "GET", LABELS_PATH);
+        assertAll("the App labels read",
+                () -> assertTrue(result.isOk(), "the labels read answers OK"),
+                () -> assertFalse(mintBody.containsKey("repositories"), "the mint request omits repositories"),
+                () -> assertEquals(GitHubOperation.LABELS_READ.permissions(), mintBody.get("permissions"),
+                        "the mint carries LABELS_READ permissions"),
+                () -> assertEquals(BEARER + orgToken, authorization(read),
+                        "the labels read sends the minted organisation token"));
+    }
+
+    @Test
+    @DisplayName("forApp refuses granted reads when no organisation installation exists")
+    void appGrantedReadsRefusedWithoutOrgInstallation(MockWebServer server) {
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        String installationPath = "/orgs/" + GRANT_ORGANISATION + "/installation";
+        for (int attempt = 0; attempt < 4; attempt++) {
+            granted.on("GET", installationPath, Routing.json(404, "{\"message\":\"Not Found\"}"));
+        }
+        var provider = appProviderWithOrgTokens(server, now);
+        var repoTarget = GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY));
+
+        assertAll("the App granted reads without org installation",
+                () -> assertEquals(Result.Outcome.REJECTED, provider.orgRepos(GRANT).outcome(),
+                        "orgRepos refuses missing org installation"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.codeSearch(GRANT, "needle").outcome(),
+                        "codeSearch refuses missing org installation"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.repoFile(repoTarget, "README.md", "main")
+                        .outcome(), "repoFile refuses missing org installation"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.labels(repoTarget).outcome(),
+                        "labels refuses missing org installation"),
+                () -> assertTrue(granted.requests().stream().noneMatch(request ->
+                                request.getTarget().startsWith(ORGANISATION_PATH)
+                                        || request.getTarget().startsWith(SEARCH_PATH)
+                                        || request.getTarget().startsWith(CONTENTS_PATH)
+                                        || request.getTarget().startsWith(LABELS_PATH)),
+                        "no granted read falls back to repo token"));
+    }
+
+    @Test
+    @DisplayName("forApp without InstallationTokens refuses every granted read before sending")
+    void appGrantedReadsRefusedWithoutInstallationTokens(MockWebServer server) {
+        var provider = appProvider(server);
+        var repoTarget = GrantedTarget.repository(
+                new RepositoryRef(FORGE, WEB_ORIGIN, GRANT_ORGANISATION, GRANT_REPOSITORY));
+
+        assertAll("the App granted reads without token minter",
+                () -> assertEquals(Result.Outcome.REJECTED, provider.orgRepos(GRANT).outcome(),
+                        "orgRepos refuses App without token minter"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.codeSearch(GRANT, "needle").outcome(),
+                        "codeSearch refuses App without token minter"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.repoFile(repoTarget, "README.md", "main")
+                        .outcome(), "repoFile refuses App without token minter"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.labels(repoTarget).outcome(),
+                        "labels refuses App without token minter"),
+                () -> assertTrue(granted.requests().isEmpty(), "refused reads send no request"));
     }
 }

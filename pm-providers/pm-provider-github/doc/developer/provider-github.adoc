@@ -353,9 +353,11 @@ organisation's installation read-only. A single-repository grant keeps `Installa
 repository, GitHubOperation.GRANTED_READ)`, whose request names exactly `repositories: [one]`. The label read mints
 `GitHubOperation.LABELS_READ` instead — `issues: read` beside `metadata: read` — because GitHub answers the labels of a
 private repository only for a token that carries the Issues permission; the App's permission list already names
-`issues: write`, so no new App permission is asked for. The provider itself never mints: `GitHubCiProvider.forApp`
-receives the HTTP base the assembly authenticated, and choosing the operation class per read is part of that wiring
-(owed outside, `plan-marshall-mcp`).
+`issues: write`, so no new App permission is asked for. For an App credential (`GitHubCiProvider.forApp`), the four
+granted reads (`ci.org-repos`, `ci.code-search`, `ci.repo-file` with `GRANTED_READ`, and `ci.labels` with
+`LABELS_READ`) resolve the organisation's installation through `appClient` (`GET /orgs/{org}/installation`), take
+their token through `InstallationTokens.organisationTokenSource`, and refuse a read whose organisation has no
+installation rather than falling back to a repository token. A user-token provider (`forToken`) keeps its own token.
 
 == Extending the Client
 

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -130,6 +131,12 @@ public final class GitHubCiProvider implements CiProvider {
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT));
 
+    private record GrantedClientKey(String organisation, GitHubOperation operation) {
+    }
+
+    private record GrantedTokenClient(TokenSource tokens, GitHubClient client) {
+    }
+
     private final String origin;
     private final HttpClient http;
     private final GitHubClient client;
@@ -139,15 +146,21 @@ public final class GitHubCiProvider implements CiProvider {
     private final GitHubClient appClient;
     @Nullable
     private final HttpClient userHttp;
+    @Nullable
+    private final InstallationTokens installationTokens;
+    private final Map<String, Long> organisationInstallations = new ConcurrentHashMap<>();
+    private final Map<GrantedClientKey, GrantedTokenClient> grantedClients = new ConcurrentHashMap<>();
 
     private GitHubCiProvider(String origin, HttpClient http, GitHubClient client, @Nullable TokenSource tokens,
-            @Nullable GitHubClient appClient, @Nullable HttpClient userHttp) {
+            @Nullable GitHubClient appClient, @Nullable HttpClient userHttp,
+            @Nullable InstallationTokens installationTokens) {
         this.origin = RepositoryRef.normaliseOrigin(Objects.requireNonNull(origin, "origin"));
         this.http = Objects.requireNonNull(http, "http");
         this.client = Objects.requireNonNull(client, "client");
         this.tokens = tokens;
         this.appClient = appClient;
         this.userHttp = userHttp;
+        this.installationTokens = installationTokens;
     }
 
     /**
@@ -161,12 +174,13 @@ public final class GitHubCiProvider implements CiProvider {
      */
     public static GitHubCiProvider forToken(String origin, HttpClient http, TokenSource tokens) {
         return new GitHubCiProvider(origin, http, new GitHubClient(http, GitHubClient.GRAPHQL_PATH),
-                Objects.requireNonNull(tokens, "tokens"), null, null);
+                Objects.requireNonNull(tokens, "tokens"), null, null, null);
     }
 
     /**
      * A provider acting as a GitHub App: the App JWT for its own identity and the user access token for the
-     * operator's login and for every write.
+     * operator's login and for every write. Without {@link InstallationTokens}, granted reads are refused rather than
+     * served by the repository installation token.
      *
      * @param origin    the forge's web origin the provider is bound to
      * @param http      the HTTP base on the API origin, authenticated with an installation token for the reads
@@ -176,8 +190,25 @@ public final class GitHubCiProvider implements CiProvider {
      * @throws IllegalArgumentException if the origin is not an https origin without a path
      */
     public static GitHubCiProvider forApp(String origin, HttpClient http, GitHubClient appClient, HttpClient userHttp) {
+        return forApp(origin, http, appClient, userHttp, null);
+    }
+
+    /**
+     * A provider acting as a GitHub App with an {@link InstallationTokens} minter for organisation-scoped granted
+     * reads, the App JWT for installation lookups and its own identity, and the user access token for writes.
+     *
+     * @param origin             the forge's web origin the provider is bound to
+     * @param http               the HTTP base on the API origin, authenticated with a repository installation token
+     * @param appClient          the GitHub client on the App-JWT-authenticated API
+     * @param userHttp           the HTTP base authenticated with the user access token
+     * @param installationTokens minter for organisation-scoped tokens of granted reads, or {@code null} when none
+     * @return the provider
+     * @throws IllegalArgumentException if the origin is not an https origin without a path
+     */
+    public static GitHubCiProvider forApp(String origin, HttpClient http, GitHubClient appClient, HttpClient userHttp,
+            @Nullable InstallationTokens installationTokens) {
         return new GitHubCiProvider(origin, http, new GitHubClient(http, GitHubClient.GRAPHQL_PATH), null,
-                appClient, userHttp);
+                appClient, userHttp, installationTokens);
     }
 
     @Override
@@ -546,7 +577,12 @@ public final class GitHubCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient.OrganisationRead> read = client.organisationRepositories(organisation);
+        Result<GitHubClient> readClient = grantedClient(organisation, GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        Result<GitHubClient.OrganisationRead> read = Objects.requireNonNull(readClient.value())
+                .organisationRepositories(organisation);
         if (!read.isOk()) {
             return read.asFailure();
         }
@@ -578,7 +614,12 @@ public final class GitHubCiProvider implements CiProvider {
         }
         // the organisation qualifier is the provider's, so the search cannot leave the granted target
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient.SearchAnswer> read = client.codeSearch(query + " org:" + organisation);
+        Result<GitHubClient> readClient = grantedClient(organisation, GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        Result<GitHubClient.SearchAnswer> read = Objects.requireNonNull(readClient.value())
+                .codeSearch(query + " org:" + organisation);
         if (!read.isOk()) {
             return read.asFailure();
         }
@@ -606,7 +647,12 @@ public final class GitHubCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        return client.repositoryFile(addressed.ownerOrPath(), addressed.name(), path, ref);
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), GitHubOperation.GRANTED_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        return Objects.requireNonNull(readClient.value()).repositoryFile(addressed.ownerOrPath(), addressed.name(),
+                path, ref);
     }
 
     @Override
@@ -616,7 +662,54 @@ public final class GitHubCiProvider implements CiProvider {
             return repository.asFailure();
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        return client.labels(addressed.ownerOrPath(), addressed.name());
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), GitHubOperation.LABELS_READ);
+        if (!readClient.isOk()) {
+            return readClient.asFailure();
+        }
+        return Objects.requireNonNull(readClient.value()).labels(addressed.ownerOrPath(), addressed.name());
+    }
+
+    private Result<GitHubClient> grantedClient(String organisation, GitHubOperation operation) {
+        if (appClient == null) {
+            return Result.ok(client);
+        }
+        if (installationTokens == null) {
+            return Result.of(Result.Outcome.REJECTED, "the App has no organisation installation");
+        }
+        GrantedTokenClient cached = grantedClients.get(new GrantedClientKey(organisation, operation));
+        if (cached == null) {
+            Result<Long> installationId = organisationInstallationId(organisation);
+            if (!installationId.isOk()) {
+                return installationId.asFailure();
+            }
+            long id = Objects.requireNonNull(installationId.value());
+            cached = grantedClients.computeIfAbsent(new GrantedClientKey(organisation, operation), _ -> {
+                TokenSource orgTokens = installationTokens.organisationTokenSource(id, operation);
+                var scopedHttp = new HttpClient(http.endpoint(), orgTokens, InstallationTokens.HEADERS);
+                return new GrantedTokenClient(orgTokens, new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
+            });
+        }
+        if (cached.tokens().token().isEmpty()) {
+            return Result.of(Result.Outcome.AUTH_FAILED, "no organisation installation token could be minted");
+        }
+        return Result.ok(cached.client());
+    }
+
+    private Result<Long> organisationInstallationId(String organisation) {
+        Long cached = organisationInstallations.get(organisation);
+        if (cached != null) {
+            return Result.ok(cached);
+        }
+        Result<Long> lookup = Objects.requireNonNull(appClient).organisationInstallationId(organisation);
+        if (lookup.isOk()) {
+            long id = Objects.requireNonNull(lookup.value());
+            organisationInstallations.putIfAbsent(organisation, id);
+            return Result.ok(id);
+        }
+        if (lookup.outcome() == Result.Outcome.NOT_FOUND) {
+            return Result.of(Result.Outcome.REJECTED, "the App has no installation for the organisation");
+        }
+        return lookup.asFailure();
     }
 
     /**

@@ -652,6 +652,35 @@ public final class GitHubClient {
     }
 
     /**
+     * Reads the installation id of the App on an organisation ({@code GET /orgs/{org}/installation}); the client must
+     * be authenticated with the App JWT.
+     *
+     * @param organisation the organisation login
+     * @return the installation id, or {@code NOT_FOUND} when the App has no installation for that organisation
+     */
+    public Result<Long> organisationInstallationId(String organisation) {
+        Response response = http.get("orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
+                + "/installation");
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        Optional<String> id = Json.string(Json.parseOrNull(response.body()).orElse(null), "id")
+                .filter(value -> !value.isBlank());
+        if (id.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED, "the installation response carries no id");
+        }
+        try {
+            long parsed = Long.parseLong(id.get());
+            if (parsed <= 0) {
+                return Result.of(Result.Outcome.FAILED, "the installation response carries an invalid id");
+            }
+            return Result.ok(parsed);
+        } catch (NumberFormatException _) {
+            return Result.of(Result.Outcome.FAILED, "the installation response carries no numeric id");
+        }
+    }
+
+    /**
      * Reads one issue by its number. The token needs the permission set of {@link GitHubOperation#ISSUE_READ}; a
      * public issue of another repository is read without a credential.
      *
