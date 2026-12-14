@@ -12,7 +12,9 @@ link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings
 link:../adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
 link:../adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
-link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005]
+link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
+link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
 == Purpose
@@ -189,6 +191,41 @@ digest, and the call of `DiscoveryJobFacts.write` with the job's recorded output
 (`DiscoveryProcessGuardTest`). The value's shape, the outcome record and the cache key are decided in ADR
 core-discovery/006.
 
+== The Build Map, Its Route Precedence and `derive-verification`
+
+The build map is the team file `.marshall/config/build-map.json`: a domain-keyed inventory `{"<domain>": [{"glob",
+"role", "build_class"}]}` with the roles `production`, `test` and `config` and the closed build classes `compile`,
+`module-tests`, `verify` and `none` (Domain Extensions § Build Map & Deterministic `derive-verification`).
+
+* `BuildMapReader.read(projectRoot, file)` reads the file through `ConfinedFiles.readBounded` (at most 1 MiB) and the
+  bounded `JsonTreeReader`, and validates it against `config-build-map.schema.json` by hand: the two document members,
+  `format_version` const `1`, the domain-key pattern, the three entry members and both closed vocabularies. It answers a
+  `Reading`: a `BuildMap`, or a `BuildMapRefusal` whose code is `build_map_unseeded` for an absent file and
+  `build_map_invalid` for a document that breaks the schema (ADR core-discovery/007). The refusal is a value, and this
+  package never degrades an absent map to an empty one.
+* `BuildMap` holds the entries per domain in the document's order, and `BuildMapEntry` is one `BuildMapRoute` stamped
+  with its `BuildClass`, so the glob dialect and the class vocabulary are not restated.
+* `RoutePrecedence(map).classify(path)` applies one rule across every domain: the longest glob string wins, equal lengths
+  break by the glob string's alphabetical order, and two entries of the identical glob break by the domain key's order.
+  The longest-then-alphabetical half is `RoutePrecedenceRule` of `core.domain`, the same rule Axis B applies within one
+  build system; this package never copies it. A path no route claims is unclaimed, and the outline gate then classifies
+  it `unknown` (ADR core-discovery/008).
+* `OwningModule.of(moduleRoots, attribution).owner(path)` is one longest-prefix lookup over the union of the module roots
+  the crawl found and the surviving claims of `PathAttributionMerge`, a module root winning a tie of equal prefixes and
+  the segment boundary of the attribution table applying. It answers an owner or nothing, never a guess.
+* `DeriveVerification.derive(reading, owningModule, paths, widenedDomains, validatingVerbs)` turns a list of worktree
+  paths — a task's declared paths plus its `target_files`, as one list — into a `VerificationPlan`: the canonical build
+  verbs of the claiming entry's build class (`compile`; `test-compile` and `module-tests`; `verify`), and for a `none`
+  entry the validating verbs of its domain as whole-tree commands. A Failsafe path routes to `verify` through its own
+  entry's build class, so neither this class nor Axis B holds a Failsafe rule. A path no route claims, and a `none` path
+  whose domain declares no validating verb, is listed in `unverified`, never passed. The plan is a returned value, never
+  a stored record.
+
+A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and a
+path with no owning module widens the same way. The command list is deduplicated over the union of the paths, ordered by
+domain, scope, module and verb, and an empty list is no error. The reading's refusal is returned unchanged, so an
+unseeded or invalid map refuses the derivation instead of returning an empty verification set.
+
 == Invariants and Failure Modes
 
 * A malformed descriptor is a diagnostic for its module and never aborts the remaining modules; a malformed reactor
@@ -205,6 +242,12 @@ core-discovery/006.
   `ProcessBuilder`, `Process` or `ProcessHandle`.
 * A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
   refusal; it is never silently skipped.
+* The build map is read fail-closed: an absent or invalid file is a `BuildMapRefusal`, never an empty verification set,
+  and a valid map with an empty `routes` object stays distinguishable from the refusal.
+* `RoutePrecedenceRule` is the one precedence rule: Axis B and `RoutePrecedence` call it, and no class of this package or
+  of `core.domain` restates its comparison.
+* `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
+  job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
 
 == Extending the Crawl
 
@@ -212,6 +255,18 @@ A new build system is one parser that returns its declared facts and one branch 
 them under its build-system value. The build-system values are the closed `build_systems` enumeration of the schema. A
 new file-tree module is a scan class beside `DocumentationScan`; it issues no child process and reports its own
 diagnostics through the crawl.
+
+== Testing
+
+* `BuildMapReaderTest` — a valid map and each refusal: an absent file, malformed JSON, another format version, an
+  unknown document or entry member, an inadmissible domain key, an unknown role or class, a recursive or blank glob and a
+  directory in the file's place, each with its closed code.
+* `RoutePrecedenceTest` — the longest glob across domains, the alphabetical tie of equal lengths, the domain break of an
+  identical glob, a bare basename against the longer path-bearing route it matches, the invariance under every permutation
+  of domains and entries, and an unclaimed path; plus the shared `RoutePrecedenceRule` as Axis B applies it.
+* `DeriveVerificationTest` — a production, a test, a configuration, a Failsafe and a `none` path, an unverifiable `none`
+  path and an unclaimed path, the owning-module union with its tie and segment boundary, the widening of a build system
+  whose job could not run, the union of two path lists, an empty list, and an absent map as the reader's own refusal.
 
 == Related Documentation
 

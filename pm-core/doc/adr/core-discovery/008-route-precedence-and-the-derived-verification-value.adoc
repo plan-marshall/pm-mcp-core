@@ -1,0 +1,73 @@
+= ADR core-discovery/008: The route precedence is one rule and the derived verification is a returned value
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+The build map is a domain-keyed inventory of routes, so a path can be claimed by routes of several domains. The
+specification settles the precedence: the longest glob string wins, equal lengths break by the glob's alphabetical
+order, and the result never depends on the order of domains or entries. It also settles the cross-source rule this
+decision has to place: `derive-verification` needs the owning module of a path, and the module is resolved from the union
+of the module roots the crawl found and the path claims Axis D contributed.
+
+Axis B already carried a precedence rule of its own, `DeclarativeBuildSystemAxisB.claimingRoute`: the longest glob within
+one build system, equal lengths by the glob string. A second copy for the cross-domain precedence would have been two
+rules that can drift.
+
+== Decision
+
+**One rule, in `core.domain`.** `RoutePrecedenceRule` states the longest-then-alphabetical rule, and both readers call it:
+`DeclarativeBuildSystemAxisB` within one build system, and `RoutePrecedence` across the domains of the map. Two entries
+that carry the identical glob break by the build-map domain key's alphabetical order, the one break the specification's
+sentence leaves open, so no iteration order decides anything.
+
+**The owning module is one lookup over two sources.** `OwningModule` merges the module roots and the surviving claims of
+`PathAttributionMerge` into one list ordered by prefix length, a module root winning a tie of equal prefixes, and answers
+the owner of a path by the segment-boundary rule of the attribution table. A claim the merge dropped owns nothing.
+
+**The derived verification is a returned value.** `DeriveVerification.derive` takes the build reader's `Reading`, the
+`OwningModule`, the list of paths, the build-map domains whose discovery job could not run and the validating verbs per
+domain, and answers a `VerificationPlan` or the reader's refusal. The plan carries `Command(domain, scope, module, verb)`
+values — the canonical build verb or a domain verb, scoped to the module or to the whole tree — and the paths that derive
+no verification. `DeriveVerification` holds no Failsafe rule: a Failsafe path routes to `verify` through the build class of
+its own route. A `none` path derives no build job and routes to its domain's validating verbs as whole-tree commands; a
+path whose domain declares none is reported unverified, never passed. A build system whose job could not run widens its
+paths to the whole tree through the caller's list of domains, and a path with no owning module widens the same way,
+because a module-scoped command without a module would run nowhere. The command list is deduplicated and ordered by
+domain, scope, module and verb.
+
+== Alternatives Considered
+
+* *Keep the precedence rule in Axis B and copy it in `RoutePrecedence`.* Rejected: the grilling of 2026-12-11 settled
+  that the rule exists once, and two copies can drift while both keep passing their own tests.
+* *Break an identical glob by the order of the domains in the document.* Rejected: the specification forbids an answer
+  that depends on the order of domains or entries.
+* *Store the derived plan.* Rejected: no store exists, and the phases stamp the commands into the task; the specification
+  calls the result a returned value.
+* *Put the owning-module lookup in the path attribution merge.* Rejected: the merge resolves claims to modules, not module
+  roots to owners, and PLAN-AR-08's `which-module` needs the same union without a merge invocation.
+* *Refuse a path with no owning module.* Rejected as the unsafe direction: refusing would let a buildable path pass with no
+  command, while the whole-tree scope builds at least the affected module.
+
+== Consequences
+
+A later change to the precedence edits `RoutePrecedenceRule` alone and both readers follow. The attribution table is an
+input of `OwningModule`, so a plan that changes the merge changes the owning module without touching this class. The
+`none`-path and widening rules live in `DeriveVerification` alone; the phases that call it (PLAN-CL-44) and the assembly
+that wires it (`plan-marshall-mcp`, R24) add no rule of their own. A domain verb is a whole-tree validation, and that
+scoping is stated here because the specification names the verbs but not their scope.
+
+== Source
+
+PLAN-AR-02 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
+Deterministic `derive-verification`] (Route Precedence, Canonical Command Resolution Rules); grilling of 2026-12-11
+(deliverables 3 and 4, operator Q5).

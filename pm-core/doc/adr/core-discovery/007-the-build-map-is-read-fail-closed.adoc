@@ -1,0 +1,66 @@
+= ADR core-discovery/007: The build map is read fail-closed
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+The build map is the team file `.marshall/config/build-map.json`, a domain-keyed inventory of `{glob, role,
+build_class}` routes. The specification states its read fail-closed: an absent file is `build_map_unseeded`, and a
+malformed document, another `format_version` or an entry with an unknown role or class is `build_map_invalid`, never an
+empty verification set (Domain Extensions § Fail-Closed Read Invariant). The schema
+`config-build-map.schema.json` already existed in `core.config`, together with the effective configuration keys, but no
+class read the file.
+
+The reference implementation in `plan-marshall` fails closed on its `build-map read`, while its deriver and
+build-decision readers degrade an absent `build.map` to an empty map. An empty route list and an unseeded map therefore
+read the same in that implementation, which is exactly what the specification calls a deliberate hardening.
+
+== Decision
+
+`BuildMapReader` in `core.discovery` reads the file of a project and answers a `BuildMapReader.Reading`: the
+`BuildMap`, or a `BuildMapRefusal` carrying one of the two closed codes. The refusal is a value, not an exception,
+because the planning phases turn it into the blocking condition `precondition_unmet` whose `facts` name the project
+setup aspect that repairs it.
+
+The read goes through the package's confined, size-bounded read (`ConfinedFiles.readBounded`, at most 1 MiB) and the
+package's bounded JSON tree (`JsonTreeReader`), so a symbolic link that escapes the project root and an oversized
+document are refusals of this read. The document is validated against the closed schema by hand, member by member: the
+two document members, `format_version` const `1`, the domain-key pattern, the three entry members and the closed role and
+build class vocabularies. `BuildMapEntry` reuses `BuildMapRoute` and `BuildClass` rather than restating the glob dialect
+or the class vocabulary. A map whose `routes` object is empty is a valid map that routes nothing to a build, and it is
+distinguishable from a refusal.
+
+== Alternatives Considered
+
+* *Model the refusal as an exception.* Rejected: a missing or broken file is an expected state of a project, and the
+  phases map it to a condition, not to a crash. `DomainDescriptorRefusal` is an exception because a broken compiled-in
+  descriptor is a programming error; a project that has not been seeded is not.
+* *Read the file as `ConfigValueDomain` or through `EffectiveConfigKeys`.* Rejected: those answer the effective key
+  table of the configuration files, not the fail-closed read of one team file, and the reader is specified to live in
+  `core.discovery` beside the module discovery the map is seeded from.
+* *Skip the confinement.* Rejected: the package already reads every document through `ConfinedFiles`, and its
+  `ConfinedFilesTest` fails the build when a class reads a file around it.
+* *Read a partially valid map and report the invalid entries as diagnostics.* Rejected: the specification states the
+  whole document is refused, and a partially applied map would derive verification by rules the project never seeded.
+
+== Consequences
+
+Every consumer of the build map — the outline gate's dry-run, `derive-verification` and the architecture resources —
+handles the refusal and never an empty map in its place, so an unseeded project cannot pass a verification gate. The
+format version stays `1` (R13): a format change replaces it in place. The seeding, write-once and reseed of the file
+belong to the setup state machine (`project-onboarding-unit`) and are not part of this decision.
+
+== Source
+
+PLAN-AR-02 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#build-map[Domain Extensions § Build Map &
+Deterministic `derive-verification`]; schema
+link:../../../src/main/resources/de/planmarshall/core/config/config-build-map.schema.json[`config-build-map.schema.json`].
