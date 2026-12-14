@@ -1,0 +1,46 @@
+= ADR runtime-start/028: The Sweep Lists and Applies One Evidence Pass
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+`pm-operator sweep` lists what the next periodic pass would remove, with its evidence, and `--apply` runs that pass
+at once. Two separate readings could select different candidates, and a listing that names an item the run does not
+remove is a false promise. The quiet-window retirement of `arch-constraint` lessons is a verdict on a lesson, not
+residue, so it must never run in a periodic pass.
+
+== Decision
+
+A step that takes part in the operator's listing implements `ResidueLister`, and its `list` and its `run` share one
+selection: the same rows, the same evidence, the same window. `SweepRun` lists by asking those steps and applies by
+running the same steps; it calls the `QuietWindowRetirement` port once on `--apply` and never on a listing, and it
+measures the machine store through the `MachineStoreSize` port on `--apply`, recording the size with the instant it
+was measured.
+
+A candidate whose evidence changed between the listing and the removal is re-judged by the removal and kept; the
+listing is a measurement of what the pass would do, not a reservation.
+
+== Alternatives Considered
+
+* *A listing over a separate query model*: dropped. It would duplicate every selection rule and drift from the
+  removal.
+* *Removing in the listing and reporting afterwards*: dropped. The specification requires a listing that removes
+  nothing.
+
+== Consequences
+
+* Every residue step has one selection used twice, so a new kind is added once.
+* The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and the
+  kept candidate is counted in the run's report.
+
+== Source
+
+PLAN-CL-29 deliverable 3; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc` § Periodic Sweep;
+`doc/specification/store-schemas/13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps.

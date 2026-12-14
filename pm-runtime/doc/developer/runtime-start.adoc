@@ -1017,6 +1017,39 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
    names the bytes; an absent copy with a present marker means "there was no unit", never "nothing to do".
 10. **Uninstall drops the pair first**: a unit the operator removed must not come back at the next start.
 
+== The Residue Sweeps and the Sweep Run
+
+`SweepStep` declares two kinds of selection. `PENDING_ENTRY_RECORDS` selects from the end of the entry itself
+(`END_EVIDENCE`): the entry's record is gone and its stores are absent, whatever its age. The residue steps of the
+stores and the filesystem select by retention (`RETENTION`): the item's end must be positively evidenced — a closed
+finding, an answered question, a closed decision, a cached screen verdict, a recorded task row, a closed queue task, a
+settled job, a rotated file's checkpoint — and the instant the store recorded that end must be older than the step's
+window. A row whose evidence or instant cannot be read is kept and counted `skipped_no_evidence`; a row with end
+evidence but no recorded instant is never selected. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
+runtime-start/027] records the amendment.
+
+`StoreResidueSweep` implements `WORKSPACE_ROWS` and `ENDED_TASK_AND_JOB_RECORDS`. The workspace rows are the closed
+findings, the answered questions, the closed decisions, the cached screen verdicts and the task rows of
+`workspace/metrics.json`; one store is replaced without the swept rows in one transaction of the workspace scope, and
+every removed row owes one `technical_residue_removed` record. A removed decision's facts snapshot is deleted with it
+when no remaining decision references the digest. The workspace holds no row of a plan, and a plan's metrics store is
+never touched. The ended records are the closed queue task records of the project and the settled job records of the
+workspace and machine scopes; a job record of a plan or epic stays with its archived plan or epic.
+
+`FilesystemResidueSweep` implements `FILESYSTEM_RESIDUE` (daemon store directories of a write-set digest no longer the
+project's and with no recorded live daemon, the job-private directories of ended jobs, the disposable temporary files
+of `.marshall/local/temp/`) and `ROTATED_AUDIT_FILES` (the whole rotated audit files older than
+`audit_rotation.retain_days`, their index entries kept, `0` keeping them). A removal never follows a link: a link in a
+removed directory is unlinked and its target untouched. The daemon-process check is the port `DaemonProcesses`; this
+runtime records no daemon process yet, so `DaemonProcesses.NONE` answers that none is recorded, and the caller wires
+the port when a registry exists.
+
+`SweepRun` is the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs the same
+steps, calls the `QuietWindowRetirement` port once (`arch-constraint` lessons are a verdict, not residue) and measures
+the machine store through `MachineStoreSize` (`DiskUse` answers `unavailable`, never `0`, when the store cannot be
+read). link:../adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028] records
+the one-pass decision.
+
 == Specification Tracing
 
 _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}/01-architecture.adoc#PM-ARCH-10[PM-ARCH-10]
