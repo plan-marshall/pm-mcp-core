@@ -370,36 +370,71 @@ public final class ForgejoClient {
         var paths = new ArrayList<String>();
         Integer total = null;
         for (int page = 1; page <= MAX_PAGES; page++) {
-            ResponseWithHeaders answer = http.getWithHeaders(repositoryOrFail() + "/pulls/" + index + "/files?limit="
-                    + PAGE_SIZE + "&page=" + page);
-            Response response = answer.response();
-            if (!response.isOk()) {
-                return Result.failed(response);
+            Result<FilesPage> read = filesPage(index, page);
+            if (!read.isOk()) {
+                return read.asFailure();
             }
-            if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
-                return Result.of(Result.Outcome.FAILED, "a changed-file page is not a JSON array");
+            FilesPage filesPage = Objects.requireNonNull(read.value());
+            paths.addAll(filesPage.paths());
+            if (filesPage.total() != null) {
+                total = filesPage.total();
             }
-            for (Object entry : entries) {
-                Optional<String> path = Json.string(entry, "filename").filter(value -> !value.isEmpty());
-                if (path.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a changed-file entry carries no file name");
-                }
-                paths.add(path.get());
-            }
-            total = answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(total);
-            Optional<Boolean> hasMore = answer.header(HAS_MORE).map(Boolean::parseBoolean);
             if (total != null && paths.size() >= total) {
                 return Result.ok(new FilesRead(paths, false, total));
             }
-            if (hasMore.isPresent()) {
-                if (!hasMore.get()) {
-                    return Result.ok(new FilesRead(paths, false, total));
-                }
-            } else if (entries.size() < PAGE_SIZE) {
+            if (!filesPage.hasMore()) {
                 return Result.ok(new FilesRead(paths, false, total));
             }
         }
         return Result.ok(new FilesRead(paths, true, total));
+    }
+
+    /**
+     * One page of the changed-file listing, with the paging the forge reported for it.
+     *
+     * @param paths   the page's paths in the forge's order
+     * @param total   the total the forge reported for the list; {@code null} when it reported none
+     * @param hasMore whether another page follows, from {@code X-HasMore}, or from the page's length where the answer
+     *                carries no such header
+     */
+    private record FilesPage(List<String> paths, @Nullable Integer total, boolean hasMore) {
+
+        /**
+         * @param paths   the paths
+         * @param total   the total, or {@code null}
+         * @param hasMore whether another page follows
+         */
+        FilesPage {
+            paths = List.copyOf(paths);
+        }
+    }
+
+    /**
+     * @param index the pull-request index
+     * @param page  the page to read
+     * @return the page; {@code FAILED} when the answer is not a JSON array or an entry carries no file name
+     */
+    private Result<FilesPage> filesPage(int index, int page) {
+        ResponseWithHeaders answer = http.getWithHeaders(repositoryOrFail() + "/pulls/" + index + "/files?limit="
+                + PAGE_SIZE + "&page=" + page);
+        Response response = answer.response();
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "a changed-file page is not a JSON array");
+        }
+        var paths = new ArrayList<String>();
+        for (Object entry : entries) {
+            Optional<String> path = Json.string(entry, "filename").filter(value -> !value.isEmpty());
+            if (path.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a changed-file entry carries no file name");
+            }
+            paths.add(path.get());
+        }
+        boolean hasMore = answer.header(HAS_MORE).map(Boolean::parseBoolean).orElse(entries.size() >= PAGE_SIZE);
+        return Result.ok(new FilesPage(paths,
+                answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(null), hasMore));
     }
 
     /**
