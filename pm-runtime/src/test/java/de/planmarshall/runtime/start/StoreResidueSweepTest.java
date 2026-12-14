@@ -9,6 +9,10 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -568,10 +572,10 @@ class StoreResidueSweepTest {
                     () -> assertTrue(queue.read(taskId).isEmpty(), "the machine queue task is removed"),
                     () -> assertTrue(Files.notExists(store.recordPath(job.jobId())), "the machine job record is removed"),
                     () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
-                            .equals(event.event()) && taskId.equals(event.details().get(AuditEvent.DETAIL_ID))),
+                                    .equals(event.event()) && taskId.equals(event.details().get(AuditEvent.DETAIL_ID))),
                             "one removal record names the queue task"),
                     () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
-                            .equals(event.event()) && job.jobId().value().equals(event.details().get(AuditEvent.DETAIL_ID))),
+                                    .equals(event.event()) && job.jobId().value().equals(event.details().get(AuditEvent.DETAIL_ID))),
                             "one removal record names the job"));
         }
 
@@ -586,9 +590,10 @@ class StoreResidueSweepTest {
             var job = job(JobId.random(JobId.Kind.BUILD),
                     new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
             writeJob(store, job);
-            AuditSink failing = event -> {
-                throw new IllegalStateException("audit sink down");
-            };
+            AuditSink failing = createMock(AuditSink.class);
+            failing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new IllegalStateException("audit sink down"));
+            replay(failing);
             var sweep = new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, failing,
                     Clock.fixed(NOW, ZoneOffset.UTC), retention);
 

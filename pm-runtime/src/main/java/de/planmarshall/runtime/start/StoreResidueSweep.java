@@ -215,6 +215,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 questionsRemovable, decisions, verdicts, verdictsRemovable, metrics);
     }
 
+    @Builder
     private record WorkspaceRowsSelection(List<Candidate> candidates, @Nullable List<Row> findings,
     Set<String> findingsRemovable, @Nullable List<Row> questions, Set<String> questionsRemovable,
     @Nullable DecisionsSelection decisions, @Nullable List<Row> verdicts, Set<String> verdictsRemovable,

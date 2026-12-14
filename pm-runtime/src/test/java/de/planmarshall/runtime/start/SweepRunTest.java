@@ -196,7 +196,7 @@ class SweepRunTest {
 
         assertAll("the one selection pass",
                 () -> assertEquals(Set.of(entryId.value(), jobId.value()), listedIds,
-                        "the listing names the pending directory and the job directory"),
+                        "the listing names the pending and job directories"),
                 () -> assertEquals(listedIds, removedIds, "apply removes exactly the listed ids"),
                 () -> assertTrue(endedReport.contains(jobId.value()) && endedReport.contains("job-private directory"),
                         "the kept job record candidate is counted in the report"),
