@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -138,16 +140,20 @@ class CiOperationValuesTest {
                         "a blank organisation name is refused"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"../secret", "/etc/passwd", "src//a.txt", "src/./a.txt"})
     @DisplayName("a repository file refuses a path outside the repository")
-    void repositoryFileRefusesForeignPaths() {
+    void repositoryFileRefusesForeignPaths(String path) {
+        assertTrue(RepositoryFile.pathRefusal(path).isPresent(), "a foreign path is refused");
+    }
+
+    @Test
+    @DisplayName("a repository file accepts a plain path and names its own")
+    void repositoryFileAcceptsAPlainPath() {
         var unnamedPath = RepositoryFile.builder().path(" ").ref("main").objectId("x").content("")
                 .completeness(CheckRuns.Completeness.COMPLETE);
 
-        assertAll("the path refusal",
-                () -> assertTrue(RepositoryFile.pathRefusal("../secret").isPresent(), "a traversal is refused"),
-                () -> assertTrue(RepositoryFile.pathRefusal("/etc/passwd").isPresent(), "an absolute path is refused"),
-                () -> assertTrue(RepositoryFile.pathRefusal("src//a.txt").isPresent(), "an empty segment is refused"),
+        assertAll("the plain path",
                 () -> assertTrue(RepositoryFile.pathRefusal("src/a.txt").isEmpty(), "a plain path is accepted"),
                 () -> assertThrows(IllegalArgumentException.class, unnamedPath::build,
                         "a repository file names its path"));
@@ -157,9 +163,10 @@ class CiOperationValuesTest {
     @DisplayName("a code-search match names its path")
     void codeSearchMatchNamesItsPath() {
         var repository = repository();
+        String path = Generators.letterStrings(4, 12).next();
 
         assertAll("the code-search match",
-                () -> assertEquals("src/a.txt", new CodeSearchMatch(repository, "src/a.txt", "").path(),
+                () -> assertEquals(path, new CodeSearchMatch(repository, path, "").path(),
                         "the match carries its path"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new CodeSearchMatch(repository, " ", "excerpt"), "a blank path is refused"));
@@ -168,14 +175,19 @@ class CiOperationValuesTest {
     @Test
     @DisplayName("a repository file decodes the forge's base64 content")
     void repositoryFileDecodes() {
-        var read = RepositoryFile.read("src/a.txt", "main", "abc", "base64", "aGVsbG8=\n");
+        String path = Generators.letterStrings(4, 12).next();
+        String ref = Generators.letterStrings(4, 12).next();
+        String objectId = Generators.letterStrings(8, 20).next();
+
+        var read = RepositoryFile.read(path, ref, objectId, "base64", "aGVsbG8=\n");
 
         assertAll("the decoded file",
                 () -> assertTrue(read.isOk(), "a base64 answer is a value"),
                 () -> assertEquals("hello", read.value().content(), "the base64 content is decoded"),
+                () -> assertEquals(path, read.value().path(), "the path the read addressed is carried"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, read.value().completeness(),
                         "a file the forge returned inline is complete"),
-                () -> assertEquals(Optional.empty(), RepositoryFile.readRefusal("src/a.txt", "main"),
+                () -> assertEquals(Optional.empty(), RepositoryFile.readRefusal(path, ref),
                         "a plain path and a ref are accepted"));
     }
 

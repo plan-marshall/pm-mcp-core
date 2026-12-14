@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
@@ -107,6 +108,11 @@ public final class GitLabCiProvider implements CiProvider {
     /** The refusal texts with which GitLab answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
             List.of("sha does not match head", "branch was modified");
+    /**
+     * The qualifiers a granted code search must not carry: the read is restricted to the granted group, and a second
+     * organisation, repository or user qualifier would widen or divert the search.
+     */
+    private static final Pattern FOREIGN_QUALIFIER = Pattern.compile("(?is)(?:^|\\s)(?:org|repo|user):");
     /** The pipeline statuses of a run that has finished, so a cancel of that head leaves it untouched. */
     private static final Set<String> FINISHED_PIPELINE_STATUSES =
             Set.of("success", "failed", "canceled", "skipped");
@@ -521,6 +527,10 @@ public final class GitLabCiProvider implements CiProvider {
         if (query.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
         }
+        Optional<String> qualifier = qualifierRefusal(query);
+        if (qualifier.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, qualifier.get());
+        }
         String group = ((GrantedTarget.Organisation) target).name();
         GitLabClient client = client(null);
         Result<GitLabClient.SearchAnswer> read = client.groupCodeSearch(group, query);
@@ -571,6 +581,19 @@ public final class GitLabCiProvider implements CiProvider {
     private static Optional<String> organisationRefusal(GrantedTarget target) {
         return target instanceof GrantedTarget.Organisation ? Optional.empty()
                 : Optional.of("the read names an organisation, not one repository");
+    }
+
+    /**
+     * The qualifiers a caller's own query must not carry: the read is restricted to the granted group, and a second
+     * organisation, repository or user qualifier would let the search leave it.
+     *
+     * @param query the search text
+     * @return the reason the query is refused; empty when it carries no qualifier
+     */
+    private static Optional<String> qualifierRefusal(String query) {
+        return FOREIGN_QUALIFIER.matcher(query).find()
+                ? Optional.of("the query carries no search qualifier of its own")
+                : Optional.empty();
     }
 
     /**

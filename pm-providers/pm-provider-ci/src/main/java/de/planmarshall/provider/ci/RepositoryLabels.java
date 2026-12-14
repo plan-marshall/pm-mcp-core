@@ -66,6 +66,6 @@ public record RepositoryLabels(List<String> labels, CheckRuns.Completeness compl
             }
         }
         return Result.ok(new RepositoryLabels(labels, pages.complete() ? CheckRuns.Completeness.COMPLETE
-                : CheckRuns.Completeness.PAGE_CAP));
+                : CheckRuns.Completeness.PAGE_CAP), pages.complete());
     }
 }

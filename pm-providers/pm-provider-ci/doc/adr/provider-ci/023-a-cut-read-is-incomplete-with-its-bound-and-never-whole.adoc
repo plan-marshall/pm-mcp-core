@@ -47,8 +47,9 @@ An organisation whose installation is missing is `NOT_VISIBLE`, not an error: th
 provider reads it as the visibility answer it is. GitHub reports the organisation's own repository totals at
 `GET /orgs/{org}`, so an installation that covers only part of the organisation is `NOT_VISIBLE` too: a listed count
 below the reported total is exactly the repositories the credential cannot see, and a totals read the credential cannot
-make — a failed or rate-limited one included — is `NOT_VISIBLE` as well, because the read then cannot show the list to
-be whole. GitHub returns `total_private_repos` to an owner only, so the comparison covers the population the answer
+make is `NOT_VISIBLE` as well, because the read then cannot show the list to be whole. A rate limit is the exception:
+it is its own outcome and keeps the forge's reset instant, so a rate-limited probe fails the read instead of answering
+`not_visible`. GitHub returns `total_private_repos` to an owner only, so the comparison covers the population the answer
 names; that premise is the one assumption this check rests on, and it fails in the safe direction (the read never
 answers `COMPLETE` on a population it could not compare).
 

@@ -1777,12 +1777,15 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("labels reads the label list of the repository")
     void labelsReadsTheList(MockWebServer server) {
-        granted.on("GET", LABELS_PATH, Routing.json(200, "[{\"name\":\"bug\"},{\"name\":\"docs\"}]"));
+        String first = Generators.letterStrings(3, 8).next();
+        String second = Generators.letterStrings(3, 8).next();
+        granted.on("GET", LABELS_PATH,
+                Routing.json(200, "[{\"name\":\"" + first + "\"},{\"name\":\"" + second + "\"}]"));
 
         Result<RepositoryLabels> result = provider(server).labels(GrantedTarget.repository(REPOSITORY));
 
         assertAll("the label list",
-                () -> assertEquals(List.of("bug", "docs"), result.value().labels(),
+                () -> assertEquals(List.of(first, second), result.value().labels(),
                         "the label names are read in order"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
                         "a whole page of labels is complete"));
@@ -1888,8 +1891,9 @@ class GitLabCiProviderTest {
     @Test
     @DisplayName("codeSearch reads the matches of a group with their project")
     void codeSearchReadsTheMatches(MockWebServer server) {
+        String excerpt = Generators.letterStrings(6, 16).next();
         granted.on("GET", GROUP_SEARCH_PATH,
-                Routing.json(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", "needle here") + "]"));
+                Routing.json(200, "[" + searchRow(MATCHED_PROJECT_ID, "src/a.txt", excerpt) + "]"));
         granted.on("GET", "/projects/" + MATCHED_PROJECT_ID,
                 Routing.json(200, "{\"path_with_namespace\":\"acme/tool\"}"));
 
@@ -1899,10 +1903,21 @@ class GitLabCiProviderTest {
                 () -> assertTrue(result.isOk(), "the search answers with a value"),
                 () -> assertEquals(new RepositoryRef(FORGE, WEB_ORIGIN, "acme", "tool"),
                         result.value().matches().getFirst().repository(), "the match names its repository"),
-                () -> assertEquals("needle here", result.value().matches().getFirst().excerpt(),
+                () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
                         "the matched excerpt is carried"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
                         "a whole page of matches is complete"));
+    }
+
+    @Test
+    @DisplayName("codeSearch refuses a query that carries its own qualifier")
+    void codeSearchRefusesAForeignQualifier(MockWebServer server) {
+        Result<CodeSearch> result = provider(server).codeSearch(GRANT, "needle org:other");
+
+        assertAll("the foreign qualifier",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(),
+                        "a query naming another organisation is refused"),
+                () -> assertTrue(granted.requests().isEmpty(), "the refusal sends no request"));
     }
 
     @Test

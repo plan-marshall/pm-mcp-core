@@ -41,37 +41,37 @@ class GitHubOperationTest {
                         "a pull-request comment asks for no issues access"));
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(GitHubOperation.class)
     @DisplayName("maps every operation class to its narrowest permission set")
-    void mapsOperations() {
-        assertAll("the permission set of every operation class",
-                () -> assertEquals(Map.of("pull_requests", "read"), GitHubOperation.REVIEW_THREADS_READ.permissions(),
-                        "reading review threads needs pull_requests:read"),
-                () -> assertEquals(Map.of("pull_requests", "write"),
-                        GitHubOperation.REVIEW_THREAD_RESOLVE.permissions(),
-                        "resolving a thread needs pull_requests:write"),
-                () -> assertEquals(Map.of("issues", "write"), GitHubOperation.ISSUE_COMMENT.permissions(),
-                        "an issue comment needs issues:write"),
-                () -> assertEquals(Map.of("issues", "read"), GitHubOperation.ISSUE_READ.permissions(),
-                        "reading an issue needs issues:read"),
-                () -> assertEquals(Map.of("contents", "write", "pull_requests", "write"),
-                        GitHubOperation.MERGE_QUEUE_ENQUEUE.permissions(),
-                        "enqueueing needs contents and pull_requests write"),
-                () -> assertEquals(Map.of("contents", "read", "pull_requests", "read"),
-                        GitHubOperation.MERGE_QUEUE_READ.permissions(),
-                        "the merge-queue read needs contents and pull_requests read"),
-                () -> assertEquals(Map.of("contents", "write"),
-                        GitHubOperation.MERGE.permissions(),
-                        "merging needs the documented contents write"),
-                () -> assertEquals(Map.of("pull_requests", "read", "contents", "read", "metadata", "read"),
-                        GitHubOperation.PULL_REQUEST_READ.permissions(),
-                        "a pull-request read needs three read permissions"),
-                () -> assertEquals(Map.of("metadata", "read", "contents", "read"),
-                        GitHubOperation.GRANTED_READ.permissions(),
-                        "a granted read needs metadata and contents read"),
-                () -> assertEquals(Map.of("issues", "read", "metadata", "read"),
-                        GitHubOperation.LABELS_READ.permissions(),
-                        "a label read of a private repository needs issues read"));
+    void mapsOperations(GitHubOperation operation) {
+        assertEquals(expectedPermissions(operation), operation.permissions(),
+                "the operation's permission set is the narrowest one");
+    }
+
+    /**
+     * @param operation an operation class
+     * @return the permission set the specification names for it; the switch has no default, so a new constant needs an
+     *         expectation here
+     */
+    private static Map<String, String> expectedPermissions(GitHubOperation operation) {
+        return switch (operation) {
+            case REVIEW_THREADS_READ -> Map.of("pull_requests", "read");
+            case REVIEW_THREAD_RESOLVE -> Map.of("pull_requests", "write");
+            case PULL_REQUEST_COMMENT -> Map.of("pull_requests", "write");
+            case ISSUE_COMMENT -> Map.of("issues", "write");
+            case ISSUE_READ -> Map.of("issues", "read");
+            case MERGE_QUEUE_ENQUEUE -> Map.of("contents", "write", "pull_requests", "write");
+            case MERGE_QUEUE_READ -> Map.of("contents", "read", "pull_requests", "read");
+            case MERGE -> Map.of("contents", "write");
+            case PULL_REQUEST_READ -> Map.of("pull_requests", "read", "contents", "read", "metadata", "read");
+            case CHECKS_READ -> Map.of("checks", "read", "statuses", "read");
+            case PULL_REQUEST_WRITE -> Map.of("pull_requests", "write");
+            case PULL_REQUEST_CLOSE -> Map.of("pull_requests", "write");
+            case RUNS_CANCEL -> Map.of("actions", "write");
+            case GRANTED_READ -> Map.of("metadata", "read", "contents", "read");
+            case LABELS_READ -> Map.of("issues", "read", "metadata", "read");
+        };
     }
 
     @ParameterizedTest

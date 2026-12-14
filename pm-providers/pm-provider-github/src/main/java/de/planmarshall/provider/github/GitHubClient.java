@@ -1118,6 +1118,7 @@ public final class GitHubClient {
      * @param path    the path of the matched file
      * @param excerpt the matched excerpt; empty where the answer carries none
      */
+    @Builder
     public record SearchHit(String owner, String name, String path, String excerpt) {
     }
 
@@ -1268,14 +1269,19 @@ public final class GitHubClient {
         while (response.isOk()) {
             page++;
             Object json = Json.parseOrNull(response.body()).orElse(null);
-            if (!(json instanceof Map<?, ?>)) {
+            if (!(json instanceof Map<?, ?> answer)) {
                 return Result.of(Result.Outcome.FAILED, "a code-search page is no JSON object");
             }
-            flagged = flagged || Json.bool(json, "incomplete_results");
-            if (page == 1) {
-                totalCount = Json.string(json, "total_count").flatMap(GitHubClient::count).orElse(0);
+            Optional<Integer> pageTotal = Json.string(answer, "total_count").flatMap(GitHubClient::count);
+            if (pageTotal.isEmpty() || Json.at(answer, "incomplete_results").isEmpty()
+                    || Json.at(answer, "items").isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a code-search page carries no count, flag or items");
             }
-            Result<List<SearchHit>> pageHits = searchHits(json);
+            flagged = flagged || Json.bool(answer, "incomplete_results");
+            if (page == 1) {
+                totalCount = pageTotal.get();
+            }
+            Result<List<SearchHit>> pageHits = searchHits(answer);
             if (!pageHits.isOk()) {
                 return pageHits.asFailure();
             }

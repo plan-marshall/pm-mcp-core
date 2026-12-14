@@ -2058,8 +2058,10 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("labels reads the label list of the granted repository")
     void labelsReadsTheList(MockWebServer server) {
+        String first = Generators.letterStrings(3, 8).next();
+        String second = Generators.letterStrings(3, 8).next();
         granted.on("GET", LABELS_PATH,
-                Routing.json(200, "[{\"name\":\"bug\"},{\"name\":\"enhancement\"}]"));
+                Routing.json(200, "[{\"name\":\"" + first + "\"},{\"name\":\"" + second + "\"}]"));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<RepositoryLabels> result = provider.labels(GrantedTarget.repository(
@@ -2067,7 +2069,7 @@ class GitHubCiProviderTest {
 
         assertAll("the label list",
                 () -> assertTrue(result.isOk(), "the label read answers with a value"),
-                () -> assertEquals(List.of("bug", "enhancement"), result.value().labels(),
+                () -> assertEquals(List.of(first, second), result.value().labels(),
                         "the label names are read in order"),
                 () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
                         "a whole page of labels is complete"));
@@ -2109,9 +2111,10 @@ class GitHubCiProviderTest {
     @Test
     @DisplayName("codeSearch reports the incomplete-results flag as provider_result_cap")
     void codeSearchIncompleteResults(MockWebServer server) {
+        String excerpt = Generators.letterStrings(6, 16).next();
         granted.on("GET", SEARCH_PATH,
                 Routing.json(200, searchPage(1, true,
-                        searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", "needle here"))));
+                        searchItem(GRANT_ORGANISATION, GRANT_REPOSITORY, "src/a.txt", excerpt))));
         var provider = tokenProvider(server, INSTALLATION_TOKEN);
 
         Result<CodeSearch> result = provider.codeSearch(GRANT, "needle");
@@ -2121,7 +2124,7 @@ class GitHubCiProviderTest {
                 () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP, result.value().completeness(),
                         "the incomplete-results flag is provider_result_cap"),
                 () -> assertEquals(1, result.value().matches().size(), "the match the read saw is returned"),
-                () -> assertEquals("needle here", result.value().matches().getFirst().excerpt(),
+                () -> assertEquals(excerpt, result.value().matches().getFirst().excerpt(),
                         "the matched excerpt is carried"),
                 () -> assertEquals("application/vnd.github.text-match+json",
                         granted.requests().getFirst().getHeaders().get("Accept"),
