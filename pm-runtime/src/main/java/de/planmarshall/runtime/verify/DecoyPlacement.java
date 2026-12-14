@@ -203,8 +203,9 @@ public final class DecoyPlacement implements AutoCloseable {
         var realHome = home.toRealPath();
         refuseManifestInsideHome(manifest, realHome);
         var homeForm = home.toAbsolutePath().normalize();
-        // One placement holds the manifest for its lifetime, so a second placement or a sweep is refused while this one
-        // is live; a process that died releases the lock and its entries are the ones a later sweep recovers.
+        // One placement holds the manifest until its first close() completes, so a second placement or a sweep is
+        // refused while this one is live; a process that died releases the lock and its entries are the ones a later
+        // sweep recovers. A failed close releases the lock and a later close reacquires it to retry.
         var manifestLock = ManifestLock.acquire(manifest);
         var handedOver = false;
         try {
@@ -952,9 +953,9 @@ public final class DecoyPlacement implements AutoCloseable {
     private static final Set<Path> LIVE = ConcurrentHashMap.newKeySet();
 
     /**
-     * The exclusive lock one placement holds on a manifest for its lifetime: a second placement or a sweep over the same
-     * manifest is refused while one is live, and a process that died releases the lock, so a later sweep removes only
-     * what a dead placement left.
+     * The exclusive lock one placement holds on a manifest until its first close() completes: a second placement or a
+     * sweep over the same manifest is refused while one is live, a failed close releases it for the retry to
+     * reacquire, and a process that died releases the lock, so a later sweep removes only what a dead placement left.
      */
     private static final class ManifestLock {
 
