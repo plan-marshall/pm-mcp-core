@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-14: PLAN-AR-13 landed (#896) and reconciled; its leftovers are PLAN-AR-02 deliverable 6 (the Gradle per-project run is a design decision asked at AR-02's outline). RUNNING: PLAN-AR-10 only; one slot free. Staged and admitted: AR-02, AR-03, AR-07, AR-06. After AR-10 lands: AR-09 (needs AR-02 and AR-10), then AR-11; AR-08 needs AR-02, 03, 06, 07. Ledger land pending (rides the land of 2026-12-14). Open: closure and providers copies of standing-rules.md carry the old R22 point 3; AR-11's outline asks how a failed step before SLOT_RELEASE settles; PLAN-CL-04 also rewrites JobSettlement.java; the assembly owes the discovery-job start, the digests and the per-project Gradle run (R24).
+**Resume anchor**: 2026-12-14: land #912 merged (AR-13 reconciled). EMITTED, not yet launched: PLAN-AR-02 (six deliverables; deliverable 6 asks at its outline how the Gradle template runs per project). RUNNING: PLAN-AR-10. Record AR-02 running only on the operator's word. Next free slot: AR-06 (admitted), then AR-03 or AR-07 (one at a time). After AR-10 lands: AR-09, AR-11; AR-08 needs AR-02, 03, 06, 07. Open: closure and providers copies of standing-rules.md carry the old R22 point 3; AR-11's outline asks how a failed step before SLOT_RELEASE settles; PLAN-CL-04 also rewrites JobSettlement.java; the assembly owes the discovery-job start, the digests and the per-project Gradle run (R24).
 **Phase**: orchestrating
 **Archived**: 6 rows in queue/archive/, 6 files in plans/archive/ and 0 charters in workstreams/archive/
 **Running**:
