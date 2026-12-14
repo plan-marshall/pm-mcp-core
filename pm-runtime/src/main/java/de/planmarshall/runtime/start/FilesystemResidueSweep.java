@@ -76,6 +76,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     private static final String JOB_DIRECTORY = "filesystem_residue.job_directory";
     private static final String TEMPORARY = "filesystem_residue.temporary";
     private static final String ROTATED_AUDIT = "rotated_audit_file";
+    private static final String LINKED_PATH = " (a symbolic link in its path)";
 
     private final Name name;
     private final Path base;
@@ -272,7 +273,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
                 if (daemonProcesses.lives(store)) {
                     skipped.add(store.getFileName() + " (a daemon process is recorded)");
                 } else if (linkBelow(root, store).isPresent()) {
-                    skipped.add(store.getFileName() + " (a symbolic link in its path)");
+                    skipped.add(store.getFileName() + LINKED_PATH);
                 } else {
                     removeRecorded(DAEMON_STORE, digest, "write-set digest no longer the project's",
                             () -> removeTree(store), swept);
@@ -296,7 +297,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
                     if (job.endedAt() == null) {
                         skipped.add(job.jobId().value() + " (no recorded instant)");
                     } else if (linkBelow(root, directory).isPresent()) {
-                        skipped.add(job.jobId().value() + " (a symbolic link in its path)");
+                        skipped.add(job.jobId().value() + LINKED_PATH);
                     } else {
                         removeRecorded(JOB_DIRECTORY, job.jobId().value(),
                                 "job settled, ended at " + job.endedAt(), () -> removeTree(directory), swept);
@@ -314,7 +315,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             if (Files.isDirectory(temp, LinkOption.NOFOLLOW_LINKS)) {
                 for (var entry : entries(temp)) {
                     if (linkBelow(root, entry).isPresent()) {
-                        skipped.add(entry.getFileName() + " (a symbolic link in its path)");
+                        skipped.add(entry.getFileName() + LINKED_PATH);
                     } else {
                         removeRecorded(TEMPORARY, entry.getFileName().toString(),
                                 "disposable temporary file of the project", () -> removeTree(entry), swept);
@@ -339,7 +340,7 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
             var fileName = file.getFileName().toString();
             if (fileName.startsWith(AUDIT_PREFIX) && fileName.endsWith(AUDIT_SUFFIX)) {
                 if (linkBelow(logs, file).isPresent()) {
-                    skipped.add(fileName + " (a symbolic link in its path)");
+                    skipped.add(fileName + LINKED_PATH);
                 } else {
                     var checkpoint = checkpoint(file);
                     if (checkpoint == null) {

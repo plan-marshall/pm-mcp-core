@@ -282,7 +282,7 @@ class FilesystemResidueSweepTest {
         @DisplayName("keeps a symbolic-linked rotated file and reads nothing through it")
         void keepsALinkedFile() throws Exception {
             var outside = Files.createDirectories(base.resolve("outside"));
-            var record = AuditRecord.builder()
+            var checkpointRecord = AuditRecord.builder()
                     .eventId(TransactionId
                             .generate(Clock.fixed(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS),
                                     ZoneOffset.UTC))
@@ -292,7 +292,7 @@ class FilesystemResidueSweepTest {
                     .category(AuditRecord.Category.SECURITY)
                     .event(AuditRecord.EVENT_CHECKPOINT).scopeType(AuditRecord.Scope.MACHINE).actor("tester")
                     .outcome(AuditRecord.Outcome.SUCCEEDED).details(Map.of()).build();
-            var recordBytes = AuditCodec.writeRecord(record);
+            var recordBytes = AuditCodec.writeRecord(checkpointRecord);
             var withNewline = Arrays.copyOf(recordBytes, recordBytes.length + 1);
             withNewline[recordBytes.length] = '\n';
             var target = Files.write(outside.resolve("audit-outside.jsonl"), withNewline);

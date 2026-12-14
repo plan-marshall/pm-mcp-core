@@ -94,8 +94,6 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String QUEUE_TASK_ENDED = "ended_records.queue_task";
     private static final String JOB_ENDED = "ended_records.job";
 
-    private static final String PENDING = "pending";
-
     private final Name name;
     private final Path base;
     private final LockManager lockManager;
@@ -162,6 +160,15 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var workspace = JournalScope.workspace(base, projectId);
         var cutoff = at.minus(retention.workspaceRowsDays(), ChronoUnit.DAYS);
         var skipped = new ArrayList<String>();
+        findingsCandidates(workspace, cutoff, skipped, candidates);
+        questionsCandidates(workspace, cutoff, skipped, candidates);
+        decisionsCandidates(workspace, cutoff, skipped, candidates);
+        verdictsCandidates(workspace, cutoff, skipped, candidates);
+        metricsCandidates(workspace, cutoff, candidates);
+    }
+
+    private void findingsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
+            List<Candidate> candidates) {
         var findings = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("finding_id");
             var resolution = fields.string("resolution");
@@ -173,6 +180,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         if (findings != null) {
             addCandidates(findings, FINDING_CLOSED, removable(findings, cutoff), candidates);
         }
+    }
+
+    private void questionsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
+            List<Candidate> candidates) {
         var questions = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var answered = id != null && ANSWERED.equals(fields.string("event"));
@@ -182,6 +193,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         if (questions != null) {
             addCandidates(questions, QUESTION_ANSWERED, removable(questions, cutoff), candidates);
         }
+    }
+
+    private void decisionsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
+            List<Candidate> candidates) {
         var decisions = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> decisionRow(fields,
                 storePath, bytes));
         if (decisions != null) {
@@ -189,6 +204,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             retainReferenced(decisions, decisionIds);
             addCandidates(decisions, DECISION_CLOSED, decisionIds, candidates);
         }
+    }
+
+    private void verdictsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
+            List<Candidate> candidates) {
         var verdicts = jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> {
             var hash = fields.string("sha256");
             return new Row(hash, hash != null, fields.instant("screened_at"),
@@ -197,6 +216,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         if (verdicts != null) {
             addCandidates(verdicts, SCREEN_VERDICT, removable(verdicts, cutoff), candidates);
         }
+    }
+
+    private static void metricsCandidates(JournalScope workspace, Instant cutoff, List<Candidate> candidates) {
         var store = new MetricsStore(workspace);
         try {
             for (var row : store.snapshot().taskRows()) {
