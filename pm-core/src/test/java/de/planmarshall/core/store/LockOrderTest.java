@@ -306,6 +306,23 @@ class LockOrderTest {
                     () -> assertEquals(LockLevel.LEAF, reports.level(),
                             "the report key stands at the leaf level"));
         }
+
+        @Test
+        @DisplayName("the cleanup journal's leaf key is permitted after every other level")
+        void cleanupLeafAfterEveryLevel() {
+            var cleanup = LockKey.cleanup(BASE);
+            var earlierLevels = onePerLevel.stream().filter(key -> key.level() != LockLevel.LEAF).toList();
+
+            assertAll("the cleanup journal's leaf key",
+                    () -> assertAll("every earlier level permits the cleanup leaf",
+                            earlierLevels.stream().map(held -> () -> assertInstanceOf(Permitted.class,
+                                    LockOrder.check(Set.of(held), cleanup),
+                                    "the cleanup leaf is permitted under " + held.level()))),
+                    () -> assertEquals(LockLevel.LEAF, cleanup.level(),
+                            "the cleanup key stands at the leaf level"),
+                    () -> assertViolation(List.of(cleanup), LockKey.auditLog(BASE),
+                            LockOrder.check(Set.of(cleanup), LockKey.auditLog(BASE))));
+        }
     }
 
     @Nested

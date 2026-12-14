@@ -24,6 +24,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
 * the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
   durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
+* the cleanup journal `state/cleanup.jsonl` of the machine scope, its records, codec, id allocation, fold, decisions and
+  kept list, and the recurring-waiver count over the audit log (<<_the_cleanup_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
   its store, and the two lock keys of the machine queue and of an onboarding entry (<<_job_records>>). The runner that
   writes the record and the recovery that reads it live in `runtime.job` and `runtime.start` of `pm-runtime`;
@@ -868,6 +870,83 @@ required lists against the schema file), `ReportKindTest` (the catalogue against
 subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
 concurrent appends, a torn tail, the owed report and its idempotence, the read acts) and `HoldReleasedReportTest` (the
 one source, its origin, and the owed report written once at the next start).
+
+[#_the_cleanup_journal]
+== The Cleanup Journal
+_Requirement: link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+The cleanup of work history is recorded in one append-only journal of the machine scope,
+`<PM_MCP_BASE>/state/cleanup.jsonl`, with its own leaf lock (`LockKey.cleanup`, the OS lock on the sidecar
+`state/cleanup.jsonl.lock` beside it, as the audit and report journals'). A job is a `CleanupEvent` of the six events the
+schema file `cleanup-event.schema.json` declares, which the strict `CleanupEventCodec` writes and reads: `job` (the job
+with its items: kind, id, project, title, outcome, ended at, size, duration and duration source), `decided` (`delete`
+with the unchecked items, `remind` with when it comes back, or `ignore`, with the channel, the device and when),
+`deleted` and `delete_failed` per item (with the reason), and `kept` and `released` per item. A job's state and the kept
+list are the fold of its events; the journal is never rewritten and appends only through `JsonlStoreFile`.
+
+=== Identity
+
+The journal allocates `cln-NNNN` as the number above the highest id it has ever seen, inside the transaction that holds
+the leaf lock, so two concurrent appends allocate two ids. `CleanupJobId` is the one value type of the id, `cln-` and at
+least four digits. A line the codec cannot read contributes no id, and an append is refused while the journal holds one,
+so an id is never reused from a line the journal could not establish.
+
+=== The Fold
+
+`CleanupJournal.fold` derives every job's state from its events: `job` opens the job (`open`); a `remind` decision makes
+it `postponed` with its reminder instant; a `delete` decision starts `deleting` until every checked item has a
+`deleted` or `delete_failed` event, when the job is `done`; an `ignore` decision is `done` at once. The fold carries the
+job's items, its counts per kind, the space it frees (the sum of its item sizes) and the kept list with the job that kept
+each item. A kept item is excluded from the population input of a later job (`Fold.populationInput`); a released item
+leaves the kept list and is due again at the next check.
+
+=== The Decisions
+
+`CleanupDecisions` takes the operator's three acts on a job: delete with the unchecked items (the checked ones are
+deleted, the unchecked kept for good), remind (nothing deleted; the job is postponed with when it comes back) and ignore
+(nothing deleted; every item kept for good). Each act appends one `decided` event with the channel, the device and the
+instant, and one `kept` event per item kept for good. The first decision of a job is the one taken; a later act on a
+decided job answers that first decision unchanged and appends nothing. A decision on a job the journal does not hold is
+refused with `IllegalArgumentException`. `writeKept` writes the kept list whole: an item left out is released with one
+`released` event, an item added is kept with one `kept` event.
+
+=== Recurring Waivers
+
+`RecurringWaivers` counts the `waiver_waived` records of the audit log of the last 90 days: per gate identifier, the
+plans that waived it, and the gates waived in three or more plans. It reads the current `logs/audit.jsonl` and every
+rotated `logs/audit-*.jsonl` file (the audit index excluded), never a plan's store, so a plan the cleanup deleted still
+counts while its audit record is kept. `AuditEvent.waiverWaived` and `AuditEvent.waiverRevoked` type the two mirrored
+operator records; no production code of this repository appends a waiver (the append of the mirror beside each
+`waivers.jsonl` line is owed to the waiver act's route in `plan-marshall-mcp`).
+
+=== Failure Modes
+
+|===
+|Failure |Effect
+
+|An append without the leaf lock
+|`InternalFaultException`; nothing is written.
+
+|A line the codec refuses
+|The fold reports the line with its number; an append is refused until the operator repairs the line, because no job
+id is allocated from a view the journal could not establish.
+
+|A torn tail
+|A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the repair.
+
+|A decision on an unknown job
+|`IllegalArgumentException`; nothing is appended.
+
+|A second decision on a decided job
+|The first decision is returned unchanged; nothing is appended.
+|===
+
+Tested by `CleanupEventCodecTest` (round trip of the six events, the refusals), `CleanupEventSchemaParityTest` (the
+members, required lists, enumerations, patterns and bounds against the schema file), `CleanupJournalTest` (the fold, the
+reload, the state, the counts and size, the kept list, two concurrent appends, the torn tail), `CleanupDecisionsTest`
+(the three acts, the first decision, the kept list and release, the population input, the unknown job),
+`RecurringWaiversTest` (the recurring gate, the window, the rotated files, the count across a store deletion) and
+`LockKeyTest` and `LockOrderTest` (the leaf key and its place in the lock order).
 
 [#_job_records]
 == Job Records

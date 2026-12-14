@@ -310,9 +310,11 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-
 Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime, with its residue kinds —
 the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private directories,
 the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the counts and the
-disk-use measurement) and the cleanup settings the steps read; the cleanup of the first three bullets is not traced
-here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by id, which answers a
-deleted plan by its tombstone — the deletion itself is not built here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
+disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records, codec, fold and
+kept list, the operator's decisions and the recurring-waiver count over the audit log; the cleanup of the first three
+bullets is not traced here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by
+id, which answers a deleted plan by its tombstone — the deletion itself is not built here):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StoreResidueSweep.java[StoreResidueSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/FilesystemResidueSweep.java[FilesystemResidueSweep],
@@ -320,6 +322,13 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[Swe
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupSettings.java[CleanupSettings],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEvent.java[CleanupEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEventCodec.java[CleanupEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJobId.java[CleanupJobId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJournal.java[CleanupJournal],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupDecisions.java[CleanupDecisions],
+link:../pm-core/src/main/java/de/planmarshall/core/store/RecurringWaivers.java[RecurringWaivers],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation]
@@ -329,20 +338,30 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecor
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StoreResidueSweepTest.java[StoreResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/FilesystemResidueSweepTest.java[FilesystemResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/SweepRunTest.java[SweepRunTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DiskUseTest.java[DiskUseTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupJournalTest.java[CleanupJournalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupDecisionsTest.java[CleanupDecisionsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/RecurringWaiversTest.java[RecurringWaiversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LockKeyTest.java[LockKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LockOrderTest.java[LockOrderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
 link:../pm-runtime/doc/developer/runtime-config.adoc#_the_cleanup_settings[Runtime Configuration Developer Guide § The Cleanup Settings],
+link:../pm-core/doc/developer/core-store.adoc#_the_cleanup_journal[Scope Stores Developer Guide § The Cleanup Journal],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
 link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
-link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
+link:../pm-core/doc/adr/core-store/112-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/112]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract

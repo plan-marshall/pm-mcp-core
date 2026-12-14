@@ -282,7 +282,7 @@ Guide, The Report Journal].
 === Cleanup Journal (`<PM_MCP_BASE>/state/cleanup.jsonl`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10: One Cleanup of Work History & Automatic Removal of Residue]_
 
-The jobs of the one cleanup (link:../timeouts/03-retention-harness-config.adoc#cleanup[Timeouts & Budgets Specification, One Cleanup], which owns the check, the decisions, and the deletion) are recorded in one append-only journal of the machine scope with its own leaf lock. A cleanup job is no job of the job runtime: it starts no process and has no job record; it is identified by `job_id` (`cln-NNNN`, store-assigned, never reused). A delete cut by a stop goes on after the next start from the journal.
+The jobs of the one cleanup (link:../timeouts/03-retention-harness-config.adoc#cleanup[Timeouts & Budgets Specification, One Cleanup], which owns the check, the decisions, and the deletion) are recorded in one append-only journal of the machine scope with its own leaf lock: a job's items, the operator's decision, the deletion of each item and its failure, and the kept items and their release. A job is identified by `job_id` (`cln-NNNN`, store-assigned, never reused); its state, its summary counts and the kept list are the fold of its events, and a delete cut by a stop goes on after the next start from the journal.
 
 The schema of an event is the file `cleanup-event.schema.json` in
 `pm-core/src/main/resources/de/planmarshall/core/store/`, beside the machine-scope store layer of `core.store`:
@@ -291,6 +291,9 @@ The schema of an event is the file `cleanup-event.schema.json` in
 ----
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/cleanup-event.schema.json[]
 ----
+
+Read, validation, the fold and the decisions: link:../../../pm-core/doc/developer/core-store.adoc#_the_cleanup_journal[`core.store` Developer
+Guide, The Cleanup Journal].
 
 [[usage-aggregate]]*Usage aggregate (`<PM_MCP_BASE>/state/usage-aggregate.jsonl`)*: before the cleanup deletes a plan's metrics rows, the runtime appends what the plan used, one row per UTC day, project, model, and role, in the same journaled transaction as the deletion; the metrics of the runtime fill the models' figures at the start from these rows beside the metrics stores, so no figure goes down (link:../runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle Specification, The Runtime's Metrics]). These persisted rows are not the type `UsageAggregate` of `pm-core`, which is the never-persisted aggregate of a scope's metrics rows that the views derive on read (xref:05-metrics-and-quality-report.adoc#metrics-store[Metrics Store]). Append-only under its own leaf lock; a reader folds rows of the same key. A row: `format_version` (`1`), `day` (date), `project_id`, `model`, `role`, `calls`, `tokens_in`, `tokens_out`, `total_tokens` (integers or `unmeasured`), `tasks`, `tasks_unmeasured`, `total_is_floor` (boolean), `plan_id` (the deleted plan), and `added_at`. It holds tokens only, never a cost.
 
