@@ -895,6 +895,7 @@ public final class TaskProtocol {
                 }
             }
             closed.set(count);
+            pruneDeliveries(after);
             return after;
         });
         return closed.get();

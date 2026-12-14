@@ -44,6 +44,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
@@ -438,17 +439,18 @@ class PlanEndActsTest {
     }
 
     private static NewLesson newLesson() {
+        var statement = "check " + CoreGenerators.lowerCaseWords(20, 50).next();
         return NewLesson.builder()
-                .title("the read names the current store")
-                .component("core.store")
+                .title(CoreGenerators.lowerCaseWords(5, 20).next())
+                .component(CoreGenerators.lowerCaseWords(3, 12).next())
                 .category(Category.BUG)
-                .remedy(new Remedy(Remedy.Kind.CHECK, "check the current store before the read", null))
+                .remedy(new Remedy(Remedy.Kind.CHECK, statement, null))
                 .provenance(Provenance.RUN_ARTIFACT)
                 .audience(Audience.LOCAL)
                 .derivedFromUntrusted(false)
                 .toolVersion("0.1.0")
-                .sources(List.of(new Source(Source.Kind.PLAN, "the plan", null)))
-                .body("# Lesson\n\nthe read names the current store\n")
+                .sources(List.of(new Source(Source.Kind.PLAN, CoreGenerators.lowerCaseWords(3, 12).next(), null)))
+                .body("# Lesson\n\n" + CoreGenerators.lowerCaseWords(5, 20).next() + "\n")
                 .build();
     }
 

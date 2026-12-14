@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
@@ -46,6 +47,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Composed;
 import de.planmarshall.workflow.plan.PlanSettingsChange.InstanceComposition;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Refusal;
@@ -63,11 +65,12 @@ import de.planmarshall.workflow.task.TestLocks;
 @DisplayName("Plan settings change")
 class PlanSettingsChangeTest {
 
-    private static final String PROJECT = "project-a";
-    private static final String PLAN = "plan-a";
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final String HARNESS = "opencode";
-    private static final String MODEL = "allowed-model";
-    private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
+    private static final String MODEL = "model-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    private static final Instant AT = Instant.ofEpochSecond(
+            Generators.longs(1_700_000_000L, 1_800_000_000L).next());
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
     @TempDir

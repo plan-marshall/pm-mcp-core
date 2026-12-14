@@ -31,7 +31,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.config.RoleAssignmentValue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JournalScope;
@@ -52,9 +54,11 @@ import org.jspecify.annotations.Nullable;
 @DisplayName("Plan settings")
 class PlanSettingsTest {
 
-    private static final String PROJECT = "project-a";
-    private static final String PLAN = "plan-a";
-    private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    private static final String MODEL = "model-" + CoreGenerators.lowerCaseWords(3, 10).next();
+    private static final Instant AT = Instant.ofEpochSecond(
+            Generators.longs(1_700_000_000L, 1_800_000_000L).next());
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
     @TempDir
@@ -110,7 +114,7 @@ class PlanSettingsTest {
                 .level(PlanFacts.Level.PLAN, Map.of("landing", "landing.main"))
                 .level(PlanFacts.Level.PROJECT, Map.of("method", "method.tests-after"))
                 .build();
-        var read = read(axes, Map.of("implement", RoleAssignmentValue.of("opencode", "the-model", "high")),
+        var read = read(axes, Map.of("implement", RoleAssignmentValue.of("opencode", MODEL, "high")),
                 Map.of(), Set.of("implement"));
 
         assertAll("the origins",
@@ -181,7 +185,7 @@ class PlanSettingsTest {
     @Test
     @DisplayName("a plan role configuration without a qualification record is shown unqualified")
     void unqualifiedRoleIsShown() {
-        writeOverrides(Map.of("implement", new PlanOverrides.Role("opencode", "the-model", null)),
+        writeOverrides(Map.of("implement", new PlanOverrides.Role("opencode", MODEL, null)),
                 Map.of(), null);
         var axes = PlanAxisLevels.builder().build();
 
