@@ -258,7 +258,19 @@ public class ReportEventCodec {
         var declaredEvent = Objects.requireNonNull(event, FIELD_EVENT);
         requireFields(seen, "%s event".formatted(declaredEvent.wireName()),
                 REQUIRED_BY_EVENT.get(declaredEvent).toArray(String[]::new));
+        onlyOf(seen, declaredEvent, FIELD_DETAIL, Event.REPORT);
+        onlyOf(seen, declaredEvent, FIELD_DEVICE_ID, Event.READ);
         return builder.build();
+    }
+
+    /**
+     * Refuses a member whose value is {@code null} but whose event does not own it: the two members the schema requires
+     * while allowing a {@code null} are present exactly on their own event.
+     */
+    private static void onlyOf(Set<String> seen, Event event, String member, Event owner) {
+        if (event != owner && seen.contains(member)) {
+            throw unreadable("'%s' does not belong to a %s event".formatted(member, event.wireName()));
+        }
     }
 
     private static ReportFrom readFrom(JsonParser parser) throws IOException {
@@ -271,8 +283,8 @@ public class ReportEventCodec {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_PROJECT_ID -> projectId = nullableString(parser, field).orElse(null);
-                case FIELD_EPIC_ID -> epicId = nullableString(parser, field).orElse(null);
-                case FIELD_PLAN_ID -> planId = nullableString(parser, field).orElse(null);
+                case FIELD_EPIC_ID -> epicId = string(parser, field);
+                case FIELD_PLAN_ID -> planId = string(parser, field);
                 default -> throw undeclared(field);
             }
         }

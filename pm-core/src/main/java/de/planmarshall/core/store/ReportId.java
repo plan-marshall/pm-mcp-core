@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -68,7 +69,7 @@ public record ReportId(String value) implements Comparable<ReportId> {
         if (number < 1) {
             throw new IllegalArgumentException("A report id counts from 1: " + number);
         }
-        return new ReportId(PREFIX + "%04d".formatted(number));
+        return new ReportId(PREFIX + String.format(Locale.ROOT, "%04d", number));
     }
 
     /** @return the number of the report, from 1 */

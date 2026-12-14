@@ -124,6 +124,9 @@ public final class ReportJournal {
      * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the lock
      */
     public Fold fold(LockTransaction transaction) {
+        if (!Files.exists(store.store(), LinkOption.NOFOLLOW_LINKS)) {
+            return new Fold(State.NO_FILE, List.of(), List.of(), null);
+        }
         return fold(store.read(transaction));
     }
 
@@ -177,12 +180,14 @@ public final class ReportJournal {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(from, "from");
         recoverOwed(transaction, auditSink);
+        var content = store.read(transaction);
+        requireReadable(fold(content));
         var now = clock.instant();
         var report = ReportEvent.builder()
                 .formatVersion(ReportEvent.FORMAT_VERSION)
                 .event(ReportEvent.Event.REPORT)
                 .at(now)
-                .reportId(ReportId.of(nextNumber(store.read(transaction)) + 1))
+                .reportId(ReportId.of(nextNumber(content) + 1))
                 .kind(kind)
                 .from(from)
                 .subject(new ReportText(kind.subjectKey(), subjectArgs))
@@ -195,6 +200,18 @@ public final class ReportJournal {
         appendAll(transaction, auditSink, List.of(report));
         clearIntent(transaction);
         return report;
+    }
+
+    /**
+     * Refuses an append or a read act while a complete line of the journal cannot be read: the identity of a report is
+     * allocated from the journal, and a line whose id the codec cannot establish must not let the next report take that
+     * id.
+     */
+    private static void requireReadable(Fold fold) {
+        if (fold.state() == State.UNREADABLE) {
+            throw new IllegalStateException("The report journal holds a line that cannot be read: "
+                    + fold.failingLine());
+        }
     }
 
     /**
@@ -231,10 +248,7 @@ public final class ReportJournal {
         Objects.requireNonNull(channel, "channel");
         recoverOwed(transaction, auditSink);
         var fold = fold(store.read(transaction));
-        if (fold.state() == State.UNREADABLE) {
-            throw new IllegalStateException("The report journal holds a line that cannot be read: "
-                    + fold.failingLine());
-        }
+        requireReadable(fold);
         var unread = new LinkedHashSet<ReportId>();
         for (var reportId : reportIds) {
             var report = fold.report(reportId)

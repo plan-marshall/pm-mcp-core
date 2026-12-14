@@ -118,6 +118,7 @@ public record ReportEvent(int formatVersion, Event event, Instant at, @Nullable 
             if (new HashSet<>(copied).size() != copied.size()) {
                 throw new IllegalArgumentException("'report_ids' names a report once");
             }
+            reportIds = copied;
         }
         if (deviceId != null && (channel != ReportChannel.WEB || !DEVICE_ID.matcher(deviceId).matches())) {
             throw new IllegalArgumentException("A device id belongs to a web read and carries its grammar: "

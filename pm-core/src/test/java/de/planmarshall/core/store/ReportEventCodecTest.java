@@ -210,6 +210,33 @@ class ReportEventCodecTest {
             assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(members)),
                     "a report event without a kind is refused");
         }
+
+        @Test
+        @DisplayName("a null detail on a read event is refused, and a null device on a report")
+        void nullMembersOfAnotherEventAreRefused() {
+            var withDetail = membersOf(read());
+            withDetail.put("detail", null);
+            var withDevice = membersOf(report());
+            withDevice.put("device_id", null);
+
+            assertAll("the null members of another event",
+                    () -> assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(withDetail)),
+                            "a read event with a null detail is refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(withDevice)),
+                            "a report event with a null device is refused"));
+        }
+
+        @Test
+        @DisplayName("an explicit null plan id is refused, since the file allows only an absent one")
+        void explicitNullPlanIdIsRefused() {
+            var members = membersOf(report());
+            @SuppressWarnings("unchecked")
+            var from = (Map<String, Object>) members.get("from");
+            from.put("plan_id", null);
+
+            assertThrows(StoreRefusal.class, () -> ReportEventCodec.read(FILE, document(members)),
+                    "an explicit null plan id is refused");
+        }
     }
 
     @Nested

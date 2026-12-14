@@ -812,8 +812,9 @@ its own refusal. Unread reports are never removed by this code.
 |`InternalFaultException`; nothing is written.
 
 |A line the codec refuses
-|The fold reports the line with its number and state `UNREADABLE`; the other reports stay readable, and a read act is
-refused while the journal is unreadable.
+|The fold reports the line with its number and state `UNREADABLE`; the other reports stay readable, and an append or a
+read act is refused until the operator repairs the line, because the journal allocates no identity from a view it could
+not establish.
 
 |A stop between the intent and the append
 |The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a

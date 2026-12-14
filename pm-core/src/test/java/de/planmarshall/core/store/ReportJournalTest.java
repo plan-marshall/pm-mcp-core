@@ -229,6 +229,27 @@ class ReportJournalTest {
         }
 
         @Test
+        @DisplayName("an append is refused while a line of the journal cannot be read")
+        void appendIsRefusedWhileALineCannotBeRead() {
+            append();
+            var broken = "{\"format_version\":1,\"event\":\"report\",\"at\":\"2026-12-12T09:00:00Z\","
+                    + "\"report_id\":\"rep-0002\",\"outside\":true}\n";
+            try {
+                Files.write(journal.file(), broken.getBytes(UTF_8), StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                throw new UncheckedIOException("the broken line cannot be written", e);
+            }
+
+            var refusal = assertThrows(IllegalStateException.class, ReportJournalTest.this::append,
+                    "an append over an unreadable line is refused");
+
+            assertAll("the refused append",
+                    () -> assertTrue(refusal.getMessage().contains("cannot be read"),
+                            "the refusal names the unreadable line"),
+                    () -> assertEquals(1, journal.fold().reports().size(), "no report was appended"));
+        }
+
+        @Test
         @DisplayName("a torn tail is repaired by the next append")
         void tornTailIsRepaired() {
             append();
