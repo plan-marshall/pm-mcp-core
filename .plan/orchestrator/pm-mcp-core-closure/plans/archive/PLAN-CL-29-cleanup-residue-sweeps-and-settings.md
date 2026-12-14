@@ -82,11 +82,17 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 ## Claim Labels
 
 - OBSERVED: `SweepStep.java:40` names `PENDING_ENTRY_RECORDS` as its only step, and the specification says the sweep's only step today is the pending-entry re-judgement (`doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:46-57`).
-- OBSERVED: `CleanupDuration` and `CleanupDurations` exist in `pm-runtime/.../runtime/config` (floor 7, default 30, `never`; `remindAfterDays` at least 1); `EffectiveConfigKeys.java:144-147,181-185` and `local-config.schema.json:55-62,181` carry the `cleanup.*` and `retention.*` keys; no resolver reads a project value over a machine value with its source.
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SweepStep.java:40 holds PENDING_ENTRY_RECORDS alone
+- OBSERVED: `CleanupDuration` and `CleanupDurations` exist in `pm-runtime/.../runtime/config` (floor 7, default 30, `never`; `remindAfterDays` at least 1); `pm-core/.../core/config/EffectiveConfigKeys.java:145-147,182-185` and `local-config.schema.json:55-62,181` carry the `cleanup.*` and `retention.*` keys; no resolver reads a project value over a machine value with its source.
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CleanupDuration(s) exist in pm-runtime config; keys at EffectiveConfigKeys 145-147,182-185 (pm-core), schema :55 and :181; citation corrected; no resolver with sources
 - OBSERVED: `ProjectStoreIdentity.java:30-35` has `unenrolledAt`; `ProjectStore` has `create` and `readIdentity` and no writer of it.
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProjectStoreIdentity unenrolledAt present; ProjectStore has create and readIdentity only
 - OBSERVED: the foundations the steps use exist: `BuildDaemonStore` (`runtime/job`), `AuditRotation` (`runtime/audit`), `QueueStore` and `JobRecordStore`.
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BuildDaemonStore, AuditRotation exist at the cited packages
 - OBSERVED: the enrol and unenrol acts are `Enrolments.enrol` and `Enrolments.unenrol` (`pm-runtime/.../runtime/enrolment/Enrolments.java:152`, `:205`).
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: Enrolments.enrol :152, unenrol :205
 - OBSERVED: the retention table and the evidence of each kind are `doc/specification/timeouts/03-retention-harness-config.adoc:12-41`.
+  - verdict: corroborated | checked_at: a6fe02b01 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: retention spec table present in 03-retention-harness-config.adoc
 - HYPOTHESIS: the workspace scope's technical rows are removable through the stores' own removal methods (findings, metrics, questions, decisions, screen verdicts) — verify-first by listing each store's removal; a store without one adds its file to the surface.
 - DECIDED (grilling pass 3, D-10): the writer is called from the acts `Enrolments.enrol` and `Enrolments.unenrol`; the routes that call the acts are the assembly's.
 - Verify-first clause: the outline reads the sweep, the config types and the stores above at the head of `main` before it scopes; a refutation loops back to re-scope.

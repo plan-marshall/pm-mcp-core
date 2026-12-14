@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-25",
+  "slug": "positioned-layout-unit-adapter",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-25-positioned-layout-unit-adapter",
+  "pr": "921",
+  "landing": "landings/PLAN-CL-25.md",
+  "seq": 25
+}
