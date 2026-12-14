@@ -37,10 +37,10 @@ lower-case hexadecimal digits:
 
 `profile_digest` is the `sha256:` digest of the profile document the project's effective profile set resolves for the
 role's harness — compiled, machine or project — the value `LoadedProfile.digest()` answers through
-`core.profile.CanonicalJson`, and the same value a verification record binds and the job record's `profile_digest`
-carries where a worker is launched (`PM-WATCH-JOB-46`). It is the digest of the document as the loader produced it: the
-connection overrides of `machine-config.json` are a separate store and never enter it, because they bound the server's
-waits and change nothing the model is given. `HarnessProfile`, the
+`core.profile.CanonicalJson`, and the same value a verification record binds and the job record's `profile_digest` is to
+carry (PM-WATCH-JOB-46). It is the digest of the document as the loader produced it: the connection overrides of
+`machine-config.json` are a separate store and never enter it, because they bound the server's waits and change nothing
+the model is given. `HarnessProfile`, the
 projection of that document into the facts role validation reads, carries the digest as one component (filled by
 `HarnessProfile.of(LoadedProfile)`), so `RoleCatalog` needs no second input, and `EffectiveRole` carries it into the
 qualification digest. A profile changed by a release or installed by the operator therefore changes the qualification

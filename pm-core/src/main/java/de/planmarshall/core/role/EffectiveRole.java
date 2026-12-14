@@ -41,8 +41,8 @@ import org.jspecify.annotations.Nullable;
  * @param contextBudgetTokens the effective context budget of a worker
  * @param idleWakeups        the effective idle wakeups of a warm worker; {@code null} when neither sets it
  * @param profileDigest      the {@code sha256:} digest of the harness profile the role's workers load, the value a
- *                           verification record binds and the job record's {@code profile_digest}
- *                           ({@code PM-WATCH-JOB-46})
+ *                           verification record binds; the job record's {@code profile_digest} is to carry the same
+ *                           value ({@code PM-WATCH-JOB-46})
  * @since 0.1
  */
 @Builder(toBuilder = true)

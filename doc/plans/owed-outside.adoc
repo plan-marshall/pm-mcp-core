@@ -909,7 +909,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The qualification digest's profile binding in the assembly's `RoleEnvironment`
 |staged plan `PLAN-CL-35` (D1(b): "a caller outside the repository is listed as owed")
-|`HarnessProfile` gained the `profileDigest` component; an implementation of `RoleEnvironment` that projects a loaded profile through `HarnessProfile.of(LoadedProfile)` carries the digest with no change (`pm-runtime`'s `ProfileWorkerEligibility` is the in-repository example), while one that constructs or builds `HarnessProfile` directly must supply `LoadedProfile.digest()` — today such a caller fails to compile rather than binding a wrong digest. The launched worker's job record is not part of this item: its worker block is this repository's (`LaunchComposer`), tracked by `PM-WATCH-JOB-46`.
+|`HarnessProfile` gained the `profileDigest` component. An implementation of `RoleEnvironment` that projects a loaded profile through `HarnessProfile.of(LoadedProfile)` carries the digest with no change — that projection is what `pm-runtime`'s `ProfileWorkerEligibility` makes, though it implements the supervisor's eligibility gate, not the role port. One that builds `HarnessProfile` itself must supply the digest: the canonical constructor stops such a caller at compile time, the builder throws when the component is omitted, and a caller that supplies an arbitrary value binds it, because the record checks only that the digest is present (`of(LoadedProfile)` is the one populated source). The launched worker's job record is not part of this item: its worker block is this repository's (`LaunchComposer`), tracked by `PM-WATCH-JOB-46`.
 |`plan-marshall-mcp` (the assembly's `RoleEnvironment`)
 |none
 |===
