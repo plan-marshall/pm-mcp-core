@@ -58,8 +58,9 @@ a missing reader, and an empty list from a wired reader is a measurement of "non
 * Every read of the service folds the journal as it is at the moment of the read. A page is ordered newest first by
   `created_at` and, where two reports share it, by the identity, so two reads of one journal page identically.
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
-* A pause is never a zero: with no `wait` row the section is `NotBuilt`, and the figure is the sum of the slices
-  `PauseSlices.derive` forms for the `paused` reason, so a deliberate pause is counted and a CI wait is not.
+* The pause is never absent: with no `wait` row the section is `NotBuilt`, never `0`. With rows, the figure is the sum
+  of the `paused` slices `PauseSlices.derive` forms — a sleep span inside a wait is a pause, a CI wait is not — so a plan
+  that waited only on CI reports a measured `0`, not a missing figure.
 * An unended plan is `NotEnded`, a plan in neither location is `Refused(ABSENT)`, and a plan the cleanup deleted is
   `DeletedReport`; none of the three is an empty report.
 * The Tokens section carries usage only: no cost, no limit, no budget line and no projection, and a total over a

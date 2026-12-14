@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 
-import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +35,6 @@ import org.jspecify.annotations.Nullable;
  * @param projects    the projects, each with its reports
  * @since 0.1
  */
-@Builder
 public record ReportList(int unreadCount, List<ProjectReports> projects) {
 
     /** The order of the group ids: the unnamed level first, then the ids in their natural order. */
@@ -115,7 +113,6 @@ public record ReportList(int unreadCount, List<ProjectReports> projects) {
      * @param epics     the project's epics, each with its plans
      * @since 0.1
      */
-    @Builder
     public record ProjectReports(@Nullable String projectId, List<EpicReports> epics) {
 
         /** @throws NullPointerException if the epics are {@code null} */
@@ -131,7 +128,6 @@ public record ReportList(int unreadCount, List<ProjectReports> projects) {
      * @param plans  the epic's plans, each with its reports
      * @since 0.1
      */
-    @Builder
     public record EpicReports(@Nullable String epicId, List<PlanReports> plans) {
 
         /** @throws NullPointerException if the plans are {@code null} */
@@ -147,7 +143,6 @@ public record ReportList(int unreadCount, List<ProjectReports> projects) {
      * @param reports the plan's reports, newest first
      * @since 0.1
      */
-    @Builder
     public record PlanReports(@Nullable String planId, List<ReportLinks> reports) {
 
         /** @throws NullPointerException if the reports are {@code null} */

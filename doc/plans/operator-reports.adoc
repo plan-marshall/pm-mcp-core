@@ -5,7 +5,7 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `operator-reports`
 
 [horizontal]
 Roadmap item:: _Implement the terminal client as the operator's entry and console_ (its reports to the operator) (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap]); a plan's completion report (UC-PLN-6)
-Where:: pm-core (the report record and its store in the machine scope, the read state, the catalogue); pm-workflow (the server transitions that write a report); pm-runtime (the endpoints, the event stream `reports`, the representation with its `detail` link, the completion report as a view of an ended plan)
+Where:: pm-core (the report record and its store in the machine scope, the read state, the catalogue); pm-workflow (the server transitions that write a report, and — since PLAN-CL-21 — the read side of the journal and the completion report as a view of an ended plan: the package `workflow.report`, see link:../adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]); pm-runtime and `pm-mcp-server` (the endpoints, the event stream `reports`, the representation with its `detail` link)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks

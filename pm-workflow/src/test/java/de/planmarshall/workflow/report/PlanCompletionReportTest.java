@@ -49,6 +49,7 @@ import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -178,6 +179,20 @@ class PlanCompletionReportTest {
         }
 
         @Test
+        @DisplayName("slices a wait through the sleep spans it crossed into the pause it held")
+        void pauseFromSlicedSpans() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of(waitRow(WaitReason.CI, 2_000L)));
+            var spans = List.of(new SleepSpan(CREATED.plusMillis(500), Duration.ofMillis(800),
+                    CREATED.plusMillis(2_000)));
+
+            var sliced = built(read(planId, CompletionSections.unwired(), spans));
+
+            assertEquals(Duration.ofMillis(800), content(sliced.pause()),
+                    "the sleep span inside a CI wait is the pause the plan held");
+        }
+
+        @Test
         @DisplayName("shows the pause the wait rows sum to, and as not built without a wait row")
         void pauseFromWaitRows() {
             var planId = identifier("plan");
@@ -247,6 +262,38 @@ class PlanCompletionReportTest {
         }
 
         @Test
+        @DisplayName("a plan under both locations is refused as a fault")
+        void faultyPlanIsRefused() throws IOException {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of());
+            writeStatus(planId, "completed", "merged", "merged");
+            var archived = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId).resolve("mcp");
+            Files.createDirectories(archived);
+            Files.copy(store.directory(ProjectStore.Directory.PLANS).resolve(planId).resolve("mcp/status.json"),
+                    archived.resolve("status.json"));
+
+            var refused = assertInstanceOf(PlanCompletionReport.Refused.class, read(planId),
+                    "a plan under both locations is refused");
+
+            assertSame(PlanCompletionReport.Refusal.FAULT, refused.reason(), "the refusal is the double presence");
+        }
+
+        @Test
+        @DisplayName("a plan whose status cannot be read is refused as unreadable")
+        void unreadablePlanIsRefused() throws IOException {
+            var planId = identifier("plan");
+            var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId).resolve("mcp");
+            Files.createDirectories(directory);
+            Files.writeString(directory.resolve("status.json"), "{ not a status", StandardCharsets.UTF_8);
+
+            var refused = assertInstanceOf(PlanCompletionReport.Refused.class, read(planId),
+                    "a plan whose status cannot be read is refused");
+
+            assertSame(PlanCompletionReport.Refusal.UNREADABLE, refused.reason(),
+                    "the refusal is the unreadable status");
+        }
+
+        @Test
         @DisplayName("an absent plan is refused as absent")
         void absentPlanIsRefused() {
             var refused = assertInstanceOf(PlanCompletionReport.Refused.class, read(identifier("plan")),
@@ -267,7 +314,17 @@ class PlanCompletionReportTest {
      * @return the report of the plan
      */
     private PlanCompletionReport read(String planId, CompletionSections sections) {
-        return PlanCompletionReport.read(planId, new PlanLocation(store), sections, List.of());
+        return read(planId, sections, List.of());
+    }
+
+    /**
+     * @param planId   the plan
+     * @param sections the ports of the report
+     * @param spans    the sleep spans the pause is sliced by
+     * @return the report of the plan
+     */
+    private PlanCompletionReport read(String planId, CompletionSections sections, List<SleepSpan> spans) {
+        return PlanCompletionReport.read(planId, new PlanLocation(store), sections, spans);
     }
 
     /** @return the built report of the value, which the caller expects to be built */

@@ -149,7 +149,7 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
          * @param rows       the rows of that population only
          * @param total      the population's total, derived from the same rows
          * @return the figures of the population
-         * @throws IllegalArgumentException if a row is of another population or carries no phase
+         * @throws IllegalArgumentException if a row carries no phase, which a phase figure cannot group
          */
         static PopulationTokens of(Population population, List<MetricsRow> rows, UsageAggregate total) {
             return PopulationTokens.builder()
@@ -175,7 +175,13 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
             return roles;
         }
 
-        /** @return the value the rows of one role pin for one dimension, {@code null} where they pin none */
+        /**
+         * @param rows      the rows of the population
+         * @param role      the role
+         * @param dimension the dimension of a row
+         * @return the first value the role's rows pin for the dimension — the role pins one harness, model and effort;
+         *         {@code null} where they pin none
+         */
         private static @Nullable String pin(List<MetricsRow> rows, String role,
                 Function<MetricsRow, String> dimension) {
             return rows.stream().filter(row -> role.equals(row.role())).map(dimension)
@@ -237,12 +243,5 @@ public record CompletionTokens(SortedMap<Population, PopulationTokens> populatio
                 throw new IllegalArgumentException("A total is a floor exactly while a task is unmeasured");
             }
         }
-    }
-
-    /** @return the populations, in their order, without a figure of another population */
-    static List<Population> populationsOf(List<MetricsRow> rows) {
-        var populations = new TreeMap<Population, Boolean>();
-        rows.forEach(row -> populations.put(populationOf(row.population()), Boolean.TRUE));
-        return List.copyOf(populations.keySet());
     }
 }

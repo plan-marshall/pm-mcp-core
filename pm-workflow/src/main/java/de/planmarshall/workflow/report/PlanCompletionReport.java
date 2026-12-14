@@ -92,9 +92,9 @@ public sealed interface PlanCompletionReport
             case PlanLocation.Live live -> build(planId, live.directory(), sections, sleepSpans);
             case PlanLocation.Archived archived -> build(planId, archived.directory(), sections, sleepSpans);
             case PlanLocation.Deleted deleted -> new DeletedReport(ReportLinks.deletedAt(deleted.tombstone()));
-            case PlanLocation.Absent absent -> new Refused(Refusal.ABSENT, null);
-            case PlanLocation.Unreadable unreadable -> new Refused(Refusal.UNREADABLE, null);
-            case PlanLocation.Fault fault -> new Refused(Refusal.FAULT, null);
+            case PlanLocation.Absent absent -> new Refused(Refusal.ABSENT);
+            case PlanLocation.Unreadable unreadable -> new Refused(Refusal.UNREADABLE);
+            case PlanLocation.Fault fault -> new Refused(Refusal.FAULT);
         };
     }
 
@@ -106,7 +106,7 @@ public sealed interface PlanCompletionReport
             List<SleepSpan> sleepSpans) {
         var status = status(planDirectory);
         if (status.isEmpty()) {
-            return new Refused(Refusal.UNREADABLE, null);
+            return new Refused(Refusal.UNREADABLE);
         }
         var ended = status.get();
         var history = history(planDirectory);
@@ -132,10 +132,15 @@ public sealed interface PlanCompletionReport
     /**
      * @param status  the plan's status
      * @param history the plan's history, oldest line first
-     * @return whether the plan ended: a terminal phase and an outcome, from the history or the status
+     * @return whether the plan ended: a terminal phase and an outcome the history or the status states, whether or not
+     *         the outcome is one of the eight this package names
      */
     private static boolean ended(WorkflowStatus status, List<PlanHistoryLine> history) {
-        return WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) && outcome(status, history).value() != null;
+        if (!WorkflowStatus.TERMINAL_PHASES.contains(status.phase())) {
+            return false;
+        }
+        return history.stream().anyMatch(line -> line.event() == PlanHistoryLine.Event.LEFT && line.outcome() != null)
+                || status.retained().containsKey(MEMBER_OUTCOME);
     }
 
     /**
@@ -351,7 +356,7 @@ public sealed interface PlanCompletionReport
      * @param pullRequest  the pull request with the size of its change
      * @param replanning   the re-planning records
      * @param decisions    the decisions taken
-     * @param duration     the plan's duration, from its creation to its end
+     * @param duration     the plan's duration, from its creation to the status's last write, the end instant
      * @param pause        the pause the plan was held
      * @param fixBalance   the fix balance per remediation round
      * @param tokens       the tokens section
@@ -415,10 +420,9 @@ public sealed interface PlanCompletionReport
      * The plan cannot be reported: it is absent, its status is unreadable, or it lies under both locations at once.
      *
      * @param reason why the plan cannot be reported
-     * @param state  the state of the plan where the store could read it; {@code null} otherwise
      * @since 0.1
      */
-    record Refused(Refusal reason, @Nullable String state) implements PlanCompletionReport {
+    record Refused(Refusal reason) implements PlanCompletionReport {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public Refused {

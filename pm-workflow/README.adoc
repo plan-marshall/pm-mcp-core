@@ -100,6 +100,8 @@ artifact.
 * link:doc/adr/workflow-onboarding/[`doc/adr/workflow-onboarding/`]: the automatic run's vocabulary and its router.
 * link:doc/adr/workflow-plan/[`doc/adr/workflow-plan/`]: the plan instance: the composition, its verification, its
   versions and log, the pruning and the plan's token facts.
+* link:doc/adr/workflow-report/[`doc/adr/workflow-report/`]: the operator reports' read side and the completion
+  report.
 * link:doc/adr/workflow-question/[`doc/adr/workflow-question/`]: the continuation form of a question and the question
   bound.
 * link:doc/adr/workflow-scenario/[`doc/adr/workflow-scenario/`]: the scenario replay harness.

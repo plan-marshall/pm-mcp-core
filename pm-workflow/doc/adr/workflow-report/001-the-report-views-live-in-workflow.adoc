@@ -50,8 +50,8 @@ assembly and the client repositories, which call this logic.
   never reaches this package.
 * The sections whose records belong to other owners are read through `CompletionSections`; the assembly wires the
   owners' readers, and a section with no reader behind its port is reported as not built, never as empty.
-* The package file `doc/plans/operator-reports.adoc` states the placement that this ADR records; a later move of the
-  views needs a new ADR and a change to the module structure specification.
+* The package file `doc/plans/operator-reports.adoc` names this placement in its _Where_ line, so a later move of the
+  views needs a new ADR and a change there and in the module structure specification.
 
 == Source
 

@@ -85,7 +85,8 @@ class ReportServiceTest {
     void wire() {
         store = new ProjectStore(base, identifier("project"));
         journal = new ReportJournal(base, Clock.fixed(FIRST, ZoneOffset.UTC));
-        service = new ReportService(journal, locks(), createNiceMock(AuditSink.class), new PlanLocation(store));
+        service = new ReportService(journal, locks(), createNiceMock(AuditSink.class), new PlanLocation(store),
+                store.directory(ProjectStore.Directory.EPICS));
     }
 
     @Nested
@@ -150,6 +151,22 @@ class ReportServiceTest {
                     () -> assertEquals(report.reportId(), links.reportId(), "the report stays readable"),
                     () -> assertSame(ReportLinks.State.DELETED, links.state(), "the subject reads as deleted"),
                     () -> assertEquals(deletedAt, links.deletedAt(), "the date of the deletion is the tombstone's"));
+        }
+
+        @Test
+        @DisplayName("resolves an epic's report whose epic the cleanup deleted to the deletion with its date")
+        void deletedEpicSubject() throws IOException {
+            var project = identifier("project");
+            var epic = identifier("epic");
+            var deletedAt = Instant.parse("2026-12-06T12:00:00Z");
+            writeTombstone(store.directory(ProjectStore.Directory.EPICS).resolve(epic), epic, deletedAt);
+            append(ReportKind.EPIC_THROUGH, ReportFrom.epic(project, epic), null);
+
+            var links = service.unread().reports().getFirst();
+
+            assertAll("the deleted epic",
+                    () -> assertSame(ReportLinks.State.DELETED, links.state(), "the epic reads as deleted"),
+                    () -> assertEquals(deletedAt, links.deletedAt(), "the date is the epic tombstone's"));
         }
 
         @Test
@@ -220,7 +237,11 @@ class ReportServiceTest {
                             "the named report is read"),
                     () -> assertTrue(fold.report(untouched.reportId()).orElseThrow().unread(),
                             "the report not named stays unread"),
-                    () -> assertEquals(1, readEvents().size(), "the act appended exactly one read event"));
+                    () -> assertEquals(1, readEvents().size(), "the act appended exactly one read event"),
+                    () -> assertEquals(ReportChannel.CLI, readEvents().getFirst().channel(),
+                            "the event carries the channel the marking was given"),
+                    () -> assertNull(readEvents().getFirst().deviceId(),
+                            "a CLI marking carries no device"));
         }
 
         @Test
@@ -232,13 +253,18 @@ class ReportServiceTest {
             var readAlready = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
             service.mark(readAlready.reportId(), ReportChannel.CLI, null);
 
-            var announcement = service.markAllShown(ReportChannel.CLI, null);
+            var device = "dev-0123456789ab";
+            var announcement = service.markAllShown(ReportChannel.WEB, device);
 
             var events = readEvents();
             assertAll("all shown",
                     () -> assertEquals(List.of(first.reportId(), second.reportId()),
                             announcement.orElseThrow().ids(), "the payload names the reports the list showed"),
                     () -> assertEquals(2, events.size(), "the first marking and this one are two events"),
+                    () -> assertEquals(ReportChannel.WEB, events.getLast().channel(),
+                            "the event carries the channel all shown was given"),
+                    () -> assertEquals(device, events.getLast().deviceId(),
+                            "the event carries the device all shown was given"),
                     () -> assertEquals(0, journal.fold().unread().size(), "no report is unread afterwards"));
         }
 
@@ -256,14 +282,6 @@ class ReportServiceTest {
                             "marking all shown with nothing unread appends nothing"),
                     () -> assertEquals(1, readEvents().size(), "only the first marking appended an event"));
         }
-
-        @Test
-        @DisplayName("refuses a marking that names no report")
-        void refusesAnEmptyMarking() {
-            assertThrows(IllegalArgumentException.class,
-                    () -> service.mark(List.of(), ReportChannel.CLI, null),
-                    "a marking names at least one report");
-        }
     }
 
     @Nested
@@ -277,7 +295,8 @@ class ReportServiceTest {
             var plan = identifier("plan");
             var report = append(ReportKind.PLAN_STARTED, ReportFrom.plan(project, plan), "/api/v1/plans/" + plan);
 
-            var opened = service.open(report.reportId(), ReportChannel.WEB, null);
+            var device = "dev-0123456789ab";
+            var opened = service.open(report.reportId(), ReportChannel.WEB, device);
 
             var events = readEvents();
             assertAll("the opened detail",
@@ -288,6 +307,8 @@ class ReportServiceTest {
                             "the event names the opened report"),
                     () -> assertEquals(ReportChannel.WEB, events.getFirst().channel(),
                             "the event carries the channel of the opening"),
+                    () -> assertEquals(device, events.getFirst().deviceId(),
+                            "the event carries the device of the opening"),
                     () -> assertTrue(journal.fold().report(report.reportId()).orElseThrow().readAt() != null,
                             "the opened report is read"));
         }
@@ -299,6 +320,50 @@ class ReportServiceTest {
                     () -> assertTrue(service.open(ReportId.of(999), ReportChannel.CLI, null).isEmpty(),
                             "no report is answered for an unknown id"),
                     () -> assertTrue(readEvents().isEmpty(), "no read event is appended"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The event payloads")
+    class EventPayloads {
+
+        @Test
+        @DisplayName("names the reports of a report.sent and of a report.read event")
+        void carriesTheIds() {
+            var project = identifier("project");
+            var report = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
+            var read = journal.markRead(LockDoubles.holdingEverything(), createNiceMock(AuditSink.class),
+                    List.of(report.reportId()), ReportChannel.CLI, null).orElseThrow();
+
+            assertAll("the payloads",
+                    () -> assertEquals(ReportService.Announcement.SENT,
+                            ReportService.Announcement.sent(report).event(), "a report event names report.sent"),
+                    () -> assertEquals(List.of(report.reportId()), ReportService.Announcement.sent(report).ids(),
+                            "the sent payload names the report the journal appended"),
+                    () -> assertEquals(ReportService.Announcement.READ,
+                            ReportService.Announcement.read(read).event(), "a read event names report.read"),
+                    () -> assertEquals(List.of(report.reportId()), ReportService.Announcement.read(read).ids(),
+                            "the read payload names the reports the act marked"));
+        }
+
+        @Test
+        @DisplayName("refuses a payload of the other event, and a marking that names no report")
+        void refusesTheOtherEvent() {
+            var project = identifier("project");
+            var report = append(ReportKind.PROJECT_RELEASED, ReportFrom.project(project), null);
+            var read = journal.markRead(LockDoubles.holdingEverything(), createNiceMock(AuditSink.class),
+                    List.of(report.reportId()), ReportChannel.CLI, null).orElseThrow();
+
+            assertAll("the refusals",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ReportService.Announcement.sent(read),
+                            "a read event has no report.sent payload"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ReportService.Announcement.read(report),
+                            "a report event has no report.read payload"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> service.mark(List.of(), ReportChannel.CLI, null),
+                            "a marking names at least one report"));
         }
     }
 
@@ -435,11 +500,21 @@ class ReportServiceTest {
      * @param deletedAt the instant the cleanup deleted it
      */
     private void writeTombstone(String planId, Instant deletedAt) throws IOException {
-        var directory = store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
+        writeTombstone(store.directory(ProjectStore.Directory.ARCHIVE).resolve(planId), planId, deletedAt);
+    }
+
+    /**
+     * Writes one tombstone with the members the specification names.
+     *
+     * @param directory the entry the tombstone lies in
+     * @param id        the id the tombstone names
+     * @param deletedAt the instant the cleanup deleted the entry
+     */
+    private static void writeTombstone(Path directory, String id, Instant deletedAt) throws IOException {
         Files.createDirectories(directory);
         var tombstone = ("{\"format_version\":1,\"plan_id\":\"%s\",\"title\":\"t\",\"outcome\":\"merged\","
                 + "\"ended_at\":\"%s\",\"deleted_at\":\"%s\",\"job_id\":\"l-0123456789abcdef\"}")
-                .formatted(planId, FIRST, deletedAt);
+                .formatted(id, FIRST, deletedAt);
         Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), tombstone, StandardCharsets.UTF_8);
     }
 

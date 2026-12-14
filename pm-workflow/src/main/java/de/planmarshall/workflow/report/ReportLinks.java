@@ -62,13 +62,14 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
 
     /**
      * @throws NullPointerException     if the report or the state is {@code null}
-     * @throws IllegalArgumentException if the state is {@link State#PRESENT} and a deletion instant is set
+     * @throws IllegalArgumentException if the state and the deletion instant disagree: a present report carries none,
+     *                                  a deleted one carries the instant of its tombstone
      */
     public ReportLinks {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(state, "state");
-        if (state == State.PRESENT && deletedAt != null) {
-            throw new IllegalArgumentException("A present report carries no deletion instant");
+        if ((state == State.PRESENT) == (deletedAt != null)) {
+            throw new IllegalArgumentException("A present report carries no deletion instant and a deleted one does");
         }
     }
 
@@ -110,19 +111,27 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
      *
      * @param report    the report
      * @param locations where the plans of the project are located
+     * @param epics     the project's epic root {@code epics/}, whose entries the cleanup deletes likewise
      * @return the representation of the report
      * @throws UncheckedIOException  if the tombstone of a deleted subject cannot be read
      * @throws de.planmarshall.core.store.StoreRefusal if a tombstone is no tombstone of the current format version
      */
-    public static ReportLinks of(ReportJournal.Report report, PlanLocation locations) {
+    public static ReportLinks of(ReportJournal.Report report, PlanLocation locations, Path epics) {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(locations, "locations");
+        Objects.requireNonNull(epics, "epics");
         var from = report.from();
         var project = from.projectId() == null ? null : EntityAddress.workspace(from.projectId());
         var epic = from.epicId() == null ? null : EntityAddress.epic(from.epicId(), from.epicId());
-        var plan = from.planId() == null ? null : EntityAddress.plan(from.planId(), from.planId());
+        var plan = from.planId() == null ? null : EntityAddress.plan(Objects.requireNonNull(from.planId()), from.planId());
         if (from.planId() != null && locations.locate(from.planId()) instanceof PlanLocation.Deleted deleted) {
             return new ReportLinks(report, project, epic, plan, State.DELETED, deletedAt(deleted.tombstone()));
+        }
+        if (from.epicId() != null) {
+            var tombstone = epics.resolve(from.epicId()).resolve(TOMBSTONE);
+            if (Files.isRegularFile(tombstone)) {
+                return new ReportLinks(report, project, epic, plan, State.DELETED, deletedAt(tombstone));
+            }
         }
         return new ReportLinks(report, project, epic, plan, State.PRESENT, null);
     }
