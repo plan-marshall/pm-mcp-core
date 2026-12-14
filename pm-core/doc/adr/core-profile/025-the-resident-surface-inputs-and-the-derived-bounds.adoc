@@ -1,0 +1,66 @@
+= ADR 025: The resident-surface inputs and the derived bounds
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+The harness-resident surface inventory asks for two things of the engine (Harness Profiles § Harness-Resident Surface
+Inventory; PM-WATCH-CLIENT-3): the resident bytes of a worker measured per component and in total with the population it
+measured, and a length and shape bound on a description derived from the measured distribution with its derivation
+recorded. The served set — the tool schemas, the shim skill's description, the launch prompt and the delivered skills —
+lives with the assembly (`plan-marshall-mcp` `worker-surface-tools`), because the tool schemas are registered there and
+the skill descriptions are model-facing content, which no module of this repository carries. The calculation must
+therefore be a pure function over an input the caller measures, with no file read and no render.
+
+== Decision
+
+`ResidentSurface.measure(LoadedProfile, List<MeasuredComponent>)` takes the served component set as values — a name, an
+injection `Kind` (`TOOL_SCHEMA`, `SHIM_SKILL`, `LAUNCH_PROMPT`, `DELIVERED_SKILL`) and the UTF-8 byte length of the
+description or schema — and returns the resident components, their total bytes and the `Population` it measured. Residency
+follows the profile's injection mechanism: `TOOL_SCHEMA` counts where `skill_loading.schema_residency` is `resident`,
+`SHIM_SKILL` counts only where `skill_loading.skills_extension` is `false`, and the launch prompt and the delivered
+skills never count. The population is recorded as the served set's count under the closed criterion
+`served_set_after_domain_filtering`.
+
+`SurfaceBound.derive(SurfaceDistribution)` computes the bounds from the distribution's `count`, `mean`, `median`,
+`maximum` and the share of the bytes held by the largest components. The length bound is four times the median rounded up
+to the next multiple of sixteen, and the minimum is a quarter of the median; the median is the robust centre of a
+right-skewed distribution. The shape bound is one line and printable, the shape the measured set has. The bound carries
+its `Derivation` — the distribution and the rule each bound came by — and a bound constructed without a derivation is
+refused. `SurfaceBound.check(String)` is the pure check: a description and its bound in, a `DescriptionVerdict` out, no
+I/O. The build-time test that runs it over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`.
+
+== Alternatives Considered
+
+* *Read the served set here*: not taken. The tool schemas and the skill descriptions are not in this repository, and a
+  module that reads model-facing content from another repository's tree would break the package's confinement. The input
+  is a measured set, handed in.
+* *Bound the length by the maximum*: not taken. The maximum is one outlier away from the next measurement; four times
+  the median is stable over the same population and still admits the whole measured set.
+* *Bound by the mean*: not taken. The mean is pulled by the long descriptions, so the bound would move when one
+  description grows, which is exactly what a bound should not do.
+* *Let a bound be constructed without a derivation*: refused. A number whose derivation is not recorded cannot be
+  audited against a later distribution, which is the drift PM-WATCH-CLIENT-3 names.
+
+== Consequences
+
+The engine owns the arithmetic and the rules; the assembly owns the measurement and the published figures. A caller that
+hands in a served set gets the residents and the population, and a bound over a distribution; neither call touches the
+file system. A change of the derivation rule is a change of `SurfaceBound.LENGTH_RULE` and of its ADR, and the record
+refuses a bound that no longer carries its derivation.
+
+== Source
+
+PLAN-CL-71 deliverables 1 to 3;
+link:../../../../doc/specification/harness-profiles/02-placeholders.adoc#harness-resident-surface-inventory[Harness
+Profiles § Harness-Resident Surface Inventory];
+link:../../../../doc/implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-3[PM-WATCH-CLIENT-3];
+link:../../developer/core-profile.adoc#resident-surface-inventory[Harness Profiles Developer Guide § The Resident Surface
+Inventory].
