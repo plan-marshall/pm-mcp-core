@@ -15,8 +15,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -35,15 +38,16 @@ import de.planmarshall.core.store.DerivedFactStore;
 /**
  * The {@code module_discovery} derived fact (Store Schemas § Derived Fact Kinds; Domain Extensions § Live Crawl,
  * Snapshot as Cache): the mapping from the crawl's {@link ModuleDiscoverySnapshot} to the fact's value, the value schema
- * the kind registers in {@code DerivedFactKinds}, and the one write path that stores the snapshot through
- * {@link DerivedFactStore#refresh}.
+ * the kind registers in {@code DerivedFactKinds}, and the crawl's write path through {@link DerivedFactStore#refresh}.
  * <p>
  * The value carries the snapshot's three members and, per module, the coordinate of its build system, the module id of
  * its Maven reactor parent, its outbound {@code component_refs} and the hash of the module's descriptor content (the
- * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). The
- * {@code input_digest} of the entry is the snapshot's descriptor tree hash, which stays cheap: the skip check of the
- * store needs no crawl. The facts beyond the descriptor bytes — the test directory, the file sets, the plugin lists —
- * are not covered by that digest and are never certified unchanged (ADR core-discovery/005).
+ * SHA-256 over its descriptor paths and descriptor hashes, not the hash of any one descriptor file). This class is the
+ * crawl's write path: its entry's {@code input_digest} is the snapshot's descriptor tree hash, which stays cheap, so the
+ * skip check of the store needs no crawl. {@link DiscoveryJobFacts} is the job's write path and keys its entry by the
+ * tree hash, the template and the job's cache key together; both paths carry the other's per-module {@code job_facts}
+ * into the value they write (ADR core-discovery/006). The facts beyond the descriptor bytes — the test directory, the
+ * file sets, the plugin lists — are not covered by that digest and are never certified unchanged (ADR core-discovery/005).
  *
  * @since 0.1
  */
@@ -64,7 +68,9 @@ public final class ModuleDiscoveryFact {
                 .schema(schema())
                 .classes(Set.of(DerivationClass.LOCAL))
                 .qualifierAllowed(false)
-                .inputs("the live descriptor content of the module set, hashed as the descriptor tree hash")
+                .inputs("the live descriptor content of the module set, hashed as the descriptor tree hash, and — for an "
+                        + "entry a discovery job wrote — the job's template and its cache key over the build system's "
+                        + "descriptor set, the build environment and the user settings file")
                 .build();
     }
 
@@ -80,7 +86,9 @@ public final class ModuleDiscoveryFact {
 
     /**
      * Stores one crawl as the {@code module_discovery} fact under the store's own lock: the entry's input digest is the
-     * snapshot's descriptor tree hash, so a second write of an unchanged tree is the store's no-op.
+     * snapshot's descriptor tree hash, so a second write of an unchanged tree is the store's no-op. The job facts of the
+     * entries the store held before are carried into the new value, so a crawl write after a discovery job's write does
+     * not drop the job's facts.
      *
      * @param store    the derived facts store of the project
      * @param snapshot the crawl to store
@@ -88,30 +96,46 @@ public final class ModuleDiscoveryFact {
      * @return the reading after the attempt
      */
     public static DerivedFactReading write(DerivedFactStore store, ModuleDiscoverySnapshot snapshot, Instant now) {
-        return store.refresh(new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null),
-                snapshot.descriptorTreeHash(),
-                () -> new Derived(ModuleDiscoveryFact.value(snapshot), DERIVATION, DerivationClass.LOCAL),
+        var key = new DerivedFactKey(DerivedFactKind.MODULE_DISCOVERY, null);
+        var previous = store.fact(key).flatMap(fact -> Optional.ofNullable(fact.value())).orElse(null);
+        return store.refresh(key, snapshot.descriptorTreeHash(),
+                () -> new Derived(value(snapshot, previous), DERIVATION, DerivationClass.LOCAL),
                 now);
     }
 
     /**
      * @param snapshot the crawl
-     * @return the fact's value: {@code descriptor_tree_hash}, {@code modules} and {@code diagnostics} in the shape of
-     *         {@code fact-module-discovery.schema.json}
+     * @return the fact's value without any job facts
      */
     public static JsonValue value(ModuleDiscoverySnapshot snapshot) {
+        return value(snapshot, null);
+    }
+
+    /**
+     * @param snapshot the crawl
+     * @param previous the value the store held before; {@code null} when it held none
+     * @return the fact's value: {@code descriptor_tree_hash}, {@code modules} and {@code diagnostics} in the shape of
+     *         {@code fact-module-discovery.schema.json}, each module carrying the job facts the previous value holds for
+     *         it
+     */
+    public static JsonValue value(ModuleDiscoverySnapshot snapshot, @Nullable JsonValue previous) {
+        var jobFacts = jobFactsByPath(previous);
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("descriptor_tree_hash", new JsonString(snapshot.descriptorTreeHash()));
         members.put("modules", new JsonList(snapshot.modules().stream()
-                .map(ModuleDiscoveryFact::module)
+                .map(module -> moduleValue(module, jobFacts.get(module.path())))
                 .toList()));
         members.put("diagnostics", new JsonList(snapshot.diagnostics().stream()
-                .map(ModuleDiscoveryFact::diagnostic)
+                .map(ModuleDiscoveryFact::diagnosticValue)
                 .toList()));
         return new JsonObject(members);
     }
 
-    private static JsonValue module(DiscoveredModuleFacts module) {
+    /**
+     * @param module the discovered module
+     * @return the module record of the fact's value: its id, build systems, path, parent and facts
+     */
+    static JsonValue moduleValue(DiscoveredModuleFacts module) {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("module_id", new JsonString(module.moduleId()));
         members.put("build_systems", new JsonList(module.buildSystems().stream()
@@ -122,6 +146,40 @@ public final class ModuleDiscoveryFact {
         members.put("parent", module.parent() == null ? new JsonValue.JsonNull() : new JsonString(module.parent()));
         members.put("facts", facts(module));
         return new JsonObject(members);
+    }
+
+    /**
+     * @param module   the discovered module
+     * @param jobFacts the module's job facts the store held before; {@code null} when it held none
+     * @return the module record of the fact's value, with the job facts when the store held some
+     */
+    static JsonValue moduleValue(DiscoveredModuleFacts module, @Nullable JsonValue jobFacts) {
+        if (jobFacts == null) {
+            return moduleValue(module);
+        }
+        var members = new LinkedHashMap<>(((JsonObject) moduleValue(module)).members());
+        members.put("job_facts", jobFacts);
+        return new JsonObject(members);
+    }
+
+    /**
+     * @param value the value the store held before
+     * @return the {@code job_facts} object of every module of that value, keyed by the module's path, which stays the
+     *         module's identity when the crawl reassigns module ids as the module set changes
+     */
+    private static Map<String, JsonValue> jobFactsByPath(@Nullable JsonValue value) {
+        var jobFacts = new LinkedHashMap<String, JsonValue>();
+        if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
+            return jobFacts;
+        }
+        for (var entry : modules) {
+            if (entry instanceof JsonObject(var module)
+                    && module.get("path") instanceof JsonString(var path)
+                    && module.get("job_facts") instanceof JsonObject jobFactsOfModule) {
+                jobFacts.put(path, jobFactsOfModule);
+            }
+        }
+        return jobFacts;
     }
 
     private static JsonValue facts(DiscoveredModuleFacts module) {
@@ -139,7 +197,11 @@ public final class ModuleDiscoveryFact {
         return new JsonObject(facts);
     }
 
-    private static JsonValue diagnostic(DiscoveryDiagnostic diagnostic) {
+    /**
+     * @param diagnostic the per-descriptor parse failure
+     * @return the diagnostic record of the fact's value
+     */
+    static JsonValue diagnosticValue(DiscoveryDiagnostic diagnostic) {
         var members = new LinkedHashMap<String, JsonValue>();
         members.put("path", new JsonString(diagnostic.path()));
         members.put("message", new JsonString(diagnostic.message()));
