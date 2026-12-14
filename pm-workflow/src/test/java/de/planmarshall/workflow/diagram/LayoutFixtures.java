@@ -63,6 +63,12 @@ final class LayoutFixtures {
     /** A right-going graph whose cycle closes a back edge against the direction of its chain. */
     static final String RIGHT_BACK_EDGE = "right-back-edge";
 
+    /** A graph whose layer holds boxes of two heights, which a diagonal would cut. */
+    static final String MIXED_HEIGHT = "mixed-height";
+
+    /** A right-going graph with an edge from a node to itself. */
+    static final String RIGHT_SELF_LOOP = "right-self-loop";
+
     /** The one registry of the fixtures: their names and the graph each of them builds. */
     private static final List<Fixture> FIXTURES = List.of(
             new Fixture(UNIT, LayoutFixtures::unit),
@@ -73,7 +79,9 @@ final class LayoutFixtures {
             new Fixture(LAYER_ORDER, LayoutFixtures::layerOrder),
             new Fixture(LONG_EDGE, LayoutFixtures::longEdge),
             new Fixture(SELF_LOOP, LayoutFixtures::selfLoop),
-            new Fixture(RIGHT_BACK_EDGE, LayoutFixtures::rightBackEdge));
+            new Fixture(RIGHT_BACK_EDGE, LayoutFixtures::rightBackEdge),
+            new Fixture(MIXED_HEIGHT, LayoutFixtures::mixedHeight),
+            new Fixture(RIGHT_SELF_LOOP, LayoutFixtures::rightSelfLoop));
 
     /** The fixtures every golden file and the determinism guard cover, derived from {@link #FIXTURES}. */
     static final List<String> NAMES = FIXTURES.stream().map(Fixture::name).toList();
@@ -279,6 +287,26 @@ final class LayoutFixtures {
                         new LayoutGraph.Edge("r-two", "r-three", "kept", null),
                         new LayoutGraph.Edge("r-three", "r-four", "kept", null),
                         new LayoutGraph.Edge("r-four", "r-two", "again", null)),
+                LayoutDirection.RIGHT);
+    }
+
+    private static LayoutGraph mixedHeight() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("start", "entry", "the source"),
+                        new LayoutGraph.Node("tall", "job",
+                                "the quick brown fox jumps over the lazy dog and keeps on running"),
+                        new LayoutGraph.Node("short", "terminal", "pm-runtime")),
+                List.of(new LayoutGraph.Edge("start", "tall", "done", null),
+                        new LayoutGraph.Edge("start", "short", "done", null)),
+                LayoutDirection.DOWN);
+    }
+
+    private static LayoutGraph rightSelfLoop() {
+        return new LayoutGraph(
+                List.of(new LayoutGraph.Node("r-loop", "module", "pm-core"),
+                        new LayoutGraph.Node("r-after", "module", "pm-workflow")),
+                List.of(new LayoutGraph.Edge("r-loop", "r-loop", "repeated", null),
+                        new LayoutGraph.Edge("r-loop", "r-after", "kept", null)),
                 LayoutDirection.RIGHT);
     }
 }

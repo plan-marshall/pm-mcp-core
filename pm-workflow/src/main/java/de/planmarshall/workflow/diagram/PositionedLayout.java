@@ -23,11 +23,12 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The layout assigns the nodes to layers along the edge direction, breaks every cycle by reversing each back edge a
  * depth-first search from the first node finds in declaration order, orders the nodes within a layer by
- * {@link #BARYCENTRE_SWEEPS} barycentre sweeps and routes each edge as a polyline from the border of its source box to
- * the border of its target box. An edge that crosses two or more layers runs through one free corridor of every
- * crossed layer — the middle of the gap between two of that layer's boxes that lies nearest to the place the straight
- * line would take — so no segment of a route crosses a box, and a back edge is drawn against the direction of its
- * layers and marked {@link LayoutForm.Edge#back() back}.
+ * {@link #BARYCENTRE_SWEEPS} barycentre sweeps and routes each edge as an axis-aligned polyline from the border of its
+ * source box to the border of its target box. An edge runs out of its source layer into the empty gap beside it, one
+ * horizontal run per crossed layer through a free corridor of that layer — the middle of the gap between two of that
+ * layer's boxes that lies nearest to the place the straight line would take — and into the target border on the side it
+ * comes from, so no segment of a route crosses a box; a back edge is drawn against the direction of its layers and
+ * marked {@link LayoutForm.Edge#back() back}.
  * <p>
  * The layout is deterministic, which is the property the guard of its watch item names: no map is iterated in hash
  * order, every barycentre is compared as an integer ratio instead of a floating-point value, every tie is broken by
@@ -381,9 +382,10 @@ final class PositionedLayout {
         }
 
         /**
-         * Routes one edge: a straight line between adjacent layers, and for an edge across further layers one free
-         * corridor of each crossed layer, entered at the boundary above or below that layer and left at the other, so
-         * that every segment runs through a gap or a free corridor and never through a box.
+         * Routes one edge as an axis-aligned polyline: a run from the source border into the empty gap beside its
+         * layer, one horizontal run per crossed layer through a free corridor of that layer, and a run from the last
+         * gap into the target border on the side the route comes from. No segment is diagonal, so no segment can
+         * enter a box: the gap runs lie between two layers and the corridor runs lie between the boxes of one layer.
          */
         private List<LayoutForm.Point> route(List<List<Integer>> layers, RoutedEdge edge) {
             var source = layer[edge.from()];
@@ -397,10 +399,6 @@ final class PositionedLayout {
             var end = centreAcross(edge.to());
             var points = new ArrayList<LayoutForm.Point>();
             appendPoint(points, forward ? borderAfter(edge.from()) : borderBefore(edge.from()));
-            if (span == 1) {
-                appendPoint(points, forward ? borderBefore(edge.to()) : borderAfter(edge.to()));
-                return points;
-            }
             appendPoint(points, point(start, entryBoundary(forward ? source + 1 : source - 1, forward)));
             for (var step = 1; step < span; step++) {
                 var crossed = forward ? source + step : source - step;
@@ -409,6 +407,7 @@ final class PositionedLayout {
                 appendPoint(points, point(corridor, entryBoundary(crossed, forward)));
                 appendPoint(points, point(corridor, exitBoundary(crossed, forward)));
             }
+            appendPoint(points, point(end, entryBoundary(target, forward)));
             appendPoint(points, forward ? borderBefore(edge.to()) : borderAfter(edge.to()));
             return points;
         }

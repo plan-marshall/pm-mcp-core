@@ -54,6 +54,10 @@ class PositionedLayoutTest {
         return LayoutFixtures.NAMES.stream();
     }
 
+    static Stream<String> selfLoops() {
+        return Stream.of(LayoutFixtures.SELF_LOOP, LayoutFixtures.RIGHT_SELF_LOOP);
+    }
+
     @ParameterizedTest
     @MethodSource("fixtures")
     @DisplayName("lays every fixture out to its golden file")
@@ -171,6 +175,27 @@ class PositionedLayoutTest {
             assertEquals(List.of(), crossings(form), "no segment of %s crosses a box".formatted(name));
         }
 
+        @ParameterizedTest
+        @MethodSource("de.planmarshall.workflow.diagram.PositionedLayoutTest#fixtures")
+        @DisplayName("routes every segment along one axis")
+        void routesEverySegmentAlongOneAxis(String name) {
+            var form = form(LayoutFixtures.graph(name));
+
+            var diagonals = new ArrayList<String>();
+            for (var edge : form.edges()) {
+                for (var index = 1; index < edge.points().size(); index++) {
+                    var from = edge.points().get(index - 1);
+                    var to = edge.points().get(index);
+                    if (from.x() != to.x() && from.y() != to.y()) {
+                        diagonals.add("%s->%s (%d,%d)-(%d,%d)".formatted(edge.from(), edge.to(), from.x(), from.y(),
+                                to.x(), to.y()));
+                    }
+                }
+            }
+
+            assertEquals(List.of(), diagonals, "no segment of %s is diagonal".formatted(name));
+        }
+
         @Test
         @DisplayName("draws the back edge of a right-going chain against its direction")
         void drawsTheBackEdgeAgainstItsDirection() {
@@ -188,21 +213,21 @@ class PositionedLayoutTest {
                             "every forward edge runs rightwards"));
         }
 
-        @Test
+        @ParameterizedTest
+        @MethodSource("de.planmarshall.workflow.diagram.PositionedLayoutTest#selfLoops")
         @DisplayName("draws a self-loop beside its box and marks it as a cycle")
-        void drawsASelfLoopBesideItsBox() {
-            var form = form(LayoutFixtures.graph(LayoutFixtures.SELF_LOOP));
+        void drawsASelfLoopBesideItsBox(String name) {
+            var form = form(LayoutFixtures.graph(name));
 
             var loop = form.edges().get(0);
-            var box = form.nodes().stream().filter(node -> "loop".equals(node.nodeId())).findFirst().orElseThrow();
+            var box = form.nodes().stream().filter(node -> node.nodeId().equals(loop.from())).findFirst().orElseThrow();
 
             assertAll("The self-loop of the first node",
-                    () -> assertEquals("loop", loop.from(), "the self-loop leaves the node"),
-                    () -> assertEquals("loop", loop.to(), "the self-loop returns to the node"),
+                    () -> assertEquals(loop.from(), loop.to(), "the self-loop returns to its own node"),
                     () -> assertTrue(loop.back(), "the self-loop is marked as a cycle"),
                     () -> assertTrue(loop.points().size() > 2, "the self-loop is a polyline, not a line"),
-                    () -> assertTrue(loop.points().stream().allMatch(point -> point.x() >= box.x()
-                            && point.y() >= box.y()), "the self-loop leaves the box's top-left corner behind"));
+                    () -> assertTrue(loop.points().stream().anyMatch(point -> point.x() > box.x() + box.w()
+                            || point.y() > box.y() + box.h()), "the self-loop leaves its box"));
         }
     }
 

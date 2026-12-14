@@ -7,7 +7,7 @@ Accepted
 
 == Date
 
-2026-12-10
+2026-12-10, amended 2026-12-14
 
 == Context
 
@@ -52,15 +52,14 @@ over the ranges Hangul Jamo initials, CJK radicals and symbols, kana and Bopomof
 unified ideographs and their extensions A to F, Yi, Hangul syllables, CJK compatibility ideographs and forms, fullwidth
 forms and the three supplementary CJK planes.
 
-An edge between adjacent layers is a straight line from the centre of its source border to the centre of its target
-border, both ends in the empty gap between the two layers. An edge that crosses two or more layers is routed through one
-free corridor of every crossed layer: the middle of the free interval between that layer's boxes that lies nearest to the
-place the straight line would take. The route enters a crossed layer at the boundary on the side it comes from, runs
-through the corridor along the edge direction, and leaves at the opposite boundary, so every horizontal move falls into
-the empty gap between two layers and every run through a layer falls into a gap between its boxes. No segment of a route
-therefore crosses a box, and a box's own border is touched only by the segment that starts or ends there. A self-loop is
-drawn as a loop beside its box; a back edge is drawn against the direction of its layers, through the same corridors, and
-marked `back`, so it is told apart from the forward edges of its chain.
+An edge is routed as an axis-aligned polyline: it runs out of its source border into the empty gap beside the source
+layer, one horizontal run per crossed layer through a free corridor of that layer — the middle of the free interval
+between that layer's boxes that lies nearest to the place the straight line would take — and into the target border on the
+side it comes from, through the gap beside the target layer. Every segment is therefore horizontal or vertical, and every
+one of them lies either in the empty gap between two layers or in a free corridor between the boxes of one layer, so no
+segment of a route crosses a box; a box's own border is touched only by the segment that starts or ends there. A
+self-loop is drawn as a loop beside its box; a back edge is drawn against the direction of its layers, through the same
+corridors, and marked `back`, so it is told apart from the forward edges of its chain.
 
 The corridors are chosen at routing time and no dummy node enters the layering, the barycentre sweeps or the node count:
 the layer order is the one the caller's declaration produced, and the bound of `MAX_NODES` counts the caller's graph

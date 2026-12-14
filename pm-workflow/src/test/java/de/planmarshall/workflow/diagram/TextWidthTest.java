@@ -132,8 +132,9 @@ class TextWidthTest {
         void keepsTheEllipsisInsideTheMaximum() {
             var lines = TextWidth.wrap("W".repeat(80) + "i".repeat(80), false);
 
-            assertTrue(lines.stream().allMatch(line -> TextWidth.width(line, false) <= TextWidth.MAX_BOX_WIDTH_PX),
-                    "every cut line fits the maximum width");
+            assertTrue(lines.stream().allMatch(line -> TextWidth.units(line, false) * TextWidth.FONT_SIZE_PX
+                            <= (long) TextWidth.MAX_BOX_WIDTH_PX * TextWidth.EM_UNITS),
+                    "every cut line fits the maximum in advance units");
         }
 
         @Test

@@ -47,7 +47,7 @@ final class TextWidth {
     static final int LINE_HEIGHT_PX = 20;
 
     /** The thousandths of an em that make one em. */
-    private static final int EM_UNITS = 1000;
+    static final int EM_UNITS = 1000;
 
     /** The width of a character the table does not name, in thousandths of an em. */
     private static final int FALLBACK_UNITS = 556;
@@ -94,6 +94,18 @@ final class TextWidth {
      * @return the advance width of the text, in pixels
      */
     static int width(String text, boolean bold) {
+        return (int) (units(text, bold) * FONT_SIZE_PX / EM_UNITS);
+    }
+
+    /**
+     * Measures a text at the font size of the form in thousandths of an em, without the conversion to pixels and
+     * without wrapping.
+     *
+     * @param text the text to measure, which may be empty
+     * @param bold whether the text is drawn bold
+     * @return the advance of the text, in thousandths of an em
+     */
+    static long units(String text, boolean bold) {
         Objects.requireNonNull(text, "text");
         long units = 0;
         var index = 0;
@@ -102,7 +114,7 @@ final class TextWidth {
             units += advance(codePoint, bold);
             index += Character.charCount(codePoint);
         }
-        return (int) (units * FONT_SIZE_PX / EM_UNITS);
+        return units;
     }
 
     /**
