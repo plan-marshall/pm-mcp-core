@@ -3720,6 +3720,8 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudget
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java[WorkflowDiagramGeneratorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/StateKindTest.java[StateKindTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/UnitLayoutGraphTest.java[UnitLayoutGraphTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/PositionedLayoutTest.java[PositionedLayoutTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/TextWidthTest.java[TextWidthTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceResourcesTest.java[PlanInstanceResourcesTest],

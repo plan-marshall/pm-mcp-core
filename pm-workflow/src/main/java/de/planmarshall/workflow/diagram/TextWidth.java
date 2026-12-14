@@ -21,8 +21,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The widths are compiled into the generator: the printable ASCII characters of Arial (metrically identical to
  * Liberation Sans), regular and bold, in thousandths of an em, taken from the font's own advance-width metrics. A
- * character outside that table has the fixed width {@link #FALLBACK_UNITS}, and a wide East Asian character the width of
- * one em. No font file is read at run time and no renderer is asked, so the same label always measures the same.
+ * character outside that table has the fixed width {@link #FALLBACK_UNITS} — except the ellipsis {@code …} (U+2026) the
+ * table ends before, which keeps the font's real advance of one em — and a wide East Asian character the width of one em.
+ * No font file is read at run time and no renderer is asked, so the same label always measures the same.
  * <p>
  * A label longer than {@link #MAX_BOX_WIDTH_PX} wraps at word boundaries; a single word longer than that width is cut
  * and given an ellipsis. The box of a label is as wide as its widest line and as high as its number of lines times
@@ -53,6 +54,9 @@ final class TextWidth {
 
     /** The marker a cut word ends with. */
     private static final String ELLIPSIS = "\u2026";
+
+    /** The advance width of the ellipsis, in thousandths of an em: the table's printable range ends before U+2026. */
+    private static final int ELLIPSIS_UNITS = 1000;
 
     /** The first code point of the table, the space. */
     private static final int FIRST_PRINTABLE = 0x20;
@@ -165,6 +169,9 @@ final class TextWidth {
         if (codePoint >= FIRST_PRINTABLE && codePoint <= LAST_PRINTABLE) {
             return (bold ? BOLD : REGULAR)[codePoint - FIRST_PRINTABLE];
         }
+        if (codePoint == ELLIPSIS.codePointAt(0)) {
+            return ELLIPSIS_UNITS;
+        }
         return isWideEastAsian(codePoint) ? EM_UNITS : FALLBACK_UNITS;
     }
 
@@ -224,7 +231,7 @@ final class TextWidth {
         while (end < word.length()) {
             var codePoint = word.codePointAt(end);
             var candidate = units + advance(codePoint, bold);
-            if ((candidate + ellipsisUnits) * FONT_SIZE_PX > (long) (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1) {
+            if ((candidate + ellipsisUnits) * FONT_SIZE_PX > (long) MAX_BOX_WIDTH_PX * EM_UNITS) {
                 break;
             }
             units = candidate;

@@ -44,12 +44,27 @@ broken by the node's declaration index, which for a graph without a start state 
 change-map adapter supplies it by node id.
 
 The label is wrapped greedily at spaces to `MAX_BOX_WIDTH_PX`; a single word wider than the box is cut and given
-`…` (U+2026), which the table does not name and which therefore takes the fixed width. The advance widths are those of
+`…` (U+2026), which the printable table ends before: it keeps the font's real advance of one em, 1000 thousandths, so the
+cut line measures as the font draws it. The advance widths are those of
 Helvetica, which Arial and Liberation Sans share metrically: the printable ASCII characters, regular and bold, in
 thousandths of an em. A character outside the table is 556 thousandths of an em; a wide East Asian character is one em,
 over the ranges Hangul Jamo initials, CJK radicals and symbols, kana and Bopomofo, Hangul compatibility Jamo, the CJK
 unified ideographs and their extensions A to F, Yi, Hangul syllables, CJK compatibility ideographs and forms, fullwidth
 forms and the three supplementary CJK planes.
+
+An edge between adjacent layers is a straight line from the centre of its source border to the centre of its target
+border, both ends in the empty gap between the two layers. An edge that crosses two or more layers is routed through one
+free corridor of every crossed layer: the middle of the free interval between that layer's boxes that lies nearest to the
+place the straight line would take. The route enters a crossed layer at the boundary on the side it comes from, runs
+through the corridor along the edge direction, and leaves at the opposite boundary, so every horizontal move falls into
+the empty gap between two layers and every run through a layer falls into a gap between its boxes. No segment of a route
+therefore crosses a box, and a box's own border is touched only by the segment that starts or ends there. A self-loop is
+drawn as a loop beside its box; a back edge is drawn against the direction of its layers, through the same corridors, and
+marked `back`, so it is told apart from the forward edges of its chain.
+
+The corridors are chosen at routing time and no dummy node enters the layering, the barycentre sweeps or the node count:
+the layer order is the one the caller's declaration produced, and the bound of `MAX_NODES` counts the caller's graph
+alone. This is the alternative the specification allows to a dummy-node pass of the layered method.
 
 A graph of more than `200` nodes is not laid out: the answer is `{status: "too_large", node_count}`. A laid-out graph
 answers `{width, height, direction, nodes[], edges[]}` with the boxes in layout order, layer by layer, and a point of a
@@ -71,6 +86,10 @@ condition the standing rule R05 puts on deleting a watch item.
   `PM-WATCH-DSL-37` names; the integer ratio compares the same ordering without it.
 - *Sorting a layer by node id* when the barycentres tie. Rejected: the specification breaks a tie by declaration order
   for a unit and by module name for the change map, and a neutral graph expresses both as the order its caller supplied.
+- *A dummy node per crossed layer in the layering*, the textbook form of the same routing. Rejected: it changes the layer
+  order and the barycentre sweeps the caller's declaration decided, and it spends the node budget of `MAX_NODES` on
+  elements the caller never declared; a corridor chosen at routing time from the layer's own order keeps both, at the
+  price that a long edge is a staircase rather than a straight line.
 - *A bundled font file* measured at run time. Rejected: the specification compiles the table into the generator and
   forbids reading a font at run time.
 - *An object mapper for the JSON*. Rejected: the specification names the streaming `JsonGenerator` of `jackson-core`,
@@ -81,10 +100,11 @@ condition the standing rule R05 puts on deleting a watch item.
 == Consequences
 
 The unit adapter and the change-map adapter are the only places that know their graph; a change to a graph's data does
-not touch the layout. The form is byte-stable and pinned by golden files, so a change of the geometry or of the table
-changes them and a golden file is reviewed by hand, never edited to make a test pass; it is regenerated with
-`-Dplanmarshall.diagram.layout.regenerate=true` and committed. The layout types are package-private until the facade
-method of the unit adapter exposes them, so a caller outside the package cannot bypass the adapter. The width table is a
+not touch the layout. The form is byte-stable and pinned by golden files, so a change of the geometry, of the routing or
+of the table changes them and a golden file is reviewed by hand, never edited to make a test pass; it is regenerated with
+`-Dplanmarshall.diagram.layout.regenerate=true` and committed. The layout types are package-private; the facade method of
+the unit adapter, `renderLayout`, is the one entry that exposes them, so a caller outside the package cannot bypass the
+adapter. The width table is a
 compiled copy of the font's metrics: a change of the shipped diagram font in the web app is a change of this table, and
 the browser half of `PM-WATCH-DSL-38` is what would show the drift. The layout adds no dependency: `jackson-core` and
 JSpecify are already declared, and no font file is read.
@@ -92,6 +112,8 @@ JSpecify are already declared, and no font file is read.
 == Source
 
 - Pull request of PLAN-V2-44 of the epic `pm-mcp-core-m2-m4-v2`.
+- Pull request of PLAN-CL-25 of the epic `pm-mcp-core-closure`: the routing rule of an edge across further layers, the
+  unit adapter as the one entry, and the ellipsis at its real advance.
 - Workflow DSL § Positioned Layout,
   link:../../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#diagram-layout[Workflow DSL
   Specification]; link:../../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5].
