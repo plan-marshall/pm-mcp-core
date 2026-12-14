@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -133,6 +134,54 @@ class LandingStoreTest {
     }
 
     @Test
+    @DisplayName("a plan whose only landing line is corrupt answers indeterminate and cannot be appended again")
+    void corruptLineIsIndeterminate() throws Exception {
+        Files.writeString(file(), "not a record\n", UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+
+        var findRefusal = assertThrows(IllegalStateException.class, () -> store.find("plan-corrupt"),
+                "an unreadable line makes the lookup indeterminate");
+        var containsRefusal = assertThrows(IllegalStateException.class, () -> store.contains("plan-corrupt"),
+                "contains cannot answer absent for an unreadable line");
+        var appendRefusal = assertThrows(IllegalStateException.class,
+                () -> store.append(auditSink, at("plan-corrupt")),
+                "the append is refused on an indeterminate plan");
+
+        assertAll("the indeterminate landing store",
+                () -> assertTrue(findRefusal.getMessage().contains("plan-corrupt"), "the refusal names the plan"),
+                () -> assertTrue(findRefusal.getMessage().contains("indeterminate"), "the refusal names the state"),
+                () -> assertTrue(containsRefusal.getMessage().contains("plan-corrupt"), "contains names the plan"),
+                () -> assertTrue(appendRefusal.getMessage().contains("plan-corrupt"), "the append names the plan"),
+                () -> assertEquals(1, lineCount(), "nothing is written for the refused append"),
+                () -> assertTrue(store.list().records().isEmpty(), "no readable record is present"));
+    }
+
+    @Test
+    @DisplayName("a readable line of the plan answers found beside a corrupt line of another plan")
+    void readableRecordBesideCorruptLineIsFound() throws Exception {
+        var landing = at("plan-found");
+        store.append(auditSink, landing);
+        Files.writeString(file(), "not a record\n", UTF_8, StandardOpenOption.APPEND);
+
+        assertAll("the found record",
+                () -> assertEquals(landing, store.find("plan-found").orElseThrow(), "the readable record is found"),
+                () -> assertTrue(store.contains("plan-found"), "the plan is contained"),
+                () -> assertEquals(1, store.list().records().size(), "the readable record is listed"),
+                () -> assertEquals(1, store.list().unreadable().size(), "the corrupt line is named"));
+    }
+
+    @Test
+    @DisplayName("a store without a corrupt line answers absent and appends")
+    void absentWithoutCorruptLineAppends() {
+        var landing = at("plan-free");
+
+        assertAll("the absent plan",
+                () -> assertTrue(store.find("plan-free").isEmpty(), "an unknown plan is absent"),
+                () -> assertFalse(store.contains("plan-free"), "an unknown plan is not contained"),
+                () -> assertEquals(landing, store.append(auditSink, landing), "the append writes the first record"),
+                () -> assertEquals(landing, store.find("plan-free").orElseThrow(), "the appended record is found"));
+    }
+
+    @Test
     @DisplayName("a record the strict codec refuses is not written")
     void refusedRecordIsNotWritten() {
         var broken = new LandingEnvelope(Map.ofEntries(
@@ -169,6 +218,14 @@ class LandingStoreTest {
         store.list();
 
         assertEquals(0, locks.transactions(), "no transaction is opened by a read");
+    }
+
+    private int lineCount() {
+        try {
+            return Files.readAllLines(file()).size();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String validIdentity() {

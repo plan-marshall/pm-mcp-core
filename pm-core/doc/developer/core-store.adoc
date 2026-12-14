@@ -2419,8 +2419,12 @@ It takes the ledger directory and the epic lock, as the other epic-ledger stores
 
 An append refuses a plan the store already records: a landing is one per `plan_id`, and a correction is an `annotation`
 event in the epic inbox, never a rewrite. It also refuses a record the strict codec refuses, so nothing an
-`emit-landing` writer built from the wrong members reaches the store. `contains(planId)` and `list()` take no lock; a
-torn tail is ignored, and an unreadable line is named with its number while the other records stay readable.
+`emit-landing` writer built from the wrong members reaches the store. `find(planId)` and `contains(planId)` take no lock
+and answer three-valued: a readable record of the plan is found; no readable record with no unreadable complete line is
+absent; a plan not found among the readable records while the listing names an unreadable complete line is
+indeterminate, never absent — they throw an `IllegalStateException` naming the plan and the line, and `append` refuses
+with nothing written. `list()` takes no lock; a torn tail is ignored, and an unreadable line is named with its number
+while the other records stay readable.
 
 === The Kept Landing Envelope and the Delivery Rules
 
@@ -2440,7 +2444,8 @@ ends in a torn tail is `incomplete`, a line the codec refuses is `failed`, and a
 caller: a verified read-back is kept, an unverified one is retried while the budget allows, and `pending` answers once it
 is spent. A plan whose epic linkage is `not_orchestrated` or `detached` keeps no envelope at all, because its landing
 reaches no inbox; the reconciliation delivers a kept envelope unchanged and skips one whose `plan_id` `landings.jsonl`
-already records.
+already records, and one whose presence the store cannot establish because of an unreadable landing line is left
+unwritten with the plan named by the refusal.
 
 === The Epic Linkage and the Enumeration
 

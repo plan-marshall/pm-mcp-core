@@ -1784,9 +1784,11 @@ Implementation (as far as the library module `pm-core` carries it and not yet wi
 landing record of `landings.jsonl` with the closed landing envelope of `landing-envelope.schema.json`, its strict codec
 and the hand-written strict envelope codec that enforces the closed top level, the fact and provenance rules, the
 completeness rule and the absent merge facts of a plan that did not merge; the store that appends one record per
-`plan_id` under the epic lock and refuses a second one; the kept envelope in the plan directory, covered by the plan's
+`plan_id` under the epic lock and refuses a second one, and answers indeterminate rather than absent when an unreadable
+line prevents establishing a plan's presence; the kept envelope in the plan directory, covered by the plan's
 digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
-decision against the caller's budget, the linkage keep rule and the reconciliation; the `emit-landing` step, the unit
+decision against the caller's budget, the linkage keep rule and the reconciliation, which skips a plan it cannot
+establish and names it; the `emit-landing` step, the unit
 text, the routes and the assembly's wiring are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
