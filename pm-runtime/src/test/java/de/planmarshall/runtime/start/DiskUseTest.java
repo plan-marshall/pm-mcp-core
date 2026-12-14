@@ -73,6 +73,46 @@ class DiskUseTest {
     }
 
     @Test
+    @DisplayName("a symlinked machine directory answers unavailable, never zero")
+    @org.junit.jupiter.api.condition.EnabledOnOs({org.junit.jupiter.api.condition.OS.LINUX,
+            org.junit.jupiter.api.condition.OS.MAC})
+    void symlinkedStore() throws Exception {
+        var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
+        var outside = Files.createDirectories(base.resolve("outside"));
+        Files.writeString(outside.resolve("state.json"), "0123456789");
+        Files.createSymbolicLink(base.resolve("machine"), outside);
+
+        var measured = diskUse.measure();
+
+        assertAll("a symlinked machine directory",
+                () -> assertTrue(measured.isEmpty(), "a symlinked store answers unavailable"),
+                () -> assertTrue(diskUse.last().isEmpty(), "no zero measurement is recorded"));
+    }
+
+    @Test
+    @DisplayName("an unreadable parent of the machine store answers unavailable, never zero")
+    void unreadableParent() throws Exception {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                "the refusal needs POSIX permissions");
+        var diskUse = new DiskUse(base.resolve("locked"), Clock.fixed(NOW, ZoneOffset.UTC));
+        var machine = Files.createDirectories(base.resolve("locked").resolve("machine"));
+        Files.writeString(machine.resolve("state.json"), "0123456789");
+        var locked = base.resolve("locked");
+        Files.setPosixFilePermissions(locked, Set.<PosixFilePermission>of());
+        assumeTrue(!Files.isExecutable(locked), "a privileged user still enters the directory");
+        try {
+            var measured = diskUse.measure();
+
+            assertAll("an unreadable parent",
+                    () -> assertTrue(measured.isEmpty(), "an unreadable parent answers unavailable"),
+                    () -> assertTrue(diskUse.last().isEmpty(), "no zero measurement is recorded"));
+        } finally {
+            Files.setPosixFilePermissions(locked, Set.of(PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        }
+    }
+
+    @Test
     @DisplayName("a store that cannot be read answers unavailable, never zero, and the last measurement stays")
     void unreadableStore() throws Exception {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
