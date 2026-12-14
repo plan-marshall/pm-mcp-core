@@ -58,7 +58,6 @@ public final class ForgejoClient {
     private static final String LOGIN = "login";
     private static final String USER = "user";
     private static final String HTML_URL = "html_url";
-    private static final String NUMBER = "number";
     private static final String LABELS = "labels";
     private static final String MILESTONE = "milestone";
     private static final String ASSIGNEES = "assignees";
@@ -77,6 +76,8 @@ public final class ForgejoClient {
     private static final String ALLOW_MAINTAINER_EDIT = "allow_maintainer_edit";
     private static final String PERMISSIONS = "permissions";
     private static final String PUSH = "push";
+    /** The prefix of a refusal of a pull-request answer that lacks a required member. */
+    private static final String NO_PULL_REQUEST_MEMBER = "the pull-request response carries no ";
 
     /**
      * The identity of the credential ({@code GET /user}).
@@ -315,11 +316,11 @@ public final class ForgejoClient {
         Optional<String> headSha = Json.string(json, HEAD, SHA).filter(value -> !value.isBlank());
         if (state.isEmpty() || title.isEmpty() || author.isEmpty() || baseBranch.isEmpty() || baseSha.isEmpty()
                 || headBranch.isEmpty() || headSha.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the pull-request response carries no state, title, author, "
-                    + "branches or commits");
+            return Result.of(Result.Outcome.FAILED,
+                    NO_PULL_REQUEST_MEMBER + "state, title, author, branches or commits");
         }
         if (mergedFlag.isEmpty()) {
-            return Result.of(Result.Outcome.FAILED, "the pull-request response carries no merged flag");
+            return Result.of(Result.Outcome.FAILED, NO_PULL_REQUEST_MEMBER + "merged flag");
         }
         return Result.ok(PullRequestPayload.builder().state(state.get()).title(title.get())
                 .body(Json.string(json, BODY).orElse("")).author(author.get())

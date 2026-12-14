@@ -62,8 +62,10 @@ public final class ForgejoHostProbe {
     private static final int NOT_FOUND = 404;
     /** The first status of the server-error range, whose answer says nothing about the forge. */
     private static final int SERVER_ERROR = 500;
+    /** The marker of a Gitea-lineage version, in lower case. */
+    private static final String GITEA = "gitea";
     /** The markers of the version-document signature, in lower case. */
-    private static final List<String> VERSION_MARKERS = List.of("forgejo", "gitea");
+    private static final List<String> VERSION_MARKERS = List.of(FORGEJO, GITEA);
     /** The members of a Forgejo or Gitea refusal body, in lower case. */
     private static final List<String> REFUSAL_MARKERS = List.of("/api/swagger", "token is required");
     /** The headers a Forgejo or Gitea forge answers with, in lower case. */
