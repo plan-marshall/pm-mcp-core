@@ -70,6 +70,7 @@ public final class ForgejoClient {
     private static final String FULL_NAME = "full_name";
     private static final String MERGEABLE = "mergeable";
     private static final String MERGE_BASE = "merge_base";
+    /** The member and state name Forgejo spells {@code merged}. */
     private static final String MERGED = "merged";
     private static final String MERGE_COMMIT_SHA = "merge_commit_sha";
     private static final String CHANGED_FILES = "changed_files";
@@ -413,7 +414,7 @@ public final class ForgejoClient {
         return switch (state) {
             case "open", "opened" -> Optional.of(PullRequest.State.OPEN);
             case "closed" -> Optional.of(PullRequest.State.CLOSED);
-            case "merged" -> Optional.of(PullRequest.State.MERGED);
+            case MERGED -> Optional.of(PullRequest.State.MERGED);
             default -> Optional.empty();
         };
     }
