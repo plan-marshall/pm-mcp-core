@@ -37,7 +37,7 @@ import de.planmarshall.core.profile.JsonNode;
 @UtilityClass
 final class DescriptorReader {
 
-    /** The largest descriptor document, in bytes. */
+    /** The largest document the reader accepts, in bytes. */
     static final int MAX_BYTES = 64 * 1024;
 
     /** The largest nesting depth of a value. */

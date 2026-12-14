@@ -27,6 +27,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -297,6 +299,22 @@ class DomainOverridesReaderTest {
 
             assertAll("The non-regular override entry",
                     () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "A directory is unreadable"),
+                    () -> assertTrue(refusal.detail().contains("regular file"),
+                            "The refusal names the entry's kind"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a broken symbolic link")
+        void brokenSymlinkIsRefused() throws Exception {
+            var path = projectRoot.resolve(RELATIVE_PATH);
+            Files.createDirectories(path.getParent());
+            Files.createSymbolicLink(path, projectRoot.resolve("absent.json"));
+
+            var refusal = refused(catalog(domainId()));
+
+            assertAll("The broken override link",
+                    () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "A broken link is unreadable"),
                     () -> assertTrue(refusal.detail().contains("regular file"),
                             "The refusal names the entry's kind"));
         }
