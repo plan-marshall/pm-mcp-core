@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.ci.CheckRuns;
@@ -127,10 +128,13 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx", Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT));
 
-    private record GrantedClientKey(String organisation, GitHubOperation operation) {
+    private record InstallationKey(String owner, @Nullable String repository) {
     }
 
-    private record GrantedTokenClient(TokenSource tokens, HttpClient http, GitHubClient client) {
+    private record GrantedClientKey(String owner, @Nullable String repository, GitHubOperation operation) {
+    }
+
+    private record GrantedTokenClient(AtomicReference<String> bearerToken, HttpClient http, GitHubClient client) {
     }
 
     private final String origin;
@@ -144,7 +148,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
     private final HttpClient userHttp;
     @Nullable
     private final InstallationTokens installationTokens;
-    private final Map<String, Long> organisationInstallations = new ConcurrentHashMap<>();
+    private final Map<InstallationKey, Long> grantedInstallations = new ConcurrentHashMap<>();
     private final Map<GrantedClientKey, GrantedTokenClient> grantedClients = new ConcurrentHashMap<>();
 
     private GitHubCiProvider(String origin, HttpClient http, GitHubClient client, @Nullable TokenSource tokens,
@@ -591,7 +595,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient> readClient = grantedClient(organisation, GitHubOperation.GRANTED_READ);
+        Result<GitHubClient> readClient = grantedClient(organisation, null, GitHubOperation.GRANTED_READ);
         if (!readClient.isOk()) {
             return readClient.asFailure();
         }
@@ -628,7 +632,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         }
         // the organisation qualifier is the provider's, so the search cannot leave the granted target
         String organisation = ((GrantedTarget.Organisation) target).name();
-        Result<GitHubClient> readClient = grantedClient(organisation, GitHubOperation.GRANTED_READ);
+        Result<GitHubClient> readClient = grantedClient(organisation, null, GitHubOperation.GRANTED_READ);
         if (!readClient.isOk()) {
             return readClient.asFailure();
         }
@@ -661,7 +665,8 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), GitHubOperation.GRANTED_READ);
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), addressed.name(),
+                GitHubOperation.GRANTED_READ);
         if (!readClient.isOk()) {
             return readClient.asFailure();
         }
@@ -676,38 +681,67 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return repository.asFailure();
         }
         RepositoryRef addressed = Objects.requireNonNull(repository.value());
-        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), GitHubOperation.LABELS_READ);
+        Result<GitHubClient> readClient = grantedClient(addressed.ownerOrPath(), addressed.name(),
+                GitHubOperation.LABELS_READ);
         if (!readClient.isOk()) {
             return readClient.asFailure();
         }
         return Objects.requireNonNull(readClient.value()).labels(addressed.ownerOrPath(), addressed.name());
     }
 
-    private Result<GitHubClient> grantedClient(String organisation, GitHubOperation operation) {
+    private Result<GitHubClient> grantedClient(String owner, @Nullable String repository, GitHubOperation operation) {
         if (appClient == null) {
             return Result.ok(client);
         }
         if (installationTokens == null) {
             return Result.of(Result.Outcome.REJECTED, "the App has no organisation installation");
         }
-        GrantedTokenClient cached = grantedClients.get(new GrantedClientKey(organisation, operation));
-        if (cached == null) {
-            Result<Long> installationId = organisationInstallationId(organisation);
-            if (!installationId.isOk()) {
-                return installationId.asFailure();
-            }
-            long id = Objects.requireNonNull(installationId.value());
-            cached = grantedClients.computeIfAbsent(new GrantedClientKey(organisation, operation), _ -> {
-                TokenSource orgTokens = installationTokens.organisationTokenSource(id, operation);
-                var scopedHttp = new HttpClient(http.endpoint(), orgTokens, InstallationTokens.HEADERS);
-                return new GrantedTokenClient(orgTokens, scopedHttp,
-                        new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
-            });
+        var target = new InstallationKey(owner, repository);
+        Result<Long> installationId = installationIdFor(target);
+        if (!installationId.isOk()) {
+            return installationId.asFailure();
         }
-        if (cached.tokens().token().isEmpty()) {
-            return Result.of(Result.Outcome.AUTH_FAILED, "no organisation installation token could be minted");
+        Result<InstallationTokens.InstallationToken> minted = mintGrantedTokenWithRetry(target,
+                Objects.requireNonNull(installationId.value()), repository, operation);
+        if (!minted.isOk()) {
+            return minted.asFailure();
         }
+        String token = Objects.requireNonNull(minted.value()).token();
+        GrantedTokenClient cached = grantedClients.computeIfAbsent(new GrantedClientKey(owner, repository, operation),
+                _ -> newGrantedClient(token));
+        cached.bearerToken().set(token);
         return Result.ok(cached.client());
+    }
+
+    private Result<InstallationTokens.InstallationToken> mintGrantedTokenWithRetry(InstallationKey target,
+            long initialInstallationId, @Nullable String repository, GitHubOperation operation) {
+        Result<InstallationTokens.InstallationToken> minted = mintGrantedToken(initialInstallationId, repository,
+                operation);
+        if (minted.outcome() != Result.Outcome.NOT_FOUND) {
+            return minted;
+        }
+        // Only invalidate when minting reports a retired installation; rate limits and transient errors keep the cache.
+        grantedInstallations.remove(target, initialInstallationId);
+        Result<Long> refreshed = installationIdFor(target);
+        if (!refreshed.isOk()) {
+            return refreshed.asFailure();
+        }
+        return mintGrantedToken(Objects.requireNonNull(refreshed.value()), repository, operation);
+    }
+
+    private Result<InstallationTokens.InstallationToken> mintGrantedToken(long installationId,
+            @Nullable String repository, GitHubOperation operation) {
+        InstallationTokens minter = Objects.requireNonNull(installationTokens);
+        return repository == null
+                ? minter.organisationToken(installationId, operation)
+                : minter.token(installationId, repository, operation);
+    }
+
+    private GrantedTokenClient newGrantedClient(String initialToken) {
+        var bearerToken = new AtomicReference<>(initialToken);
+        var scopedHttp = new HttpClient(http.endpoint(), () -> Optional.of(bearerToken.get()),
+                InstallationTokens.HEADERS);
+        return new GrantedTokenClient(bearerToken, scopedHttp, new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
     }
 
     @Override
@@ -716,19 +750,23 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         grantedClients.clear();
     }
 
-    private Result<Long> organisationInstallationId(String organisation) {
-        Long cached = organisationInstallations.get(organisation);
+    private Result<Long> installationIdFor(InstallationKey target) {
+        Long cached = grantedInstallations.get(target);
         if (cached != null) {
             return Result.ok(cached);
         }
-        Result<Long> lookup = Objects.requireNonNull(appClient).organisationInstallationId(organisation);
+        GitHubClient lookupClient = Objects.requireNonNull(appClient);
+        Result<Long> lookup = target.repository() == null
+                ? lookupClient.organisationInstallationId(target.owner())
+                : lookupClient.repositoryInstallationId(target.owner(), target.repository());
         if (lookup.isOk()) {
             long id = Objects.requireNonNull(lookup.value());
-            organisationInstallations.putIfAbsent(organisation, id);
+            grantedInstallations.putIfAbsent(target, id);
             return Result.ok(id);
         }
         if (lookup.outcome() == Result.Outcome.NOT_FOUND) {
-            return Result.of(Result.Outcome.REJECTED, "the App has no installation for the organisation");
+            String scope = target.repository() == null ? "organisation" : "repository";
+            return Result.of(Result.Outcome.REJECTED, "the App has no installation for the " + scope);
         }
         return lookup.asFailure();
     }

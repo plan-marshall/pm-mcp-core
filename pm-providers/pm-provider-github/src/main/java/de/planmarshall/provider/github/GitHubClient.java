@@ -700,8 +700,23 @@ public final class GitHubClient {
      * @return the installation id, or {@code NOT_FOUND} when the App has no installation for that organisation
      */
     public Result<Long> organisationInstallationId(String organisation) {
-        Response response = http.get(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8)
-                + "/installation");
+        return installationId(ORGS + URLEncoder.encode(organisation, StandardCharsets.UTF_8) + "/installation");
+    }
+
+    /**
+     * Reads the installation id of the App covering one repository ({@code GET /repos/{owner}/{repo}/installation});
+     * the client must be authenticated with the App JWT.
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @return the installation id, or {@code NOT_FOUND} when the App has no installation covering that repository
+     */
+    public Result<Long> repositoryInstallationId(String owner, String name) {
+        return installationId(REPOS + owner + "/" + name + "/installation");
+    }
+
+    private Result<Long> installationId(String path) {
+        Response response = http.get(path);
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -1437,12 +1452,15 @@ public final class GitHubClient {
     }
 
     /**
-     * Reads one file of a repository at a ref ({@code GET /repos/{owner}/{repo}/contents/{path}?ref=}) and verifies
-     * the parent tree entry ({@code GET /repos/{owner}/{repo}/git/trees/{tree}}) so a symlink resolved by the
-     * Contents endpoint as {@code type: file} is still refused via its Git mode {@code 120000}. A directory, a symbolic
-     * link and a submodule are the closed {@link RepositoryFile.Refusal refusals} and are never followed; a file above
-     * GitHub's one-megabyte inline limit is answered with an empty content and
-     * {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}.
+     * Reads one file of a repository at a ref, first pinning {@code ref} to its commit id
+     * ({@code GET /repos/{owner}/{repo}/commits/{ref}}), then reading the content
+     * ({@code GET /repos/{owner}/{repo}/contents/{path}?ref={sha}}) and verifying the parent tree entry at that same
+     * commit ({@code GET /repos/{owner}/{repo}/git/trees/{tree}}) so a symlink resolved by the Contents endpoint as
+     * {@code type: file} is still refused via its Git mode {@code 120000} and branch movement between requests cannot
+     * mix entries across revisions. A directory, a symbolic link and a submodule are the closed
+     * {@link RepositoryFile.Refusal refusals} and are never followed; a file above GitHub's one-megabyte inline limit is
+     * answered with an empty content and {@link CheckRuns.Completeness#PROVIDER_RESULT_CAP}. The caller's {@code ref}
+     * is preserved on the returned value.
      *
      * @param owner the repository owner
      * @param name  the repository name
@@ -1452,8 +1470,13 @@ public final class GitHubClient {
      *         that is no file
      */
     public Result<RepositoryFile> repositoryFile(String owner, String name, String path, String ref) {
+        Result<String> resolved = commitShaOf(owner, name, ref);
+        if (!resolved.isOk()) {
+            return resolved.asFailure();
+        }
+        String commitSha = Objects.requireNonNull(resolved.value());
         Response response = http.get(REPOS + owner + "/" + name + "/contents/" + encodedPath(path) + "?ref="
-                + URLEncoder.encode(ref, StandardCharsets.UTF_8));
+                + URLEncoder.encode(commitSha, StandardCharsets.UTF_8));
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -1466,7 +1489,7 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the contents answer names no entry type");
         }
         return switch (type.get()) {
-            case "file" -> verifyTreeEntryAndReadFile(owner, name, path, ref, json);
+            case "file" -> verifyTreeEntryAndReadFile(owner, name, path, ref, commitSha, json);
             case "dir" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
             case "symlink" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
             case "submodule" -> Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
@@ -1474,10 +1497,21 @@ public final class GitHubClient {
         };
     }
 
+    private Result<String> commitShaOf(String owner, String name, String ref) {
+        String encodedRef = URLEncoder.encode(ref, StandardCharsets.UTF_8).replace("+", "%20");
+        Response response = http.get(REPOS + owner + "/" + name + COMMITS + encodedRef);
+        if (!response.isOk()) {
+            return Result.failed(response);
+        }
+        return text(Json.parseOrNull(response.body()).orElse(null), "sha")
+                .map(Result::ok)
+                .orElseGet(() -> Result.of(Result.Outcome.FAILED, "the commit answer carries no commit id"));
+    }
+
     private Result<RepositoryFile> verifyTreeEntryAndReadFile(String owner, String name, String path, String ref,
-            @Nullable Object contentsJson) {
+            String commitSha, @Nullable Object contentsJson) {
         int slash = path.lastIndexOf('/');
-        String treeSpec = slash < 0 ? ref : ref + ":" + path.substring(0, slash);
+        String treeSpec = slash < 0 ? commitSha : commitSha + ":" + path.substring(0, slash);
         String entryName = slash < 0 ? path : path.substring(slash + 1);
         String encodedSpec = URLEncoder.encode(treeSpec, StandardCharsets.UTF_8).replace("+", "%20");
         Response treeResponse = http.get(REPOS + owner + "/" + name + "/git/trees/" + encodedSpec);
@@ -1506,9 +1540,9 @@ public final class GitHubClient {
         if (modeValue.isEmpty() || treeSha.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the tree entry carries no mode or identity");
         }
-        Result<RepositoryFile> refused = treeEntryRefusal(modeValue.get(), text(matched, "type").orElse(""));
-        if (refused != null) {
-            return refused;
+        Optional<RepositoryFile.Refusal> refused = treeEntryRefusal(modeValue.get(), text(matched, "type").orElse(""));
+        if (refused.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refused.get().detail());
         }
         Optional<String> contentsSha = text(contentsJson, "sha");
         if (contentsSha.isPresent() && !contentsSha.get().equals(treeSha.get())) {
@@ -1517,17 +1551,17 @@ public final class GitHubClient {
         return fileOf(contentsJson, path, ref);
     }
 
-    private static @Nullable Result<RepositoryFile> treeEntryRefusal(String mode, String entryType) {
+    private static Optional<RepositoryFile.Refusal> treeEntryRefusal(String mode, String entryType) {
         if ("120000".equals(mode)) {
-            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+            return Optional.of(RepositoryFile.Refusal.SYMBOLIC_LINK);
         }
         if ("040000".equals(mode) || "tree".equals(entryType)) {
-            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+            return Optional.of(RepositoryFile.Refusal.DIRECTORY);
         }
         if ("160000".equals(mode) || "commit".equals(entryType)) {
-            return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+            return Optional.of(RepositoryFile.Refusal.SUBMODULE);
         }
-        return null;
+        return Optional.empty();
     }
 
     /**

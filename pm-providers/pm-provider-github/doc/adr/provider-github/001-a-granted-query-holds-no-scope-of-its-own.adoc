@@ -19,16 +19,19 @@ Two granted-read guards on GitHub rested on properties of GitHub's endpoints rat
 
 == Decision
 
-. *Allow-list over denylist for granted code search.* `GitHubCiProvider.codeSearch` rejects any query before sending a
-  request unless it consists solely of plain terms and balanced double-quoted phrases, with no grouping parentheses
-  `(` or `)`, no boolean `OR` or `NOT` operators, no backslash escapes, and no `org:`, `repo:` or `user:` qualifiers.
-  Search scope never depends on GitHub's operator precedence or unclosed-quote recovery.
-. *Parent Git tree verification for file reads.* Whenever `GET .../contents/{path}` answers `"type": "file"`,
-  `GitHubClient.repositoryFile` performs one bounded read of the parent tree via
-  `GET /repos/{owner}/{repo}/git/trees/{ref}` (or `{ref}:{parent}` for nested paths) and verifies both that the
-  entry exists (without silent truncation), carries blob mode (`100644`/`100755`, refusing `120000` as
-  `SYMBOLIC_LINK`, `040000` as `DIRECTORY`, and `160000` as `SUBMODULE`), and matches the content SHA before decoding
-  and returning the file.
+. *Lexical token validation over denylist regexes for granted code search.* `GitHubCiProvider.codeSearch` tokenizes the
+  caller query and rejects any query before sending a request unless every token is either an ungrouped plain token —
+  containing no `(`, `)`, `\` or unquoted `"`, not boolean `OR` or `NOT`, and not carrying a `org:`, `repo:` or `user:`
+  scope qualifier — or a balanced double-quoted phrase without backslash escapes. Other non-scope tokens (such as plain
+  words ending in `:` or non-scope qualifiers like `language:java`) remain permitted while search scope never depends on
+  GitHub's operator precedence or unclosed-quote recovery.
+. *Commit-pinned parent Git tree verification for file reads.* `GitHubClient.repositoryFile` first resolves the requested
+  `ref` to its commit SHA (`GET /repos/{owner}/{repo}/commits/{ref}`) and issues both `GET .../contents/{path}?ref={sha}`
+  and the parent tree verification (`GET /repos/{owner}/{repo}/git/trees/{sha}` or `{sha}:{parent}`) against that
+  immutable commit, keeping the caller's `ref` on the returned value. When `/contents/` answers `"type": "file"`, it
+  verifies that the entry exists (without silent truncation), carries blob mode (`100644`/`100755`, refusing `120000`
+  as `SYMBOLIC_LINK`, `040000` as `DIRECTORY`, and `160000` as `SUBMODULE`), and matches the content SHA before
+  decoding and returning the file.
 
 == Recorded Assumption
 
@@ -45,9 +48,10 @@ Contents/Git Trees REST API documentation, pinned by hand-written mock fixtures.
 
 == Consequences
 
-* Any query outside plain terms and balanced quoted phrases is `REJECTED` locally without sending an HTTP request.
-* Every successful `ci.repo-file` read adds one `git/trees` request to verify the entry's raw Git mode before trusting
-  the content.
+* Any query carrying grouping parentheses, `OR`/`NOT`, unclosed/escaped quotes, or `org:`/`repo:`/`user:` qualifiers is
+  `REJECTED` locally without sending an HTTP request.
+* Every successful `ci.repo-file` read resolves `ref` to its commit SHA once and adds one `git/trees` request to verify
+  the entry's raw Git mode at that same commit before trusting the content.
 
 == Source
 

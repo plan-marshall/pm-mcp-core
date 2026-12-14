@@ -285,8 +285,9 @@ public interface CiProvider {
      * The comment carries the {@link PullRequestClosure#CLOSE_MARKER} marker and is posted first, with the pull request
      * closed afterwards. An already-closed pull request is {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a
      * retry reads the state first and checks bounded existing comments before posting when still open so it never posts
-     * a second reason comment; if that comment read is cut, it posts nothing new and answers
-     * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED} with a {@code null} comment id. A merged pull
+     * a second reason comment; if that comment read is cut and no matching marker was seen, it posts nothing new and
+     * answers {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED} with a {@code null} comment id (when a
+     * matching marker was already found on the cut read, it reuses that comment id and attempts the close). A merged pull
      * request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close failed is
      * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
      * {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is

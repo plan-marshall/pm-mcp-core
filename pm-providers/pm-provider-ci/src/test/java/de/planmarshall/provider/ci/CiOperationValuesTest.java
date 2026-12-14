@@ -90,6 +90,10 @@ class CiOperationValuesTest {
     void closureCarriesItsComment() {
         String id = word();
 
+        String reasonWord = word();
+        String reason = reasonWord + " " + word();
+        String unrelatedMarkedBody = PullRequestClosure.CLOSE_MARKER + "\n" + word() + " " + reasonWord;
+
         assertAll("the closure",
                 () -> assertEquals(PullRequestClosure.Outcome.CLOSED, PullRequestClosure.closed(id).outcome(),
                         "the closed outcome is carried"),
@@ -100,10 +104,9 @@ class CiOperationValuesTest {
                         PullRequestClosure.commentPostedCloseFailedUnknown().outcome(),
                         "unknown close-failed outcome is kept"),
                 () -> assertTrue(PullRequestClosure.matchesCloseReason(
-                                PullRequestClosure.markedReason("plan cancelled"), "plan cancelled"),
+                                PullRequestClosure.markedReason(reason), reason),
                         "marked reason matches its own text"),
-                () -> assertFalse(PullRequestClosure.matchesCloseReason(
-                                PullRequestClosure.CLOSE_MARKER + "\nother text mentioning plan", "plan"),
+                () -> assertFalse(PullRequestClosure.matchesCloseReason(unrelatedMarkedBody, reasonWord),
                         "unrelated marked comment does not match substring"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new PullRequestClosure(PullRequestClosure.Outcome.CLOSED, null),

@@ -921,41 +921,43 @@ public final class GitLabClient {
         if (iid.isEmpty() || !validIid(iid.get()) || state.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "a merge-request list entry carries no iid or no known state");
         }
-        Result<String> owner = resolveSourceOwner(mergeRequest, cache);
-        if (!owner.isOk() && owner.outcome() != Result.Outcome.NOT_FOUND) {
+        Result<Optional<String>> owner = resolveSourceOwner(mergeRequest, cache);
+        if (!owner.isOk()) {
             return owner.asFailure();
         }
-        return Result.ok(new MergeRequestRow(iid.get(), state.get(), owner.isOk() ? owner.value() : null));
+        return Result.ok(new MergeRequestRow(iid.get(), state.get(), Objects.requireNonNull(owner.value()).orElse(null)));
     }
 
-    private Result<String> resolveSourceOwner(Object mergeRequest,
+    private Result<Optional<String>> resolveSourceOwner(Object mergeRequest,
             Map<String, Optional<String>> cache) {
         Optional<String> sourceProjectId = text(mergeRequest, "source_project_id");
         if (sourceProjectId.isEmpty()) {
-            return Result.of(Result.Outcome.NOT_FOUND, "missing source project id");
+            return Result.ok(Optional.empty());
         }
         String id = sourceProjectId.get();
         if (cache.containsKey(id)) {
-            Optional<String> cached = cache.get(id);
-            return cached.isPresent() ? Result.ok(cached.get())
-                    : Result.of(Result.Outcome.NOT_FOUND, "unreadable source project");
+            return Result.ok(cache.get(id));
         }
         if (cache.size() >= MAX_SOURCE_PROJECTS) {
-            return Result.of(Result.Outcome.NOT_FOUND, "source project lookup bound reached");
+            return Result.ok(Optional.empty());
         }
-        Result<Project> source = project(id);
-        if (source.isOk()) {
-            Optional<String> owner = Optional.ofNullable(
-                    namespaceOf(Objects.requireNonNull(source.value()).path()));
-            cache.put(id, owner);
-            return owner.isPresent() ? Result.ok(owner.get())
-                    : Result.of(Result.Outcome.NOT_FOUND, "source project path has no namespace");
+        return sourceProjectNamespace(id, cache);
+    }
+
+    private Result<Optional<String>> sourceProjectNamespace(String id, Map<String, Optional<String>> cache) {
+        Response response = http.get(PROJECTS + URLEncoder.encode(id, StandardCharsets.UTF_8));
+        if (!response.isOk()) {
+            if (response.outcome() == Response.Outcome.HTTP_ERROR
+                    && (response.status() == 404 || response.status() == 403)) {
+                cache.put(id, Optional.empty());
+                return Result.ok(Optional.empty());
+            }
+            return Result.failed(response);
         }
-        if (source.outcome() == Result.Outcome.NOT_FOUND || source.outcome() == Result.Outcome.PERMISSION_DENIED) {
-            cache.put(id, Optional.empty());
-            return Result.of(Result.Outcome.NOT_FOUND, source.detail());
-        }
-        return source.asFailure();
+        Optional<String> owner = text(Json.parseOrNull(response.body()).orElse(null), "path_with_namespace")
+                .flatMap(GitLabClient::namespaceOf);
+        cache.put(id, owner);
+        return Result.ok(owner);
     }
 
     /**
@@ -1257,12 +1259,12 @@ public final class GitLabClient {
     }
 
     /**
-     * The namespace (owner or group/subgroup path) of a project's {@code path_with_namespace}, or {@code null} when
-     * the path carries no namespace separator.
+     * The namespace (owner or group/subgroup path) of a project's {@code path_with_namespace}, or empty when the path
+     * carries no namespace separator.
      */
-    private static @Nullable String namespaceOf(String pathWithNamespace) {
+    private static Optional<String> namespaceOf(String pathWithNamespace) {
         int slash = pathWithNamespace.lastIndexOf('/');
-        return slash < 1 ? null : pathWithNamespace.substring(0, slash);
+        return slash < 1 ? Optional.empty() : Optional.of(pathWithNamespace.substring(0, slash));
     }
 
     private static Optional<Long> longValue(String value) {

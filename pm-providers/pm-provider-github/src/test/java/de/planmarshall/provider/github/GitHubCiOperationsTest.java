@@ -42,6 +42,7 @@ import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -429,12 +430,13 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("closePullRequest posts the marked reason comment and closes the pull request")
     void closePostsCommentThenCloses() {
+        String reason = Generators.nonBlankStrings().next();
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
-        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
         var postedBody = (Map<?, ?>) bodyOf(routing.requests().stream()
                 .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
@@ -443,7 +445,7 @@ class GitHubCiOperationsTest {
                 () -> assertTrue(result.isOk(), "the close is an OK result"),
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the pull request is closed"),
                 () -> assertEquals("991", result.value().commentId(), "the comment id is carried"),
-                () -> assertEquals(PullRequestClosure.markedReason("closing the plan"), postedBody.get("body"),
+                () -> assertEquals("<!-- plan-marshall:ci.pr-close -->\n" + reason, postedBody.get("body"),
                         "the comment carries the operation marker"));
     }
 
@@ -825,25 +827,30 @@ class GitHubCiOperationsTest {
     @Test
     @DisplayName("forApp sends the user token for createPullRequest, editPullRequestBody, closePullRequest and cancelRun")
     void appWritesUseUserToken() {
-        String userToken = "gho_user_" + NAME;
-        String installToken = "ghs_install_" + NAME;
+        String userToken = "gho_" + Generators.letterStrings(10, 16).next();
+        String installToken = "ghs_" + Generators.letterStrings(10, 16).next();
         String expectedAuth = "Bearer " + userToken;
         GitHubCiProvider app = appProvider(userToken, installToken);
+        String branch = Generators.letterStrings(4, 12).next();
+        String title = Generators.nonBlankStrings().next();
+        String body = Generators.nonBlankStrings().next();
+        String updatedBody = Generators.nonBlankStrings().next();
+        String reason = Generators.nonBlankStrings().next();
 
         on("POST", REPOSITORY_PATH + "/pulls",
                 json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/" + OWNER + "/" + NAME
                         + "/pull/" + NUMBER + "\"}"));
-        app.createPullRequest(new PullRequestCreation(REPOSITORY, "feature", "main", "A title", "A body", false));
+        app.createPullRequest(new PullRequestCreation(REPOSITORY, branch, "main", title, body, false));
 
         patches.put(PULL_PATH, json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/pull/" + NUMBER
                 + "\"}"));
-        app.editPullRequestBody(PULL_REQUEST, "updated body");
+        app.editPullRequestBody(PULL_REQUEST, updatedBody);
 
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
-        app.closePullRequest(PULL_REQUEST, "closing the plan");
+        app.closePullRequest(PULL_REQUEST, reason);
 
         on("GET", runsTarget(), json("{\"workflow_runs\":[" + run("1", "in_progress", SHA) + "]}"));
         on("POST", REPOSITORY_PATH + "/actions/runs/1/cancel", json("{}"));

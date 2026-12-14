@@ -48,7 +48,8 @@ to cancel is reported with its cause. Both are write operations.
 
 A retry is safe both when a prior close took effect (detected by reading state) and when a prior close failed leaving
 the pull request open (detected by reading bounded comments/notes for the operation marker before posting); on a cut comment
-read, nothing is posted and the comment remains unknown (`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id). It costs
+read without a matching marker, nothing is posted and the comment remains unknown (`COMMENT_POSTED_CLOSE_FAILED` with
+`null` comment id; if a match was already found before the cut, its id is reused and the close proceeds). It costs
 one state read and, while open, a bounded comment/note read. A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with

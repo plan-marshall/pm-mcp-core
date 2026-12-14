@@ -315,8 +315,9 @@ repository's owner, so a fork's branch is addressed by its owner.
 already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing comments (`GET .../issues/{n}/comments`),
 posts the marked reason comment (`POST .../issues/{n}/comments`) if absent, and is then closed (`PATCH .../pulls/{n}`
 with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment, while
-a cut comment read posts nothing new and answers `COMMENT_POSTED_CLOSE_FAILED` with `null` comment id;
-a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
+avoid posting a second comment, while a cut comment read without finding a matching marker posts nothing new and answers
+`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id (if the cut read already found a matching marker, its id is reused
+and the close proceeds); a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
 `cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
 (`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.
 The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
@@ -338,30 +339,35 @@ of the read (contract guide § The Granted Reads Beyond the Project; module ADR 
   one name.
 * *`ci.code-search`* reads `GET /search/code?q=<query>+org:<organisation>&per_page=100` in the
   `application/vnd.github.text-match+json` media type, because the matched excerpt of a hit travels only there
-  (`GitHubClient`'s text-match headers). The provider enforces an allow-list before appending `org:<organisation>`:
-  only plain terms and balanced double-quoted phrases are permitted, with no parentheses, no `OR` or `NOT` operators,
-  no backslash escapes and no `org:`, `repo:` or `user:` qualifiers (module ADR `provider-github/001`). The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
+  (`GitHubClient`'s text-match headers). The provider validates query tokens before appending `org:<organisation>`:
+  only ungrouped plain tokens (no parentheses, no `OR` or `NOT` operators, no backslash escapes, and no `org:`, `repo:`
+  or `user:` qualifiers) and balanced double-quoted phrases without backslash escapes are permitted (module ADR
+  `provider-github/001`). The read follows the `Link` pagination at most 10 pages and reports GitHub's `incomplete_results`
   flag first (`provider_result_cap`), the page bound next (`page_cap`) and a `total_count` above the matches it listed
   last (`provider_result_cap`, GitHub's own 1000-result cap).
-* *`ci.repo-file`* reads `GET /repos/{owner}/{repo}/contents/{path}?ref=` and cross-checks the entry mode via
-  `GET /repos/{owner}/{repo}/git/trees/{tree}` of the parent: GitHub resolves internal file symlinks transparently as
-  `type: file` on the Contents endpoint, so mode `120000` in the parent tree ensures a symlink is still refused with
-  `SYMBOLIC_LINK` beside direct `dir`, `symlink` and `submodule` answers. `encoding: none` is the file
-  above the one-megabyte inline limit: `provider_result_cap` with an empty content, never a cut file.
+* *`ci.repo-file`* resolves `ref` to its commit SHA (`GET /repos/{owner}/{repo}/commits/{ref}`), reads
+  `GET /repos/{owner}/{repo}/contents/{path}?ref={sha}`, and cross-checks the entry mode at that same commit via
+  `GET /repos/{owner}/{repo}/git/trees/{sha}` (or `{sha}:{parent}`): GitHub resolves internal file symlinks transparently
+  as `type: file` on the Contents endpoint, so pinning one commit and checking mode `120000` in the parent tree ensures a
+  symlink is still refused with `SYMBOLIC_LINK` beside direct `dir`, `symlink` and `submodule` answers. `encoding: none`
+  is the file above the one-megabyte inline limit: `provider_result_cap` with an empty content, never a cut file.
 * *`ci.labels`* reads `GET /repos/{owner}/{repo}/labels?per_page=100`, at most 10 pages.
 
-*The installation token of a grant.* An organisation grant mints the token through
+*The installation token of a grant.* An organisation grant (`ci.org-repos`, `ci.code-search`) mints the token through
 `InstallationTokens.organisationToken(installationId, GitHubOperation.GRANTED_READ)`: the request carries the
 permission set (`metadata: read`, `contents: read`) and *no* `repositories` member, so the token covers the
-organisation's installation read-only. A single-repository grant keeps `InstallationTokens.token(installationId,
-repository, GitHubOperation.GRANTED_READ)`, whose request names exactly `repositories: [one]`. The label read mints
+organisation's installation read-only. A single-repository read (`ci.repo-file`, `ci.labels`) resolves the repository's
+installation through `appClient` (`GET /repos/{owner}/{repo}/installation`) and mints through
+`InstallationTokens.token(installationId, repository, operation)`, whose request names `repositories: [repository]` so
+an operator grant to one repository never obtains an installation-wide token. The label read mints
 `GitHubOperation.LABELS_READ` instead — `issues: read` beside `metadata: read` — because GitHub answers the labels of a
 private repository only for a token that carries the Issues permission; the App's permission list already names
 `issues: write`, so no new App permission is asked for. For an App credential (`GitHubCiProvider.forApp`), the four
 granted reads (`ci.org-repos`, `ci.code-search`, `ci.repo-file` with `GRANTED_READ`, and `ci.labels` with
-`LABELS_READ`) resolve the organisation's installation through `appClient` (`GET /orgs/{org}/installation`), take
-their token through `InstallationTokens.organisationTokenSource`, and refuse a read whose organisation has no
-installation rather than falling back to a repository token. A user-token provider (`forToken`) keeps its own token.
+`LABELS_READ`) require `InstallationTokens` and refuse a read whose installation lookup returns `NOT_FOUND` rather than
+falling back to the project repository token; when minting returns `NOT_FOUND` (a retired installation id), the cached
+installation is invalidated and resolved once again, while rate limits and credential failures are preserved without
+sending an unauthenticated read. A user-token provider (`forToken`) keeps its own token.
 
 == Extending the Client
 
