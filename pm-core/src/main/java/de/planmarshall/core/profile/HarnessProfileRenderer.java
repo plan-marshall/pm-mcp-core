@@ -47,8 +47,10 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * part of the rendered bytes the digest reflects the precondition result.
  * <p>
  * A tool idiom is written between {@code {{#idiom:<name>}}} and {@code {{/idiom}}} and rendered from the profile's
- * {@code tools.idioms.<name>}: {@code rewrite} renders the member's replacement, {@code preserve} renders the span's
- * canonical text as it stands and {@code omit} renders nothing. An idiom name the profile does not declare renders the
+ * {@code tools.idioms.<name>}, where {@code <name>} is a non-blank key of that map (the schema constrains no key
+ * grammar, and a key that carries the closing marker cannot be written in a template): {@code rewrite} renders the
+ * member's replacement, {@code preserve} renders the span's canonical text as it stands and {@code omit} renders
+ * nothing. An idiom name the profile does not declare renders the
  * canonical text as {@code preserve} does, and {@code idioms} stays optional. The markers are recognised before the
  * placeholder table as the technique markers are, a span never nests (in itself or in a technique section), a
  * {@code rewrite} without a replacement is refused {@code member_absent}, and a malformed span is a template defect
@@ -83,8 +85,6 @@ public final class HarnessProfileRenderer {
 
     /** The technique-id grammar of {@code technique_preconditions.items.technique.pattern}. */
     private static final Pattern TECHNIQUE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
-    /** The idiom-name grammar, the technique-id grammar the same vocabulary uses. */
-    private static final Pattern IDIOM_NAME = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
 
     private static final HexFormat HEX = HexFormat.of();
     private static final CuiLogger LOGGER = new CuiLogger(HarnessProfileRenderer.class);
@@ -224,7 +224,7 @@ public final class HarnessProfileRenderer {
     private static Optional<RenderOutcome.RenderRefusal> idiomSection(String templateName, String body,
             String token, List<Segment> segments) {
         var name = body.substring(IDIOM_OPEN_PREFIX.length());
-        if (!IDIOM_NAME.matcher(name).matches()) {
+        if (name.isBlank()) {
             return malformed(templateName, new Segment.IdiomOpen(token, name));
         }
         segments.add(new Segment.IdiomOpen(token, name));

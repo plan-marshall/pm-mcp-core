@@ -45,10 +45,13 @@ public record ResidentSurface(List<Component> components, int totalBytes, Popula
     /** Keeps the components immutable and refuses a state the calculation cannot produce. */
     public ResidentSurface {
         components = List.copyOf(components);
+        Objects.requireNonNull(population, "population");
         if (totalBytes < 0) {
             throw new IllegalArgumentException("the total resident bytes are never negative");
         }
-        Objects.requireNonNull(population, "population");
+        if (components.stream().mapToInt(Component::utf8Bytes).sum() != totalBytes) {
+            throw new IllegalArgumentException("the total is the sum of the resident components");
+        }
     }
 
     /**

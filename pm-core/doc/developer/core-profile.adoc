@@ -319,10 +319,12 @@ files in a binary. Residency follows the injection mechanism: a `TOOL_SCHEMA` co
 `SurfaceBound.derive(SurfaceDistribution)` computes the length and shape bounds of a description from the measured
 distribution (`count`, `mean`, `median`, `maximum` and the share of the bytes held by the largest components). The length
 bound is four times the median rounded up to the next multiple of sixteen, and the minimum is a quarter of the median;
-the median is used because the measured distribution is right-skewed. The shape bound is one line and printable. The
-bound carries its `Derivation` — the distribution and the rule each bound came by — and refuses to be constructed
-without one. `check(description)` is the pure check: a description and its bound in, a `DescriptionVerdict` out, no I/O;
-it refuses a description that is too short, too long, multi-line or carries a control character.
+the median is used because the measured distribution is right-skewed. The shape bound comes from the measured shape of
+the set: the most lines a description was measured to have, and whether any measured description carried a control
+character. The bound carries its `Derivation` — the distribution and the rule each bound came by — and refuses to be
+constructed without one or with a blank rule. `check(description)` is the pure check: a description and its bound in, a
+`DescriptionVerdict` out, no I/O; it refuses a description that is too short, too long, above its line bound or carrying
+a control character.
 
 The build-time test that runs the check over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`, which
 holds that set; this repository proves the check over a fixture set written for the test (`ResidentSurfaceTest`,

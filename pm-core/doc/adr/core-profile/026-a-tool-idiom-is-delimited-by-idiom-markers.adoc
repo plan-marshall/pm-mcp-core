@@ -19,10 +19,13 @@ name the profile does not declare renders the span's canonical text, as `preserv
 
 == Decision
 
-A tool idiom is written between `{{#idiom:<name>}}` and `{{/idiom}}`, where `<name>` is a member of the profile's
-`tools.idioms` under the grammar `^[a-z][a-z0-9-]{0,63}$`. The renderer recognises the two markers before the placeholder
-table, as it does the technique markers, and renders the span from the profile: `rewrite` renders the member's
-`replacement`, `preserve` renders the span's canonical text as it stands, and `omit` renders nothing. An idiom name the
+A tool idiom is written between `{{#idiom:<name>}}` and `{{/idiom}}`, where `<name>` is a non-blank member name of the
+profile's `tools.idioms`. The schema constrains no key grammar and the validator checks none, so the renderer accepts any
+non-blank name — the technique markers' identifier grammar does not apply, because an idiom name is a profile key and
+not a technique id — and a key that carries the closing marker cannot be written in a template at all. The renderer
+recognises the two markers before the placeholder table, as it does the technique markers, and renders the span from the
+profile: `rewrite` renders the member's `replacement`, `preserve` renders the span's canonical text as it stands, and
+`omit` renders nothing. An idiom name the
 profile does not declare renders the span's canonical text as `preserve` does, and `tools.idioms` stays optional. A span
 never nests — neither in another idiom span nor inside a technique-guarded section — and a stray, unclosed or malformed
 marker is a template defect refused as a value (`RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION`, ADR

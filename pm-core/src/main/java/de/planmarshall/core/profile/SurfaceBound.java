@@ -21,10 +21,11 @@ import lombok.Builder;
  * <p>
  * The length bound is four times the measured median, rounded up to the next multiple of sixteen; the median is used
  * because the measured distribution is right-skewed, so the mean and the maximum are pulled by a few long descriptions.
- * The minimum is a quarter of the median, so an empty or stub description is refused too. The shape bound is the shape
- * the measured set has: one line and printable, which is what a description of a wire field must be. The result record
- * carries its {@link Derivation}: the distribution it was computed from and the rule each bound came by. A bound
- * constructed without a derivation is refused, because a bound without its derivation is a number nobody can audit.
+ * The minimum is a quarter of the median, so an empty or stub description is refused too. The shape bound comes from
+ * the shape the measured set has: the most lines a description was measured to have, and whether any measured
+ * description carried a control character. The result record carries its {@link Derivation}: the distribution it was
+ * computed from and the rule each bound came by. A bound constructed without a derivation, or with a blank rule, is
+ * refused, because a bound without its derivation is a number nobody can audit.
  * <p>
  * {@link #check(String)} is the pure check: a description and its bound in, a verdict out, no I/O. It is the API a
  * build-time test runs over a served set; that test is owed to {@code plan-marshall-mcp} {@code worker-surface-tools},
@@ -39,10 +40,11 @@ import lombok.Builder;
 @Builder
 public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape, Derivation derivation) {
 
-    /** The rule by which the length bound came from the distribution. */
-    public static final String LENGTH_RULE = "four_times_the_median_rounded_up_to_16";
+    /** The rule by which the length bounds came from the distribution. */
+    public static final String LENGTH_RULE =
+            "minimum_a_quarter_of_the_median_maximum_four_medians_rounded_up_to_16";
     /** The rule by which the shape bound came from the distribution. */
-    public static final String SHAPE_RULE = "single_line_printable";
+    public static final String SHAPE_RULE = "measured_maximum_lines_and_printable";
     private static final int ROUNDING = 16;
     private static final int LENGTH_FACTOR = 4;
 
@@ -69,9 +71,11 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
     public static SurfaceBound derive(SurfaceDistribution distribution) {
         Objects.requireNonNull(distribution, "distribution");
         var median = distribution.median();
-        var minimum = Math.max(1, median / (LENGTH_FACTOR * LENGTH_FACTOR));
+        var minimum = Math.max(1, median / LENGTH_FACTOR);
         var maximum = roundUpToSixteen((long) LENGTH_FACTOR * median);
-        return new SurfaceBound(minimum, maximum, new ShapeBound(1, true),
+        var shape = new ShapeBound(Math.max(1, distribution.maximumLines()),
+                distribution.controlCharacters() == 0);
+        return new SurfaceBound(minimum, maximum, shape,
                 new Derivation(distribution, LENGTH_RULE, SHAPE_RULE));
     }
 
@@ -95,10 +99,11 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
         if (bytes > maximumBytes) {
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.TOO_LONG);
         }
-        if (shape.maximumLines() == 1 && (description.indexOf('\n') >= 0 || description.indexOf('\r') >= 0)) {
+        if (description.lines().count() > shape.maximumLines()) {
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.MULTIPLE_LINES);
         }
-        if (shape.printable() && description.chars().anyMatch(Character::isISOControl)) {
+        if (shape.printable() && description.chars()
+                .anyMatch(character -> Character.isISOControl(character) && character != '\n' && character != '\r')) {
             return new DescriptionVerdict.Refused(DescriptionVerdict.Reason.CONTROL_CHARACTER);
         }
         return new DescriptionVerdict.Accepted();
@@ -125,31 +130,38 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
      * by, so a reader audits the bound instead of trusting a number.
      *
      * @param distribution the measured distribution
-     * @param lengthRule   the rule the length bound came by
+     * @param lengthRule   the rule the length bounds came by
      * @param shapeRule    the rule the shape bound came by
      */
     public record Derivation(SurfaceDistribution distribution, String lengthRule, String shapeRule) {
 
-        /** refuses an absent distribution or rule. */
+        /** refuses an absent distribution, rule or a blank rule. */
         public Derivation {
             Objects.requireNonNull(distribution, "distribution");
             Objects.requireNonNull(lengthRule, "lengthRule");
             Objects.requireNonNull(shapeRule, "shapeRule");
+            if (lengthRule.isBlank() || shapeRule.isBlank()) {
+                throw new IllegalArgumentException("a derivation names the rule each bound came by");
+            }
         }
     }
 
     /**
      * The measured distribution of the resident surface (PM-WATCH-CLIENT-3): its population, the mean, the median and
-     * the maximum of the component byte lengths, and the share of the bytes held by the largest components.
+     * the maximum of the component byte lengths, the share of the bytes held by the largest components, and the shape
+     * the descriptions were measured to have.
      *
-     * @param count       the number of measured components, at least one
-     * @param mean        the mean byte length
-     * @param median      the median byte length
-     * @param maximum     the longest measured component, in bytes
-     * @param largestShare the share of the total bytes held by the largest components, above zero and at most one
+     * @param count             the number of measured components, at least one
+     * @param mean              the mean byte length
+     * @param median            the median byte length
+     * @param maximum           the longest measured component, in bytes
+     * @param largestShare      the share of the total bytes held by the largest components, above zero and at most one
+     * @param maximumLines      the most lines any measured description carries, at least one
+     * @param controlCharacters the number of measured descriptions that carry a control character
      */
     @Builder
-    public record SurfaceDistribution(int count, double mean, int median, int maximum, double largestShare) {
+    public record SurfaceDistribution(int count, double mean, int median, int maximum, double largestShare,
+    int maximumLines, int controlCharacters) {
 
         /** refuses a distribution the measured surface cannot have. */
         public SurfaceDistribution {
@@ -164,6 +176,12 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
             }
             if (largestShare <= 0 || largestShare > 1) {
                 throw new IllegalArgumentException("the largest share lies above zero and at most one");
+            }
+            if (maximumLines < 1) {
+                throw new IllegalArgumentException("a measured description has at least one line");
+            }
+            if (controlCharacters < 0 || controlCharacters > count) {
+                throw new IllegalArgumentException("the control-character count lies in the population");
             }
         }
     }

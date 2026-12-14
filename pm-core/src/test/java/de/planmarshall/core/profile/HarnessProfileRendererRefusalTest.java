@@ -186,7 +186,7 @@ class HarnessProfileRendererRefusalTest {
     }
 
     @Test
-    @DisplayName("a stray idiom close is a malformed idiom section naming the token")
+    @DisplayName("a stray idiom close is a malformed idiom section naming template and token")
     void refusesAStrayIdiomClose() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "x{{/idiom}}",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
@@ -199,56 +199,72 @@ class HarnessProfileRendererRefusalTest {
     }
 
     @Test
-    @DisplayName("an idiom name outside the grammar is a refusal")
-    void refusesAnInvalidIdiomName() {
-        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:Bad}}x{{/idiom}}",
+    @DisplayName("a blank idiom name is a malformed idiom section")
+    void refusesABlankIdiomName() {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:}}x{{/idiom}}",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                "an invalid idiom name refuses the render");
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom:}}", refusal.token(), "the refusal names the empty token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "a blank idiom name refuses the render"));
     }
 
     @Test
-    @DisplayName("an unclosed idiom span is a refusal")
+    @DisplayName("an unclosed idiom span is a malformed idiom section")
     void refusesAnUnclosedIdiomSpan() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{#idiom:greet}} text",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                "an unclosed idiom span refuses the render");
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the open token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "an unclosed idiom span refuses the render"));
     }
 
     @Test
-    @DisplayName("a nested idiom span is a refusal")
+    @DisplayName("a nested idiom span is a malformed idiom section")
     void refusesANestedIdiomSpan() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
                 "{{#idiom:a}}x{{#idiom:b}}y{{/idiom}}z{{/idiom}}",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                "a nested idiom span refuses the render");
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom:b}}", refusal.token(), "the refusal names the nested token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "a nested idiom span refuses the render"));
     }
 
     @Test
-    @DisplayName("an idiom inside a technique span is a refusal")
+    @DisplayName("an idiom inside a technique span is a malformed idiom section")
     void refusesAnIdiomInsideATechniqueSpan() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
                 "{{#technique:java-25}}x{{#idiom:greet}}y{{/idiom}}{{/technique}}",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
-                "an idiom inside a technique span is refused");
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the idiom token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION, refusal.reason(),
+                        "an idiom inside a technique span is refused"));
     }
 
     @Test
-    @DisplayName("a technique inside an idiom span is a refusal")
+    @DisplayName("a technique inside an idiom span is a malformed technique section")
     void refusesATechniqueInsideAnIdiomSpan() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
                 "{{#idiom:greet}}x{{#technique:java-25}}y{{/technique}}{{/idiom}}",
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
-        assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
-                "a technique inside an idiom span is refused");
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals("{{#technique:java-25}}", refusal.token(),
+                        "the refusal names the technique token"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION, refusal.reason(),
+                        "a technique inside an idiom span is refused"));
     }
 
     @Test
@@ -261,6 +277,7 @@ class HarnessProfileRendererRefusalTest {
                 "{{#idiom:greet}}canonical{{/idiom}}", profile, TechniqueStates.none()));
 
         assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
                 () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT, refusal.reason(),
                         "a rewrite without a replacement is member-absent"),
                 () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the idiom token"));

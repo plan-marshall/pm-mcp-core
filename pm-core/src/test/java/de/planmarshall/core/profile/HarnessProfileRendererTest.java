@@ -331,6 +331,18 @@ class HarnessProfileRendererTest {
     }
 
     @Test
+    @DisplayName("a declared idiom name outside the lower-case grammar renders")
+    void rendersAnIdiomNameOutsideTheOldGrammar() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/tools/idioms", Map.of("Say_Hi", Map.of("disposition", "omit"))));
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#idiom:Say_Hi}}canonical{{/idiom}}", profile, TechniqueStates.none()));
+
+        assertEquals("", rendered, "a declared mixed-case idiom name renders its disposition");
+    }
+
+    @Test
     @DisplayName("a template without an idiom span renders as it did")
     void leavesATemplateWithoutAnIdiomSpanUnchanged() {
         var template = "A {{tool:read_file}} B{{#technique:java-25}}C{{/technique}}D";

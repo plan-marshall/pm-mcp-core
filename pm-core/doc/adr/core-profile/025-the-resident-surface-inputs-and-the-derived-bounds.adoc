@@ -32,10 +32,12 @@ skills never count. The population is recorded as the served set's count under t
 `SurfaceBound.derive(SurfaceDistribution)` computes the bounds from the distribution's `count`, `mean`, `median`,
 `maximum` and the share of the bytes held by the largest components. The length bound is four times the median rounded up
 to the next multiple of sixteen, and the minimum is a quarter of the median; the median is the robust centre of a
-right-skewed distribution. The shape bound is one line and printable, the shape the measured set has. The bound carries
-its `Derivation` — the distribution and the rule each bound came by — and a bound constructed without a derivation is
-refused. `SurfaceBound.check(String)` is the pure check: a description and its bound in, a `DescriptionVerdict` out, no
-I/O. The build-time test that runs it over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`.
+right-skewed distribution. The shape bound comes from the measured shape of the set: the most lines a description was
+measured to have, and whether any measured description carried a control character. The bound carries
+its `Derivation` — the distribution and the rule each bound came by — and a bound constructed without a derivation, or
+with a blank rule, is refused. `SurfaceBound.check(String)` is the pure check: a description and its bound in, a
+`DescriptionVerdict` out, no I/O. The build-time test that runs it over the served set is owed to `plan-marshall-mcp`
+`worker-surface-tools`.
 
 == Alternatives Considered
 

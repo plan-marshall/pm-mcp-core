@@ -914,8 +914,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The measured population and the published inventory
-|package `client-profile-rendering`, closed by PLAN-CL-71 deliverable 4 (PM-MIG-5)
-|The served-set measurement of the resident surface for every built-in profile — the tool schemas and descriptions, the shim skill's description, and the `pm_skills` catalogue entries once loaded — the published figures and their baseline. The engine's calculator and the derived bounds are on `main`; the served set is `worker-surface-tools`'s and the baseline is `plan-marshall`'s.
+|package `client-profile-rendering`, closed by PLAN-CL-71 deliverable 4 (PM-MIG-5; PM-WATCH-CLIENT-3)
+|The served-set measurement of the resident surface for every built-in profile — the tool schemas and descriptions, the shim skill's description, and the `pm_skills` catalogue entries once loaded — the published figures and their baseline. The engine's calculator and the derived bounds are with this pull request; the served set is `worker-surface-tools`'s and the baseline is `plan-marshall`'s.
 |`plan-marshall-mcp` (`worker-surface-tools`) and `plan-marshall`
 |none
 
@@ -939,7 +939,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The use of the idiom span in the canonical templates
 |package `client-profile-rendering`, closed by PLAN-CL-71 deliverable 4
-|The `{{#idiom:<name>}}` span in the product's own canonical templates is model-facing content and is `plan-marshall-mcp`'s; the renderer and the notation are on `main`.
+|The `{{#idiom:<name>}}` span in the product's own canonical templates is model-facing content and is `plan-marshall-mcp`'s; the renderer and the notation are with this pull request.
 |`plan-marshall-mcp`
 |none
 |===
