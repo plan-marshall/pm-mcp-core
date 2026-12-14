@@ -618,4 +618,40 @@ class GitLabCiOperationsTest {
                 () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
                         "a blank commit is refused by the cancel"));
     }
+
+    @Test
+    @DisplayName("closePullRequest rejects another origin before anything is sent")
+    void closeAnotherOriginIsRejected() {
+        var foreign = new PullRequestRef(new RepositoryRef(FORGE, "https://gitlab.example.com", GROUP, NAME), IID);
+
+        Result<PullRequestClosure> result = provider.closePullRequest(foreign, "closing the plan");
+
+        assertAll("the foreign origin close",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "foreign origin close is rejected"),
+                () -> assertTrue(routing.requests().isEmpty(), "foreign origin close sends no request"));
+    }
+
+    @Test
+    @DisplayName("closePullRequest answers COMMENT_POSTED_CLOSE_FAILED when close fails and avoids second note on closed retry")
+    void closeFailureReturnsCommentPostedCloseFailed() {
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
+        on("PUT", PROJECT + "/merge_requests/" + IID, Routing.json(500, "{\"message\":\"boom\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> failed = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+        Result<PullRequestClosure> retried = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        long notePosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
+                .count();
+        assertAll("the failed GitLab close and closed retry",
+                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, failed.value().outcome(),
+                        "failed close reports note posted outcome"),
+                () -> assertEquals("991", failed.value().commentId(), "failed close preserves posted note id"),
+                () -> assertSame(PullRequestClosure.Outcome.ALREADY_CLOSED, retried.value().outcome(),
+                        "subsequent closed retry answers already closed"),
+                () -> assertEquals(1, notePosts, "subsequent retry posts no duplicate note"));
+    }
 }

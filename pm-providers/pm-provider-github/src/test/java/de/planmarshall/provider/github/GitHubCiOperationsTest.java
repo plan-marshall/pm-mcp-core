@@ -136,17 +136,32 @@ class GitHubCiOperationsTest {
         };
     }
 
+    private URI baseUri;
+    private GitHubCiProvider provider;
+
     @BeforeEach
     void start(URIBuilder uriBuilder) {
         URI root = uriBuilder.build();
-        var base = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
-        var http = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of("ghs_" + NAME),
+        baseUri = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
+        var http = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of("ghs_" + NAME),
                 InstallationTokens.HEADERS);
         clients.add(http);
         provider = GitHubCiProvider.forToken(WEB_ORIGIN, http, () -> Optional.of("ghs_" + NAME));
     }
 
-    private GitHubCiProvider provider;
+    private GitHubCiProvider appProvider(String userToken, String installToken) {
+        var installHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of(installToken),
+                InstallationTokens.HEADERS);
+        var userHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of(userToken),
+                InstallationTokens.HEADERS);
+        var appHttp = new HttpClient(HttpGenerators.endpointAt(baseUri).next(), () -> Optional.of("jwt_" + NAME),
+                InstallationTokens.HEADERS);
+        clients.add(installHttp);
+        clients.add(userHttp);
+        clients.add(appHttp);
+        return GitHubCiProvider.forApp(WEB_ORIGIN, installHttp, new GitHubClient(appHttp, GitHubClient.GRAPHQL_PATH),
+                userHttp);
+    }
 
     @AfterEach
     void closeClients() {
@@ -805,5 +820,59 @@ class GitHubCiOperationsTest {
                         provider.closePullRequest(PULL_REQUEST, " ").outcome(), "a blank reason is refused"),
                 () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(REPOSITORY, " ").outcome(),
                         "a blank commit is refused by the cancel"));
+    }
+
+    @Test
+    @DisplayName("forApp sends the user token for createPullRequest, editPullRequestBody, closePullRequest and cancelRun")
+    void appWritesUseUserToken() {
+        String userToken = "gho_user_" + NAME;
+        String installToken = "ghs_install_" + NAME;
+        String expectedAuth = "Bearer " + userToken;
+        GitHubCiProvider app = appProvider(userToken, installToken);
+
+        on("POST", REPOSITORY_PATH + "/pulls",
+                json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/" + OWNER + "/" + NAME
+                        + "/pull/" + NUMBER + "\"}"));
+        app.createPullRequest(new PullRequestCreation(REPOSITORY, "feature", "main", "A title", "A body", false));
+
+        patches.put(PULL_PATH, json("{\"number\":" + NUMBER + ",\"html_url\":\"" + WEB_ORIGIN + "/pull/" + NUMBER
+                + "\"}"));
+        app.editPullRequestBody(PULL_REQUEST, "updated body");
+
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100", json("[]"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+        app.closePullRequest(PULL_REQUEST, "closing the plan");
+
+        on("GET", runsTarget(), json("{\"workflow_runs\":[" + run("1", "in_progress", SHA) + "]}"));
+        on("POST", REPOSITORY_PATH + "/actions/runs/1/cancel", json("{}"));
+        app.cancelRun(REPOSITORY, SHA);
+
+        assertAll("the App write credentials carry user token",
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(0).getHeaders().get("Authorization"),
+                        "App createPullRequest sends user token"),
+                () -> assertEquals(expectedAuth,
+                        patchRequests.get(0).getHeaders().get("Authorization"),
+                        "App editPullRequestBody sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(1).getHeaders().get("Authorization"),
+                        "App closePullRequest state read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(2).getHeaders().get("Authorization"),
+                        "App closePullRequest notes read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(3).getHeaders().get("Authorization"),
+                        "App closePullRequest comment post sends user token"),
+                () -> assertEquals(expectedAuth,
+                        patchRequests.get(1).getHeaders().get("Authorization"),
+                        "App closePullRequest patch close sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(4).getHeaders().get("Authorization"),
+                        "App cancelRun list read sends user token"),
+                () -> assertEquals(expectedAuth,
+                        routing.requests().get(5).getHeaders().get("Authorization"),
+                        "App cancelRun post cancel sends user token"));
     }
 }
