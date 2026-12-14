@@ -24,6 +24,7 @@ import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ReportEvent;
 
 /**
  * Registers the generator artifact of {@code pm-core} in one place: one factory method per
@@ -80,6 +81,11 @@ public class CoreGenerators {
     /** @return a generator of valid message events with every optional member set */
     public static TypedGenerator<MessageEvent> messageEvents() {
         return new MessageEventGenerator();
+    }
+
+    /** @return a generator of valid report events with every member of a report set */
+    public static TypedGenerator<ReportEvent> reportEvents() {
+        return new ReportEventGenerator();
     }
 
     /** @return a generator of valid open register items */
