@@ -143,9 +143,9 @@ public class PlanSettings {
 
     private static void roleValues(List<Value> values, String role, PlanOverrides.@Nullable Role own,
             @Nullable RoleAssignmentValue project, @Nullable RoleAssignmentValue machine) {
-        roleValue(values, role, "harness", own(own, "harness"), harness(project), harness(machine));
-        roleValue(values, role, "model", own(own, "model"), model(project), model(machine));
-        roleValue(values, role, "effort", own(own, "effort"), effort(project), effort(machine));
+        roleValue(values, role, HARNESS_FIELD, own(own, HARNESS_FIELD), harness(project), harness(machine));
+        roleValue(values, role, MODEL_FIELD, own(own, MODEL_FIELD), model(project), model(machine));
+        roleValue(values, role, EFFORT_FIELD, own(own, EFFORT_FIELD), effort(project), effort(machine));
     }
 
     /** A plan role configuration without a current qualification record is unqualified. */
@@ -153,13 +153,18 @@ public class PlanSettings {
         return own != null && (own.harness() != null || own.model() != null) && !qualified.contains(role);
     }
 
+    /** The three fields of a role configuration, shared by the read and its field selection. */
+    private static final String HARNESS_FIELD = "harness";
+    private static final String MODEL_FIELD = "model";
+    private static final String EFFORT_FIELD = "effort";
+
     private static @Nullable String own(PlanOverrides.@Nullable Role own, String field) {
         if (own == null) {
             return null;
         }
         return switch (field) {
-            case "harness" -> own.harness();
-            case "model" -> own.model();
+            case HARNESS_FIELD -> own.harness();
+            case MODEL_FIELD -> own.model();
             default -> own.effort();
         };
     }
