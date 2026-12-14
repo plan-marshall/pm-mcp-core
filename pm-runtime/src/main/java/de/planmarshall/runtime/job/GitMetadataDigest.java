@@ -757,10 +757,16 @@ public final class GitMetadataDigest {
     /**
      * @param directory the directory of the file that names the include
      * @param value     the value git lists for the include path
-     * @return the path the value names; empty when it is a value git expands itself or not a path this runtime resolves
+     * @return the path the value names; empty when it is a value git expands itself or not a path this runtime resolves,
+     *         including a `~user` form git expands to that user's home
      */
     private static Optional<Path> resolveInclude(Path directory, String value) {
         if (value.startsWith(PREFIX_FUNCTION)) {
+            return Optional.empty();
+        }
+        if (value.startsWith("~") && !value.equals("~") && !value.startsWith("~/")) {
+            // git expands ~user to that user's home; this runtime does not resolve another user's home, so the
+            // include is a failure the digest cannot resolve rather than a path relative to the naming file
             return Optional.empty();
         }
         try {

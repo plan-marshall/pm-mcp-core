@@ -145,6 +145,25 @@ class GitMetadataIncludeScanTest {
                 "a path git cannot resolve is the fail-closed part");
     }
 
+    @Test
+    @DisplayName("Should fail closed on a ~user include git expands to another home")
+    void shouldFailClosedOnAUserHomeInclude() throws Exception {
+        var root = repository();
+        var user = name();
+        var relative = "~" + user + "/extra.cfg";
+        var shadowed = Files.createDirectories(root.resolve(".git").resolve("~" + user));
+        Files.writeString(shadowed.resolve("extra.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+        Files.writeString(root.resolve(".git/config"), "[include]\n\tpath = " + relative + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A ~user include is unresolvable",
+                () -> assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "the ~user include is the fail-closed part"),
+                () -> assertFalse(parts.containsKey(".git/" + relative),
+                        "the local path named like ~user is not followed"));
+    }
+
     private GitMetadataBaselineStore store() {
         return new GitMetadataBaselineStore(base.resolve("store").resolve(name()));
     }

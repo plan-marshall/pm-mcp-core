@@ -73,7 +73,9 @@ explicit `path =` read alike in the listing and name no target; git refuses the 
 applies no include for either, so the scan misses no file either way. The
 configuration-advancement listing applies the `MAX_ENTRIES` row bound while it reads the rows, so a text over
 the bound is answered empty and no listing holds it; the digest's include scan lists the rows of every included text for
-the `include.path` and `includeIf.*.path` rows, and each listing is bounded the same way. The worktree parts are read
+the `include.path` and `includeIf.*.path` rows, and each listing is bounded the same way. A `~user` include value is
+unresolvable and fail-closed: the digest never follows a local path named like another user's home (ADR 029). The
+worktree parts are read
 before the admission lock, so a worker's link file cannot stall the admission of every job of the runtime.
 
 The advance of a `worktree` operation takes a new part only when the job's own operation derives it: the link file, the
