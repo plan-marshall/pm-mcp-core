@@ -104,12 +104,142 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 === 1. One Version Rule for Every File Kind
 
-Every team configuration file, the operator's `local-config.json`, every enrolment and credential file, every server store, and every workflow unit declares its format version (`format_version`, or the `format` of a unit header). Before 1.0 a binary accepts exactly the current version of each kind and refuses any other with `format_outdated` or `format_newer` naming the file (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning]); a reader never rewrites a file.
+Every team configuration file, the operator's `local-config.json`, every enrolment and credential file, every server store, and every workflow unit declares its format version (`format_version`, or the `format` of a unit header). Before 1.0 a binary accepts exactly the current version of each kind and refuses any other with `format_outdated` or `format_newer` naming the file (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning]); a reader never rewrites a file. A shape changes only with a new version; a build test holds each kind to that (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Format Versioning], item 1).
+
+[#config-file-kinds]
+=== 1a. Configuration File Kinds
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-43[PM-WATCH-EXT-43]_
+
+Every file a person, an installer or a release writes and the runtime reads to decide behaviour is one of the kinds below, and the table is their one listing. A file is the declaration only: the reader named in a row checks it, and the component that needs it refuses or degrades. A row states what the owning section specifies and restates no rule of it; a kind whose row departs from the common rule of this part (one owner class, a version, a closed schema, an undeclared member refused) gives the reason in its row.
+
+*Consequence classes*. What an invalid file of a kind does is one of four classes, fixed in advance per kind:
+
+* `refuse_lifecycle`: the project's scope creations and phase handshakes are refused, naming the file (`config_invalid`, `format_outdated`, `format_newer`), until the file is repaired.
+* `refuse_use`: only the act or job that needs the file is refused, with its reason; the project's other work goes on.
+* `degrade`: the file, the entry or the value is not used, the next level or a conservative value applies, and the operator is shown the source `invalid` or the reason.
+* `advisory`: a finding in `pm://project/config` and in the clients' configuration view; nothing is refused.
+
+A finding that is not a validation failure of its kind (`redundant_config_key`, `config_step_not_in_unit`) is `advisory`.
+
+[cols="3,2,2,3,2,3"]
+|===
+|Kind |Version |Schema |Owner, writer, validated |Undeclared member |Consequence, re-baseline, drift
+
+|Team files `.marshall/config/{project,workflow,domains,build-map}.json` (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Project Configuration])
+|`format_version`
+|closed schema file of `pm-core`
+|team; setup links and committed edits; on every computation of the effective configuration (§ 2), and by the check of a checkout (<<config-check>>)
+|`unknown_config_key`, the file invalid
+|`refuse_lifecycle`; repaired by a commit or `rewrite_config:<file>` (§ 3); `config_hash`, `config_drift`
+
+|Sanity-check files `.marshall/sanity/<check>.json` (link:../phase-workflows/09-sanity-check.adoc#sanity-check-storage[Sanity Check])
+|`format_version`
+|closed schema file of the module that writes it
+|team; the plan's commit on the operator's acceptance; as a team file
+|the file invalid
+|`refuse_lifecycle`; repaired by a commit; `config_hash`
+
+|Architecture enrichment `.marshall/project-architecture/<module>/enriched.json` (<<config-split>>)
+|`format_version`
+|closed schema file of the module that writes it
+|team; the enrichment of the module and committed edits; when the architecture is read
+|the file invalid
+|`degrade`: the module is read without its enrichment, and the architecture query's result names the refused file
+
+|Workflow units `*.pmwf` of the project and of the machine, recipe workflows (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Designable Workflow Units])
+|`format <f>` of the unit header; `version <n>` is the unit's revision, `derived_from` the default it was taken from
+|the grammar, the frontmatter rules and the compiled invariants
+|team or operator; the designer and committed edits; on every load, placing and composition
+|refused by the grammar
+|`refuse_lifecycle`, never replaced by another level; a refused machine unit refuses every project it reaches; the three-way offer (§ 3); `config_drift`
+
+|Recipe descriptors `<recipe_id>.json` (link:05-recipes-and-extension-points.adoc#recipe-workflow[A Recipe Is a Workflow])
+|`format_version`
+|closed schema file of `pm-core`
+|team or operator; the designer; at load
+|the descriptor invalid
+|`degrade`: the recipe is not offered; a descriptor without its workflow, or the reverse, is refused
+
+|Extension skills `.marshall/skills/<name>/`, `<PM_MCP_BASE>/skills/<name>/` (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[Extension Skills])
+|none: a skill is vocabulary, no configuration a gate reads; its digest stands for its version
+|closed frontmatter, the compiled bounds, the rule checker
+|team or operator; committed edits or the operator's files; on every read
+|`frontmatter_invalid`, the skill refused whole
+|`degrade`: the skill is absent from the catalogue; a changed digest is delivered again and marks the qualification of the roles that load it stale
+
+|Operator files `local-config.json`, `machine-config.json`, `consents.json`, `role-assignments.json`, `model-catalogue.json`, `explorer.json` (link:../store-schemas/12-machine-stores.adoc#machine-config[Machine Stores], link:../store-schemas/08-project-configuration-local.adoc#local-config[Operator Local Configuration])
+|`format_version`, `revision`
+|closed schema files; the codec is the run-time reader, the schema its contract pinned by tests
+|operator; the runtime on an act over the local API, `409 conflict` on an older `revision`; validated on write and on every read
+|the file invalid
+|`degrade`: source `invalid`, never folded into the defaults; a value outside its floor or cap is clamped and reported (link:../timeouts/03-retention-harness-config.adoc#configuration-keys[Configuration Keys]); `config_hash`
+
+|Role artifacts `<PM_MCP_BASE>/roles/`, `<PM_MCP_BASE>/projects/<project_id>/roles/` (link:../model-work/01-roles-and-configuration.adoc[Roles & Configuration])
+|`format_version`
+|closed schema file of `pm-core`, then the harness profile and the model catalogue
+|operator; files the operator keeps; on every read
+|the role invalid
+|`degrade`: the role is undefined, with no fallback to a lower set, because a fallback would run another role than the one the operator wrote; its qualification goes stale on a change
+
+|Enrolment `<PM_MCP_BASE>/enrolments/<project_id>.json` with its HMAC sidecar (link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Project Enrolment Store])
+|`format_version`
+|the type `ProjectEnrolment` and its codec: the file is only ever written by the runtime from that type, so no schema file stands beside it
+|operator; the enrolment act; policy checks on write, the HMAC before every serve, start, act and verify-not-resolve check
+|refused by the codec
+|`refuse_use`: the hold `enrolment_tampered` of the project; re-baselined by the operator's `accept-edit`, because the operator can review the changed file in place; pinned-file digests against the disk
+
+|Harness enrolment `<PM_MCP_BASE>/harnesses.json` with its HMAC sidecar (link:../store-schemas/11-enrolment-store.adoc#harness-enrolment-store[Harness Enrolment Store])
+|`format_version`
+|closed schema file of `pm-core`
+|operator; the harness enrolment; before every worker spawn
+|an undeclared entry member is refused; an undeclared root member is read past, because the sidecar's check over the exact bytes binds the file
+|`refuse_use`: the launch is refused and counts as a start failure of the role; re-baselined by a new enrolment of the harness, never `accept-edit`, because the file binds an executable's digest the operator cannot check by reading; the executable's digest per spawn
+
+|Host tools `<PM_MCP_BASE>/host-tools.json` with its HMAC sidecar (link:../store-schemas/12-machine-stores.adoc#host-tools-tampered-file[Tampered Host Tools])
+|`format_version`, `revision`
+|closed schema file
+|operator; the provider step of the onboarding; before every use
+|the file invalid
+|`refuse_use`: only the jobs that run a tool of the file; re-baselined by a new enrolment of the tool, for the reason of the harness enrolment
+
+|Credential files `<PM_MCP_BASE>/credentials/<key>.json` (link:../store-schemas/12-machine-stores.adoc#credential-store[Credential Store])
+|`format_version`
+|closed schema file
+|operator; the runtime on the operator's act, never a template for hand editing; on read
+|refused naming the file and the field
+|`refuse_use`: the integration that needs the credential; the window `expiring`
+
+|Harness profiles and their verification records, compiled, of the machine and of a project (link:../harness-profiles/01-profile-schema.adoc#profile-sets[Profile Sets])
+|`schema_version` and `min_daemon_version` (`PM-CLIENT-5`): a profile is a published contract installed across releases, so it names the runtime it needs; the record carries `format_version` and `profile_schema_version`
+|closed schema files of `pm-core`; a profile is untrusted input
+|operator; `pm-operator profile verify|install`; at load, against the bound record and the runtime's platform
+|refused
+|`degrade`: a profile whose `min_daemon_version` the runtime does not meet gives way to the profile of the next lower set; one without a passed record for the platform runs no worker; verified again per harness version
+
+|Domain descriptors and the composition rules (link:01-four-axis-architecture.adoc[Four-Axis Architecture], <<config-snapshot>>)
+|`format_version`
+|closed schema files
+|the release; at build
+|the build fails
+|none at run time: compiled into the binary
+
+|Install records `<PM_MCP_BASE>/state/install-records.json` of the harness bundles (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/02-bundle-manifest.adoc[Bundle Manifest])
+|`format_version`; the bundle manifest it records carries `schema_version` and `bundle_version` (`PM-DIST-2`)
+|closed; the manifest's schema is the specification's
+|server state written on the operator's install act; on `harness status`, update and remove
+|refused
+|`advisory`: the need `bundle_drift` (`bundle_outdated`, `bundle_modified`); fixed by `harness update`
+|===
+
+A kind added to the runtime is added to this table in the same change, with its consequence class.
 
 === 2. Validation on Every Read & the Effective Configuration
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-21[PM-WATCH-EXT-21]_
 
 Every computation of the effective configuration (at a start's gate and its creation, phase handshakes, and `setup.reconcile-config`) parses the team files and the operator file against their closed schemas, applies the server-side rules of each key, loads and verifies the workflow units of every level the project resolves (its copies, the machine's, the compiled defaults) (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL Specification, Designable Workflow Units, Levels & Compiled Invariants]), resolves every value along its chain (plan, project operator or team file, machine, derived fact, compiled default), and publishes the result with per-key sources, and the level of each unit, as `pm://project/config` (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]). A non-object root fails before any field access. Unknown keys are `unknown_config_key` findings naming the key path, never silently kept as unread settings; an operator act or setup link that would write an undeclared key is refused (`invalid_link_args`). Review-bot tokens are checked against the registered bot kinds (`unregistered_kind`).
+
+[#config-check]
+*Checking a checkout before it lands*: The same validation runs over any checkout, so that a project's continuous integration refuses a change of its team configuration before the merge instead of the project refusing its plans after it (`PM-EXT-7`). Given the root of a checkout, the runtime reads only its `.marshall/config/` files, `.marshall/sanity/` files, `.marshall/recipes/` and its project units, through the closed readers of the effective configuration and the unit verification against the compiled invariants and the compiled defaults, and returns every finding with file, pointer or line, reason and consequence class (<<config-file-kinds>>). The check needs no enrolment and no consent, because it reads only these files of the checkout, runs nothing from it and writes nothing; it reads no machine unit, operator file or derived fact, because those are not part of what the team commits, so a finding that only the machine's levels can raise (a unit the project lacks resolving to an invalid machine unit, `redundant_config_key` against a machine value) is left to the effective configuration. A root that holds no `.marshall/` is valid with no findings. The terminal verb is `pm-operator config check` (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#config-check-verb[CLI & Installer, Checking a Checkout]); the route is `POST /api/v1/config/check` (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime & Interaction Model Specification, Local API]).
 
 === 3. Upgrade Path: Drain, Release Notes, Offered Default Changes
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-22[PM-WATCH-EXT-22]_
@@ -144,6 +274,7 @@ Every plan executes its own *plan instance*, the immutable versions of its plan 
 JUnit 5 build tests enforce, in `pm-core` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[Module Structure Specification]):
 
 ** Every configuration schema is closed at every level and valid JSON Schema (draft 2020-12); the compiled default table satisfies it.
+** Every kind of <<config-file-kinds>> keeps its shape within its version: the pin of each kind's version and schema digest (link:../store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas Specification, Format Versioning], item 1).
 ** Every shipped role artifact is valid against its schema and the harness profile of its harness.
 
 and in `pm-workflow` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[Module Structure Specification]), which holds the default units and composes the plan instances:
