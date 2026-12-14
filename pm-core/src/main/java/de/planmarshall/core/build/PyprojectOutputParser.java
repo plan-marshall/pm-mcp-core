@@ -230,31 +230,28 @@ public class PyprojectOutputParser {
     private static List<String> pytestModules(List<String> lines) {
         var modules = new ArrayList<String>();
         for (String line : lines) {
-            String label = pytestPath(line);
-            if (label != null) {
-                modules.add(label);
-            }
+            pytestPath(line).ifPresent(modules::add);
         }
         return modules;
     }
 
     /**
-     * The module label of the path one pytest line names, or {@code null} for a line that names none.
+     * The module label of the path one pytest line names, or empty for a line that names none.
      *
      * @param line the line to inspect
-     * @return the module label, or {@code null}
+     * @return the module label, or empty
      */
-    private static @Nullable String pytestPath(String line) {
+    private static Optional<String> pytestPath(String line) {
         ParsedError failed = parseFailedLine(line);
         if (failed != null) {
-            return SkippedTest.moduleOf(failed.file());
+            return Optional.of(SkippedTest.moduleOf(failed.file()));
         }
         ParsedError error = parseErrorLine(line);
         if (error != null) {
-            return SkippedTest.moduleOf(error.file());
+            return Optional.of(SkippedTest.moduleOf(error.file()));
         }
         Matcher skipped = SKIPPED_TEST.matcher(line.strip());
-        return skipped.matches() ? SkippedTest.moduleOf(skipped.group(1)) : null;
+        return skipped.matches() ? Optional.of(SkippedTest.moduleOf(skipped.group(1))) : Optional.empty();
     }
 
     /**

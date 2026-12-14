@@ -138,34 +138,31 @@ public class GradleOutputParser {
     static List<String> examinedModules(List<String> lines) {
         var modules = new ArrayList<String>();
         for (String line : lines) {
-            String module = examinedModule(line);
-            if (module != null) {
-                modules.add(module);
-            }
+            examinedModule(line).ifPresent(modules::add);
         }
         return List.copyOf(modules);
     }
 
     /**
-     * The module label one task line names when its task compiles or tests code, or {@code null} for every other line.
+     * The module label one task line names when its task compiles or tests code, or empty for every other line.
      *
      * @param line the line to inspect
-     * @return the module label, or {@code null}
+     * @return the module label, or empty
      */
-    private static @Nullable String examinedModule(String line) {
+    private static Optional<String> examinedModule(String line) {
         Matcher task = TASK_WITH_OUTCOME.matcher(line.strip());
         if (!task.matches()) {
-            return null;
+            return Optional.empty();
         }
         String path = task.group(1);
         int taskSeparator = path.lastIndexOf(':');
         String taskName = taskSeparator < 0 ? path : path.substring(taskSeparator + 1);
         if (!examines(taskName)) {
-            return null;
+            return Optional.empty();
         }
         String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
         String module = projectPath.isEmpty() ? "root" : projectPath.substring(projectPath.lastIndexOf(':') + 1);
-        return module.isBlank() ? null : module;
+        return module.isBlank() ? Optional.empty() : Optional.of(module);
     }
 
     /**

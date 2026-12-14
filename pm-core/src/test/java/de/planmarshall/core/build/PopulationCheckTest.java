@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Timeout;
  *
  * @since 0.1
  */
+@EnableGeneratorController
 @DisplayName("The examined population")
 class PopulationCheckTest {
 
@@ -64,20 +67,26 @@ class PopulationCheckTest {
         @Test
         @DisplayName("the labels are trimmed, de-duplicated and sorted")
         void labelsAreCanonical() {
-            var measured = ExaminedPopulation.of(List.of(" b ", "a", "b"));
+            var lower = Generators.letterStrings(1, 4).next();
+            var upper = Generators.letterStrings(5, 8).next();
+            var measured = ExaminedPopulation.of(List.of(" " + upper + " ", lower, upper));
 
-            assertEquals(List.of("a", "b"), ((ExaminedPopulation.Measured) measured).modules(),
-                    "the labels are canonical");
+            assertEquals(List.of(lower, upper).stream().sorted().toList(),
+                    ((ExaminedPopulation.Measured) measured).modules(), "the labels are canonical");
         }
 
         @Test
         @DisplayName("the record's constructor canonicalises the labels too")
         void constructorCanonicalises() {
-            var measured = new ExaminedPopulation.Measured(List.of(" b ", "a", "b"));
+            var lower = Generators.letterStrings(1, 4).next();
+            var upper = Generators.letterStrings(5, 8).next();
+            var measured = new ExaminedPopulation.Measured(List.of(" " + upper + " ", lower, upper));
 
             assertAll("the constructor's labels",
-                    () -> assertEquals(List.of("a", "b"), measured.modules(), "the labels are canonical"),
-                    () -> assertTrue(measured.covers("b"), "a built label is covered by its trimmed spelling"));
+                    () -> assertEquals(List.of(lower, upper).stream().sorted().toList(), measured.modules(),
+                            "the labels are canonical"),
+                    () -> assertTrue(measured.covers(lower),
+                            "a built label is covered by its trimmed spelling"));
         }
     }
 
@@ -239,6 +248,31 @@ class PopulationCheckTest {
 
             assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
                     "a prefix with a long space run names no module");
+        }
+
+        @Test
+        @DisplayName("a Maven 4 error-level reactor row names its failed module")
+        void mavenErrorRowNamesItsModule() {
+            var log = """
+                    [ERROR] pm-core .................................................. FAILURE [  0.953 s]
+                    [ERROR] pm-provider-git .......................................... FAILURE [  0.388 s]
+                    [INFO] BUILD FAILURE
+                    """;
+
+            assertEquals(List.of("pm-core", "pm-provider-git"), modules(MavenOutputParser.parse(log)),
+                    "a failed reactor row at error level names its module");
+        }
+
+        @Test
+        @DisplayName("a project name with a dot run keeps its row")
+        void mavenDottedNameKeepsItsRow() {
+            var log = """
+                    [INFO] Example...Core ........ SUCCESS [  1.0 s]
+                    [INFO] BUILD SUCCESS
+                    """;
+
+            assertEquals(List.of("Example...Core"), modules(MavenOutputParser.parse(log)),
+                    "a dot run inside the name is no separator");
         }
 
         @Test

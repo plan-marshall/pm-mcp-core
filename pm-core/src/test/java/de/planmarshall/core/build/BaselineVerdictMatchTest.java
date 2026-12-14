@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,7 @@ import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
  *
  * @since 0.1
  */
+@EnableGeneratorController
 @DisplayName("The baseline match")
 class BaselineVerdictMatchTest {
 
@@ -129,9 +132,12 @@ class BaselineVerdictMatchTest {
     @Test
     @DisplayName("the most severe plan diagnostic consumes the base's occurrence")
     void mostSeverePlanDiagnosticConsumesTheBase() {
-        var warning = diagnostic(MESSAGE, 40, Severity.WARNING);
-        var error = diagnostic(MESSAGE, 77, Severity.ERROR);
-        var base = diagnostic(MESSAGE, 12, Severity.ERROR);
+        var warningLine = Generators.integers(1, 1_000).next();
+        var errorLine = warningLine + Generators.integers(1, 1_000).next();
+        var baseLine = Generators.integers(1, 1_000).next();
+        var warning = diagnostic(MESSAGE, warningLine, Severity.WARNING);
+        var error = diagnostic(MESSAGE, errorLine, Severity.ERROR);
+        var base = diagnostic(MESSAGE, baseLine, Severity.ERROR);
 
         var verdict = BaselineVerdictEngine.evaluate(
                 new BaselineInput(List.of(warning, error), List.of(base), List.of()));
