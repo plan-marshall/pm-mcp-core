@@ -12,6 +12,7 @@ package de.planmarshall.provider.gitlab;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,8 @@ public final class GitLabClient {
     private static final String PAGE_SIZE = "&per_page=100";
     /** Page cap of paginated reads (100 entries per page). */
     static final int MAX_PAGES = 50;
+    /** Maximum distinct source projects resolved per {@link #mergeRequests(String)} call. */
+    static final int MAX_SOURCE_PROJECTS = MAX_PAGES;
     /** The access level from which a member can push: Developer. */
     static final int DEVELOPER_ACCESS = 30;
     private static final String PROJECTS = "projects/";
@@ -204,8 +207,8 @@ public final class GitLabClient {
      *
      * @param iid          the merge request's iid
      * @param state        its state
-     * @param sourceOwner  the owner of the source project, read from the web URL; {@code null} when the answer carries
-     *                     none
+     * @param sourceOwner  the owner namespace of the source project, read from {@code source_project_id};
+     *                     {@code null} when absent or unreadable
      */
     public record MergeRequestRow(int iid, PullRequest.State state, @Nullable String sourceOwner) {
     }
@@ -849,6 +852,7 @@ public final class GitLabClient {
             return Result.failed(pages.last());
         }
         var rows = new ArrayList<MergeRequestRow>();
+        var sourceOwnersByProjectId = new HashMap<String, Optional<String>>();
         for (String page : pages.pages()) {
             if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> mergeRequests)) {
                 return Result.of(Result.Outcome.FAILED, "a merge-request list page is not a JSON array");
@@ -860,10 +864,44 @@ public final class GitLabClient {
                     return Result.of(Result.Outcome.FAILED,
                             "a merge-request list entry carries no iid or no known state");
                 }
-                rows.add(new MergeRequestRow(iid.get(), state.get(), sourceOwner(mergeRequest)));
+                Result<String> owner = resolveSourceOwner(mergeRequest, sourceOwnersByProjectId);
+                if (!owner.isOk() && owner.outcome() != Result.Outcome.NOT_FOUND) {
+                    return owner.asFailure();
+                }
+                rows.add(new MergeRequestRow(iid.get(), state.get(), owner.isOk() ? owner.value() : null));
             }
         }
         return Result.ok(List.copyOf(rows), pages.complete());
+    }
+
+    private Result<String> resolveSourceOwner(Object mergeRequest,
+            Map<String, Optional<String>> cache) {
+        Optional<String> sourceProjectId = text(mergeRequest, "source_project_id");
+        if (sourceProjectId.isEmpty()) {
+            return Result.of(Result.Outcome.NOT_FOUND, "missing source project id");
+        }
+        String id = sourceProjectId.get();
+        if (cache.containsKey(id)) {
+            Optional<String> cached = cache.get(id);
+            return cached.isPresent() ? Result.ok(cached.get())
+                    : Result.of(Result.Outcome.NOT_FOUND, "unreadable source project");
+        }
+        if (cache.size() >= MAX_SOURCE_PROJECTS) {
+            return Result.of(Result.Outcome.NOT_FOUND, "source project lookup bound reached");
+        }
+        Result<Project> source = project(id);
+        if (source.isOk()) {
+            Optional<String> owner = Optional.ofNullable(
+                    namespaceOf(Objects.requireNonNull(source.value()).path()));
+            cache.put(id, owner);
+            return owner.isPresent() ? Result.ok(owner.get())
+                    : Result.of(Result.Outcome.NOT_FOUND, "source project path has no namespace");
+        }
+        if (source.outcome() == Result.Outcome.NOT_FOUND || source.outcome() == Result.Outcome.PERMISSION_DENIED) {
+            cache.put(id, Optional.empty());
+            return Result.of(Result.Outcome.NOT_FOUND, source.detail());
+        }
+        return source.asFailure();
     }
 
     /**
@@ -1165,21 +1203,12 @@ public final class GitLabClient {
     }
 
     /**
-     * The owner of the source project, read from the merge request's web URL
-     * ({@code https://host/{owner}/{project}/-/merge_requests/{iid}}): the web URL names the source project, also for a
-     * fork. {@code null} when the answer carries no URL.
+     * The namespace (owner or group/subgroup path) of a project's {@code path_with_namespace}, or {@code null} when
+     * the path carries no namespace separator.
      */
-    private static @Nullable String sourceOwner(Object mergeRequest) {
-        Optional<String> url = text(mergeRequest, WEB_URL);
-        if (url.isEmpty()) {
-            return null;
-        }
-        int marker = url.get().indexOf("/-/merge_requests/");
-        String path = marker < 0 ? url.get() : url.get().substring(0, marker);
-        int scheme = path.indexOf("://");
-        String afterHost = scheme < 0 ? path : path.substring(path.indexOf('/', scheme + 3) + 1);
-        int slash = afterHost.lastIndexOf('/');
-        return slash < 1 ? null : afterHost.substring(0, slash);
+    private static @Nullable String namespaceOf(String pathWithNamespace) {
+        int slash = pathWithNamespace.lastIndexOf('/');
+        return slash < 1 ? null : pathWithNamespace.substring(0, slash);
     }
 
     private static Optional<Long> longValue(String value) {

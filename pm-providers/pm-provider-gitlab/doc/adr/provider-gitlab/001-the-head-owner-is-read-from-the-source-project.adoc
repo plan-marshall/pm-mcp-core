@@ -1,0 +1,59 @@
+= 001 — The Head Owner Is Read From the Source Project
+
+Status:: Accepted
+Date:: 2026-12-14
+Layout:: workstream PV-14
+
+== Context
+
+`CiProvider#findPullRequests` (`ci.pr-find`) lists the merge requests of a head branch narrowed by `headOwner` (or the
+target repository's own owner when `headOwner` is omitted or blank). GitLab's
+`GET /projects/{id}/merge_requests?source_branch=<branch>` filters by source branch name only and returns merge requests
+from both the repository itself and any fork.
+
+GitLab's `web_url` field on a merge-request entry always names the **target** project, even for a fork merge request: a
+fork `alice/pm` opening a merge request against `cuioss/pm` has `web_url: https://gitlab.com/cuioss/pm/-/merge_requests/1`.
+Deriving the head owner from `web_url` therefore misclassified every fork merge request as belonging to the target owner,
+causing fork requests with the same branch name to match when `headOwner` was omitted and real fork requests to be
+missed when `headOwner` was given. Furthermore, treating a missing owner (`null`) as a wildcard admitted unattributed
+rows as matches.
+
+== Decision
+
+`GitLabClient.mergeRequests` reads `source_project_id` from each merge-request entry and resolves its source project via
+`GET /projects/{source_project_id}`, once per distinct project id within the call and bounded by `MAX_SOURCE_PROJECTS`.
+The source owner is the namespace prefix before the last `/` of `path_with_namespace`, matching single-segment users
+(`alice`), root groups (`cuioss`), and nested subgroups (`group/sub`) alike.
+
+`GitLabCiProvider.findPullRequests` fails closed:
+
+* Any row whose source owner is absent or unreadable (`source_project_id` missing, deleted fork returning `404`,
+  inaccessible fork returning `403`, or lookup cap reached) is never admitted as a match and sets the lookup's
+  `complete` flag to `false` so the caller never mistakes an unattributed list for "none found, complete".
+* Any rate-limit or authentication failure (`RATE_LIMITED`, `AUTH_FAILED`) or unexpected transport/server failure
+  propagates as a non-OK result.
+* When `headOwner` is omitted or blank, a fork merge request whose resolved owner differs from `repository.ownerOrPath()`
+  is excluded.
+
+== Recorded Assumption
+
+No live GitLab fork merge-request payload is captured in the test suite; the rule that `web_url` names the target project
+and `source_project_id` identifies the source project rests on the official GitLab Merge Requests API documentation,
+mirrored in hand-written test fixtures.
+
+== Alternatives Considered
+
+* **Reading `web_url`.** Rejected: points to the target project for fork merge requests.
+* **Admitting rows with `sourceOwner == null`.** Rejected: violates fail-closed semantics when source metadata is missing
+  or a fork was deleted.
+
+== Consequences
+
+Each distinct `source_project_id` in a `findPullRequests` page adds at most one `GET /projects/{id}` call, bounded by
+`MAX_SOURCE_PROJECTS`. Subgroup head owners (`group/sub`) and forks compare accurately against the source project's
+namespace, and unattributable rows never produce a complete empty answer.
+
+== Source
+
+PLAN-PV-14 (epic `pm-mcp-core-providers`), deliverable 4; `GitLabClient.mergeRequests`,
+`GitLabCiProvider.findPullRequests`.

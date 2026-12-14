@@ -28,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -237,35 +238,101 @@ class GitLabCiOperationsTest {
     @Test
     @DisplayName("findPullRequests lists the merge requests of a branch with their state")
     void findListsEveryState() {
+        String sourceProject = Generators.integers(100, 999_999).next().toString();
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/" + NAME
-                        + "/-/merge_requests/1\"},"
-                        + "{\"iid\":2,\"state\":\"closed\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
-                        + NAME + "/-/merge_requests/2\"},"
-                        + "{\"iid\":3,\"state\":\"merged\",\"web_url\":\"" + WEB_ORIGIN + "/" + GROUP + "/"
-                        + NAME + "/-/merge_requests/3\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"closed\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"},"
+                        + "{\"iid\":3,\"state\":\"merged\",\"source_project_id\":" + sourceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/3\"}]"));
+        on("GET", "/projects/" + sourceProject, json("{\"path_with_namespace\":\"" + GROUP + "/" + NAME + "\"}"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
 
-        assertEquals(List.of(PullRequest.State.OPEN, PullRequest.State.CLOSED, PullRequest.State.MERGED),
-                result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
-                "the three states are read");
+        assertAll("the states read",
+                () -> assertEquals(List.of(PullRequest.State.OPEN, PullRequest.State.CLOSED, PullRequest.State.MERGED),
+                        result.value().pullRequests().stream().map(PullRequestLookup.Entry::state).toList(),
+                        "the three states are read"),
+                () -> assertEquals(1L, routing.requests().stream()
+                        .filter(request -> ("/projects/" + sourceProject).equals(request.getTarget())).count(),
+                        "distinct source projects are read once"));
     }
 
     @Test
-    @DisplayName("findPullRequests narrows the entries by the requested head owner")
+    @DisplayName("findPullRequests narrows a fork merge request by source_project_id even when web_url names the target")
     void findFiltersByHeadOwner() {
+        String aliceProject = Generators.integers(100, 499_999).next().toString();
+        String bobProject = Generators.integers(500_000, 999_999).next().toString();
         on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/alice/" + NAME
-                        + "/-/merge_requests/1\"},"
-                        + "{\"iid\":2,\"state\":\"opened\",\"web_url\":\"" + WEB_ORIGIN + "/bob/" + NAME
-                        + "/-/merge_requests/2\"}]"));
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + aliceProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"source_project_id\":" + bobProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"}]"));
+        on("GET", "/projects/" + aliceProject, json("{\"path_with_namespace\":\"alice/" + NAME + "\"}"));
+        on("GET", "/projects/" + bobProject, json("{\"path_with_namespace\":\"bob/" + NAME + "\"}"));
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "alice");
 
         assertEquals(List.of(1), result.value().pullRequests().stream()
                         .map(entry -> entry.reference().number()).toList(),
-                "only the requested owner's merge request is listed");
+                "only the requested fork owner matches");
+    }
+
+    @Test
+    @DisplayName("findPullRequests matches a subgroup head owner against its namespace")
+    void findMatchesSubgroupHeadOwner() {
+        String subgroupProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + subgroupProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + subgroupProject,
+                json("{\"path_with_namespace\":\"group/sub/" + NAME + "\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "group/sub");
+
+        assertAll("the subgroup head owner",
+                () -> assertEquals(List.of(1), result.value().pullRequests().stream()
+                        .map(entry -> entry.reference().number()).toList(),
+                        "the subgroup head owner matches its entry"),
+                () -> assertTrue(result.value().complete(), "an attributed subgroup read is complete"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests excludes a fork merge request when headOwner is null")
+    void findExcludesForkWhenHeadOwnerIsNull() {
+        String forkProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + forkProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + forkProject, json("{\"path_with_namespace\":\"forkowner/" + NAME + "\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the fork when headOwner is omitted",
+                () -> assertTrue(result.value().pullRequests().isEmpty(), "a fork MR is excluded when no owner"),
+                () -> assertTrue(result.value().complete(), "excluding an attributed fork stays whole"));
+    }
+
+    @Test
+    @DisplayName("findPullRequests fails closed on a row whose source owner cannot be read")
+    void findUnattributableRowIsIncompleteAndNotAdmitted() {
+        String deletedProject = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"},"
+                        + "{\"iid\":2,\"state\":\"opened\",\"source_project_id\":" + deletedProject + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/2\"}]"));
+        on("GET", "/projects/" + deletedProject, Routing.json(404, "{\"message\":\"404 Project Not Found\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", null);
+
+        assertAll("the unattributable merge request rows",
+                () -> assertTrue(result.value().pullRequests().isEmpty(),
+                        "unattributable rows are never admitted"),
+                () -> assertFalse(result.value().complete(),
+                        "an unattributable row is never complete"),
+                () -> assertFalse(result.complete(), "the Result complete flag mirrors lookup"));
     }
 
     @Test
