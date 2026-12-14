@@ -66,7 +66,7 @@ public final class ForgejoHostProbe {
     /** The highest port number a URL may name. */
     private static final int MAX_PORT = 65535;
     /** The shape of a version string: a digit first, then version characters only; linear, no nested quantifier. */
-    private static final Pattern VERSION_SHAPE = Pattern.compile("[0-9][0-9A-Za-z.+~_-]*");
+    private static final Pattern VERSION_SHAPE = Pattern.compile("\\d[0-9A-Za-z.+~_-]*");
     /** The longest version string the probe reads. */
     private static final int MAX_VERSION_LENGTH = 128;
     /** The `url` member of a refusal body, whose value ends in the forge's API documentation. */
