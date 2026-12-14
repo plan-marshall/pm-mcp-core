@@ -20,8 +20,9 @@ import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.RoleName;
 
 /**
- * The chat record {@code chat.json} kept with its subject (Store Schemas § Chat Records): the chat's id, its subject
- * (kind and id), the routed role, its scope and its state.
+ * The chat record kept with its subject (Store Schemas § Chat Records): the chat's id, its subject (kind and id), the
+ * routed role, its scope and its state. The store names its file {@code chat-<subject_kind>-<subject_id>.json} in the
+ * subject's chat directory.
  * <p>
  * A subject has one open chat at a time. The record is replaced as a whole by the store when the chat is opened or its
  * state changes, so one subject holds one record at the subject's stated location.
@@ -38,9 +39,6 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
 
     /** The format version of a chat record that is read and written. */
     public static final int FORMAT_VERSION = 1;
-
-    /** The longest subject id in the schema. */
-    public static final int MAX_SUBJECT_ID = 128;
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -183,7 +181,8 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
      */
     public record Scope(ScopeType type, @Nullable String id) {
 
-        private static final Pattern SCOPE_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
+        /** The grammar of a named scope's id, matching the schema's {@code scope.id} pattern. */
+        public static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
         /**
          * @throws NullPointerException     if the type is {@code null}
@@ -196,7 +195,7 @@ public record ChatRecord(ChatId chatId, Subject subject, String role, Scope scop
                 throw new IllegalArgumentException("A scope of type '%s' %s an id".formatted(type.wireName(),
                         type.isNamed() ? "requires" : "carries no"));
             }
-            if (id != null && !SCOPE_ID.matcher(id).matches()) {
+            if (id != null && !ID_PATTERN.matcher(id).matches()) {
                 throw new IllegalArgumentException("'scope.id' is not an identifier: " + id);
             }
         }

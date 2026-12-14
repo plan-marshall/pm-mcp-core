@@ -40,7 +40,7 @@ import de.planmarshall.core.store.ChatRecord.Subject;
 import de.planmarshall.core.store.ChatRecord.SubjectKind;
 
 /**
- * Reads and writes the chat record {@code chat.json} of a subject's chat directory (Store Schemas § Chat Records).
+ * Reads and writes the chat record of a subject's chat directory (Store Schemas § Chat Records).
  * <p>
  * The reader checks the {@code format_version} first, then reads every member strictly: each at most once, only the
  * declared members, every required member, one JSON type per member, and the rules of the record. Whatever does not

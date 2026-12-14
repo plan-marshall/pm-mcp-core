@@ -35,8 +35,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   (<<_slots_metrics_budgets_ledger>>);
 * the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
   that writes it under the epic lock (<<_the_epic_ledger_records>>);
-* the chat record `chat.json` of a subject's chat directory, its codec and its store with the one subject-to-directory
-  mapping the transcript resolver reuses (<<_chat_records>>).
+* the chat record `chat-<subject_kind>-<subject_id>.json` of a subject's chat directory, its codec and its store with
+  the one subject-to-directory mapping the transcript resolver reuses (<<_chat_records>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement

@@ -25,8 +25,8 @@ import de.planmarshall.core.store.ChatRecord.State;
 import de.planmarshall.core.store.ChatRecord.Subject;
 
 /**
- * The chat record store: one record {@code chat.json} per subject at the subject's stated chat directory
- * (state-catalogue.adoc § Transcript; Store Schemas § Chat Records).
+ * The chat record store: one record {@code chat-<subject_kind>-<subject_id>.json} per subject at the subject's stated
+ * chat directory (state-catalogue.adoc § Transcript; Store Schemas § Chat Records).
  * <p>
  * The subject-to-directory mapping is stated once here and the transcript location resolver of the later chat plans
  * reuses it: a plan's chat is {@code plans/<plan_id>/chat/}, an epic's (and its decomposition's and its register's)
@@ -140,7 +140,8 @@ public final class ChatRecordStore {
         try {
             var record = ChatRecordCodec.read(path, Files.readAllBytes(path));
             if (!record.subject().equals(subject)) {
-                throw new IllegalArgumentException("The chat record names another subject: " + subject.id());
+                throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
+                        "the chat record names another subject: " + subject.id(), null);
             }
             return Optional.of(record);
         } catch (IOException e) {

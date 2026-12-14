@@ -157,8 +157,6 @@ class ChatUnitContractTest {
                         "the subject's call stack should be untouched"),
                 () -> assertEquals(position, advanced.subjectPosition(),
                         "the subject's position should be the opened one"),
-                () -> assertFalse(advanced.subjectPosition().callStack().contains("chat"),
-                        "the hosted chat should not stand on the call stack"),
                 () -> assertEquals(Optional.of(advanced), hosts.find(subject),
                         "the host should find the open hosted chat"));
     }

@@ -115,7 +115,11 @@ class ChatRecordSchemaParityTest {
                 () -> assertEquals(ChatRecord.Subject.ID_PATTERN.pattern(),
                         SchemaResource.object(SchemaResource.object(subject.get("properties")).get("id"))
                                 .get("pattern"),
-                        "the subject id pattern should match the schema"));
+                        "the subject id pattern should match the schema"),
+                () -> assertEquals(ChatRecord.Scope.ID_PATTERN.pattern(),
+                        SchemaResource.object(SchemaResource.object(scope.get("properties")).get("id"))
+                                .get("pattern"),
+                        "the scope id pattern should match the schema"));
     }
 
     @Test

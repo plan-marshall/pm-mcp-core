@@ -136,7 +136,7 @@ class ChatRecordStoreTest {
         var scope = new Scope(ScopeType.PLAN, planId);
         var opened = store.open(subject, scope, role);
         var expectedPath = root.resolve("plans").resolve(planId).resolve("chat")
-                .resolve(ChatRecordStore.recordFileName(subject));
+                .resolve("chat-plan-" + planId + ".json");
 
         var document = Files.readAllBytes(expectedPath);
         var read = ChatRecordCodec.read(expectedPath, document);

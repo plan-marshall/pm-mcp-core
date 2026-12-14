@@ -66,7 +66,8 @@ public class ChatUnitContract {
     /** The violation of a unit whose exits are not {@code ended} and {@code proposed}. */
     public static final String EXIT_CONTRACT_MISMATCH = "exit_contract_mismatch";
 
-    // The designable unit set of workflow-dsl § Designable Workflow Units and Compiled Invariants.
+    // The unit identifiers workflow-dsl § Designable Workflow Units and Compiled Invariants makes designable;
+    // recipe workflows are designable by recipe key and are no unit identifier.
     private static final Set<String> DESIGNED_UNITS;
     private static final Set<String> DESIGNED_PREFIXES = Set.of("remediation.", "landing.", "method.", "ask.");
 
