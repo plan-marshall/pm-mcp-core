@@ -1,0 +1,271 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import de.planmarshall.core.build.FreshnessVerdict.Basis;
+import de.planmarshall.core.build.FreshnessVerdict.Reason;
+import de.planmarshall.core.build.FreshnessVerdict.Status;
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
+import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
+/**
+ * Pure derivation of the Worktree Freshness Gate (Phase Workflows § Worktree Freshness Gate).
+ * <p>
+ * All inputs — ledger rows, live {@code worktree_sha}, build-map precedence, committed diff paths since a build's
+ * {@code head}, and currently dirty paths — arrive as values or through seams; no {@code git} process or store is
+ * touched here.
+ * <p>
+ * For each required build notation, the gate examines the latest {@code build} row of that notation (excluding
+ * {@code expect == red} rows):
+ * <ul>
+ * <li>If its outcome is not {@link Outcome#SUCCEEDED}, the gate is {@link Status#STALE} with
+ * {@link Reason#LAST_BUILD_FAILED} and never falls back to an earlier succeeded row.</li>
+ * <li>If its {@code worktree_sha} is {@code unavailable}, the gate is {@link Status#UNDECIDABLE}.</li>
+ * <li>If its {@code worktree_sha} and {@code worktree_sha_version} match the live tree, the notation is
+ * {@link Status#FRESH} with {@link Basis#WORKTREE_SHA_MATCH}.</li>
+ * <li>Otherwise, the union of {@code git diff --name-only <head>..HEAD}, paths dirty now, and paths dirty at build time
+ * is classified through {@link RoutePrecedence}. When every path is routed {@link BuildClass#NONE}, the notation is
+ * {@link Status#FRESH} with {@link Basis#BUILD_NEUTRAL_SINCE_BUILD}; otherwise it is {@link Status#STALE} with
+ * {@link Reason#TREE_MODIFIED_SINCE_BUILD} naming the non-build-neutral paths. An unclaimed path is not build-neutral
+ * and makes the gate stale.</li>
+ * </ul>
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class FreshnessGate {
+
+    /**
+     * All inputs required to evaluate the freshness gate without touching git or disk.
+     *
+     * @param ledgerReadable      whether the change ledger was read cleanly
+     * @param ledgerRows          the parsed change-ledger rows in ledger order
+     * @param registeredNotations the build notations registered by the project
+     * @param requiredNotations   the build notations required for the plan's realized footprint
+     * @param buildNotNecessary   whether the build decision over the realized footprint is {@code not_necessary}
+     * @param liveWorktreeSha     the current working-tree digest, or {@code unavailable}
+     * @param routePrecedence     the project's build-map precedence classifier
+     * @param diffPathsSinceHead  seam returning {@code git diff --name-only <head>..HEAD} paths for a build's {@code head}
+     * @param dirtyPathsNow       the paths git status currently reports as changed or untracked
+     * @since 0.1
+     */
+    @Builder
+    public record Input(
+            boolean ledgerReadable,
+            List<ChangeLedgerRecord> ledgerRows,
+            Set<String> registeredNotations,
+            Set<String> requiredNotations,
+            boolean buildNotNecessary,
+            String liveWorktreeSha,
+            RoutePrecedence routePrecedence,
+            Function<String, List<String>> diffPathsSinceHead,
+            List<String> dirtyPathsNow) {
+
+        /**
+         * Validates and copies the input collections.
+         *
+         * @throws NullPointerException if any component is {@code null}
+         */
+        public Input {
+            ledgerRows = List.copyOf(Objects.requireNonNull(ledgerRows, "ledgerRows"));
+            registeredNotations = Set.copyOf(Objects.requireNonNull(registeredNotations, "registeredNotations"));
+            requiredNotations = Set.copyOf(Objects.requireNonNull(requiredNotations, "requiredNotations"));
+            Objects.requireNonNull(liveWorktreeSha, "liveWorktreeSha");
+            Objects.requireNonNull(routePrecedence, "routePrecedence");
+            Objects.requireNonNull(diffPathsSinceHead, "diffPathsSinceHead");
+            dirtyPathsNow = List.copyOf(Objects.requireNonNull(dirtyPathsNow, "dirtyPathsNow"));
+        }
+    }
+
+    /**
+     * Evaluates the freshness gate for the given inputs.
+     *
+     * @param input the pure freshness gate inputs
+     * @return the freshness verdict
+     * @throws NullPointerException if {@code input} is {@code null}
+     */
+    public static FreshnessVerdict evaluate(Input input) {
+        Objects.requireNonNull(input, "input");
+        if (!input.ledgerReadable()) {
+            return FreshnessVerdict.stale(Reason.LEDGER_UNREADABLE);
+        }
+        if (hasUnrecognizedBuildNotation(input.ledgerRows(), input.registeredNotations())) {
+            return FreshnessVerdict.stale(Reason.UNRECOGNIZED_BUILD_NOTATION);
+        }
+        if (!ChangeLedgerRecord.isMeasuredDigest(input.liveWorktreeSha())) {
+            return FreshnessVerdict.undecidable();
+        }
+        if (input.buildNotNecessary() || input.requiredNotations().isEmpty()) {
+            return FreshnessVerdict.exempt();
+        }
+        return evaluateRequired(input);
+    }
+
+    /**
+     * Whether the build map classifies the given repository-relative path as build-neutral ({@link BuildClass#NONE}).
+     * An unclaimed path is never build-neutral.
+     *
+     * @param path            the repository-relative path
+     * @param routePrecedence the build-map precedence classifier
+     * @return {@code true} only when the winning route exists and has {@link BuildClass#NONE}
+     */
+    public static boolean isBuildNeutral(String path, RoutePrecedence routePrecedence) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(routePrecedence, "routePrecedence");
+        return routePrecedence.classify(path)
+                .map(claim -> claim.entry().buildClass() == BuildClass.NONE)
+                .orElse(false);
+    }
+
+    private static FreshnessVerdict evaluateRequired(Input input) {
+        boolean anyBuildSucceeded = anySucceededBuild(input.ledgerRows());
+        var modifyingPaths = new TreeSet<String>();
+        Reason nonDeltaReason = null;
+        Basis aggregatedBasis = Basis.WORKTREE_SHA_MATCH;
+
+        for (String notation : new TreeSet<>(input.requiredNotations())) {
+            FreshnessVerdict verdict = evaluateNotation(input, notation, anyBuildSucceeded);
+            if (verdict.status() == Status.UNDECIDABLE) {
+                return verdict;
+            }
+            if (verdict.status() == Status.STALE) {
+                if (verdict.reason() == Reason.TREE_MODIFIED_SINCE_BUILD) {
+                    modifyingPaths.addAll(verdict.modifyingPaths());
+                } else {
+                    nonDeltaReason = higherPriority(nonDeltaReason, verdict.reason());
+                }
+            } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD) {
+                aggregatedBasis = Basis.BUILD_NEUTRAL_SINCE_BUILD;
+            }
+        }
+        if (nonDeltaReason != null) {
+            return FreshnessVerdict.stale(nonDeltaReason);
+        }
+        if (!modifyingPaths.isEmpty()) {
+            return FreshnessVerdict.treeModified(List.copyOf(modifyingPaths));
+        }
+        return FreshnessVerdict.fresh(aggregatedBasis);
+    }
+
+    private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
+        ChangeLedgerRecord latest = latestBuildRow(input.ledgerRows(), notation);
+        if (latest == null) {
+            return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
+        }
+        if (latest.outcome() != Outcome.SUCCEEDED) {
+            return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+        }
+        if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
+            return FreshnessVerdict.undecidable();
+        }
+        if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
+                && latest.worktreeSha().equals(input.liveWorktreeSha())) {
+            return FreshnessVerdict.fresh(Basis.WORKTREE_SHA_MATCH);
+        }
+        String head = latest.head();
+        if (head == null) {
+            return FreshnessVerdict.stale(Reason.NO_SUCCESSFUL_BUILD);
+        }
+        List<String> diffPaths = Objects.requireNonNull(
+                input.diffPathsSinceHead().apply(head), "diffPathsSinceHead");
+        List<String> modifying = nonBuildNeutralPaths(
+                union(diffPaths, input.dirtyPathsNow(), latest.dirtyPaths()),
+                input.routePrecedence());
+        return modifying.isEmpty()
+                ? FreshnessVerdict.fresh(Basis.BUILD_NEUTRAL_SINCE_BUILD)
+                : FreshnessVerdict.treeModified(modifying);
+    }
+
+    private static boolean hasUnrecognizedBuildNotation(List<ChangeLedgerRecord> rows, Set<String> registered) {
+        for (ChangeLedgerRecord row : rows) {
+            if (row.kind() == Kind.BUILD && (row.gateKind() == null || !registered.contains(row.gateKind()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anySucceededBuild(List<ChangeLedgerRecord> rows) {
+        for (ChangeLedgerRecord row : rows) {
+            if (isGateCandidate(row) && row.outcome() == Outcome.SUCCEEDED) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ChangeLedgerRecord latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
+        ChangeLedgerRecord latest = null;
+        for (ChangeLedgerRecord row : rows) {
+            if (isGateCandidate(row) && notation.equals(row.gateKind())) {
+                latest = row;
+            }
+        }
+        return latest;
+    }
+
+    private static boolean isGateCandidate(ChangeLedgerRecord row) {
+        return row.kind() == Kind.BUILD && row.expect() != Expect.RED;
+    }
+
+    private static Set<String> union(Collection<String> diffPaths, Collection<String> dirtyNow,
+            Collection<String> dirtyThen) {
+        var combined = new TreeSet<String>();
+        addNonBlank(combined, diffPaths);
+        addNonBlank(combined, dirtyNow);
+        addNonBlank(combined, dirtyThen);
+        return combined;
+    }
+
+    private static void addNonBlank(Set<String> target, Collection<String> source) {
+        for (String path : source) {
+            if (path != null && !path.isBlank()) {
+                target.add(path);
+            }
+        }
+    }
+
+    private static List<String> nonBuildNeutralPaths(Collection<String> paths, RoutePrecedence routePrecedence) {
+        return paths.stream()
+                .filter(path -> !isBuildNeutral(path, routePrecedence))
+                .toList();
+    }
+
+    private static Reason higherPriority(Reason current, Reason candidate) {
+        if (current == null) {
+            return candidate;
+        }
+        return priority(candidate) < priority(current) ? candidate : current;
+    }
+
+    private static int priority(Reason reason) {
+        return switch (reason) {
+            case LEDGER_UNREADABLE -> 0;
+            case UNRECOGNIZED_BUILD_NOTATION -> 1;
+            case LAST_BUILD_FAILED -> 2;
+            case NO_SUCCESSFUL_BUILD -> 3;
+            case MISSING_MODULE_BUILD -> 4;
+            case TREE_MODIFIED_SINCE_BUILD -> 5;
+            case WORKTREE_SHA_UNAVAILABLE -> 6;
+        };
+    }
+}
