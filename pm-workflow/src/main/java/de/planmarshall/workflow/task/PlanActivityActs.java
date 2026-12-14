@@ -155,10 +155,10 @@ public final class PlanActivityActs {
         if (PlanPauseRecord.NOW.equals(point) && !draining) {
             protocol.pausePlan(planId, at);
             switch (workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at))) {
-                case EndResult.Refused refused -> {
-                    return new Result.WorkersNotEnded(refused.reason());
+                case EndResult.Refused(String reason) -> {
+                    return new Result.WorkersNotEnded(reason);
                 }
-                case EndResult.Ended ended -> {
+                case EndResult.Ended _ -> {
                     // the workers and jobs the pause ended are the port's answer; the plan's record is durable already
                 }
             }

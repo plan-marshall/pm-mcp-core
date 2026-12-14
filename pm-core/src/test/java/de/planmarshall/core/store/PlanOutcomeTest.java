@@ -121,7 +121,8 @@ class PlanOutcomeTest {
     @DisplayName("an outcome set before the terminal is refused")
     void outcomeBeforeTheTerminalIsRefused() {
         var builder = status("phase-5-execute", null, null).toBuilder();
-        var thrown = assertThrows(IllegalArgumentException.class, () -> builder.outcome(PlanOutcome.MERGED).build(),
+        builder.outcome(PlanOutcome.MERGED);
+        var thrown = assertThrows(IllegalArgumentException.class, builder::build,
                 "a non-null outcome before the terminal is refused");
 
         assertFalse(thrown.getMessage().isBlank(), "a non-null outcome before the terminal is refused");

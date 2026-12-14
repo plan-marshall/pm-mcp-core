@@ -83,6 +83,10 @@ public final class PlanEndActs implements ScopeEnd {
     private static final String REPORT_OUTCOME_ARGUMENT = "outcome";
     private static final String REPORT_REASON_ARGUMENT = "reason";
 
+    /** The names of the end's own arguments, shared by its entry points, its non-null checks and their records. */
+    private static final String REASON_ARGUMENT = "reason";
+    private static final String OUTCOME_ARGUMENT = "outcome";
+
     /**
      * @param base      the base directory of the runtime, below which the plan stores lie
      * @param projectId the project whose plan the acts address
@@ -208,10 +212,9 @@ public final class PlanEndActs implements ScopeEnd {
             transaction.commit();
             afterCommit.afterCommit();
             archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
-                case PlanArchive.Archived moved -> moved.directory();
-                case PlanArchive.Refused refused -> throw new IllegalStateException(
-                        "The ended plan %s could not be archived: %s"
-                                .formatted(planId, refused.reason().wireName()));
+                case PlanArchive.Archived(Path directory) -> directory;
+                case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
+                        "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
             };
         }
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
@@ -241,7 +244,7 @@ public final class PlanEndActs implements ScopeEnd {
                 PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE);
         return switch (ended) {
             case Ended.Done _ -> Result.ended();
-            case Ended.Refused refused -> Result.refused(refused.cause());
+            case Ended.Refused(ScopeEnd.Cause cause) -> Result.refused(cause);
         };
     }
 
@@ -327,7 +330,7 @@ public final class PlanEndActs implements ScopeEnd {
      * any store is read, as the pause's own schema is.
      */
     private static void requireReason(String reason, @Nullable PlanOutcome explicit) {
-        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
         if (reason.isBlank() && explicit != PlanOutcome.ABORTED) {
             throw new IllegalArgumentException("The operator's end needs a reason");
         }
@@ -489,12 +492,12 @@ public final class PlanEndActs implements ScopeEnd {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Confirmation {
-            Objects.requireNonNull(planId, "planId");
-            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+            Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
             Objects.requireNonNull(activity, "activity");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(pullRequest, "pullRequest");
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON_ARGUMENT);
         }
     }
 }

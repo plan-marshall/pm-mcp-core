@@ -254,12 +254,12 @@ public class PlanSettingsChange {
         }
         final int version;
         switch (composition.compose(values)) {
-            case Composed.Version composed -> version = composed.instanceVersion();
-            case Composed.PositionNotContained position -> {
-                return new Result.Refused(Refusal.POSITION_NOT_CONTAINED, position.detail());
+            case Composed.Version(int instanceVersion) -> version = instanceVersion;
+            case Composed.PositionNotContained(String detail) -> {
+                return new Result.Refused(Refusal.POSITION_NOT_CONTAINED, detail);
             }
-            case Composed.Refused other -> {
-                return new Result.Refused(Refusal.COMPOSITION_REFUSED, other.detail());
+            case Composed.Refused(String detail) -> {
+                return new Result.Refused(Refusal.COMPOSITION_REFUSED, detail);
             }
         }
         var by = new PlanOverrides.UpdatedBy(PlanOverrides.Channel.of(channel).orElseThrow(

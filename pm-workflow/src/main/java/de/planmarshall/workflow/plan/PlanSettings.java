@@ -72,8 +72,11 @@ public class PlanSettings {
         var overrides = store.read();
         var values = new ArrayList<Value>();
         axes(axes, values);
-        axes.postureLevel().ifPresent(level -> values.add(new Value(PlanAxisLevels.POSTURE_KEY,
-                axes.posture().orElseThrow().wireName(), source(level))));
+        var postureLevel = axes.postureLevel();
+        if (postureLevel.isPresent()) {
+            values.add(new Value(PlanAxisLevels.POSTURE_KEY, axes.posture().orElseThrow().wireName(),
+                    source(postureLevel.get())));
+        }
         ownValues(overrides, values);
         var unqualified = roles(overrides, projectRoles, machineRoles, qualified, values);
         return new Read(overrides.revision(), List.copyOf(values), Set.copyOf(unqualified));
