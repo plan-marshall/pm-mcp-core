@@ -3,6 +3,7 @@
 # null is what the constructor refuses) or `validated` (the constructor validates its components and the
 # placeholders are no valid value). Only refusal parity is proved for these records.
 de.planmarshall.runtime.config.CleanupDurations=null
+de.planmarshall.runtime.config.CleanupSettings=validated
 de.planmarshall.runtime.config.MachineSettingsStates$Facts=null
 de.planmarshall.runtime.config.PlanDefaults=validated
 de.planmarshall.runtime.config.ProviderDefault=validated
