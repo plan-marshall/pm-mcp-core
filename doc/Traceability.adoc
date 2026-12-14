@@ -921,6 +921,20 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/MetricsSchemaParityTest
 Documentation (the served models): link:../pm-core/doc/developer/core-store.adoc[Store Developer Guide],
 link:../pm-core/doc/adr/core-store/090-served-models-is-the-distinct-models-or-unmeasured.adoc[ADR core-store/090]
 
+Implementation (the Tokens section of the completion report, as far as `pm-workflow` carries it and PLAN-CL-21 built
+it: the total with its split and the plan's wall time, the figure per phase, per role with the harness, model and effort
+the role pins, per model and harness, per spend class — the waste of class `no_product` — and per cause class, and the
+coverage with the floor and the reason of every unmeasured task; every figure the one of `UsageAggregate`, derived from
+`PlanTokens`, and no cost, limit, budget line or projection):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionTokens.java[CompletionTokens]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/CompletionTokensTest.java[CompletionTokensTest]
+(each grouping against the aggregate of the same rows, the floor with its reason, the absence of cost, limit, budget and
+projection, the figures after a restart)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
+Guide]
+
 [#PM-WF-15]
 === PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex
 
@@ -1432,6 +1446,30 @@ start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
 Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+
+Implementation (the read side of the journal and the completion report, PLAN-CL-21: the unread list newest first and
+grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids
+named and all shown through the journal's one act, the opening of a detail that marks it read, the payloads of the
+`report.sent` and `report.read` events, the representation of a report with the addresses of its project, epic and plan
+and its `detail` link, and a report whose subject the cleanup deleted resolving to its tombstone's date; and the
+completion report of an ended plan — the eight outcomes with the reason the history states, the four port-read sections,
+the fix-balance seam, the duration, the pause the metrics `wait` rows sum to, the same report for an archived plan, the
+refusal of an unended plan and the tombstone of a deleted one; the routes, the stream and the representation types stay
+owed to the assembly): link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java[ReportService],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportList.java[ReportList],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportLinks.java[ReportLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/PlanCompletionReport.java[PlanCompletionReport],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CompletionSections.java[CompletionSections]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/ReportServiceTest.java[ReportServiceTest]
+(the unread list with its grouping, order and count, the deleted plan and epic subjects, the detail link, the two
+event payloads, each marking and the opening of a detail over the real journal, the pages by cursor),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/PlanCompletionReportTest.java[PlanCompletionReportTest]
+(one fixture per outcome, the four ports built and not built, the fix-balance seam, the pause from the wait rows and
+from the sleep span inside a wait, the archived plan, the unended, absent, faulty and unreadable plan, the tombstone)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
+Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
 
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
