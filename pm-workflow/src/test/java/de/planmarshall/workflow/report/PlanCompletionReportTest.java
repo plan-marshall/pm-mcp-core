@@ -46,6 +46,7 @@ import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
@@ -453,7 +454,9 @@ class PlanCompletionReportTest {
                 .createdAt(CREATED)
                 .phaseEnteredAt(CREATED)
                 .updatedAt(ENDED)
-                .retained(outcome == null ? Map.of() : Map.of("outcome", "\"" + outcome + "\""))
+                .outcome(outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(
+                        () -> new IllegalArgumentException("not a plan outcome: " + outcome)))
+                .retained(Map.of())
                 .build();
         write(directory.resolve("mcp/status.json"), WorkflowStatusCodec.write(status));
         if (outcome != null) {

@@ -629,9 +629,10 @@ call state's call, a loop-back to an earlier phase or a re-entry. Without a phas
 |That transition into the plan unit stamps it.
 
 |`now`
-|At once; a plan inside the rebase-to-merge section of the merge path (a state whose identifier begins
-`finalize.merge`) instead runs the section to its end and holds at the first state outside it.
-|The operator's act stamps it with the act's instant.
+|At once; a plan inside the rebase-to-merge section of the merge path (`MergeSection.STATES`: `finalize.merge-sync`,
+`-barrier`, `-dispatch`, `-gate`) instead runs the section to its end and holds at the first state outside it. The
+section's waits hold at once, like any other state.
+|The operator's act stamps it with the act's instant; a hold that leaves the section stamps the transition's instant.
 |===
 
 The hold is an `EngineStep.Resting` at the current state with that state's `AwaitedEvent`; the returned status carries

@@ -1526,6 +1526,31 @@ link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-store
 link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
 link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
+Implementation (the plan's end: the typed outcome of the workflow state and its one classification by the plan's activity
+and pending condition; the operator's confirmation with its required reason, the pull request's choice and the facts of
+what the end stops; the end transaction that writes `plan.aborted` with its outcome, closes the pending waiver requests
+`cancelled`, archives the plan, releases its claimed lessons, ends its workers and cancels its jobs, and hands the report
+`plan.ended` over; the port's plan half, which the release of a project ends `released` and an integrity hold `aborted`;
+the merge section's explicit non-waiting set the pause act and the engine share): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOutcome.java[PlanOutcome],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java[PlanActivityActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/MergeSection.java[MergeSection],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/PlanWorkerEnding.java[PlanWorkerEnding]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOutcomeTest.java[PlanOutcomeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngineTest.java[WorkflowEngineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/PlanWorkerEndingTest.java[PlanWorkerEndingTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_end_of_a_plan[Task Protocol Developer Guide § The Operator's End of a Plan],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
+link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
+link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 
@@ -1577,6 +1602,24 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workf
 link:../pm-workflow/doc/adr/workflow-plan/015-axis-levels-and-overrides-carried-in-plan-facts.adoc[ADR workflow-plan/015],
 link:../pm-workflow/doc/adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR workflow-plan/021],
 link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-refusal.adoc[ADR workflow-plan/022],
+
+Implementation (the plan's settings and their change: each value read with the specification's source name and the
+document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
+a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
+model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
+event `override` under the position rule before the write, refused `position_not_contained` without writing, written at
+the operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java[PlanOverridesStore]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsTest.java[PlanSettingsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsChangeTest.java[PlanSettingsChangeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.java[PlanOverridesStoreTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plans_settings[Plan Instance Developer Guide § A Plan's Settings],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_overrides[Scope Stores Developer Guide § The Plan Overrides],
+link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032]
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
 link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],

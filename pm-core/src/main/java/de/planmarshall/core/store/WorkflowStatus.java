@@ -75,6 +75,8 @@ import de.planmarshall.core.id.RoleName;
  * @param activeJobs         the jobs of the current job state by name; empty when there is none
  * @param activeTasks        the queue tasks of the current task state by entity; empty when there is none
  * @param pendingCondition   the condition overlay of the current state; {@code null} when there is none
+ * @param outcome            the plan's outcome, set exactly once the phase is {@code completed} or {@code aborted} and
+ *                           naming that phase; {@code null} before, and for every scope that is not a plan
  * @param terminalReason     how an epic ended ({@code completed}, {@code cancelled} or {@code released});
  *                           {@code null} while it lives and for every scope that is not an epic
  * @param setupAspect        the setup aspect a workspace's setup run is limited to; {@code null} otherwise
@@ -108,6 +110,7 @@ Map<String, JobEntry> activeJobs,
 Map<String, TaskEntry> activeTasks,
 @Nullable PendingCondition pendingCondition,
 Map<String, Slot> slots,
+@Nullable PlanOutcome outcome,
 @Nullable String terminalReason,
 @Nullable String setupAspect,
 Instant createdAt,
@@ -190,7 +193,8 @@ Map<String, String> retained) {
     private static final Set<String> TASK_OUTCOMES = Set.of("submitted", "asked", "infeasible", "lost");
     private static final Set<String> TASK_REASONS = Set.of("attempts_spent", "role_undefined", "class_mismatch",
             "role_unqualified", "role_unavailable", "deadline_expired", "withdrawn");
-    private static final String INTEGRITY_BREACH = "integrity_breach";
+    /** The condition kind of an integrity breach, the one hold whose end is the abort; shared with {@link PlanOutcome}. */
+    static final String INTEGRITY_BREACH = "integrity_breach";
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, "footprint_violation",
             "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet");
     private static final Set<String> INTEGRITY_KINDS = Set.of("store_tampered", "enrolment_tampered");
@@ -239,6 +243,7 @@ Map<String, String> retained) {
         activeTasks = orderedCopy(activeTasks, "activeTasks",
                 (entity, task) -> requireNonBlank(entity, "active_tasks key"));
         slots = slots == null ? Map.of() : orderedCopy(slots, "slots", (key, slot) -> requireNonBlank(key, "slots key"));
+        requirePlanOutcome(scopeType, phase, outcome);
         requireTerminalReason(scopeType, terminalReason);
         requirePlanOnlyPause(scopeType, pause);
         if (setupAspect != null) {
@@ -685,6 +690,30 @@ Map<String, String> retained) {
                 && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
             throw new IllegalArgumentException(
                     "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
+        }
+    }
+
+    /**
+     * The outcome is the plan's, and it is written only into a terminal phase that it names: the schema sets it exactly
+     * once the phase is {@code completed} or {@code aborted}. A non-null outcome before the terminal is refused, so a
+     * writer cannot already mark a running plan ended.
+     *
+     * @param scopeType the scope type
+     * @param phase     the phase of the status
+     * @param outcome   the outcome; {@code null} before the terminal
+     * @throws IllegalArgumentException if the outcome is set off the plan scope, before the terminal, or names another
+     *                                  phase than the status holds
+     */
+    private static void requirePlanOutcome(JournalScopeType scopeType, String phase, @Nullable PlanOutcome outcome) {
+        if (outcome == null) {
+            return;
+        }
+        if (scopeType != JournalScopeType.PLAN) {
+            throw new IllegalArgumentException("'outcome' is kept for the plan scope only: " + scopeType.wireName());
+        }
+        if (!outcome.phase().equals(phase)) {
+            throw new IllegalArgumentException("'outcome' '%s' names the phase '%s', not '%s'"
+                    .formatted(outcome.wireName(), outcome.phase(), phase));
         }
     }
 

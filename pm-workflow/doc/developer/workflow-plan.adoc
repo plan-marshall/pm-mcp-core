@@ -690,3 +690,19 @@ link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020]
   ADR 028 records the store's provenance guard;
   link:../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR 030] makes a lane its choice of phases and admits the zero budget binding of the `land` lane;
   link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port
+
+== A Plan's Settings
+
+`PlanSettings` reads a plan's own values with the origin of each one (PM-WF-25; Store Schemas § Project Configuration).
+The plan's document comes from `PlanOverridesStore`; the behaviour axes and the posture resolve through
+`PlanAxisLevels`; the per-role values resolve field by field over the plan's `PlanOverrides.Role` and the project's and
+the machine's `RoleAssignmentValue`. Each value answers the specification's source name — `plan`, `project`, `machine`
+or the shipped `default` — and the read carries the document's revision. A plan role configuration without a current
+qualification record is reported unqualified; its tasks take the qualification fallback.
+
+`PlanSettingsChange` validates and writes a change: an enrolled harness, a model the catalogue allows
+(`model_not_allowed`), an available provider, and a landing variant validated as for the project. It composes the event
+`override` before the write through its caller's `InstanceComposition` seam, refuses `position_not_contained` without
+writing, and writes at the revision the operator read; `PlanOverridesStore.write` refuses an older revision with
+`SettingsConflict` carrying the current document. The change is audited `plan_settings_changed` in the same transaction
+(link:../adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR 032]).
