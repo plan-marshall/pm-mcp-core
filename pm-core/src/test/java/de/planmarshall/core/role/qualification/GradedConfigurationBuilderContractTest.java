@@ -59,6 +59,12 @@ class GradedConfigurationBuilderContractTest {
                             "the builder refuses a missing harness");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent harness with the same message");
-                });
+                },
+                () -> assertThrows(NullPointerException.class,
+                        () -> GradedConfiguration.builder().harness(canonical.harness())
+                                .harnessVersion(canonical.harnessVersion()).model(canonical.model())
+                                .effort(canonical.effort()).tools(canonical.tools())
+                                .roleClass(canonical.roleClass()).skillDigests(canonical.skillDigests()).build(),
+                        "the builder refuses a missing profile digest"));
     }
 }

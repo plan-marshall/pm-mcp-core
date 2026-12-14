@@ -70,6 +70,10 @@ class EffectiveRoleBuilderContractTest {
                             "the builder refuses a missing artifact");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent artifact with the same message");
-                });
+                },
+                () -> assertThrows(NullPointerException.class,
+                        () -> new EffectiveRole(canonical.artifact(), HARNESS, MODEL, canonical.effort(),
+                                canonical.skills(), "1.4", null, canonical.questions(), Map.of(), 200_000, null, null),
+                        "the constructor refuses an absent profile digest"));
     }
 }

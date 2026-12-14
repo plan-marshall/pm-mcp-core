@@ -41,9 +41,10 @@ role's harness — compiled, machine or project — the value `LoadedProfile.dig
 digest of the document as the loader produced it: the connection overrides of `machine-config.json` are a separate store
 and never enter it, because they bound the server's waits and change nothing the model is given. `HarnessProfile`, the
 projection of that document into the facts role validation reads, carries the digest as one component (filled by
-`HarnessProfile.of(LoadedProfile)`), so `RoleCatalog` needs no second input, and `EffectiveRole` carries it into both
-digests. A profile changed by a release or installed by the operator therefore changes the qualification digest, and the
-record, of every role on that harness.
+`HarnessProfile.of(LoadedProfile)`), so `RoleCatalog` needs no second input, and `EffectiveRole` carries it into the
+qualification digest. A profile changed by a release or installed by the operator therefore changes the qualification
+digest, and the record, of every role on that harness; the configuration digest does not change, because no other member
+it covers depends on the profile.
 
 A qualification record written before `profile_digest` joined `configuration` has no reader: the strict codec refuses the
 document, naming `profile_digest`, and the qualification lookup treats a refused record as no valid record, so the role
@@ -79,8 +80,9 @@ floors (the values from `timeouts/01#off-track-thresholds`): a value above the c
   configuration rendering.
 * A consumer that recomputes a qualification digest must reproduce the `profile_digest` and the `weights_identity` rules
   exactly: the profile digest is taken from the document the load produced, never recomputed over a merged document.
-* A record the codec refuses is no valid record (`RecordedQualification`), so an unreadable or older record re-qualifies
-  the role; the store itself keeps refusing it, so the refusal is never silent.
+* A record the codec refuses is no valid record (`RecordedQualification`), so a record of the older shape re-qualifies
+  the role; the store's own lookup still refuses it, so the refusal is not lost at the store's boundary. An I/O failure
+  stays what it is — an `UncheckedIOException` the runtime reports — and is never read as a record of the older shape.
 * `RoleDigestTest` is the table: an edit of a member names which digests change.
 
 == Source

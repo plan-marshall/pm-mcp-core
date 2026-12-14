@@ -74,7 +74,7 @@ public final class RecordedQualification implements QualificationLookup {
         Objects.requireNonNull(roleName, "roleName");
         Objects.requireNonNull(qualificationDigest, "qualificationDigest");
         Objects.requireNonNull(artifactForm, "artifactForm");
-        var entry = record(roleName);
+        var entry = record(roleName).orElse(null);
         if (entry == null) {
             return Optional.empty();
         }
@@ -86,14 +86,14 @@ public final class RecordedQualification implements QualificationLookup {
 
     /**
      * @param roleName a role name
-     * @return the role's record, or {@code null} where the sets hold none or the one they hold is refused
+     * @return the role's record, or empty where the sets hold none or the one they hold is refused
      */
-    private QualificationRecord record(String roleName) {
+    private Optional<QualificationRecord> record(String roleName) {
         try {
-            return records.lookup(roleName).orElse(null);
+            return records.lookup(roleName);
         } catch (StoreRefusal refused) {
             // A refused record is no valid record, so the role is re-qualified; ADR core-role/002, operator J1.
-            return null;
+            return Optional.empty();
         }
     }
 }

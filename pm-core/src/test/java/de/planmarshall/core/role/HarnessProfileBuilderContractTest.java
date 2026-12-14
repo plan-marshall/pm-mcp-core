@@ -10,6 +10,7 @@
 package de.planmarshall.core.role;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -36,6 +37,7 @@ class HarnessProfileBuilderContractTest {
     @Test
     @DisplayName("the profile builder builds the constructor's value")
     void shouldBuildProfileLikeTheConstructor() {
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         var canonical = new HarnessProfile(HARNESS_ID, true, true, Set.of("acme/*"),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED), Map.of(MODEL, List.of("medium", "high")),
                 Map.of("standard", MODEL), 200_000, 3,
@@ -50,6 +52,15 @@ class HarnessProfileBuilderContractTest {
                 .profileDigest(canonical.profileDigest()).build();
 
         assertEquals(canonical, built, "the builder builds the constructor's value");
+    }
+
+    @Test
+    @DisplayName("the profile refuses an absent digest")
+    void shouldRefuseAnAbsentProfileDigest() {
+        assertThrows(NullPointerException.class,
+                () -> new HarnessProfile(HARNESS_ID, true, true, Set.of(), Map.of(), Map.of(), Map.of(), null, null,
+                        new HarnessProfile.Resumability(false, null, false, null), "ask_user", null),
+                "the constructor refuses an absent profile digest");
     }
 
     @Test

@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.planmarshall.core.profile.JsonDocument;
-import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileSetKind;
 
 /**
@@ -43,7 +40,8 @@ import de.planmarshall.core.profile.ProfileSetKind;
  * {@code recycling}, {@code budget_floor_seconds}, {@code context_budget_tokens}, {@code questions}, {@code off_track} or
  * {@code form} changes the configuration digest and keeps the qualification digest; a change of {@code description}
  * changes neither; a change of {@code harness}, {@code model}, {@code effort}, {@code tools}, {@code class}, a skill
- * digest or the harness major.minor changes both; the weights identity changes only the qualification digest.
+ * digest or the harness major.minor changes both; a change of the harness profile document changes only the
+ * qualification digest; the weights identity changes only the qualification digest.
  */
 @EnableGeneratorController
 @DisplayName("Role digests")
@@ -196,32 +194,17 @@ class RoleDigestTest {
     void profileChangesQualificationOnly() {
         RoleFixtures.reseed();
         var base = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
-                new EffortValue(null), skills(), "1.4", Optional.empty(), profile("compiled-launch"));
+                new EffortValue(null), skills(), "1.4", Optional.empty(),
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.SHIPPED, "compiled-launch")));
         var edited = role(RoleFixtures.valid().artifact(), RoleFixtures.HARNESS, RoleFixtures.MODEL,
-                new EffortValue(null), skills(), "1.4", Optional.empty(), profile("project-launch"));
+                new EffortValue(null), skills(), "1.4", Optional.empty(),
+                HarnessProfile.of(RoleFixtures.loaded(ProfileSetKind.PROJECT, "project-launch")));
 
         assertAll(
                 () -> assertEquals(base.configurationDigest(), edited.configurationDigest(),
                         "the profile digest keeps the configuration digest"),
                 () -> assertNotEquals(base.qualificationDigest(), edited.qualificationDigest(),
                         "the profile digest changes the qualification digest"));
-    }
-
-    /**
-     * @param launch the launch argv of the profile document, the one member the two documents of the test differ in
-     * @return the harness profile the projection reads from that document
-     */
-    private static HarnessProfile profile(String launch) {
-        var document = """
-                {"harness_id":"%s","launch":{"argv":["%s"]},
-                 "tools":{"ask_user":"ask_user"},
-                 "worker":{"eligible":true,"restricted_models":null,"idle_wakeups":null},
-                 "headless":null}
-                """.formatted(RoleFixtures.HARNESS, launch);
-        var bytes = document.getBytes(StandardCharsets.UTF_8);
-        return HarnessProfile.of(new LoadedProfile(RoleFixtures.HARNESS, ProfileSetKind.SHIPPED,
-                JsonDocument.parse(bytes, RoleFixtures.HARNESS + ".json"), bytes, LoadedProfile.State.VERIFIED,
-                null));
     }
 
     @Test

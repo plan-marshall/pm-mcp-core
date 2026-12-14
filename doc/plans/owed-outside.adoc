@@ -909,8 +909,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The qualification digest's profile binding in the job record and the grading run
 |staged plan `PLAN-CL-35` (provenance; implementation watch `PM-WATCH-DISP-88`)
-|The engine resolves the harness profile's `profile_digest` and binds it into the qualification digest and the qualification record's `configuration` (landed with PLAN-CL-35). Owed by the assembly: the launched worker's job record carries the same `profile_digest`, and a grading run reads the digest once at its start, so a profile installed mid-run stays out of the written record.
-|`plan-marshall-mcp` (the assembly)
+|The engine resolves the harness profile's `profile_digest` and binds it into the qualification digest and the qualification record's `configuration` (landed with PLAN-CL-35); the grading run writes the record from the role the plan carries, so the digest it read at the run's start is the one the record holds. Still owed here and across the boundary: the launched worker's job record carries the same `profile_digest`/`profile_source` (this repository's `LaunchComposer` worker block, tracked by `PM-WATCH-JOB-46`), and an implementation of `RoleEnvironment` outside this repository that constructs `HarnessProfile` directly must supply `LoadedProfile.digest()` — projecting through `HarnessProfile.of(LoadedProfile)` carries it unchanged.
+|`plan-marshall-mcp` (the assembly's `RoleEnvironment`)
 |none
 |===
 

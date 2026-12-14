@@ -22,7 +22,10 @@ import java.util.Set;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.EnrolledHarness;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.LoadedProfile;
+import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -133,8 +136,7 @@ final class RoleFixtures {
      * @param harnessId a harness id
      * @return a profile of that harness that runs every class and allows every model
      */
-    static HarnessProfile harness(String harnessId) {
-        requireSeeded();
+    static HarnessProfile harness(String harnessId) {        requireSeeded();
         return new HarnessProfile(harnessId, true, true, Set.of("*"),
                 Map.of(RoleClass.WRITER, HarnessProfile.ToolSet.ENFORCED,
                         RoleClass.READ_ONLY, HarnessProfile.ToolSet.ADVISORY,
@@ -145,6 +147,47 @@ final class RoleFixtures {
                 CONTEXT_BUDGET, IDLE_WAKEUPS,
                 new HarnessProfile.Resumability(true, MAX_HOLD_SECONDS, true, MAX_RESUME_SECONDS), "ask_user",
                 PROFILE_DIGEST);
+    }
+
+    /**
+     * @param kind   the set the profile was read from
+     * @param launch the launch argv, the one member the documents of the digest tests differ in
+     * @return a loaded profile of the base harness whose document differs only in that member
+     */
+    static LoadedProfile loaded(ProfileSetKind kind, String launch) {
+        return loaded(HARNESS, kind, launch);
+    }
+
+    /**
+     * The profile document the digest tests read: it names every member the projection reads, so the same role resolves
+     * under it, and the caller varies one member at a time.
+     *
+     * @param harnessId the harness id the document names
+     * @param kind      the set the profile was read from
+     * @param launch    the launch argv, the member the document of one resolution is told apart by
+     * @return the profile a loader would have read, with the digest of that document
+     */
+    static LoadedProfile loaded(String harnessId, ProfileSetKind kind, String launch) {
+        requireSeeded();
+        var document = """
+                {"harness_id":"%s",
+                 "launch":{"argv":["%s"]},
+                 "tools":{"ask_user":"ask_user"},
+                 "worker":{"eligible":true,"restricted_models":["*"],"idle_wakeups":3},
+                 "headless":{
+                   "classes":{"writer":{"args":[],"tool_set":"enforced"},
+                              "read_only":{"args":[],"tool_set":"advisory"},
+                              "zero_tool":{"args":[]}},
+                   "model_efforts":{"*":["medium","high"]},
+                   "model_tiers":{"frontier":"%s","standard":"%s","fast":"%s"},
+                   "context_budget_tokens":400000,
+                   "resumability":{"hold":true,"max_hold_seconds":300,
+                     "resume":{"argv":["--resume","{{session_id}}"],"session_id":"/session",
+                       "max_age_seconds":86400}}}}
+                """.formatted(harnessId, launch, FRONTIER_MODEL, MODEL, FAST_MODEL);
+        var bytes = document.getBytes(StandardCharsets.UTF_8);
+        return new LoadedProfile(harnessId, kind, JsonDocument.parse(bytes, harnessId + ".json"), bytes,
+                LoadedProfile.State.VERIFIED, null);
     }
 
     /**

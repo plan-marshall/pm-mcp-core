@@ -158,10 +158,11 @@ Both digests are 64 lower-case hexadecimal digits, because the configuration dig
 its conservative fallback for an edit the grading never measured; one bound to too few stays valid after the model or a
 skill changed. The rule: a change of `count`, `recycling`, `budget_floor_seconds`, `context_budget_tokens`, `questions`,
 `off_track` or `form` changes the configuration digest and keeps the qualification digest; a change of `description`
-changes neither; a change of `harness`, `model`, `effort`, `tools`, `class`, a skill digest, the harness major.minor or the
-harness profile document changes both; the weights identity changes only the qualification digest. `RoleDigestTest` is the
-table, and `RoleProfileDigestGuardTest` is the guard of the profile binding (the three set resolutions, the machine
-configuration and another harness's profile as the matched control).
+changes neither; a change of `harness`, `model`, `effort`, `tools`, `class`, a skill digest or the harness major.minor
+changes both; a change of the harness profile document, and so of its `profile_digest`, changes only the qualification
+digest; the weights identity changes only the qualification digest. `RoleDigestTest` is the table, and
+`RoleProfileDigestGuardTest` is the guard of the profile binding (the three set resolutions, each against its document's
+digest, and another harness's profile as the matched control).
 
 == Validation
 

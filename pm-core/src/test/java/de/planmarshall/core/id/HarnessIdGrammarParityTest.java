@@ -84,6 +84,7 @@ class HarnessIdGrammarParityTest {
     }
 
     private static GradedConfiguration invalidGradedConfiguration() {
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         return GradedConfiguration.builder()
                 .harness("a")
                 .harnessVersion("1.0")

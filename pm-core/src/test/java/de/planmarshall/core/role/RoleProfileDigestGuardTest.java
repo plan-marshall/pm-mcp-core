@@ -16,24 +16,33 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.nio.charset.StandardCharsets;
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
-import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileSetKind;
 
 /**
- * The guard of PM-WATCH-DISP-88: the qualification digest binds the harness profile a role's workers load, never another
- * document. The same role resolved under a compiled, a machine and a project profile of one {@code harness_id} gives three
- * qualification digests, each carrying the digest of the document its set resolves; the machine configuration, where the
- * connection overrides live, is outside the digest; and a changed profile of another harness leaves it equal (the matched
- * control).
+ * The guard of PM-WATCH-DISP-88, as far as this repository can show it: the qualification digest binds the profile
+ * document a role's workers load, never another document. The same role resolved under a compiled, a machine and a
+ * project profile of one {@code harness_id} gives three qualification digests, each carrying the digest of the document
+ * its set resolves; a changed profile of another harness leaves the digest equal (the matched control).
  * <p>
- * The job record of a launched worker carries the same {@code profile_digest}; that record and the digest a grading run
- * reads at its start are written by the assembly, so this test covers the role side of the guard.
+ * Two parts of the watch's guard are not modelled in this repository and are listed there as owed: the connection
+ * overrides of {@code machine-config.json} are a member of that store's {@code harness_profiles} block that
+ * {@link MachineConfiguration} does not project, so no test here can change one; and the launched worker's job record,
+ * whose worker block {@code LaunchComposer} of {@code pm-runtime} composes, does not yet carry {@code profile_digest}
+ * ({@code PM-WATCH-JOB-46}). The shape guard below is what this repository can show of the first point: the machine
+ * configuration the role reads carries only its default harness, so no member of it can enter the digest without
+ * failing this test.
  */
 @EnableGeneratorController
 @DisplayName("The qualification digest binds the harness profile")
@@ -44,40 +53,38 @@ class RoleProfileDigestGuardTest {
         RoleFixtures.reseed();
     }
 
-    @Test
-    @DisplayName("three set resolutions of one harness give three qualification digests")
-    void threeResolutions() {
-        var shipped = loaded(ProfileSetKind.SHIPPED, "compiled-launch");
-        var machine = loaded(ProfileSetKind.MACHINE, "machine-launch");
-        var project = loaded(ProfileSetKind.PROJECT, "project-launch");
-        var shippedRole = resolve(shipped);
-        var machineRole = resolve(machine);
-        var projectRole = resolve(project);
+    static Stream<Arguments> resolutions() {
+        return Stream.of(
+                Arguments.of(ProfileSetKind.SHIPPED, "compiled-launch"),
+                Arguments.of(ProfileSetKind.MACHINE, "machine-launch"),
+                Arguments.of(ProfileSetKind.PROJECT, "project-launch"));
+    }
 
-        assertAll(
-                () -> assertEquals(shipped.digest(), shippedRole.profileDigest(),
-                        "the compiled resolution carries its profile digest"),
-                () -> assertEquals(machine.digest(), machineRole.profileDigest(),
-                        "the machine resolution carries its profile digest"),
-                () -> assertEquals(project.digest(), projectRole.profileDigest(),
-                        "the project resolution carries its profile digest"),
-                () -> assertNotEquals(shippedRole.qualificationDigest(), machineRole.qualificationDigest(),
-                        "the compiled and machine profiles give different digests"),
-                () -> assertNotEquals(machineRole.qualificationDigest(), projectRole.qualificationDigest(),
-                        "the machine and project profiles give different digests"),
-                () -> assertNotEquals(shippedRole.qualificationDigest(), projectRole.qualificationDigest(),
-                        "the compiled and project profiles give different digests"));
+    @ParameterizedTest(name = "{0} profile")
+    @MethodSource("resolutions")
+    @DisplayName("each set resolution carries the digest of its own document")
+    void resolutionCarriesItsDocumentDigest(ProfileSetKind kind, String launch) {
+        var loaded = RoleFixtures.loaded(kind, launch);
+        var role = resolve(loaded);
+
+        assertEquals(loaded.digest(), role.profileDigest(),
+                "the resolution carries the digest of its document");
     }
 
     @Test
-    @DisplayName("the machine configuration leaves the qualification digest equal")
-    void machineConfigurationIsOutside() {
-        var withDefault = resolve(RoleFixtures.environment()
-                .machineConfiguration(new MachineConfiguration(RoleFixtures.HARNESS)));
-        var withoutDefault = resolve(RoleFixtures.environment().machineConfiguration(new MachineConfiguration(null)));
+    @DisplayName("the three set resolutions give three qualification digests")
+    void threeResolutionsAreDistinct() {
+        var compiled = resolve(RoleFixtures.loaded(ProfileSetKind.SHIPPED, "compiled-launch"));
+        var machine = resolve(RoleFixtures.loaded(ProfileSetKind.MACHINE, "machine-launch"));
+        var project = resolve(RoleFixtures.loaded(ProfileSetKind.PROJECT, "project-launch"));
 
-        assertEquals(withDefault.qualificationDigest(), withoutDefault.qualificationDigest(),
-                "the machine configuration leaves the digest equal");
+        assertAll(
+                () -> assertNotEquals(compiled.qualificationDigest(), machine.qualificationDigest(),
+                        "the compiled and machine profiles give different digests"),
+                () -> assertNotEquals(machine.qualificationDigest(), project.qualificationDigest(),
+                        "the machine and project profiles give different digests"),
+                () -> assertNotEquals(compiled.qualificationDigest(), project.qualificationDigest(),
+                        "the compiled and project profiles give different digests"));
     }
 
     @Test
@@ -85,11 +92,21 @@ class RoleProfileDigestGuardTest {
     void otherHarnessIsOutside() {
         var before = resolve(RoleFixtures.environment());
         var other = "z" + Generators.letterStrings(3, 10).next();
-        var after = resolve(RoleFixtures.environment().profile(other, HarnessProfile.of(loaded(other,
+        var after = resolve(RoleFixtures.environment().profile(other, HarnessProfile.of(RoleFixtures.loaded(other,
                 ProfileSetKind.PROJECT, "other-launch"))));
 
         assertEquals(before.qualificationDigest(), after.qualificationDigest(),
                 "another harness's profile leaves the digest equal");
+    }
+
+    @Test
+    @DisplayName("the machine configuration carries no profile fact")
+    void machineConfigurationCarriesNoProfileFact() {
+        var components = Arrays.stream(MachineConfiguration.class.getRecordComponents())
+                .map(RecordComponent::getName).toList();
+
+        assertEquals(List.of("defaultHarness"), components,
+                "the machine configuration carries only the default harness");
     }
 
     private static EffectiveRole resolve(LoadedProfile profile) {
@@ -101,38 +118,5 @@ class RoleProfileDigestGuardTest {
         var resolution = catalog.resolve(RoleFixtures.ROLE, RoleAssignment.none());
         return assertInstanceOf(RoleResolution.Defined.class, resolution,
                 "the fixture role resolves").role();
-    }
-
-    private static LoadedProfile loaded(ProfileSetKind kind, String launch) {
-        return loaded(RoleFixtures.HARNESS, kind, launch);
-    }
-
-    /**
-     * @param harnessId the harness id the document names
-     * @param kind      the set the profile was read from
-     * @param launch    the launch argv, the one member the documents of this test differ in
-     * @return the profile the loader read, with the digest of that document
-     */
-    private static LoadedProfile loaded(String harnessId, ProfileSetKind kind, String launch) {
-        var document = """
-                {"harness_id":"%s",
-                 "launch":{"argv":["%s"]},
-                 "tools":{"ask_user":"ask_user"},
-                 "worker":{"eligible":true,"restricted_models":["*"],"idle_wakeups":3},
-                 "headless":{
-                   "classes":{"writer":{"args":[],"tool_set":"enforced"},
-                              "read_only":{"args":[],"tool_set":"advisory"},
-                              "zero_tool":{"args":[]}},
-                   "model_efforts":{"*":["medium","high"]},
-                   "model_tiers":{"frontier":"%s","standard":"%s","fast":"%s"},
-                   "context_budget_tokens":400000,
-                   "resumability":{"hold":true,"max_hold_seconds":300,
-                     "resume":{"argv":["--resume","{{session_id}}"],"session_id":"/session",
-                       "max_age_seconds":86400}}}}
-                """.formatted(harnessId, launch, RoleFixtures.FRONTIER_MODEL, RoleFixtures.MODEL,
-                RoleFixtures.FAST_MODEL);
-        var bytes = document.getBytes(StandardCharsets.UTF_8);
-        return new LoadedProfile(harnessId, kind, JsonDocument.parse(bytes, harnessId + ".json"), bytes,
-                LoadedProfile.State.VERIFIED, null);
     }
 }
