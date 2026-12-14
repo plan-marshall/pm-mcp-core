@@ -1,0 +1,483 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.task;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.JournalRecovery;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.PlanArchive;
+import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.TransactionJournal;
+import de.planmarshall.core.store.WaiverRequest;
+import de.planmarshall.core.store.WaiverRequestOutcome;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
+
+/**
+ * The operator's end of a plan and the end transaction behind it (PM-WF-23, PM-WF-25; State Catalogue § Plan Terminal
+ * States, § Cancelling and Abandoning Archive): cancel and abandon are one end, named by the state the plan was in —
+ * {@link PlanOutcome#classify(WorkflowStatus)} decides between cancelled and abandoned, and a plan held by an integrity
+ * hold ends as the abort. The end port {@link ScopeEnd} is implemented here for plans, so the release of a project ends
+ * each of its plans with the outcome {@code released}.
+ * <p>
+ * The transaction is engine-owned and scope-wide: from every state of every phase, a paused plan included, it enters
+ * {@code plan.aborted} in the next transaction. It writes the typed outcome and never {@code terminal_reason} (that
+ * member is the epic's alone), closes the pending waiver requests {@code cancelled}, clears the bindings of the aborted
+ * position, then moves the plan into the archive by {@link PlanArchive} under the same plan lock, so a crash between the
+ * status write and the rename is finished by {@link de.planmarshall.core.store.PlanArchiveRecovery PlanArchiveRecovery}.
+ * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
+ * {@link WorkerEndPort}, releases every lesson the plan claimed, and hands the report {@code plan.ended} to
+ * {@link ReportSink}.
+ * <p>
+ * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
+ * calls no provider operation, so the operator's choice about an open pull request is recorded and acting on it is the
+ * assembly's. The branch is kept either way.
+ *
+ * @since 0.1
+ */
+public final class PlanEndActs implements ScopeEnd {
+
+    private final Path base;
+    private final String projectId;
+    private final LockManager locks;
+    private final AuditSink audit;
+    private final Clock clock;
+    private final TaskProtocol protocol;
+    private final WorkerEndPort workers;
+    private final ReportSink reports;
+
+    /**
+     * @param base      the base directory of the runtime, below which the plan stores lie
+     * @param projectId the project whose plan the acts address
+     * @param locks     the lock manager of the runtime
+     * @param audit     where the end's audit record is handed over
+     * @param clock     the clock of the transaction ids
+     * @param protocol  the task protocol that withdraws the plan's open tasks at its end
+     * @param workers   the runtime's worker end path
+     * @param reports   where the report {@code plan.ended} is handed over after the commit
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, ReportSink reports) {
+        this.base = Objects.requireNonNull(base, "base");
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.locks = Objects.requireNonNull(locks, "locks");
+        this.audit = Objects.requireNonNull(audit, "audit");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.protocol = Objects.requireNonNull(protocol, "protocol");
+        this.workers = Objects.requireNonNull(workers, "workers");
+        this.reports = Objects.requireNonNull(reports, "reports");
+    }
+
+    /**
+     * Prepares the operator's end: it classifies the end, refuses an ended plan, and answers the confirmation facts.
+     * Nothing is written; the confirmation is the request's own step, the transaction is {@link #end}.
+     *
+     * @param planId      the plan
+     * @param reason      why the plan ends; required, never blank
+     * @param channel     the channel of the act: {@code cli} or {@code web}
+     * @param deviceId    the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param pullRequest the operator's choice about an open pull request
+     * @param at          the instant of the act
+     * @return the prepared end with its confirmation, or the refusal naming why the plan ends not
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
+     * @throws IllegalStateException    if the plan has no status document
+     */
+    public Decision prepare(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
+            PullRequestDisposition pullRequest, Instant at) {
+        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(at, "at");
+        requireReason(reason);
+        requireChannel(channel, deviceId);
+        var scope = JournalScope.plan(base, projectId, planId);
+        var store = new WorkflowStatusStore(scope);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            recover(lock, scope, planId);
+            var status = store.read().orElseThrow(() -> new IllegalStateException(
+                    "The plan %s has no status document".formatted(planId)));
+            if (status.activity().isEmpty()) {
+                return new Refused(PlanActRefusal.PLAN_ENDED);
+            }
+            return new Prepared(confirmation(planId, status, null, reason, pullRequest));
+        }
+    }
+
+    /**
+     * The end transaction of the operator's act: it writes the outcome and the archive, releases the lessons, and hands
+     * the report over.
+     *
+     * @param planId      the plan
+     * @param reason      why the plan ends; required, never blank
+     * @param channel     the channel of the act
+     * @param deviceId    the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param pullRequest the operator's choice about an open pull request
+     * @param at          the instant of the act
+     * @return the carried-out end with its confirmation and its archive, or the refusal
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
+     */
+    public Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
+            PullRequestDisposition pullRequest, Instant at) {
+        return end(planId, reason, channel, deviceId, pullRequest, at, ScopeTransaction.StepHook.NONE,
+                AfterCommit.NONE);
+    }
+
+    /** The end with the crash-consistency seams of the transaction and of the move, which the crash test stops at. */
+    Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
+            PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook, AfterCommit afterCommit) {
+        return endWith(planId, null, reason, channel, deviceId, pullRequest, at, hook, afterCommit);
+    }
+
+    /**
+     * The one end body: the operator's act passes no outcome and the end is classified from the status, while the engine
+     * port passes the outcome its caller decided.
+     */
+    private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
+            @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
+            AfterCommit afterCommit) {
+        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(at, "at");
+        requireReason(reason);
+        requireChannel(channel, deviceId);
+        var scope = JournalScope.plan(base, projectId, planId);
+        var store = new WorkflowStatusStore(scope);
+        final Confirmation confirmation;
+        final Path archive;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            recover(lock, scope, planId);
+            var found = store.read();
+            if (found.isEmpty()) {
+                return new Ended.Refused(ScopeEnd.Cause.UNKNOWN_SCOPE);
+            }
+            var status = found.get();
+            if (status.activity().isEmpty()) {
+                return new Ended.Refused(ScopeEnd.Cause.ALREADY_ENDED);
+            }
+            confirmation = confirmation(planId, status, explicit, reason, pullRequest);
+            var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
+            store.write(transaction, endedStatus(status, confirmation.outcome(), at));
+            transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
+                    channel.wireName(), deviceId, transaction.recordId().value()));
+            transaction.commit();
+            afterCommit.afterCommit();
+            var archived = PlanArchive.archive(lock, new ProjectStore(base, projectId), planId);
+            if (!(archived instanceof PlanArchive.Archived moved)) {
+                throw new IllegalStateException("The ended plan %s could not be archived: %s"
+                        .formatted(planId, ((PlanArchive.Refused) archived).reason().wireName()));
+            }
+            archive = moved.directory();
+        }
+        // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
+        protocol.pausePlan(planId, at);
+        workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
+        var released = releaseLessons(planId);
+        reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
+                Map.of("plan_id", planId),
+                Map.of("outcome", confirmation.outcome().wireName(), "reason", reason),
+                ReportKind.PLAN_ENDED.detailPath(planId));
+        return new Ended.Done(confirmation, archive, released);
+    }
+
+    /**
+     * The plan end of the engine port: the runtime calls it, for the release of the project ({@code released}) and the
+     * integrity abort ({@code aborted}).
+     *
+     * @param request the plan, the outcome, the reason and the operator's channel
+     * @return {@code ended}, or the refusal and its cause
+     */
+    @Override
+    public Result endPlan(PlanEnd request) {
+        Objects.requireNonNull(request, "request");
+        var outcome = PlanOutcome.of(request.outcome().wireName()).orElseThrow(
+                () -> new IllegalArgumentException("not a plan end outcome: " + request.outcome().wireName()));
+        var ended = endWith(request.planId(), outcome, request.reason(), request.channel(), request.deviceId(),
+                PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE);
+        return switch (ended) {
+            case Ended.Done _ -> Result.ended();
+            case Ended.Refused refused -> Result.refused(refused.cause());
+        };
+    }
+
+    /**
+     * The epic end is not this plan's: its own acts end an epic, and the epic's unit is not part of this plan's surface.
+     * The port refuses it here instead of claiming an end it does not perform.
+     *
+     * @param request the epic end
+     * @return the refusal {@code not_offered}
+     */
+    @Override
+    public Result endEpic(EpicEnd request) {
+        Objects.requireNonNull(request, "request");
+        return Result.refused(Cause.NOT_OFFERED);
+    }
+
+    /**
+     * The status of the ended plan: {@code plan.aborted} with its typed outcome, the aborted phase, no bindings of the
+     * state it left, and every pending waiver request closed {@code cancelled}. {@code terminal_reason} stays
+     * {@code null}: it is the epic's alone.
+     */
+    private static WorkflowStatus endedStatus(WorkflowStatus status, PlanOutcome outcome, Instant at) {
+        var waivers = status.waiverRequests().stream()
+                .map(request -> request.outcome() == null
+                        ? request.toBuilder().outcome(WaiverRequestOutcome.CANCELLED).build()
+                        : request)
+                .toList();
+        return status.toBuilder()
+                .phase(outcome.phase())
+                .state("plan.aborted")
+                .callStack(List.of())
+                .outcome(outcome)
+                .waiverRequests(waivers)
+                .activeJob(null)
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .pendingCondition(null)
+                .pause(null)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
+                .build();
+    }
+
+    private static Confirmation confirmation(String planId, WorkflowStatus status, @Nullable PlanOutcome explicit,
+            String reason, PullRequestDisposition pullRequest) {
+        var activity = status.activity().orElseThrow(() -> new IllegalArgumentException(
+                "The plan %s has ended, so no end is classified for it".formatted(planId)));
+        var outcome = explicit == null ? PlanOutcome.classify(status) : explicit;
+        return new Confirmation(planId, outcome, activity, status.state(), pullRequest, reason);
+    }
+
+    /**
+     * Releases every lesson the plan claimed. {@code LessonClaimEnd} does not exist yet (its plan has not landed), so
+     * the release is {@link LessonStore#release} directly, the one other release function; the later of the two plans
+     * switches the call to {@code LessonClaimEnd}.
+     *
+     * @return the number of released claims
+     */
+    private int releaseLessons(String planId) {
+        var scope = JournalScope.lessons(base, projectId);
+        var store = new LessonStore(scope);
+        var claimed = store.claimedBy(planId);
+        if (claimed.isEmpty()) {
+            return 0;
+        }
+        var released = 0;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+            for (var found : claimed) {
+                if (store.release(transaction, found.lessonId(), planId) instanceof LessonResolution.Released) {
+                    released++;
+                }
+            }
+            transaction.commit();
+        }
+        return released;
+    }
+
+    /**
+     * A blank reason is no reason: the operator's end states why. It is refused before any store is read, as the pause's
+     * own schema is.
+     */
+    private static void requireReason(String reason) {
+        Objects.requireNonNull(reason, "reason");
+        if (reason.isBlank()) {
+            throw new IllegalArgumentException("The operator's end needs a reason");
+        }
+    }
+
+    /** The act's channel and device pass the pause record's own checks, which own the schema's channel set. */
+    private static void requireChannel(ScopeEnd.Channel channel, @Nullable String deviceId) {
+        PlanPauseRecord.requireSource(channel.wireName(), deviceId);
+    }
+
+    /**
+     * Rolls a pending journal of the plan forward under the plan's lock before the act reads the status, so an act after
+     * a write that stopped, or after an audit delivery that failed and left the record owed, is served instead of
+     * refused by the next transaction.
+     */
+    private void recover(LockTransaction lock, JournalScope scope, String planId) {
+        if (JournalRecovery.recover(lock, scope, audit) instanceof JournalRecovery.InvariantViolation violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the plan %s could not be rolled forward: %s".formatted(planId, violation.stores()),
+                    null);
+        }
+    }
+
+    /**
+     * Called between the commit of the ended status and the archive move, the crash window the recovery closes. The
+     * tests stop a run there by throwing; production passes {@link #NONE}.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    interface AfterCommit {
+
+        /** The seam that does nothing. */
+        AfterCommit NONE = () -> {
+            // production: the window is not observed
+        };
+
+        /** Called once the ended status is committed and before the plan is moved. */
+        void afterCommit();
+    }
+
+    /**
+     * The operator's choice about an open pull request of the plan (State Catalogue § Cancelling and Abandoning
+     * Archive): closed with a comment naming the reason, or left open. The branch stays either way, and the plan records
+     * only the choice — acting on it with the provider is the assembly's.
+     *
+     * @since 0.1
+     */
+    public enum PullRequestDisposition {
+        /** The open pull request is closed with a comment naming the reason. */
+        CLOSE_WITH_COMMENT("close_with_comment"),
+
+        /** The open pull request is left open. */
+        LEAVE_OPEN("leave_open");
+
+        private final String wireName;
+
+        PullRequestDisposition(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the choice in the plan's record */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * What the prepared end answered: the confirmation, or the refusal.
+     *
+     * @since 0.1
+     */
+    public sealed interface Decision permits PlanEndActs.Prepared, PlanEndActs.Refused {
+    }
+
+    /**
+     * The end is offered and classified; the confirmation names what it stops.
+     *
+     * @param confirmation what the end stops and who chose the pull request's fate
+     * @since 0.1
+     */
+    public record Prepared(Confirmation confirmation) implements Decision {
+
+        /** @throws NullPointerException if the confirmation is {@code null} */
+        public Prepared {
+            Objects.requireNonNull(confirmation, "confirmation");
+        }
+    }
+
+    /**
+     * The end is not offered.
+     *
+     * @param refusal why the plan ends not
+     * @since 0.1
+     */
+    public record Refused(PlanActRefusal refusal) implements Decision {
+
+        /** @throws NullPointerException if the refusal is {@code null} */
+        public Refused {
+            Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /**
+     * What the end transaction answered: the carried-out end, or the refusal.
+     *
+     * @since 0.1
+     */
+    public sealed interface Ended permits Ended.Done, Ended.Refused {
+
+        /**
+         * The plan ended: the outcome is written, the directory is archived, the lessons are released, and the report is
+         * handed over.
+         *
+         * @param confirmation     what the end stopped
+         * @param archiveDirectory the archived plan directory {@code archive/<plan_id>/}
+         * @param lessonsReleased  the number of lesson claims released
+         * @since 0.1
+         */
+        record Done(Confirmation confirmation, Path archiveDirectory, int lessonsReleased) implements Ended {
+
+            /** @throws NullPointerException if a required component is {@code null} */
+            public Done {
+                Objects.requireNonNull(confirmation, "confirmation");
+                Objects.requireNonNull(archiveDirectory, "archiveDirectory");
+            }
+        }
+
+        /**
+         * The plan was not ended.
+         *
+         * @param cause why the end was refused
+         * @since 0.1
+         */
+        record Refused(ScopeEnd.Cause cause) implements Ended {
+
+            /** @throws NullPointerException if the cause is {@code null} */
+            public Refused {
+                Objects.requireNonNull(cause, "cause");
+            }
+        }
+    }
+
+    /**
+     * The facts of the confirmation the operator sees before the end: the outcome the plan will carry, the running work
+     * it stops, the operator's choice about the open pull request, and the reason.
+     *
+     * @param planId      the plan
+     * @param outcome     the outcome the end writes
+     * @param activity    the plan's activity when the act arrived
+     * @param state       the state the plan holds, the position of the running work
+     * @param pullRequest the operator's choice about an open pull request
+     * @param reason      the operator's reason
+     * @since 0.1
+     */
+    public record Confirmation(String planId, PlanOutcome outcome, WorkflowStatus.Activity activity, String state,
+            PullRequestDisposition pullRequest, String reason) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Confirmation {
+            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(activity, "activity");
+            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(pullRequest, "pullRequest");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+}

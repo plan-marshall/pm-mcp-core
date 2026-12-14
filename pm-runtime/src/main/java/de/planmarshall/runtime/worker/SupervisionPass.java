@@ -433,6 +433,7 @@ public final class SupervisionPass {
             case TASK_DONE, RECYCLE -> QueueTaskRecord.AttemptEnd.CLOSED;
             case DRAIN -> QueueTaskRecord.AttemptEnd.DRAIN;
             case PAUSE_AT_ONCE -> QueueTaskRecord.AttemptEnd.PAUSED;
+            case PLAN_ENDED -> QueueTaskRecord.AttemptEnd.WITHDRAWN;
             case OFF_TRACK -> QueueTaskRecord.AttemptEnd.OFF_TRACK;
             case START_FAILURE -> QueueTaskRecord.AttemptEnd.START_FAILURE;
             case LOST -> loss == null ? QueueTaskRecord.AttemptEnd.WORKER_LOST : loss.reason().attemptEnd();

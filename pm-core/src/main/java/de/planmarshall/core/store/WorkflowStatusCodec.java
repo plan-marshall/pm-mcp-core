@@ -189,7 +189,7 @@ public class WorkflowStatusCodec {
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
-            PHASE_ENTERED_AT, PAUSE, PHASE, TERMINAL_REASON, SETUP_ASPECT, STATE,
+            PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
             WAIVER_REQUESTS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
@@ -262,6 +262,8 @@ public class WorkflowStatusCodec {
             case PHASE_ENTERED_AT -> writeInstant(generator, member, status.phaseEnteredAt());
             case PAUSE -> writePause(generator, status.pause());
             case TERMINAL_REASON -> writeNullableString(generator, member, status.terminalReason());
+            case OUTCOME -> writeNullableString(generator, member,
+                    status.outcome() == null ? null : status.outcome().wireName());
             case SETUP_ASPECT -> writeNullableString(generator, member, status.setupAspect());
             case PHASE -> generator.writeStringField(member, status.phase());
             case STATE -> generator.writeStringField(member, status.state());
@@ -582,6 +584,7 @@ public class WorkflowStatusCodec {
                 case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
                 case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
                 case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
+                case OUTCOME -> status.outcome(readOutcome(parser, field));
                 case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
                 case PHASE -> status.phase(string(parser, field));
                 case STATE -> status.state(string(parser, field));
@@ -615,6 +618,16 @@ public class WorkflowStatusCodec {
         requireFields(seen, "document", SCOPE_TYPE, SCOPE_ID, PHASE, STATE, LOOP_BACK_ITERATION, CREATED_AT,
                 PHASE_ENTERED_AT, UPDATED_AT);
         return status.retained(retained).build();
+    }
+
+    /** Reads the closed plan outcome; {@code null} before the terminal. */
+    private static @Nullable PlanOutcome readOutcome(JsonParser parser, String field) throws IOException {
+        var raw = nullableString(parser, field).orElse(null);
+        if (raw == null) {
+            return null;
+        }
+        return PlanOutcome.of(raw).orElseThrow(
+                () -> unreadable("'outcome' has the undeclared value '%s'".formatted(raw)));
     }
 
     /** Reads one call frame; the frames of a pending entry record's bootstrap have the same shape. */
