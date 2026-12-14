@@ -14,16 +14,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -125,7 +126,7 @@ class DiscoveryTemplatesTest {
         @Test
         @DisplayName("an entry under another name belongs to no job")
         void anEntryUnderAnotherNameBelongsToNoJob() {
-            var name = Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+            var name = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
             var payload = Generators.letterStrings(3, 8).next();
             var other = new ProjectEnrolment.Build(Map.of(), Map.of(MAVEN,
                     new TreeMap<>(Map.of(name, ProjectEnrolment.Argv.of(payload)))));

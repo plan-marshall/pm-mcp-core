@@ -16,9 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,8 +30,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
@@ -52,14 +53,14 @@ class DeriveVerificationTest {
     private static final String DOCUMENTATION = "documentation";
 
     /** An arbitrary module name: the module identity is no contract value, the globs and verbs are. */
-    private static final String APP = Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+    private static final String APP = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
 
     /** An arbitrary module name for the attribution claim of the ownership fixtures. */
     private static final String CLAIMED =
-            Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+            Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
 
     /** An arbitrary module name of the root-module fixture. */
-    private static final String ROOT = Generators.letterStrings(3, 8).next().toLowerCase(java.util.Locale.ROOT);
+    private static final String ROOT = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
 
     private static BuildMapEntry entry(String glob, BuildMapRole role, BuildClass buildClass) {
         return new BuildMapEntry(new BuildMapRoute(glob, role), buildClass);
