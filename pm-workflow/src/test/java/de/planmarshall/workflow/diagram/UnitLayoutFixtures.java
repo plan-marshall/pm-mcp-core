@@ -101,8 +101,7 @@ final class UnitLayoutFixtures {
 
     /**
      * @return the verified fixture unit with its state map reordered, so that its start state is declared after another
-     *         state; the unit's graph, its types and its verification are the fixture's, only the declaration order
-     *         differs
+     *         state; the unit's graph, its types and its verification are the fixture's, only the map order differs
      */
     static WorkflowDefinition startNotFirst() {
         var unit = unit();

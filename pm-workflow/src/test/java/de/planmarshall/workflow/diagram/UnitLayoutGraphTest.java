@@ -168,13 +168,19 @@ class UnitLayoutGraphTest {
             var unit = UnitLayoutFixtures.unit();
 
             var facade = WorkflowDiagramGenerator.renderLayout(unit, UnitLayoutFixtures.IDENTITY, Set.of());
-
             var direct = DiagramFormWriter.write(
                     PositionedLayout.layout(UnitLayoutGraph.of(unit, UnitLayoutFixtures.IDENTITY)));
 
+            var prunedFacade = WorkflowDiagramGenerator.renderLayout(unit, UnitLayoutFixtures.IDENTITY,
+                    UnitLayoutFixtures.prunedStates());
+            var prunedDirect = DiagramFormWriter.write(PositionedLayout.layout(
+                    UnitLayoutGraph.of(unit, UnitLayoutFixtures.IDENTITY, UnitLayoutFixtures.prunedStates())));
+
             assertAll("The text of the facade entry",
                     () -> assertEquals(direct, facade, "the facade returns the form writer's text"),
-                    () -> assertTrue(facade.startsWith("{\"width\":"), "the text is the positioned form"));
+                    () -> assertTrue(facade.startsWith("{\"width\":"), "the text is the positioned form"),
+                    () -> assertEquals(prunedDirect, prunedFacade, "the pruned set reaches the adapter"),
+                    () -> assertFalse(prunedFacade.contains(UnitLayoutFixtures.PRUNED), "the pruned state is absent"));
         }
 
         @Test

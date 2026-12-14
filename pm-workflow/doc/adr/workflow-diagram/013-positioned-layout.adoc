@@ -16,8 +16,8 @@ serve the result as data — `{width, height, direction, nodes[], edges[]}`, int
 for the same input — which a client draws; the server never sends drawing markup. Two graphs of the specification are
 laid out: the states of a unit of the plan instance, addressed by the `node_id` of the process tree, and the modules of
 a plan's change map, whose edges are `kept`, `added` or `removed`. The change map is computed by another plan, staged as
-PLAN-CL-49 (its predecessor PLAN-V2-78 is parked) and its data does not exist yet, and the process tree and its `node_id`
-belong to `PLAN-CL-23`.
+PLAN-CL-49 (it supersedes PLAN-V2-78) and its data does not exist yet, and the process tree and its `node_id` belong to
+`PLAN-CL-23`.
 
 The forced choices the specification states are the layered layout, the cycle breaking by a depth-first search from the
 start state, a fixed number of barycentre sweeps with every tie broken by declaration order, integer arithmetic, no
@@ -55,9 +55,9 @@ forms and the three supplementary CJK planes.
 
 An edge is routed as an axis-aligned polyline: it runs out of its source border into the empty gap beside the source
 layer, one run along the edge direction through a free corridor of every crossed layer — the middle of the interval
-between two of that layer's boxes, or `NODE_GAP_PX` outside its outermost box, whichever lies nearest to the place the
-straight line would take — joined by a run in the empty gap beside each layer, and into the target border on the side it
-comes from. Every segment is therefore along one axis and lies either in the empty gap between two layers or in a free
+between two of that layer's boxes, or half the node gap (16 px) outside its outermost box, whichever lies nearest to the
+place the straight line would take — joined by a run in the empty gap beside each layer, and into the target border on the
+side it comes from. Every segment is therefore along one axis and lies either in the empty gap between two layers or in a free
 corridor between the boxes of one layer, so no segment of a route crosses a box; a box's own border is touched only by
 the segment that starts or ends there. A self-loop is drawn as a loop beside its box; a back edge is drawn against the
 direction of its layers, through the same corridors, and marked `back`, so it is told apart from the forward edges of its

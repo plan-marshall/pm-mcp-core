@@ -63,7 +63,7 @@ final class LayoutFixtures {
     /** A right-going graph whose cycle closes a back edge against the direction of its chain. */
     static final String RIGHT_BACK_EDGE = "right-back-edge";
 
-    /** A graph whose layer holds boxes of two heights, which a diagonal would cut. */
+    /** A graph whose layer holds boxes of two heights: the shorter box sits below the band top and its route clears it. */
     static final String MIXED_HEIGHT = "mixed-height";
 
     /** A right-going graph with an edge from a node to itself. */
