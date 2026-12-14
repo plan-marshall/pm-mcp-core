@@ -165,6 +165,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The name of the event that records the operator's start of a paused or pausing plan (PM-WF-23). */
     public static final String PLAN_STARTED = "plan_started";
 
+    /** The name of the event that records the end of a plan, the operator's or the release of its project (PM-WF-23). */
+    public static final String PLAN_ENDED = "plan_ended";
+
+    /** The name of the event that records the operator's change of a plan's own settings (PM-WF-25). */
+    public static final String PLAN_SETTINGS_CHANGED = "plan_settings_changed";
+
+    /** The detail of a plan's end that names its outcome by its wire name. */
+    public static final String DETAIL_OUTCOME = "outcome";
+
     /** The detail of an operator act on a plan that names the plan by its id. */
     public static final String DETAIL_PLAN_ID = "plan_id";
 
@@ -247,6 +256,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static final String PENDING_ENTRY_REMOVED = "pending_entry_removed";
 
+    /** The event of one removal of technical residue by the periodic sweep. */
+    public static final String TECHNICAL_RESIDUE_REMOVED = "technical_residue_removed";
+
+    /** The detail that names the identifier of a removed residue item. */
+    public static final String DETAIL_ID = "id";
+
+    /** The detail that names the positive evidence a residue removal rested on. */
+    public static final String DETAIL_EVIDENCE = "evidence";
+
     /** The detail of a removed pending entry that names the entry by its id. */
     public static final String DETAIL_ENTRY_ID = "entry_id";
 
@@ -306,7 +324,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     public AuditEvent {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(category, "category");
-        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(outcome, DETAIL_OUTCOME);
         details = Map.copyOf(details);
     }
 
@@ -389,6 +407,28 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(PENDING_ENTRY_REMOVED, CATEGORY_STORE, OUTCOME_SUCCEEDED,
                 Map.of(DETAIL_ENTRY_ID, Objects.requireNonNull(entryId, "entryId"), DETAIL_STORE,
                         Objects.requireNonNull(directory, DETAIL_STORE), DETAIL_REMOVED_AT,
+                        Objects.requireNonNull(removedAt, "removedAt").toString(), DETAIL_TRANSACTION_ID,
+                        Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
+    }
+
+    /**
+     * The record of one removal of technical residue by the periodic sweep (Timeouts &amp; Budgets § Retention &amp;
+     * Rotation, Store Schemas § Evidence-Based Removal Sweeps): the kind of the removed item, its identifier, the
+     * positive evidence the selection rested on, and the instant of the run. Each removed item carries one record.
+     *
+     * @param kind          the closed kind of the removed item, for example {@code workspace_rows.closed_finding}
+     * @param id            the identifier of the removed item
+     * @param evidence      the positive end evidence the removal rested on
+     * @param removedAt     the instant of the sweep's run
+     * @param transactionId the id of this one record, by which a record handed over again is recognised as the same
+     * @return the record of the removal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent technicalResidueRemoved(String kind, String id, String evidence, Instant removedAt,
+            String transactionId) {
+        return new AuditEvent(TECHNICAL_RESIDUE_REMOVED, CATEGORY_STORE, OUTCOME_SUCCEEDED,
+                Map.of(DETAIL_KIND, Objects.requireNonNull(kind, "kind"), DETAIL_ID, Objects.requireNonNull(id, "id"),
+                        DETAIL_EVIDENCE, Objects.requireNonNull(evidence, DETAIL_EVIDENCE), DETAIL_REMOVED_AT,
                         Objects.requireNonNull(removedAt, "removedAt").toString(), DETAIL_TRANSACTION_ID,
                         Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT)));
     }
@@ -577,6 +617,49 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     public static AuditEvent planStarted(String planId, String channel, @Nullable String deviceId,
             String transactionId) {
         return new AuditEvent(PLAN_STARTED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
+                planActivityDetails(planId, channel, deviceId, transactionId));
+    }
+
+    /**
+     * The record of the end of a plan (PM-WF-23; State Catalogue § Cancelling and Abandoning Archive): an
+     * {@code operator} record with outcome {@code succeeded} and the details the audit log expects of an operator act on
+     * a plan — the plan, the channel and, on the {@code web} channel, the paired device — beside the outcome, the reason
+     * and the id of this one record. The reason is the operator's of a cancel or abandon, and the release's or the
+     * integrity resolution's otherwise; it is written here because the status carries no reason member for a plan.
+     *
+     * @param planId        the ended plan
+     * @param outcome       the outcome by its wire name
+     * @param reason        why the plan ends
+     * @param channel       the channel of the act: {@code cli}, {@code web} or {@code server}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channels
+     * @param transactionId the id of this one record, issued by the transaction that writes the outcome
+     * @return the record of the end
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent planEnded(String planId, String outcome, String reason, String channel,
+            @Nullable String deviceId, String transactionId) {
+        var details = planActivityDetails(planId, channel, deviceId, transactionId);
+        details.put(DETAIL_OUTCOME, Objects.requireNonNull(outcome, DETAIL_OUTCOME));
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        return new AuditEvent(PLAN_ENDED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
+    }
+
+    /**
+     * The record of the operator's change of a plan's own settings (PM-WF-25; Store Schemas § Plan Overrides): an
+     * {@code operator} record with outcome {@code succeeded} and the details the audit log expects of an operator act on
+     * a plan — the plan, the channel and, on the {@code web} channel, the paired device — beside the id of this one
+     * record. The values themselves are the document's, not the audit record's.
+     *
+     * @param planId        the plan whose settings changed
+     * @param channel       the channel of the act: {@code cli}, {@code web} or {@code server}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channels
+     * @param transactionId the id of this one record, issued by the transaction that writes the document
+     * @return the record of the change
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent planSettingsChanged(String planId, String channel, @Nullable String deviceId,
+            String transactionId) {
+        return new AuditEvent(PLAN_SETTINGS_CHANGED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
                 planActivityDetails(planId, channel, deviceId, transactionId));
     }
 

@@ -152,6 +152,8 @@ Hazard:: A plan handed back without a push credential while a push remote exists
 Guard:: `MergeOutcomeMappingTest` row: a push remote present and no push credential (the hand-back's local form) maps
 to `merge_outcome: local_only` and `merge_state: not_applicable`. Matched control: with the credential present the row
 of the observed pull-request state applies.
+Remaining: `MergeOutcomeMappingTest` does not exist in this repository and no other test states the mapping, so the
+`local_only` row is unverified; the guard is kept as the remainder.
 Source:: design review.
 
 [#PM-WATCH-STORE-51]
@@ -887,3 +889,22 @@ specification's sentence carries this watch item as its limit, and the plan that
 channel and device of the request, and the test that one write appends one record.
 Source:: work package `PLAN-V2-265` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 2 (the archived `PLAN-V2-161`
 item 53(e)).
+
+[#PM-WATCH-STORE-65]
+=== PM-WATCH-STORE-65: A shape changed under the same format version
+
+Anchor:: link:../specification/store-schemas/01-format-and-session-log.adoc#format-versioning[Store Schemas § Format
+Versioning] (item 1, "A changed shape is a new version")
+Hazard:: Before 1.0 a reader accepts exactly one `format_version` per kind, so a schema tightened or widened under the
+same number is invisible to it: a stored file written under the old shape is either refused at the next read as if it
+were corrupt, or, where only the schema file changed and the codec did not, kept although the schema now refuses it.
+Both happened: the pending entry record changed in place under version 1 (decided in ADR `core-store/085`), and the
+`commit_identity` pattern of `local-config.json` was tightened with stored values that now fail it still read
+(link:store-schemas.adoc#PM-WATCH-STORE-62[PM-WATCH-STORE-62]).
+Guard:: One pin test per owning module lists every kind of
+link:../specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds] and every
+server store it owns with its current version and the SHA-256 of its schema file (or of the canonical serialization of
+its fixture document where the schema is a type and its codec). Matched pair: a fixture schema edited without a bump
+fails the test; the same edit with the bump, or with the pin naming an ADR, passes. A non-vacuity check asserts that
+the pinned population equals the kinds the module's readers serve, so a new kind without a pin fails.
+Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.

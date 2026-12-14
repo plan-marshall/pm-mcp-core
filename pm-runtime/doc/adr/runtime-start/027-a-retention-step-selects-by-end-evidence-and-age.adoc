@@ -1,0 +1,50 @@
+= ADR runtime-start/027: A Retention Step Selects by End Evidence and Age
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+The `SweepStep` contract forbade selecting from an age ("never from an age"), because an age alone cannot tell
+residue from open work. The residue steps of the stores and the filesystem, however, remove rows and records that are
+positively ended and then kept for a retention period: a closed finding, an answered question, a closed decision, a
+cached screen verdict, a recorded task row, an ended task or job record, a rotated audit file. Without an age window
+those items would be removed the moment they end, or never.
+
+== Decision
+
+`SweepStep` declares two kinds of evidence (`SweepStep.Selection`):
+
+* `END_EVIDENCE`: the evidence is the end of the item itself, with no age window (the pending-entry step; the daemon,
+  job-private and temporary-file residue).
+* `RETENTION`: the step removes an item only when (1) the store positively evidences the item's end and (2) the store
+  records the instant of that end, older than the step's retention window. A row whose evidence or recorded instant
+  cannot be read is kept and counted as `skipped_no_evidence`; a row with end evidence but no recorded instant is not
+  selected.
+
+The retention kind is written in the `SweepStep` Javadoc so PLAN-CL-68's `RetiredLessonBodiesSweep` takes the same
+kind.
+
+== Alternatives Considered
+
+* *Keep the age ban and remove every ended item at once*: dropped. It would delete the technical rows before the
+  operator can read them in the system view, which is why the retention periods exist.
+* *An age-only step with no end evidence*: dropped. An open finding or an unanswered question would be removed by
+  its age, which the sweep rule forbids.
+
+== Consequences
+
+* Every retention removal carries both facts in its selection; a missing instant keeps the item.
+* The store schemas' "each store is replaced without the swept rows in one journaled transaction" holds per store;
+  each removed row owes one `technical_residue_removed` record.
+
+== Source
+
+PLAN-CL-29 deliverable 1; `doc/specification/store-schemas/13-leases-integrity-testing.adoc` § Evidence-Based Removal
+Sweeps; `doc/specification/timeouts/03-retention-harness-config.adoc` § Retention & Rotation.

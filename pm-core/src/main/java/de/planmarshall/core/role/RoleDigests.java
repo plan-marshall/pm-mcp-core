@@ -34,8 +34,9 @@ import de.planmarshall.core.profile.JsonNode;
  * <p>
  * The <em>qualification digest</em> is the SHA-256 of the canonical JSON of exactly the values the grading measures: the
  * effective {@code harness}, {@code model} and {@code effort}, the artifact's {@code tools} and {@code class}, the skill
- * digests, the harness major.minor, and, where the harness reports one, the model's weights identity. It identifies the
- * configuration a qualification record is bound to.
+ * digests, the harness major.minor, the digest of the harness profile the role's workers load, and, where the harness
+ * reports one, the model's weights identity. It identifies the configuration a qualification record is bound to, so a
+ * profile changed by a release or installed by the operator leaves every role on that harness unqualified.
  * <p>
  * A change of {@code count}, {@code recycling}, {@code budget_floor_seconds}, {@code context_budget_tokens},
  * {@code questions}, {@code off_track} or {@code form} changes only the configuration digest; a change of
@@ -73,6 +74,7 @@ public final class RoleDigests {
         configuration.put("tools", strings(role.artifact().tools()));
         configuration.put("class", JsonNode.string(role.roleClass().wireName()));
         configuration.put("skill_digests", skillDigests(role.skills()));
+        configuration.put("profile_digest", JsonNode.string(role.profileDigest()));
         var input = new LinkedHashMap<String, JsonNode>();
         input.put("configuration", JsonNode.object(configuration));
         var identity = role.weightsIdentity();

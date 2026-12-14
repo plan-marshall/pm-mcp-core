@@ -87,6 +87,7 @@ class WorkflowStatusCodecTest {
             + "\"phase_entered_at\":\"2026-10-12T10:00:00Z\","
             + "\"pause\":null,"
             + "\"main_sha\":\"0123456789abcdef0123456789abcdef01234567\",\"phase\":\"phase-6-finalize\","
+            + "\"outcome\":null,"
             + "\"terminal_reason\":null,\"instance_version\":3,\"setup_aspect\":null,"
             + "\"state\":\"finalize.merge-sync\",\"call_stack\":[{\"caller_workflow_id\":\"finalize\","
             + "\"caller_state_id\":\"finalize.settle-commit\","
@@ -118,7 +119,8 @@ class WorkflowStatusCodecTest {
             + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
             + "\"phase_entered_at\":\"2026-10-12T10:00:00Z\","
             + "\"pause\":null,"
-            + "\"phase\":\"workspace\",\"terminal_reason\":null,\"instance_version\":null,\"setup_aspect\":null,"
+            + "\"phase\":\"workspace\",\"outcome\":null,\"terminal_reason\":null,\"instance_version\":null,"
+            + "\"setup_aspect\":null,"
             + "\"state\":\"setup.entry\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
             + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
@@ -128,10 +130,33 @@ class WorkflowStatusCodecTest {
             + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
             + "\"phase_entered_at\":\"2026-10-12T09:30:00Z\","
             + "\"pause\":null,"
-            + "\"phase\":\"epic\",\"terminal_reason\":\"completed\",\"instance_version\":null,\"setup_aspect\":null,"
+            + "\"phase\":\"epic\",\"outcome\":null,\"terminal_reason\":\"completed\",\"instance_version\":null,"
+            + "\"setup_aspect\":null,"
             + "\"state\":\"epic.archived\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
             + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,"
             + "\"active_tasks\":{},\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
+
+    /** A terminal plan status; the outcome is the typed member, the reason is not a member of the schema. */
+    static final String ENDED = "{\"format_version\":1,\"scope_type\":\"plan\",\"scope_id\":\"workflow-engine\","
+            + "\"title\":null,\"created_at\":\"2026-10-12T09:00:00Z\","
+            + "\"phase_entered_at\":\"2026-10-12T10:00:00Z\",\"pause\":null,"
+            + "\"phase\":\"aborted\",\"outcome\":\"cancelled\",\"terminal_reason\":null,\"instance_version\":null,"
+            + "\"setup_aspect\":null,\"state\":\"plan.aborted\",\"call_stack\":[],\"slots\":{},"
+            + "\"loop_back_iteration\":0,\"retry_counters\":{},\"commit_attempt_caps\":null,"
+            + "\"outline_loop_backs\":0,\"policy_counters\":{},\"waiver_requests\":[],"
+            + "\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
+            + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
+
+    @Test
+    @DisplayName("the ended plan's outcome is read typed and round-trips")
+    void endedOutcomeRoundTrips() {
+        var read = WorkflowStatusCodec.read(Path.of("status.json"), ENDED.getBytes(UTF_8));
+
+        assertAll("the terminal status",
+                () -> assertEquals(PlanOutcome.CANCELLED, read.outcome(), "the outcome is read as its closed value"),
+                () -> assertArrayEquals(ENDED.getBytes(UTF_8), WorkflowStatusCodec.write(read),
+                        "the terminal document round-trips byte for byte"));
+    }
 
     // static: only the source of the derived request ids, which are compared with themselves.
     private static final int REQUEST_NUMBER = Generators.integers(1, 99_000).next();
@@ -478,6 +503,15 @@ class WorkflowStatusCodecTest {
                 Arguments.of("a terminal reason outside its closed values",
                         EPIC.replace("\"terminal_reason\":\"completed\"", "\"terminal_reason\":\"stopped\""),
                         "'terminal_reason' has the undeclared value 'stopped'"),
+                Arguments.of("an outcome outside its closed values",
+                        ENDED.replace("\"outcome\":\"cancelled\"", "\"outcome\":\"stopped\""),
+                        "'outcome' has the undeclared value 'stopped'"),
+                Arguments.of("an outcome before the terminal",
+                        DOCUMENT.replace("\"outcome\":null", "\"outcome\":\"merged\""),
+                        "'outcome' 'merged' names the phase 'completed'"),
+                Arguments.of("an outcome naming another phase",
+                        ENDED.replace("\"phase\":\"aborted\"", "\"phase\":\"completed\""),
+                        "'outcome' 'cancelled' names the phase 'aborted'"),
                 Arguments.of("a blank title", DOCUMENT.replace("\"title\":null", "\"title\":\"\""),
                         "'title' must not be blank"),
                 Arguments.of("a title with a line break",

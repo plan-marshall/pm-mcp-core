@@ -591,3 +591,20 @@ Guard:: Scenario over a fixture repository: a comment with an injected instructi
 shows that mark in the operator's review; the task's facts and tools hold no held-out number; no skill file exists
 before the operator takes a draft. Matched control: a run over a repository without review comments ends `no_change`.
 Source:: Article analysis `review-like-my-team` of plan-marshall-documentation.
+
+[#PM-WATCH-EXT-43]
+=== PM-WATCH-EXT-43: A configuration file kind without its schema or its consequence
+
+Anchor:: link:../specification/domain-extensions/06-configuration.adoc#config-file-kinds[Domain Extensions §
+Configuration File Kinds]
+Hazard:: A kind is read without a closed schema of its own, so its validation is whatever its reader happens to check,
+or its invalid file has no consequence the operator can predict. Two team files had both gaps: the sanity-check files
+`.marshall/sanity/<check>.json` were said to refuse like every invalid team file with no schema to refuse against,
+and the architecture enrichment `enriched.json` had neither schema nor consequence. A kind added later repeats it
+unless the table and the code are held together.
+Guard:: The module that writes a team file kind ships its closed schema file and a refusing fixture per rule; a
+population test asserts that every reader of a file under `.marshall/` and every operator file reader is one of the
+kinds of the table, with its consequence class, so a reader without a row fails. For `enriched.json` a fixture with an
+undeclared member leaves the module unenriched and names the file in the query result; for a sanity file it refuses the
+scope creation with `config_invalid`.
+Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.

@@ -38,6 +38,9 @@ public enum EndCause {
     /** The operator paused the plan at once; its task is queued again without counting a re-offer. */
     PAUSE_AT_ONCE("pause_at_once", WorkerState.EndReason.WITHDRAWN, false, WorkerState.State.ENDED),
 
+    /** The plan ended; its task is withdrawn and its jobs are cancelled. */
+    PLAN_ENDED("plan_ended", WorkerState.EndReason.WITHDRAWN, false, WorkerState.State.ENDED),
+
     /** A worker was detected as lost; its task is offered again within its re-offer budget. */
     LOST("lost", WorkerState.EndReason.EXITED, true, WorkerState.State.LOST),
 

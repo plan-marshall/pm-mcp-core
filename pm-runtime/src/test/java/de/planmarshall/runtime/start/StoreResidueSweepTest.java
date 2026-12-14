@@ -1,0 +1,436 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.queue.QueueStore;
+import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.start.SweepStep.Selection;
+
+/**
+ * The residue steps of the stores (Store Schemas § Evidence-Based Removal Sweeps; Timeouts &amp; Budgets § Retention):
+ * the workspace scope's technical rows and the ended task and job records are removed only on positive end evidence
+ * plus a recorded instant older than the window, each removal with one audit record. An open row, a row without a
+ * recorded instant, a row of a plan and a row whose evidence cannot be read are kept, the last counted as
+ * {@code skipped_no_evidence}; an empty population is the explicit state {@code none}. The store formats are the
+ * schema's contract and are written literally; ids, instants and texts are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Store residue sweep")
+class StoreResidueSweepTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-14T12:00:00Z");
+    private static final int WINDOW_DAYS = 90;
+
+    @TempDir
+    Path base;
+
+    private final List<AuditEvent> events = new ArrayList<>();
+    private String projectId;
+    private JournalScope workspace;
+    private FileLockManager locks;
+    private SweepRetention retention;
+
+    @BeforeEach
+    void create() throws IOException {
+        projectId = CoreGenerators.lowerCaseWords(3, 12).next();
+        workspace = JournalScope.workspace(base, projectId);
+        Files.createDirectories(workspace.pathBase().resolve("workspace").resolve("mcp"));
+        Files.createDirectories(workspace.pathBase().resolve("workspace").resolve("decision-facts"));
+        Files.createDirectories(workspace.pathBase().resolve("pending"));
+        Files.createDirectories(workspace.pathBase().resolve("queue"));
+        locks = new FileLockManager(events::add);
+        retention = new SweepRetention(WINDOW_DAYS, 5, 0, 90);
+    }
+
+    private StoreResidueSweep sweep(SweepStep.Name name) {
+        return new StoreResidueSweep(name, base, locks, events::add, Clock.fixed(NOW, ZoneOffset.UTC), retention);
+    }
+
+    private Path store(String name) {
+        return workspace.resolve("workspace/" + name);
+    }
+
+    private void writeLines(Path file, String... lines) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
+    }
+
+    private static String finding(String id, String resolution, String updatedAt) {
+        return """
+                {"format_version":1,"finding_id":"%s","source":"self_review","severity":"minor","blocking":false,\
+                "status":"resolved","resolution":"%s","summary":"s","created_at":"2026-01-01T00:00:00Z",\
+                "updated_at":%s}""".formatted(id, resolution, updatedAt == null ? "null" : "\"" + updatedAt + "\"");
+    }
+
+    private static String question(String id, String event, String at) {
+        return """
+                {"format_version":1,"question_id":"%s","event":"%s","at":"%s"}"""
+                .formatted(id, event, at);
+    }
+
+    private static String verdict(String sha, String screenedAt) {
+        return """
+                {"format_version":1,"sha256":"%s","verdict":"clean","spans":[],"batch_id":"BT-1",\
+                "queue_task_id":"qt-0123456789abcdef","screened_at":"%s"}""".formatted(sha, screenedAt);
+    }
+
+    private static String decision(String id, String digest, String at) {
+        return """
+                {"format_version":1,"event":"decided","decision_id":"%s","at":"%s","evidence":{"facts_digest":%s,\
+                "uris":[]}}""".formatted(id, at, digest == null ? "null" : "\"" + digest + "\"");
+    }
+
+    private static String old() {
+        return NOW.minus(WINDOW_DAYS + 1, ChronoUnit.DAYS).toString();
+    }
+
+    private static String young() {
+        return NOW.minus(1, ChronoUnit.DAYS).toString();
+    }
+
+    private RecoveryStep.Outcome runWorkspace() {
+        return sweep(SweepStep.Name.WORKSPACE_ROWS).run(projectId, NOW);
+    }
+
+    @Nested
+    @DisplayName("the workspace scope's technical rows")
+    class WorkspaceRows {
+
+        @Test
+        @DisplayName("removes a closed finding older than the window and keeps a young one and an open one")
+        void findings() throws Exception {
+            var file = store("findings.jsonl");
+            writeLines(file, finding("F-1", "pending", old()), finding("F-1", "fixed", old()),
+                    finding("F-2", "fixed", young()), finding("F-3", "pending", old()));
+
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            var kept = Files.readString(file);
+            assertAll(
+                    () -> assertFalse(kept.contains("\"F-1\""), "the old closed finding is gone with its history"),
+                    () -> assertTrue(kept.contains("\"F-2\""), "the young closed finding is kept"),
+                    () -> assertTrue(kept.contains("\"F-3\""), "the open finding is kept"),
+                    () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
+                                    .equals(event.event()) && "F-1".equals(event.details().get(AuditEvent.DETAIL_ID))),
+                            "one removal record names the finding"),
+                    () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"));
+        }
+
+        @Test
+        @DisplayName("keeps a row without readable evidence: an unknown resolution and a missing id")
+        void unreadableEvidence() throws Exception {
+            var file = store("findings.jsonl");
+            writeLines(file, finding("F-1", "garbage", old()),
+                    "{\"format_version\":1,\"source\":\"self_review\",\"resolution\":\"fixed\","
+                            + "\"summary\":\"s\",\"created_at\":\"2026-01-01T00:00:00Z\","
+                            + "\"updated_at\":\"" + old() + "\"}");
+
+            var outcome = runWorkspace();
+
+            assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll(
+                    () -> assertTrue(Files.readString(file).contains("\"F-1\""),
+                            "an unknown resolution is no end evidence"),
+                    () -> assertTrue(Files.readString(file).contains("\"resolution\":\"fixed\""),
+                            "a row without an identifier is no end evidence"),
+                    () -> assertTrue(((RecoveryStep.Outcome.Done) outcome).report().contains("skipped no evidence"),
+                            "the unknown resolution is reported as skipped"));
+        }
+
+        @Test
+        @DisplayName("keeps a decision whose facts digest is not a SHA-256")
+        void invalidFactsDigest() throws Exception {
+            var file = store("decision-log.jsonl");
+            writeLines(file, decision("D-0001", "../victim", old()));
+
+            runWorkspace();
+
+            assertTrue(Files.readString(file).contains("D-0001"), "a malformed digest is no end evidence");
+        }
+
+        @Test
+        @DisplayName("a closed row without a recorded instant is not selected")
+        void noRecordedInstant() throws Exception {
+            var file = store("findings.jsonl");
+            writeLines(file, finding("F-1", "fixed", null));
+
+            runWorkspace();
+
+            assertTrue(Files.readString(file).contains("\"F-1\""), "a row without an instant is kept");
+        }
+
+        @Test
+        @DisplayName("removes an answered question older than the window and keeps an asked one")
+        void questions() throws Exception {
+            var file = store("questions.jsonl");
+            writeLines(file, question("Q-1", "asked", old()), question("Q-1", "answered", old()),
+                    question("Q-2", "asked", old()));
+
+            runWorkspace();
+
+            var kept = Files.readString(file);
+            assertAll(
+                    () -> assertFalse(kept.contains("\"Q-1\""), "the answered question is gone with its log"),
+                    () -> assertTrue(kept.contains("\"Q-2\""), "the asked question is kept"));
+        }
+
+        @Test
+        @DisplayName("removes a closed decision and its unreferenced facts snapshot, keeping a referenced one")
+        void decisions() throws Exception {
+            var unreferenced = "b".repeat(64);
+            var referenced = "c".repeat(64);
+            var unreferencedFile = store("decision-facts/" + unreferenced + ".toon");
+            var referencedFile = store("decision-facts/" + referenced + ".toon");
+            Files.writeString(unreferencedFile, "facts");
+            Files.writeString(referencedFile, "facts");
+            var file = store("decision-log.jsonl");
+            writeLines(file, decision("D-0001", unreferenced, old()), decision("D-0002", referenced, old()),
+                    decision("D-0003", referenced, young()));
+
+            runWorkspace();
+
+            var kept = Files.readString(file);
+            assertAll(
+                    () -> assertFalse(kept.contains("D-0001"), "the unreferenced decision is gone"),
+                    () -> assertTrue(kept.contains("D-0002"), "the referenced decision is kept"),
+                    () -> assertFalse(Files.exists(unreferencedFile), "its facts snapshot is gone"),
+                    () -> assertTrue(Files.exists(referencedFile), "a referenced facts snapshot stays"));
+        }
+
+        @Test
+        @DisplayName("removes an old screen verdict and keeps a young one")
+        void screenVerdicts() throws Exception {
+            var file = store("screen-verdicts.jsonl");
+            writeLines(file, verdict("d".repeat(64), old()), verdict("e".repeat(64), young()));
+
+            runWorkspace();
+
+            var kept = Files.readString(file);
+            assertAll(
+                    () -> assertFalse(kept.contains("d".repeat(64)), "the old verdict is gone"),
+                    () -> assertTrue(kept.contains("e".repeat(64)), "the young verdict is kept"));
+        }
+
+        @Test
+        @DisplayName("removes an old task row of the workspace metrics and keeps its idle row")
+        void metrics() {
+            var metrics = new MetricsStore(workspace);
+            var oldRow = MetricsRow.refused("qt-0123456789abcdef", "implementer", null, MetricsRow.Outcome.SUBMITTED,
+                    MetricsRow.SpendClass.SUBMITTED, MetricsRow.Population.MODEL_TASK,
+                    Instant.parse(old()));
+            var youngRow = MetricsRow.refused("qt-fedcba9876543210", "implementer", null,
+                    MetricsRow.Outcome.SUBMITTED, MetricsRow.SpendClass.SUBMITTED,
+                    MetricsRow.Population.MODEL_TASK, Instant.parse(young()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                var scope = ScopeTransaction.open(transaction, workspace, events::add,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+                scope.replace("workspace/metrics.json", MetricsCodec.write(new MetricsCodec.Document(
+                        List.of(oldRow, youngRow), List.of(), List.of(), List.of())));
+                scope.commit();
+            }
+
+            runWorkspace();
+
+            var document = metrics.snapshot();
+            assertAll(
+                    () -> assertEquals(List.of(youngRow), document.taskRows(), "only the young row is kept"),
+                    () -> assertTrue(document.idleRows().isEmpty(), "the idle rows are untouched"));
+        }
+
+        @Test
+        @DisplayName("a row whose evidence cannot be read is skipped and counted, never removed")
+        void unreadableRow() throws Exception {
+            var file = store("findings.jsonl");
+            writeLines(file, finding("F-1", "fixed", old()), "{not json");
+
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll(
+                    () -> assertTrue(Files.readString(file).contains("\"F-1\""), "the whole store is kept"),
+                    () -> assertTrue(done.report().contains("skipped no evidence"), "the store is counted as skipped"));
+        }
+
+        @Test
+        @DisplayName("an empty population is the explicit state none")
+        void emptyPopulation() {
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, runWorkspace(),
+                    "the step should be done");
+
+            assertEquals("workspace rows: none", outcome.report(), "an empty population says none");
+        }
+
+        @Test
+        @DisplayName("a plan's metrics are never selected: its store is untouched")
+        void planMetricsKept() throws Exception {
+            var planDirectory = workspace.pathBase().resolve("plans").resolve("a-plan");
+            Files.createDirectories(planDirectory);
+            var planMetrics = planDirectory.resolve("metrics.json");
+            Files.writeString(planMetrics, "{}");
+
+            runWorkspace();
+
+            assertTrue(Files.exists(planMetrics), "a plan's metrics store is untouched");
+        }
+
+        @Test
+        @DisplayName("reports its kind as the retention kind")
+        void retentionKind() {
+            assertAll(
+                    () -> assertEquals(Selection.RETENTION, sweep(SweepStep.Name.WORKSPACE_ROWS).selection(),
+                            "workspace rows are the retention kind"),
+                    () -> assertEquals(Selection.RETENTION,
+                            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).selection(),
+                            "ended records are the retention kind"));
+        }
+
+        @Test
+        @DisplayName("lists what the pass would remove and removes nothing")
+        void listsCandidates() throws Exception {
+            writeLines(store("findings.jsonl"), finding("F-1", "fixed", old()), finding("F-2", "fixed", young()));
+            writeLines(store("questions.jsonl"), question("Q-1", "answered", old()));
+            writeLines(store("decision-log.jsonl"), decision("D-0001", null, old()));
+            writeLines(store("screen-verdicts.jsonl"), verdict("f".repeat(64), old()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                var scope = ScopeTransaction.open(transaction, workspace, events::add,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+                scope.replace("workspace/metrics.json", MetricsCodec.write(new MetricsCodec.Document(
+                        List.of(MetricsRow.refused("qt-0123456789abcdef", "implementer", null,
+                                MetricsRow.Outcome.SUBMITTED, MetricsRow.SpendClass.SUBMITTED,
+                                MetricsRow.Population.MODEL_TASK, Instant.parse(old()))),
+                        List.of(), List.of(), List.of())));
+                scope.commit();
+            }
+
+            var candidates = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "F-1".equals(candidate.id())),
+                            "the closed finding is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "Q-1".equals(candidate.id())),
+                            "the answered question is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> "D-0001".equals(candidate.id())),
+                            "the closed decision is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals("f".repeat(64))),
+                            "the screen verdict is listed"),
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.kind().contains("metrics")),
+                            "the task row is listed"),
+                    () -> assertTrue(Files.readString(store("findings.jsonl")).contains("\"F-1\""),
+                            "a listing removes nothing"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the ended task and job records")
+    class EndedRecords {
+
+        private QueueTaskRecord queueTask(String id, Instant closedAt) {
+            return QueueTaskRecord.builder().queueTaskId(id).kind(QueueTaskRecord.Kind.WORK).role("implementer")
+                    .taskClass(QueueTaskRecord.TaskClass.WRITER)
+                    .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.WORKSPACE, null))
+                    .entity("a-task").stateId("execute.implement").formDowngraded(false)
+                    .status(QueueTaskRecord.Status.CLOSED).attempts(List.of()).signals(List.of())
+                    .consultations(List.of()).outcome(QueueTaskRecord.Outcome.SUBMITTED)
+                    .createdAt(closedAt.minusSeconds(60)).closedAt(closedAt).build();
+        }
+
+        @Test
+        @DisplayName("removes an ended queue task record past the window and keeps a young one")
+        void queueTasks() {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            try {
+                Files.createDirectories(queue.directory());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            var oldId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            var youngId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(oldId, Instant.parse(old())));
+            queue.create(queueTask(youngId, Instant.parse(young())));
+
+            var outcome = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll(
+                    () -> assertTrue(queue.read(oldId).isEmpty(), "the old task record is removed"),
+                    () -> assertTrue(queue.read(youngId).isPresent(), "the young task record is kept"),
+                    () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"),
+                    () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
+                                    .equals(event.event()) && oldId.equals(event.details().get(AuditEvent.DETAIL_ID))),
+                            "one removal record names the task"));
+        }
+
+        @Test
+        @DisplayName("an empty population is the explicit state none")
+        void emptyPopulation() {
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class,
+                    sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW),
+                    "the step should be done");
+
+            assertEquals("ended records: none", outcome.report(), "an empty population says none");
+        }
+
+        @Test
+        @DisplayName("lists the ended task records without removing them")
+        void listsCandidates() {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            try {
+                Files.createDirectories(queue.directory());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            var id = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(id, Instant.parse(old())));
+
+            var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
+
+            assertAll(
+                    () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals(id)),
+                            "the ended task record is listed"),
+                    () -> assertTrue(queue.read(id).isPresent(), "a listing removes nothing"));
+        }
+    }
+}
