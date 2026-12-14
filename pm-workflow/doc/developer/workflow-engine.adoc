@@ -602,6 +602,47 @@ Not implemented in this package:
 * a persisted deadline of a composite job state that waits for time: the wait is derived as `TIME`, and the caller
   delivers `TimeElapsed`.
 
+== The Pause Points
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-23[PM-WF-23]_
+
+Implements the engine side of link:{spec}/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime
+Lifecycle § Pausing and Starting a Plan] (link:../adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR
+029]). The operator's `pause` is the typed `pause` member of the status (link:../../../pm-core/doc/developer/core-store.adoc[Workflow
+State Store]); the activity (`running`, `pausing`, `paused`) is derived on read by `WorkflowStatus.activity()` and never
+stored. The engine reads `status.pauseRecord()` through the status it advances, at three stages — before the current
+state's work starts, before it routes the event a rest accepts, and at the state a transition just entered — and holds
+the plan there:
+
+[cols="1,3,1"]
+|===
+|Point |Where the plan holds |`reached_at`
+
+|`after_task`
+|At the state the settlement of the bound job or queue task reaches: the settlement is routed and its result kept, and
+the reached state's job, task or call does not start. Without running work — an operator wait, a question wait, a parked
+composite job, an auto state — the plan holds at once.
+|The transition of the settlement stamps it from the `WorkflowClock`.
+
+|`after_phase`
+|At the first state the plan unit enters after the frame of the phase sub-workflow (`Phase.ofUnit`) pops: before the next
+call state's call, a loop-back to an earlier phase or a re-entry. Without a phase frame the plan holds at once.
+|That transition into the plan unit stamps it.
+
+|`now`
+|At once; a plan inside the rebase-to-merge section of the merge path (a state whose identifier begins
+`finalize.merge`) instead runs the section to its end and holds at the first state outside it.
+|The operator's act stamps it with the act's instant.
+|===
+
+The hold is an `EngineStep.Resting` at the current state with that state's `AwaitedEvent`; the returned status carries
+the stamped `reached_at` in the same write as the transition that reached the point, and the repeated advance of an
+already paused plan returns the status unchanged. The engine routes no event of a paused plan, so a stopped composite
+job's `TimeElapsed` is delivered again after the start and a paused plan's operator wait keeps its empty bindings. A
+pause never holds a plan before its own terminal: the plan ends as before, and an ended plan has no activity. The
+reader that decides whether a task of a paused plan is offered is the task protocol's `PlanPause` port — its production
+implementation `StoredPlanPause` reads the stored status without a lock
+(link:workflow-task.adoc[Task Protocol § PlanPause and StoredPlanPause]) — not this package.
+
 [#_waits_held_by_a_model]
 == Waits Held by a Model
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-8[PM-WF-8], link:{docs}/Requirements.adoc#PM-IMPL-4[PM-IMPL-4], link:{docs}/Requirements.adoc#PM-ARCH-8[PM-ARCH-8]_
@@ -957,3 +998,6 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   facts.
 * link:../adr/workflow-engine/028-the-bind-validates-the-arguments.adoc[ADR 028]: the bind validates the call's
   arguments against the callee's inputs and refuses a missing or mistyped one as `precondition_unmet`.
+* link:../adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR 029]: the pause points hold the plan at
+  the state a transition reaches, the `now` point drains the rebase-to-merge section first, and no pause holds a plan
+  before its terminal.

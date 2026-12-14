@@ -44,6 +44,7 @@ import de.planmarshall.core.spi.QuestionRecordReader.QuestionRead;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -274,6 +275,33 @@ class EngineResumeTest {
                     () -> assertThrows(IllegalStateException.class, transaction::commit,
                             "a status the advance did not change is not written"));
         }
+    }
+
+    @Test
+    @DisplayName("Should keep a plan's pause across a restart and hold it at its point")
+    void shouldKeepThePauseAcrossRestart() {
+        var started = restart().engine().start(JournalScopeType.PLAN, PLAN_ID).status();
+        var paused = started.toBuilder().pause(PlanPauseRecord.builder()
+                .point(PlanPauseRecord.NOW)
+                .requestedAt(T0)
+                .reachedAt(T0)
+                .channel(PlanPauseRecord.CLI)
+                .build()).build();
+        committed(transaction -> persist(transaction, paused));
+
+        var stored = read();
+        var restarted = restart();
+        var held = restarted.engine().advance(stored);
+
+        assertAll(
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, stored.activity().orElseThrow(),
+                        "the stored record keeps the paused activity"),
+                () -> assertEquals(paused.pause(), stored.pause(), "the persisted pause record is the act's"),
+                () -> assertEquals(stored, assertInstanceOf(EngineStep.Resting.class, held,
+                                "a restarted engine still holds the paused plan").status(),
+                        "the restart returns the stored status unchanged"),
+                () -> assertTrue(restarted.fixtures().jobRequests.getValues().isEmpty(),
+                        "the paused plan starts no job after the restart"));
     }
 
     /** Writes a status in a transaction and returns the step of a resting status, for {@link #committed}. */

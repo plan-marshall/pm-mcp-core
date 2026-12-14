@@ -11,8 +11,10 @@ package de.planmarshall.runtime.start;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
@@ -97,22 +100,38 @@ class StalledScopeDetectorRecordsTest {
     void viewBuilderEqualsConstructor() {
         var projectId = RuntimeGenerators.projectIds().next();
         var status = status();
-        var paused = Generators.booleans().next();
         var operatorWait = Generators.booleans().next();
         var otherHold = Generators.booleans().next();
         var awaitsExternalEvent = Generators.booleans().next();
 
-        var constructed = new View(projectId, status, paused, operatorWait, otherHold, awaitsExternalEvent);
+        var constructed = new View(projectId, status, operatorWait, otherHold, awaitsExternalEvent);
         var built = View.builder()
                 .projectId(projectId)
                 .status(status)
-                .paused(paused)
                 .operatorWait(operatorWait)
                 .otherHold(otherHold)
                 .awaitsExternalEvent(awaitsExternalEvent)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same view");
+    }
+
+    @Test
+    @DisplayName("the view derives its paused fact from the stored pause record")
+    void viewDerivesPausedFromTheRecord() {
+        var projectId = RuntimeGenerators.projectIds().next();
+        var running = status();
+        var at = running.updatedAt();
+        var paused = running.toBuilder().pause(PlanPauseRecord.builder()
+                .point(PlanPauseRecord.AFTER_TASK)
+                .requestedAt(at)
+                .reachedAt(at)
+                .channel(PlanPauseRecord.CLI)
+                .build()).build();
+
+        assertAll(
+                () -> assertFalse(View.of(projectId, running).paused(), "a running status is not paused"),
+                () -> assertTrue(View.of(projectId, paused).paused(), "a reached pause record is paused"));
     }
 
     @Test

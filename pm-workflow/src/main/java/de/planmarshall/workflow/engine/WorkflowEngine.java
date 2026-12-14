@@ -51,6 +51,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -133,6 +134,13 @@ import org.jspecify.annotations.Nullable;
  * state, phase or call stack, an advance of a scope that carries one returns it unchanged, and
  * {@link #unwindToFallback(WorkflowStatus, String)} takes the fallback of a spent condition budget, unwinding every frame
  * in one transaction without taking a caller's {@code stepped_out} transition.
+ * <p>
+ * The operator's pause of a plan ({@link WorkflowStatus#activity()}) holds it at the point its record names: a pause
+ * after the current task holds at the state the settlement of the work that runs reaches, a pause after the current
+ * phase holds where the phase sub-workflow returns to the plan unit, and a pause at once holds before any work starts
+ * unless the plan is inside the rebase-to-merge section of the merge path, which it runs to its end first. The
+ * transition that reaches the point stamps {@code pause.reached_at}; the hold is an {@link EngineStep.Resting} at the
+ * current state, and the engine starts no task or job and routes no event of a paused plan.
  *
  * @since 0.1
  */
@@ -186,6 +194,13 @@ public final class WorkflowEngine {
 
     /** The terminal outcome id of an operator-initiated end, the only end that takes {@value #ABORTED_PHASE}. */
     private static final String ABORTED_OUTCOME = "aborted";
+
+    /**
+     * The states of the merge path of {@code branch-cleanup}, the rebase-to-merge critical section of the finalize
+     * phase (Phase Workflows § Merge Path; Runtime Lifecycle § Pausing and Starting a Plan). A pause at {@code now}
+     * never leaves a merge half done: the plan runs the section to its end and holds when it leaves it.
+     */
+    private static final String MERGE_SECTION_PREFIX = "finalize.merge";
 
     /** The states the plan unit declares itself that name no phase: they carry the phase the plan called last. */
     private static final Set<String> PLAN_UNIT_OWN_STATES = Set.of("plan.return", "plan.aborted");
@@ -530,6 +545,9 @@ public final class WorkflowEngine {
         }
         var stack = CallStack.fromStore(status.callStack());
         var node = stateOf(run.unitOf(stack), status.state());
+        if (pauseHolds(status, node, PauseStage.BEFORE_WORK, false)) {
+            return run.hold(node);
+        }
         return switch (node.behavior()) {
             case StateBehavior.AutoStep _, StateBehavior.SubWorkflowCall _ -> run.chain(node.id());
             case StateBehavior.TerminalState _ ->
@@ -586,12 +604,17 @@ public final class WorkflowEngine {
         if (status.condition().isPresent()) {
             return EngineStep.ConditionRaised.of(status);
         }
-        var node = stateOf(run.unitOf(CallStack.fromStore(status.callStack())), status.state());
+        var stack = CallStack.fromStore(status.callStack());
+        var node = stateOf(run.unitOf(stack), status.state());
         var wait = RestingWait.of(status, awaitedEventOf(node.behavior()));
         if (!wait.accepts(event)) {
             throw new IllegalArgumentException("the state '%s' waits for %s and does not accept %s"
                     .formatted(node.id(), wait, event));
         }
+        if (pauseHolds(status, node, PauseStage.BEFORE_EVENT, false)) {
+            return run.hold(node);
+        }
+        run.taskBoundary = pausedAfterTask(status);
         return switch (node.behavior()) {
             case StateBehavior.JobStep job when job.composite() ->
                 chainOrRaise(status, run, run.runPrimitive(node, job.primitiveId(), job.transitions()));
@@ -797,6 +820,84 @@ public final class WorkflowEngine {
 
     private static boolean parked(WorkflowStatus status) {
         return status.activeJobBinding().filter(binding -> binding.stateId().equals(status.state())).isPresent();
+    }
+
+    /**
+     * Whether the pause of the plan holds at the state the engine is about to move from (Runtime Lifecycle § Pausing
+     * and Starting a Plan). A plan paused at {@code now} holds at once, unless it is inside the merge section, which it
+     * runs to its end first. A plan paused at {@code after_task} holds at the state the settlement of the work that runs
+     * reaches, and at once when nothing of it runs. A plan paused at {@code after_phase} holds at once when no phase
+     * sub-workflow is on its stack, else where that phase returns to the plan unit. No pause holds a plan before its own
+     * terminal: the plan's end is not work.
+     *
+     * @param stage         where the advance stands: before the state's work, before it routes an event, or at the state
+     *                      a transition just entered
+     * @param taskBoundary  whether the entered state is the state a task settlement reached
+     */
+    private static boolean pauseHolds(WorkflowStatus status, StateNode node, PauseStage stage, boolean taskBoundary) {
+        var activity = status.activity().orElse(null);
+        if (activity == null || activity == WorkflowStatus.Activity.RUNNING || endsPlan(node, status)) {
+            return false;
+        }
+        if (activity == WorkflowStatus.Activity.PAUSED) {
+            // The merge section's states run only for a pause at once: that point drains the section and holds as the plan
+            // leaves it. A pause that reached its point in a merge state holds there like at any other state.
+            return !PlanPauseRecord.NOW.equals(status.pause().point()) || !inMergeSection(node.id());
+        }
+        var point = status.pause().point();
+        if (PlanPauseRecord.AFTER_TASK.equals(point)) {
+            return stage == PauseStage.AT_NODE ? taskBoundary : !runsWork(status, node);
+        }
+        if (PlanPauseRecord.AFTER_PHASE.equals(point)) {
+            return !hasPhaseFrame(status.callStack());
+        }
+        return !inMergeSection(node.id());
+    }
+
+    /** Where an advance stands when it asks whether a pause holds. */
+    private enum PauseStage {
+        /** Before the current state's work starts, at an advance that carries no event. */
+        BEFORE_WORK,
+        /** Before the outcome of the event the current rest accepts is routed. */
+        BEFORE_EVENT,
+        /** At the state the transition just entered. */
+        AT_NODE
+    }
+
+    /** Whether the pause of the plan at the point {@code after_task} awaits the settlement of the state just resumed. */
+    private static boolean pausedAfterTask(WorkflowStatus status) {
+        return status.activity().orElse(null) == WorkflowStatus.Activity.PAUSING
+                && PlanPauseRecord.AFTER_TASK.equals(status.pause().point());
+    }
+
+    /** Whether a state is a terminal of the top-level plan unit, which ends the plan rather than holding it. */
+    private static boolean endsPlan(StateNode node, WorkflowStatus status) {
+        return node.behavior() instanceof StateBehavior.TerminalState && status.callStack().isEmpty();
+    }
+
+    /** Whether one of the frames of the stack is a phase sub-workflow, whose return a pause at after_phase awaits. */
+    private static boolean hasPhaseFrame(List<WorkflowStatus.CallFrame> callStack) {
+        return callStack.stream().anyMatch(frame -> Phase.ofUnit(frame.subworkflowId()).isPresent());
+    }
+
+    /**
+     * Whether the bound state runs work the point {@code after_task} lets finish: a job of its own or a queue task.
+     * A parked composite job waits for time and runs nothing, so a pause holds it at once.
+     */
+    private static boolean runsWork(WorkflowStatus status, StateNode node) {
+        if (!parked(status)) {
+            return false;
+        }
+        return switch (node.behavior()) {
+            case StateBehavior.JobStep job -> !job.composite();
+            case StateBehavior.ModelJob _ -> true;
+            default -> false;
+        };
+    }
+
+    /** Whether a state belongs to the rebase-to-merge section of the merge path. */
+    private static boolean inMergeSection(String stateId) {
+        return stateId.startsWith(MERGE_SECTION_PREFIX);
     }
 
     private EngineStep resolve(Run run, WorkflowStatus status, StateNode node, StateBehavior.QuestionWait question,
@@ -1183,6 +1284,9 @@ public final class WorkflowEngine {
         /** The cause of this advance, which every command it runs carries; {@code null} for a run that runs none. */
         private final @Nullable Provenance provenance;
 
+        /** Whether the state the chain enters is the point a pause at {@code after_task} named. */
+        private boolean taskBoundary;
+
         Run(WorkflowStatus status, @Nullable Provenance provenance) {
             this(status, null, null, provenance);
         }
@@ -1421,6 +1525,9 @@ public final class WorkflowEngine {
                             clock.now(), settlements);
                 }
                 node = stateOf(unitOf(stack), stateId);
+                if (pauseHolds(status, node, PauseStage.AT_NODE, taskBoundary)) {
+                    return hold(node);
+                }
                 var spawned = spawnedJobId;
                 spawnedJobId = null;
                 switch (node.behavior()) {
@@ -1463,6 +1570,41 @@ public final class WorkflowEngine {
                     }
                 }
             }
+        }
+
+        /**
+         * Holds the plan at the state the advance entered, one transition after the point its pause names: the
+         * transition into the state stamps {@code pause.reached_at} in the same status write, and the state's behaviour
+         * does not run. A plan already paused keeps the instant its act stamped and its status unchanged.
+         */
+        EngineStep hold(StateNode node) {
+            var pause = status.pause();
+            if (pause != null && pause.reachedAt() == null) {
+                status = status.toBuilder().pause(PlanPauseRecord.builder()
+                        .point(pause.point())
+                        .requestedAt(pause.requestedAt())
+                        .reachedAt(holdInstant(pause.requestedAt()))
+                        .channel(pause.channel())
+                        .deviceId(pause.deviceId())
+                        .build()).build();
+                return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
+            }
+            if (transitions > 0) {
+                // The advance ran transitions before this hold (leaving the merge section, for one): their history lines
+                // and the instant of the advance belong to the status the hold persists.
+                return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
+            }
+            return new EngineStep.Resting(status, node.id(), awaitedEventOf(node.behavior()), settlements);
+        }
+
+        /**
+         * The instant the hold is reached at: the clock's, but never before the instant the operator asked. A wall
+         * clock adjusted backwards is no reason to refuse the hold, so the request's instant stands where the clock is
+         * behind it and the record keeps its {@code reached_at >= requested_at} invariant.
+         */
+        private Instant holdInstant(Instant requestedAt) {
+            var now = clock.now();
+            return now.isBefore(requestedAt) ? requestedAt : now;
         }
 
         /**

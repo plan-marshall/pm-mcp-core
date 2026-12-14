@@ -101,6 +101,7 @@ de.planmarshall.core.store.OutlineStore$Revision=null
 de.planmarshall.core.store.PendingEntryRecord$Bootstrap=validated
 de.planmarshall.core.store.PendingEntryRecord=null
 de.planmarshall.core.store.PlanHistoryLine=validated
+de.planmarshall.core.store.PlanPauseRecord=validated
 de.planmarshall.core.store.ProjectEnrolment$HostTool=validated
 de.planmarshall.core.store.ProjectEnrolment$ProjectScript=validated
 de.planmarshall.core.store.ProjectEnrolment$Wrapper=validated

@@ -1,0 +1,97 @@
+= ADR workflow-engine 029: The Pause Points Hold in the Engine, and a Pause Never Leaves a Merge Half Done
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-13
+
+== Context
+
+The status store types the operator's `pause` as `PlanPauseRecord` (`point` of `now`, `after_task` or
+`after_phase`, `requested_at`, `reached_at`, `channel`, `device_id`) and derives the plan's activity `running`,
+`pausing` or `paused` from it on read (`WorkflowStatus.activity()`). The operator's acts write the record and clear it,
+and the point `now` additionally withdraws the plan's running tasks and asks the workers' end port to end and fence
+them and cancel their jobs. The engine, however, advanced every plan exactly as before: it started the next task or job
+and took every transition, so a pause was a record that nothing obeyed.
+
+The specification (Runtime Lifecycle § Pausing and Starting a Plan) names the three points. `after_task`: what runs
+finishes and its result is kept, the engine starts no new task and no new job, and takes no transition beyond the state
+the plan reaches. `after_phase`: the phase sub-workflow on the plan's stack runs to its return, and the plan holds
+before the plan unit's next call, a loop-back or a re-entry included. `now`: the plan is paused at once, its running
+jobs cancelled and a retry's backoff clock stopped, but a plan inside the rebase-to-merge critical section of the merge
+path holds only when it leaves that section, so a pause never leaves a merge half done.
+
+The question is where the engine observes the record and what it can recognise as the section. The engine reads the
+status it advances and keeps nothing of its own; it holds no merge lease and no job cancel seam of its own.
+
+== Decision
+
+* *One read of the record, three stages.* `WorkflowEngine` reads `status.pauseRecord()` through the status it already
+  advances, at three stages: before the current state's work starts (an advance that carries no event), before it routes
+  the event a rest accepts, and at the state a transition just entered (`Run.chain`). No new port, no new status member
+  and no new `EngineStep` variant carry the pause: the activity is derived, and the hold is an `EngineStep.Resting` at
+  the current state with the state's `AwaitedEvent`.
+* *The point decides the boundary.* A plan whose activity is empty (a terminal plan, any non-plan scope) or `running`
+  never holds. `after_task` holds at the state the settlement of the work that runs reaches — the transition of the
+  settled job or task stamps `pause.reached_at` with the `WorkflowClock`'s instant — and at once when nothing of the plan
+  runs (an operator wait, a question wait, a parked composite job, an auto state). `after_phase` holds at once when no
+  phase sub-workflow is on the stack, else at the first state the plan unit enters after the phase frame pops, which is
+  before the next call state's call, a loop-back to an earlier phase and a re-entry alike. `now` holds at once.
+* *`reached_at` belongs to the transition that reaches the point.* The engine writes it in the same status it returns
+  with the transition, never in a second write; a plan already `paused` keeps the instant its act stamped and its status
+  unchanged, so repeated advances of a paused plan rewrite nothing.
+* *The rebase-to-merge section is drained.* While a plan paused at `now` stands in a state whose identifier begins
+  `finalize.merge` — the merge path of `branch-cleanup` in the finalize phase — the engine continues to chain, to
+  settle the section's waits and to start its jobs, and holds at the first state it enters outside that span. The
+  engine recognises the span by the plan unit's state naming, the convention it already uses for the first phase
+  (`phase-1-init`) and the plan unit's own states (`plan.return`, `plan.aborted`); it sees no merge lease.
+* *No pause holds a plan before its own terminal.* A terminal state of the top-level unit ends the plan as before: an
+  ended plan has no activity, and holding at a terminal would leave a plan that nothing can start again by itself.
+* *`after_task` lets the running work settle.* A bound job of the state or a queue task is work the point lets
+  finish, so the engine routes its settlement and holds at the reached state. A parked composite job waits for time and
+  runs nothing (it is a retry's backoff), so the pause holds before the next `TimeElapsed` re-runs its primitive — the
+  pause stops the backoff clock. `after_phase` routes every event of the phase's states until the frame returns.
+
+== Alternatives Considered
+
+* *A new `EngineStep.Paused` variant.* Refused: every caller and every test switches on the sealed type, the runtime
+  reads the activity from the status, and a new variant would carry no information the status does not. The hold is a
+  rest at the current state, which `Resting` already is.
+* *A `PlanPause` port read before each advance.* Refused: the port exists for the queue transaction, which may not take
+  a second lock (deliverable 4 of the plan); the engine already holds the status, whose `pause` member is typed, so a
+  port would add a read that can differ from the status being advanced.
+* *An exact set of lease-held merge-path states.* Refused: the engine sees no merge lease and no mutex store, so it
+  cannot tell a wait inside the section (the lease released) from the lease-held rebase and merge. Naming the lease-held
+  subset in the engine would hardcode a lease it cannot read; the conservative span never leaves a merge half done and
+  lets the narrower reading arrive with the merge-mutex plan that owns the lease.
+* *Hold at `after_task` only at task states, not at running jobs.* Refused: "no new job starts" and "paused once nothing
+  of it runs" make a running job work that finishes; a pause that held mid-job would leave the job's settlement without
+  the transition that keeps it.
+* *Route an operator act of a paused plan.* Refused: a paused plan's waits stay open and answerable, and an answer is
+  taken on start (Runtime Lifecycle § Pausing and Starting a Plan). The engine drops the event at the paused rest; the
+  answer is the record's, which the runtime keeps.
+
+== Consequences
+
+* The engine holds a paused plan at the state a transition reached, so a caller must write the returned status: the
+  `reached_at` instant is part of it. A caller that drops the step loses the instant but not the state.
+* The runtime must not deliver a task or an operator act to a paused plan, and must deliver the stopped backoff's
+  `TimeElapsed` again after the start; a pausing plan still accepts the events of what runs.
+* The merge-section deferral is deliberately conservative: a pause set during the merge path's post-rebase evidence wait
+  takes effect when the plan leaves the merge path, not at the end of the wait, because the engine cannot see that the
+  wait released the merge lease. A narrower reading belongs to the plan that builds the merge mutex.
+* The `finalize.merge` prefix is a plan-unit naming convention, as `phase-1-init` and `plan.return` already are: a unit
+  that names its merge states otherwise keeps no section, and the pause holds at once as for any other state.
+
+== Source
+
+* link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle
+  Specification § Pausing and Starting a Plan]
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows
+  Specification § Merge Path] and its § Cross-Plan Merge Mutex, FIFO Admission Queue & Epic Plan Start, item 3
+* link:../../../../doc/plans/plan-and-epic-control.adoc[Work package `plan-and-epic-control`], task 1
+* deliverable 3 of `PLAN-CL-14`
