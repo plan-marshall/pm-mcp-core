@@ -279,8 +279,11 @@ public final class ChatRecordStore {
             requireScopeDirectory(path);
             Files.createDirectories(path.getParent());
             try (var channel = FileChannel.open(lockFile(path), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-                try (var fileLock = channel.lock()) {
+                var fileLock = channel.lock();
+                try {
                     return action.get();
+                } finally {
+                    fileLock.release();
                 }
             }
         } catch (IOException e) {
