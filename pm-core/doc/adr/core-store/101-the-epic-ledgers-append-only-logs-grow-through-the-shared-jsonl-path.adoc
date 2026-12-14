@@ -47,7 +47,7 @@ transaction to the log.
   several JSONL lines; the codec keeps its raw-text contract.
 * The fold refuses a second `message` event whose `message_id` is already known: the log answers `unreadable` with the
   duplicate's line and the message folds to `unknown`, so a `processed` event never closes two messages (ADR
-  link:112-a-repeated-message-id-is-a-fault-of-the-log.adoc[core-store/112]).
+  link:113-a-repeated-message-id-is-a-fault-of-the-log.adoc[core-store/113]).
 * The writes take the shape of `EpicQueueStore` and `EpicHeaderStore`: no journal, no digest sidecar and no git, because
   the ledger's integrity is its git history.
 

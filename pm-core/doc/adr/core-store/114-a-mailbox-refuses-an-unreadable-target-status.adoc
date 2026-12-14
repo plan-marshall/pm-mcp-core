@@ -1,4 +1,4 @@
-= ADR 113: A Mailbox Delivery Refuses an Unreadable Target Status
+= ADR 114: A Mailbox Delivery Refuses an Unreadable Target Status
 :nofooter:
 
 == Status

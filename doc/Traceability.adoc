@@ -1049,7 +1049,7 @@ Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
 
 Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
-link:../pm-core/doc/adr/core-store/113-a-mailbox-refuses-an-unreadable-target-status.adoc[ADR core-store/113],
+link:../pm-core/doc/adr/core-store/114-a-mailbox-refuses-an-unreadable-target-status.adoc[ADR core-store/114],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
 
 Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
@@ -1090,7 +1090,7 @@ Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/de
 link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
 link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
 link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103],
-link:../pm-core/doc/adr/core-store/112-a-repeated-message-id-is-a-fault-of-the-log.adoc[ADR core-store/112]
+link:../pm-core/doc/adr/core-store/113-a-repeated-message-id-is-a-fault-of-the-log.adoc[ADR core-store/113]
 
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module

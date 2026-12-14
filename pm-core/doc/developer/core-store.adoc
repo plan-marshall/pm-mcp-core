@@ -2298,7 +2298,7 @@ for a terminal one is refused and writes nothing; the one exception is an `annot
 the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`). A second `message` event whose
 `message_id` is already known is refused by the fold: the log answers `unreadable` with the duplicate's line as the
 failing line and the message folds to `unknown`, so a `processed` event after the duplicate closes neither message; the
-inbox and each plan mailbox are separate folds, so one id in two logs is not a duplicate (ADR `core-store/112`).
+inbox and each plan mailbox are separate folds, so one id in two logs is not a duplicate (ADR `core-store/113`).
 
 === The Register Item Record
 

@@ -56,7 +56,7 @@ import de.planmarshall.core.store.MessageEvent.Sender;
  * message, so an annotation on a processed message is allowed (ADR {@code doc/adr/core-store/102}). A second
  * {@code message} event whose {@code message_id} is already known makes the log {@code unreadable} with the duplicate's
  * line as the failing line, and the message folds to {@code unknown}, so a {@code processed} event never closes two
- * messages (ADR {@code doc/adr/core-store/112}).
+ * messages (ADR {@code doc/adr/core-store/113}).
  *
  * @since 0.1
  */

@@ -1,4 +1,4 @@
-= ADR 112: A Repeated Message Id Is a Fault of the Log
+= ADR 113: A Repeated Message Id Is a Fault of the Log
 :nofooter:
 
 == Status
