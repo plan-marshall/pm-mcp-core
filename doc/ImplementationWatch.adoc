@@ -68,6 +68,6 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/credentials-and-enrolment.adoc[Credentials & Enrolment]
 |`CLI`
-|12
+|13
 |link:specification/credentials-and-enrolment.adoc[Credentials & Enrolment Specification]
 |===
