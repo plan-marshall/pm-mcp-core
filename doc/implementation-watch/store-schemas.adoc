@@ -268,11 +268,14 @@ link:../specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-lin
 Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so a second message from the same sender
 silently replaces the first live one.
 Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
-two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. Covered: the
-inbox's allocation by `MessageLogTest` and `EpicInboxTest` and the outbox link's two distinct ids, also over a restarted
-instance, by `OutboxSendTest` (PLAN-CL-81); `PlanMailboxTest` covers the mailbox's locks, its `consumed` event and its tail
-repair, not a double append. What remains is the **git merge of the ledger** (no test builds a merged ledger) and a
-mailbox double append that compares ids; the item stays for those clauses.
+two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. A message
+event with an existing id is refused: the fold answers `unreadable` with the duplicate's line and the message folds to
+`unknown`, so a `processed` event never closes two messages (`MessageLogTest`, PLAN-CL-91). Covered: the
+inbox's allocation by `MessageLogTest` and `EpicInboxTest`, the duplicate id by `MessageLogTest` (PLAN-CL-91), and the
+outbox link's two distinct ids, also over a restarted instance, by `OutboxSendTest` (PLAN-CL-81); `PlanMailboxTest`
+covers the mailbox's locks, its `consumed` event and its tail repair, not a double append. What remains is the **git merge
+of the ledger** (no test builds a merged ledger) and a mailbox double append that compares ids; the item stays for those
+clauses.
 Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
 
 [#PM-WATCH-STORE-30]
