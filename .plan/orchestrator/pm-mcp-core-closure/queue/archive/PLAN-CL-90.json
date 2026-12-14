@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-90",
+  "slug": "plan-archive-recovery-and-location-fail-closed",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-90-plan-archive-recovery-and-location-fail-closed",
+  "pr": "903",
+  "landing": "landings/PLAN-CL-90.md",
+  "seq": 90
+}

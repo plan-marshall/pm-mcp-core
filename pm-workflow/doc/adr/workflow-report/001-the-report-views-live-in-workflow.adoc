@@ -1,0 +1,65 @@
+= ADR 001: The report views live in `pm-workflow`, not in `pm-runtime`
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14
+
+== Context
+
+The operator reports have three surfaces: the report record and its journal, the read side (the unread list, the paging,
+the marking acts and the representation of a report), and the completion report of an ended plan with its Tokens
+section. The record and the journal are `pm-core` (`core.store`, ADR `core-store/110`).
+
+The work package `operator-reports` names `pm-runtime` as the home of "the endpoints, the event stream `reports`, the
+representation with its `detail` link, the completion report as a view of an ended plan". The dependency rules of the
+repository forbid that home for the view: `pm-runtime` depends on `pm-core` and `pm-api` alone among the modules of the
+product, while the view needs `EntityAddress` and `PlanTokens` of `pm-workflow`, and `pm-workflow` depends on `pm-core`
+alone, so a view placed in `pm-runtime` would need a dependency the build refuses.
+
+The completion report reads a plan's status, history and metrics rows by path — through `PlanLocation.locate`, which
+answers `Archived` or `Deleted`, and through the codecs of `core.store` — so nothing in the view itself needs a runtime
+type.
+
+== Decision
+
+The read side of the journal and the completion report are the package `de.planmarshall.workflow.report` in
+`pm-workflow`: `ReportService` with `ReportList` and `ReportLinks`, and `PlanCompletionReport` with `CompletionSections`
+and `CompletionTokens`. The routes `GET /api/v1/reports*` and `GET /api/v1/plans/{plan_id}/completion`, the stream
+`reports/events`, the `pm-api` representation types and their mapping, and the rendering in both clients stay owed to the
+assembly and the client repositories, which call this logic.
+
+== Alternatives Considered
+
+* **Place the view in `pm-runtime`, as the package file's wording states.** Refused: the enforcer rule that
+  `pm-runtime` depends on `pm-core` and `pm-api` alone makes a dependency on `pm-workflow` impossible, so the view would
+  have to copy `EntityAddress`, `PlanTokens` and `UsageAggregate` or reach them through a port the assembly implements —
+  a duplication of values that already exist, or an indirection without a second implementation.
+* **Declare the view's ports in `pm-core` and implement them in `pm-workflow`.** Refused: the types the view returns
+  are `pm-workflow` values (`EntityAddress`), and a port in `pm-core` would invert the dependency the same way.
+
+== Consequences
+
+* The read side and the completion report are testable without a runtime, a framework or a store harness: the journal is
+  a path, a plan is a directory, and the ports are functional interfaces.
+* The assembly maps this package's values onto the `pm-api` types; a change to the representation types of `pm-api`
+  never reaches this package.
+* The sections whose records belong to other owners are read through `CompletionSections`; the assembly wires the
+  owners' readers, and a section with no reader behind its port is reported as not built, never as empty.
+* The package file `doc/plans/operator-reports.adoc` names this placement in its _Where_ line, so a later move of the
+  views needs a new ADR and a change there and in the module structure specification.
+
+== Source
+
+The pull request of PLAN-CL-21; the work package link:../../../../doc/plans/operator-reports.adoc[`operator-reports`] (tasks
+6, 7 and 8); Runtime & Interaction Model §
+link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Reports
+to the Operator] and §
+link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#completion-report[Completion
+Report]; Model Work §
+link:../../../../doc/specification/model-work/09-completion-usage-and-spend.adoc[Model Work § Usage Reporting &
+Spend Classes]; the dependency rules of link:../../../../CLAUDE.md[`CLAUDE.md`].

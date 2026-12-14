@@ -43,6 +43,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
+ * <p>
+ * The parse also records the modules the log says it examined: the module label of every {@code PASS} or {@code FAIL}
+ * suite header, the same derivation the skipped tests use (ADR {@code core-build/018}). A log with no suite header — a
+ * summary alone — records no module, so the population is {@link ExaminedPopulation.Unknown} (ADR {@code
+ * core-build/019}).
  *
  * @since 0.1
  */
@@ -107,7 +112,29 @@ public class JestOutputParser {
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(testCounts)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
-                .skippedTests(skippedTests(lines)).build();
+                .skippedTests(skippedTests(lines))
+                .examinedPopulation(ExaminedPopulation.of(examinedModules(lines))).build();
+    }
+
+    /**
+     * Reads the modules the log says Jest examined: each {@code PASS} or {@code FAIL} suite header names the suite file,
+     * and its module label is the first non-empty path segment, the same derivation the skipped tests use (ADR {@code
+     * core-build/018}). A log with no suite header names no module, so the population is {@link
+     * ExaminedPopulation.Unknown}; a source-file inventory is not derivable from a Jest log and is not faked (ADR {@code
+     * core-build/019}).
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the log named, in log order
+     */
+    static List<String> examinedModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher header = SUITE_HEADER.matcher(line);
+            if (header.matches()) {
+                modules.add(SkippedTest.moduleOf(header.group(1)));
+            }
+        }
+        return List.copyOf(modules);
     }
 
     /**

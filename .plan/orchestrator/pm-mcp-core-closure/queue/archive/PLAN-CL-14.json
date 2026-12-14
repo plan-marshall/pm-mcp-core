@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-14",
+  "slug": "plan-activity-pause-and-start",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-14-plan-activity-pause-and-start",
+  "pr": "895",
+  "landing": "landings/PLAN-CL-14.md",
+  "seq": 14
+}

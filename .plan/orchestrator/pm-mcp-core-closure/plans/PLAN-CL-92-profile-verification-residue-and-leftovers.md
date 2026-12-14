@@ -44,6 +44,12 @@ Three deliverables, one commit per concern. Each re-reads its points at the head
 3. **The Javadoc of the resumability evaluation says what the stage does (documentation, re-read against the code).** `ResumabilityEvaluation` (`pm-core`, the class Javadoc around `:17-34`, the sentence at `:25`): replace the statement that a draft that declares the hold alone passes on the measured hold with what the code does since `PLAN-CL-70` (the stage never measures the hold, so a hold-only draft is `FAILED` with `form_not_measured`; the model-level `hold_continued` control of `StageEvaluationsTest` stays), and remove the wording of the deleted `ResumabilityStage.window`. Say in the progress note which sentence of the class and its parameters were stale; the check is a read of the Javadoc against `status()` and `reason()`. If deliverable 2 chose (A), the Javadoc also states the stale form as it then is. No behaviour changes in this deliverable.
    - Skills: pm-dev-java:javadoc, pm-dev-java:java-core
    - Persona: implementer
+4. The generated builder check detects a dropped boolean setter at every position (tests first, R10). Added 2026-12-14 from the PLAN-CL-03 landing (`landings/PLAN-CL-03.md`, major M1, verified at merge `88e1d73ff`). (a) Verify first, at the head of `main`: `GeneratedBuilderContractTest.placeholder` answers `index % 2 == 0` for a boolean (`:372`, the same in the three copies of pm-core, pm-runtime and pm-workflow), which is `false` at every odd index, the value a builder defaults to, so a record `R(String a, boolean b, ...)` whose `b` setter was dropped builds equal to the constructor's value and the check stays green; the old check used `true` for every boolean and caught the drop; ADR `doc/adr/034` names this loss for `WebState` (`lan`, `open`) only, not for every record with a boolean at an odd position. (b) The check runs its equality twice, the second time with every boolean inverted (or one pass with all booleans `true` beside the alternating pass), in the three copies; the Javadoc and ADR 034 state what the two passes cover. (c) Add the mutation proof: a fixture record with a boolean at an odd index whose setter is dropped fails the check.
+   - Skills: pm-dev-java:java-core, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+5. The watch item of the hidden-character guard says what the table does (documentation only; re-read against the tree). Added 2026-12-14 from the PLAN-CL-81 landing (`landings/PLAN-CL-81.md`, L3-8) on the operator's decision of 2026-12-14 (handle-open item 3, proposal A: keep the refusal). (a) Verify first, at the head of `main`: `HiddenCharacters` refuses every `Cf` character, U+200D (the zero-width joiner) included, so an emoji sequence joined by U+200D in a summary is refused with the `hidden_characters` refusal; `doc/implementation-watch/model-work.adoc` (the item around `:1020-1024`) still lists, as a matched control, that such a sequence is written unchanged, and says the table as defined contradicts it. (b) Correct the watch item: the matched control reads 'refused', the sentence that whether the table wants a ZWJ exception is the operator's decision becomes the recorded decision (the refusal stays, a hidden joiner can disguise text in an operator-facing summary, and an emoji sequence that must be shown goes in a code block, which is written unchanged); re-read `OutboxSendTest` and the guard's tests so that none asserts the old control, and say in the progress note what was found. (c) The other statements that name U+200D as kept (the redactor of ADR core-build/009 and the queue guide) concern a different class and stay unchanged.
+   - Skills: pm-documents:ref-asciidoc, pm-documents:ref-documentation
+   - Persona: documenter
 
 **Done when:**
 - Re-read first at the head of `main` (the drafting read `99bd5e2ca`); drop what a merge since settled and name the commit.
@@ -51,7 +57,7 @@ Three deliverables, one commit per concern. Each re-reads its points at the head
 - D2: the chosen option is stated by the operator's selection (recorded in the progress note); a harness that continues the stale session is judged as that option says, and each new behaviour fails at the drafting head (a failing run id) and passes after; the matched controls pass; ADR `037`, the watch entry, the schema row and the guides say what the code does.
 - D3: the Javadoc of `ResumabilityEvaluation` agrees with `status()` and `reason()` and names no deleted method.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and `verify` of `pm-core` and `pm-runtime` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`; the reactor-wide pre-commit run is red on a host that signs commits, see the landing of `PLAN-CL-70`, and is reported as such).
-- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; D4: a record with a boolean component at an odd position whose setter is dropped fails the generated check in each of the three modules; a record with its setters kept passes; ADR 034 states what the two passes cover and no loss it still names is false; each fails at the head of `main` before this plan; D5: the watch item of the hidden-character guard states that an emoji sequence joined by U+200D is refused and records the operator's decision of 2026-12-14; no test or document of the guard names the old control as holding; the redactor and queue statements are unchanged.
 
 ## Standing Constraints
 
@@ -97,6 +103,12 @@ Declared by file.
 - OBSERVED: `doc/Traceability.adoc` [append]
 
 Not surface (R19): `IsolationStage.java` and `StageRunner.java` (`PLAN-CL-04`'s `catch` sites), the hold form, the schema files, `pom.xml`.
+
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/testing/GeneratedBuilderContractTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/testing/GeneratedBuilderContractTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/testing/GeneratedBuilderContractTest.java`
+- OBSERVED: `doc/adr/034-the-test-design-rework-follows-the-retention-table.adoc`
+- OBSERVED: `doc/implementation-watch/model-work.adoc` [append]
 
 ## Dependencies and Sequencing
 

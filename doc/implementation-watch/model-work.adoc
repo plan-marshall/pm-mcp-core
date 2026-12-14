@@ -98,6 +98,16 @@ record of a worker of that resolution carries; a change of a connection override
 digest equal, and the record's `configuration` carries the `profile_digest` it was graded under. The grading run reads the digest once, at its start, from the resolution its workers are launched with,
 and a profile installed during the run leaves the written record bound to the digest of the start. Matched control: a
 changed profile of another `harness_id` leaves the digest equal.
+Still owed (PLAN-CL-35, 2026-12-14):: The role side is covered by named tests:
+`RoleProfileDigestGuardTest` (three set resolutions, each carrying its document's digest, and another harness's profile as
+the matched control, with the shape guard that the machine configuration the role reads carries only its default
+harness), `RoleDigestTest` (a profile digest that differs alone changes only the qualification digest) and `RoleGraderTest`
+(the written record carries the plan's profile digest). Two points remain open, and the item is kept for them:
+the connection overrides of `machine-config.json` are not modelled in this repository — `MachineConfiguration` projects
+only `harnesses.default`, no code merges `harness_profiles.<harness_id>.connection` into a profile document — so the
+override control is owed where that projection lands; and the launched worker's job record does not yet carry
+`profile_digest`/`profile_source`, which is this repository's `LaunchComposer` worker block and is
+link:job-runtime.adoc#PM-WATCH-JOB-46[PM-WATCH-JOB-46]'s guard (a job-record test, which no test here writes yet).
 Source:: link:../../../plan-marshall-documentation/doc/articles/best-coding-harness.adoc[the analysis of "So What
 Actually Is the Best Coding Harness?"]: a fixed benchmark setup (a format bridge that dropped tool-call arguments,
 the models' context limits) and a new version moved one harness from 35.5 % to 51.9 %, a large part of it the setup.

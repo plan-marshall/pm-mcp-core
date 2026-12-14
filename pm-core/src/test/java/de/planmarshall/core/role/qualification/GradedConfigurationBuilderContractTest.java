@@ -35,11 +35,12 @@ class GradedConfigurationBuilderContractTest {
     void shouldBuildLikeTheConstructorAndRefuseAnAbsentHarnessAlike() {
         var canonical = new GradedConfiguration("claude", "1.4", "opus", "high", List.of("pm_wait"),
                 RoleClass.READ_ONLY,
-                Map.of("skill://pm/role/review-code/SKILL.md", "%064x".formatted(Generators.longs().next())));
+                Map.of("skill://pm/role/review-code/SKILL.md", "%064x".formatted(Generators.longs().next())),
+                "sha256:" + "%064x".formatted(Generators.longs().next()));
         var built = GradedConfiguration.builder().harness(canonical.harness())
                 .harnessVersion(canonical.harnessVersion()).model(canonical.model()).effort(canonical.effort())
                 .tools(canonical.tools()).roleClass(canonical.roleClass())
-                .skillDigests(canonical.skillDigests()).build();
+                .skillDigests(canonical.skillDigests()).profileDigest(canonical.profileDigest()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
@@ -47,16 +48,25 @@ class GradedConfigurationBuilderContractTest {
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new GradedConfiguration(null, canonical.harnessVersion(), canonical.model(),
                                     canonical.effort(), canonical.tools(), canonical.roleClass(),
-                                    canonical.skillDigests()),
+                                    canonical.skillDigests(), canonical.profileDigest()),
                             "the constructor refuses a null harness");
                     var incomplete = GradedConfiguration.builder().harnessVersion(canonical.harnessVersion())
                             .model(canonical.model()).effort(canonical.effort()).tools(canonical.tools())
                             .roleClass(canonical.roleClass())
-                            .skillDigests(canonical.skillDigests());
+                            .skillDigests(canonical.skillDigests())
+                            .profileDigest(canonical.profileDigest());
                     var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                             "the builder refuses a missing harness");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                             "both refuse an absent harness with the same message");
+                },
+                () -> {
+                    var missingDigest = GradedConfiguration.builder().harness(canonical.harness())
+                            .harnessVersion(canonical.harnessVersion()).model(canonical.model())
+                            .effort(canonical.effort()).tools(canonical.tools())
+                            .roleClass(canonical.roleClass()).skillDigests(canonical.skillDigests());
+                    assertThrows(NullPointerException.class, missingDigest::build,
+                            "the builder refuses a missing profile digest");
                 });
     }
 }

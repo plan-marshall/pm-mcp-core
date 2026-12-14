@@ -328,8 +328,9 @@ final class SupervisorTestFixture {
                 "claude-sonnet-4", new EffortValue("high"), form, count, List.of(ROLE_SKILL), recycling, 60, null,
                 new RoleArtifact.Questions(0, 0), offTrack);
         var resolved = List.of(new RoleSkill(ROLE_SKILL, skills().resolve(ROLE_SKILL).orElseThrow().digest()));
+        // Contract: the profile digest's wire form, sha256: and 64 lower-case hexadecimal digits
         return new EffectiveRole(artifact, CLIENT, "claude-sonnet-4", new EffortValue("high"), resolved, "1.5",
-                null, new RoleArtifact.Questions(0, 0), offTrack, 400_000, 3);
+                null, new RoleArtifact.Questions(0, 0), offTrack, 400_000, 3, "sha256:" + "0".repeat(64));
     }
 
     /** @return the contract envelope of one fresh task */

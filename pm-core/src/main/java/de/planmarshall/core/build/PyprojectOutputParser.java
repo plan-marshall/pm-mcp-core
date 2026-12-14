@@ -46,6 +46,12 @@ import org.jspecify.annotations.Nullable;
  * stripped before test identity matching; and every pytest summary block of a multi-run log is summed rather than the
  * last one read. A filter that matched nothing is held as in the original: pytest's {@code no tests ran} summary
  * carries no count, so the port reports no count at all rather than a zero.
+ * <p>
+ * The parse also records the modules the log says it examined: the module label of every path a detected tool names (a
+ * mypy or ruff finding, a pytest failure, error or skip), the same derivation the skipped tests use (ADR {@code
+ * core-build/018}). A log whose tools name no path — a run of passing tests alone — records no module, so the population
+ * is {@link ExaminedPopulation.Unknown} (ADR {@code core-build/019}); a source-file inventory is not derivable from the
+ * log and is not faked.
  *
  * @since 0.1
  */
@@ -163,14 +169,20 @@ public class PyprojectOutputParser {
         String bounded = BuildLogText.boundLines(logText);
         List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
         var diagnostics = new ArrayList<Diagnostic>();
+        var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
         boolean successMarker = false;
         if (MYPY_DETECT.matcher(bounded).find()) {
             diagnostics.addAll(mypyDiagnostics(lines));
+            examined.addAll(mypyModules(lines));
         }
         if (RUFF_DETECT.matcher(bounded).find()) {
             diagnostics.addAll(ruffDiagnostics(lines));
+            examined.addAll(ruffModules(lines));
         }
+        // the population reads the short-summary paths independently of the diagnostics guard: a skip-only log names its
+        // module too, and its guard is the pattern itself (ADR core-build/019)
+        examined.addAll(pytestModules(lines));
         if (hasPytestOutput(lines)) {
             diagnostics.addAll(pytestDiagnostics(lines));
             testCounts = pytestTestCounts(lines).orElse(null);
@@ -182,7 +194,64 @@ public class PyprojectOutputParser {
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
-                .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines)).build();
+                .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines))
+                .examinedPopulation(ExaminedPopulation.of(examined)).build();
+    }
+
+    private static List<String> mypyModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher matcher = MYPY.matcher(line);
+            if (matcher.matches()) {
+                modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            }
+        }
+        return modules;
+    }
+
+    private static List<String> ruffModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            Matcher matcher = RUFF.matcher(line);
+            if (matcher.matches()) {
+                modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            }
+        }
+        return modules;
+    }
+
+    /**
+     * Reads the module label of every path the pytest short summary names: its failures, its errors and its skips, with
+     * the same derivation the skipped tests use (ADR {@code core-build/018}).
+     *
+     * @param lines the bounded log lines
+     * @return the module labels the summary named, in log order
+     */
+    private static List<String> pytestModules(List<String> lines) {
+        var modules = new ArrayList<String>();
+        for (String line : lines) {
+            pytestPath(line).ifPresent(modules::add);
+        }
+        return modules;
+    }
+
+    /**
+     * The module label of the path one pytest line names, or empty for a line that names none.
+     *
+     * @param line the line to inspect
+     * @return the module label, or empty
+     */
+    private static Optional<String> pytestPath(String line) {
+        ParsedError failed = parseFailedLine(line);
+        if (failed != null) {
+            return Optional.of(SkippedTest.moduleOf(failed.file()));
+        }
+        ParsedError error = parseErrorLine(line);
+        if (error != null) {
+            return Optional.of(SkippedTest.moduleOf(error.file()));
+        }
+        Matcher skipped = SKIPPED_TEST.matcher(line.strip());
+        return skipped.matches() ? Optional.of(SkippedTest.moduleOf(skipped.group(1))) : Optional.empty();
     }
 
     /**

@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-03",
-  "slug": "generated-builder-check-and-doubles",
+  "id": "PLAN-PV-13",
+  "slug": "git-facade-leftovers",
   "workstream": "WS-01",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 3
+  "seq": 13
 }

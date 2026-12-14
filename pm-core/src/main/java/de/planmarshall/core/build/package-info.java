@@ -43,6 +43,9 @@
  * {@link de.planmarshall.core.build.TestScopeDivergence} resolves the scoped module set, classifies an outcome pair and
  * detects a test selection that excluded a modified module's tests, and {@link
  * de.planmarshall.core.build.SkippedTest} records the tests that skipped themselves.
+ * {@link de.planmarshall.core.build.ExaminedPopulation} carries the modules a build log says it compiled and tested, and
+ * {@link de.planmarshall.core.build.PopulationCheck} decides whether they cover the modules of the plan's realized
+ * footprint.
  * {@link de.planmarshall.core.build.FailureFingerprint} and {@link
  * de.planmarshall.core.build.BaselineVerdictEngine} separate the base's failures from the plan's, fail-closed when the
  * base cannot be used.
