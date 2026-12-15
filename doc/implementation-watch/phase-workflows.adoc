@@ -905,18 +905,6 @@ refusal recurred as a suppressed finding in a later run (`phase-gates-011`), and
 suppressed after CI settled green (`phase-gates-010`; `plan-marshall` only, PM-MCP re-polls CI).
 Source:: plan-marshall defects process-compliance PLAN-08 § Deliverables (phase-gates-009), PLAN-11 D4.
 
-[#PM-WATCH-PHASE-33]
-=== PM-WATCH-PHASE-33: A disposition and its rationale agree
-
-Anchor:: link:../specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows § Normative Step Catalogue] (Unified Triage)
-Hazard:: A triage disposition `accepted` carried a resolution detail saying "false positive" (unverified, n=1).
-Guard:: The triage submission carries no free reason field to reconcile: the write seam refuses a disposition that
-contradicts the finding's own detail classification, never coerced from prose (`reply_text` is never read as a
-classification), and the server derives the `resolution` from the recorded evidence (test: a contradicting
-disposition is refused naming the finding; matched control: a consistent disposition is written).
-Fixture:: finding `e79ee5`: disposition `accepted`, detail "false positive".
-Source:: plan-marshall orchestrator-refactor epic Watches.
-
 [#PM-WATCH-PHASE-35]
 === PM-WATCH-PHASE-35: Run usage anchors and finalize blow-up fixtures
 

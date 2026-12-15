@@ -1,0 +1,61 @@
+= ADR 004: The Disposition Seam Derives the Resolution by the Specification's Table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The triage model submits only a disposition (`FIX`, `SUPPRESS`, `ACCEPT`); the server writes `resolution` from
+recorded evidence (Store Schemas § Server-Written Resolution). The closed suppression reasons carry record-side
+conditions (Closed Suppression Reason), a `FIX` reply is transmitted only once the finding resolves `fixed` (A `FIX`
+Reply Follows the Fix), and a disposition that contradicts the finding's recorded classification is refused at the
+write seam (Phase Workflows § Unified Triage; PM-WATCH-PHASE-33). The finding record has no `detail` member, so
+"the finding's own detail classification" is the recorded combination of `disposition`, `suppress_reason`, `evidence`
+and `scope_class`.
+
+== Decision
+
+* `DispositionSeam` in `de.planmarshall.core.findings` evaluates a stored `Finding` and a submitted `Disposition`
+  (`Submission`: disposition, suppress reason, evidence reference, reply text) and refuses with
+  `invalid_link_args` naming the finding when the submission contradicts the recorded `disposition`,
+  `suppress_reason`, `evidence.claim_refuted` or `resolution`, when a `SUPPRESS` has no reason, or when the reason's
+  evidence fails.
+* It derives `resolution` by the specification's table: `FIX` resolves `fixed` when the record is already fixed and
+  otherwise stays `pending`, and its reply is transmittable only when `fixed`; `ACCEPT` resolves
+  `taken_into_account` for scope class `out_of_footprint` and `accepted` otherwise; `SUPPRESS/claim_refuted` resolves
+  `rejected` for a resolvable job id of the plan executed at or after the finding was raised (its cited result is
+  required) and `suppressed` for a `file:line` or URL reference; `SUPPRESS/duplicate` resolves `suppressed` only when
+  the named finding exists, shares the `file_path` and the `line` or the `rule_id`, and is not itself a duplicate;
+  `rule_exception`, `generated_code` and `tool_limitation` resolve `suppressed` when their condition holds.
+* The evidence outside the record is behind ports on the seam: `JobRecordLookup` (executed-at instant and cited
+  result), `FindingLookup` (the ledger's current record), `RuleExceptionLookup` (delivered skills) and
+  `GeneratedCodeLookup` (git attributes at the raised head). Their adapters are owed to `plan-marshall-mcp`.
+* `evidence.class` remains the one-valued `none` (ADR 003); no second value is added for this seam.
+
+Rationale not recorded beyond the specification's table and conditions.
+
+== Alternatives Considered
+
+* Reading a contradiction from `reply_text`: rejected; prose is never read as a classification, the submission is
+  checked against the recorded fields only.
+* Letting the seam write the finding: rejected; it has no store dependency and returns the refusal or the derived
+  resolution, which the filing path applies.
+
+== Consequences
+
+* A refused disposition writes nothing and counts as the task's refused submission.
+* A `FIX` reply stays `not_sent / nothing_to_transmit` until the finding resolves `fixed`; the next re-attempt after
+  that transmits it.
+* The assembly must wire the four ports; `DispositionSeamTest` tests every rule and port over EasyMock doubles.
+
+== Source
+
+* Work package link:../../../../doc/plans/remediation-units.adoc[`remediation-units`], Task 6
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[Phase Workflows § Finalize Step Ordering Bands]

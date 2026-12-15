@@ -53,6 +53,15 @@ Located Finding Grounding): a model-filed finding (`self_review`, `security_audi
 is one ending; a file without a final newline still has its last line). The adapter over `GitOperations.readFile` with
 `commonDir` and the filing route are owed to `plan-marshall-mcp`; the seam is tested over the port with EasyMock.
 
+|link:{src}/DispositionSeam.java[`DispositionSeam`]
+|The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
+Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix): refuses with `invalid_link_args` naming
+the finding a disposition that contradicts the recorded classification or a `SUPPRESS` without its reason or evidence,
+derives the `resolution` by the specification's table and reports whether the reply is transmittable (a `FIX` reply
+only once the finding resolves `fixed`). Its four evidence ports (`JobRecordLookup`, `FindingLookup`,
+`RuleExceptionLookup`, `GeneratedCodeLookup`) have adapters owed to `plan-marshall-mcp`; the seam is tested over them
+with EasyMock (ADR 004).
+
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
 |The closed enumerations of the ledger record. Each constant carries its name on the wire (`wireName()`,
@@ -167,6 +176,10 @@ link:{test}/FindingGroundingTest.java[`FindingGroundingTest`]:: every case of th
 `CommitFileReader` port with EasyMock — an existing line, an absent path, a line beyond the last, a file without a
 final newline, a `security.ingress` on an absent path or beyond the last line, a file deleted in the working tree, a
 finding without `file_path`, a source outside the model sources and the LF line-count rule.
+link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
+contradiction refusal and matched control, `claim_refuted` with a job id and with a `file:line`, the `FIX` transmission
+gate, `SUPPRESS` without a reason, the `duplicate` preconditions, `rule_exception` and `generated_code` through their
+ports, `tool_limitation` and `ACCEPT`'s resolution by scope class.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.
@@ -194,5 +207,7 @@ dependency.
   link:../adr/core-findings/002-provider-neutrality-guard-with-one-exemption.adoc[ADR 002] the provider-neutrality
   guard and its one exemption,
   link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
-  the security and triage members and `evidence.class` stays `none`
+  the security and triage members and `evidence.class` stays `none`,
+  link:../adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR 004] the disposition seam derives
+  the resolution by the specification's table
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]

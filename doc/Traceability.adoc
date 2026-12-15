@@ -3902,14 +3902,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DigestSidecarTest.java[
 link:../pm-core/src/test/java/de/planmarshall/core/store/JsonlStoreFileTest.java[JsonlStoreFileTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java[EnrolmentCodecTest]
 
-Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict reading, and the finding record with its `format_version`; writing either store is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
+Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict
+reading; the finding ledger record `Finding` with its strict codec `FindingCodec`, the versioned ledger
+`FindingLedger`, the grounding seam `FindingGrounding` with its `CommitFileReader` port, and the disposition write
+seam `DispositionSeam`; writing `analysis.jsonl` is not implemented yet):
+link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
 link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResultCodec.java[AnalysisResultCodec],
-link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding]
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingCodec.java[FindingCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/CommitFileReader.java[CommitFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingGrounding.java[FindingGrounding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/DispositionSeam.java[DispositionSeam],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FindingLedger.java[FindingLedger]
 
-Verified by (the analysis result record and the finding record): link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
+Verified by (the analysis result record and the finding record, codec, ledger and seams):
+link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultCodecTest.java[AnalysisResultCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultSchemaTest.java[AnalysisResultSchemaTest],
-link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingTest.java[FindingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingGroundingTest.java[FindingGroundingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/DispositionSeamTest.java[DispositionSeamTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FindingLedgerTest.java[FindingLedgerTest]
 
 Implementation (the versioned records of the operator and question stores and the project store identity: one line of `waivers.jsonl`, of `waiver-consumptions.jsonl` and of `questions.jsonl`, the waiver request of a plan's status, and `store.json`, each in `format_version` 1, read strictly with every other version refused naming the file and a refused line naming its line, and written in one canonical form): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecord.java[WaiverRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecordCodec.java[WaiverRecordCodec],
@@ -3933,7 +3948,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaPar
 link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreIdentityCodecTest.java[ProjectStoreIdentityCodecTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_operator_and_question_stores[Scope Stores Developer Guide § Operator and Question Stores, the Project Store and the Project Resolution],
-link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
+link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-findings.adoc[Developer Guide § Findings], link:../pm-core/doc/developer/core-store.adoc#_the_findings_ledger[Developer Guide § The Findings Ledger], link:../pm-core/doc/adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR core-findings/003], link:../pm-core/doc/adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR core-findings/004], link:../pm-core/doc/adr/core-store/116-the-findings-ledger-reads-the-last-readable-line.adoc[ADR core-store/116], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
 
 Implementation (the derived facts store `derived-facts.json` of a project at `format_version` 1, read strictly over `StrictJson` with every other version refused naming the file, never as an empty store; the store reads and writes the document under its own lock and a read is a lock-free snapshot): link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFacts.java[DerivedFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactsCodec.java[DerivedFactsCodec],
