@@ -29,11 +29,12 @@ Build the in-repository share of the three compiled verbs of the `documentation`
 - PLAN-V2-61 D3 (`asciidoc.validate`'s parts): deliverable 3.
 - PLAN-V2-61 D4 (documentation): folded into deliverables 1 to 3 (R06); not a deliverable.
 - Package task 6 of `domain-extensions-and-architecture`; PM-WATCH-EXT-37 (a missing or silent `asciidoctor` is never a clean document) is covered by deliverable 3.
+- Leftover of PLAN-AR-07 (analysis of 2026-12-15, `landings/PLAN-AR-07.md`): deliverable 4 (L3-1 the narrowing removes a domain with deliverable evidence below the top score, and the tests that cannot fail and the false statement of L2). Its design choice is asked through handle-open before this plan is emitted.
 - Owed outside, stated in the guide and the landing message: see Standing Constraints.
 
 ## Deliverables
 
-Three deliverables, one commit per concern, in this order. Each re-reads its points at the head of `main` first and says in the progress note what it found.
+Four deliverables, one commit per concern, in this order; deliverable 4 is a leftover of PLAN-AR-07 placed here under R22 point 3 (operator 2026-12-13) because its files sit in the `core.domain` package and `core-domain.adoc` this plan extends, so a plan on the same location carries it. Each re-reads its points at the head of `main` first and says in the progress note what it found.
 
 1. **`asciidoc.verify-links` (compiled, line-based, no job; tests first, R10).** Reports four defect classes with the finding shape of the verb: an `xref:` or `<<id>>` whose target document does not exist or whose anchor is not defined there (explicit `[#id]`, `[[id]]`, and the section ids `asciidoctor` derives with its default prefix and separator `_`); a `link:`, `image::` or `include::` target that does not exist inside the project root (the path check goes through the existing `PathConfinement`, never a second check); an attribute reference `{name}` the document neither defines (`:name:`) nor receives as a built-in attribute. External `http` and `https` targets are never fetched. The shape of the verb's finding (a small value of the five members, or a mapping to `ContentViolation` or `Finding`) and the package of the verbs are decided in an ADR written with this deliverable.
    - Done when: each of the four defect classes is reported with file, line, severity and rule against its fixture; a clean document gives no finding (matched control); an external URL is never opened (a test with a target that would fail if fetched). Each fails at `820d9a5c` (no checker) with a failing run id.
@@ -45,6 +46,10 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
    - Persona: implementer
 3. **The parts of `asciidoc.validate`, and the documentation of the three verbs (tests first, R10).** The argument vector per file (`asciidoctor -v --failure-level=WARN -o /dev/null <file>`), started through the enrolled Ruby interpreter with its absolute path and SHA-256 digest and never through the shebang; the parser of the `stderr` forms `asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` into findings with rule `asciidoctor`, and the same form without `line <n>` into a finding without a line; a non-zero exit without a parsable line is `failed_unparsed`, never a pass; with `asciidoctor` or its interpreter not enrolled the outcome is `capability_missing` with a `detail` naming the enrolment command of the specification (`pm-operator project add` with the host tool `asciidoctor` and its Ruby interpreter), while the two compiled verbs still run. Documentation inside this deliverable (R06, R05): the guide section for the three verbs, the ADR of deliverable 1 and the closed finding shape, the condense of `01-four-axis-architecture.adoc` § Documentation Domain Verbs, the amendment or deletion of PM-WATCH-EXT-37 where covered, and the Traceability rows of PM-EXT-1.
    - Done when: each diagnostic form (`WARNING` and `ERROR`, with and without `line <n>`) yields the finding with file, line and severity; a non-zero exit without a parsable line is `failed_unparsed`; without the enrolment the outcome is `capability_missing` naming the command while `verify-links` and `format` still report on the same file; the vector starts with the enrolled interpreter; a clean document under an enrolled tool ends without findings (matched control, fed an empty `stderr` and exit 0 as fixture output, never a real `asciidoctor` run, so no test depends on the host). Each fails at `820d9a5c` with a failing run id.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **The narrowing keeps a domain a deliverable needs, and its clauses and its bounded read are pinned by tests that can fail (leftover of PLAN-AR-07, L3-1 and L2; tests first, R10)**
+   - Done when: (a) a narrowing of an over-provisioned detection whose deliverable paths are mixed (ten files of domain A and two of domain B, both domains detected over-provisioned and neither recorded nor always-on) keeps both domains, or the Javadoc of `DomainNarrowing.narrow`, ADR core-domain/005 and `core-domain.adoc` state that a domain with evidence below the top score is removed and why that cannot drop a domain a deliverable needs; today `DomainNarrowing.java:52-56` keeps a domain only when the deliverables' own detection offers it and `DomainDetector.java:83` offers only the top score plus the floor, so B is removed although two deliverable paths are B files; the design choice (keep every domain with deliverable evidence, or keep the top-only rule and say so) is an open operator question carried in the resume anchor and put through handle-open before this plan is emitted; a test with that fixture shows the chosen rule and a matched control with one domain of evidence; (b) the clause `!detected.overProvisioned() && hasEvidence(detected, domainId)` (`DomainNarrowing.java:56`) is pinned by a test that starts from a detection that is not over-provisioned and holds a domain with evidence outside the deliverables, and deleting the clause fails it (every narrowing test today starts from a zero-match or tied detection); (c) a test of the bounded read fails when `readNBytes(DescriptorReader.MAX_BYTES + 1)` at `DomainOverridesReader.java:129` is replaced by `readAllBytes()`, by feeding a stream that fails the test when more than `MAX_BYTES + 1` bytes are requested of it, and not only the length check at `:130`, which the replacement keeps green; (d) the sentence of the Javadoc of `DomainOverrides` (`:34-36`), of ADR core-domain/005 (`:54-58`) and of `core-domain.adoc` that says `isDisabled` is the one member the detector acts on names what `DomainDetector.java:100,102` also applies, the replacement detection globs and the floor (`alwaysOn`), and the `Decisions` row of `core-domain.adoc` (`:15-18`) lists ADR 005. Each code claim fails at the head of main with a failing run id.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -87,16 +92,21 @@ Three deliverables, one commit per concern, in this order. Each re-reads its poi
 - `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnosticsTest.java` (new)
 - `pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocationTest.java` (new)
-- `pm-core/doc/developer/core-domain.adoc` [append]
+- `pm-core/doc/developer/core-domain.adoc`
 - `pm-core/doc/adr/core-domain/NNN-the-documentation-verbs-and-their-finding-shape.adoc` (new; number at outline, R11)
 - `doc/specification/domain-extensions/01-four-axis-architecture.adoc`
 - `doc/implementation-watch/domain-extensions.adoc`
 - `doc/plans/domain-extensions-and-architecture.adoc`
 - `doc/Traceability.adoc` [append]
+- `pm-core/src/main/java/de/planmarshall/core/domain/DomainNarrowing.java`
+- `pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/domain/DomainOverridesReaderTest.java`
+- `pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc`
 
 Fixture documents live below `pm-core/src/test/resources/` and are written for the test (the outline lists each file when it creates it; R19 allows a new fixture file beside its test).
 
 Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/spi/validation/AsciiDocValidator.java`, `pm-workflow/src/main/java/de/planmarshall/workflow/primitive/` (no registration here), `doc/plans/README.adoc`, `pom.xml`.
+
 
 ## Dependencies and Sequencing
 
