@@ -15,9 +15,9 @@ The triage model submits only a disposition (`FIX`, `SUPPRESS`, `ACCEPT`); the s
 recorded evidence (Store Schemas § Server-Written Resolution). The closed suppression reasons carry record-side
 conditions (Closed Suppression Reason), a `FIX` reply is transmitted only once the finding resolves `fixed` (A `FIX`
 Reply Follows the Fix), and a disposition that contradicts the finding's recorded classification is refused at the
-write seam (Phase Workflows § Unified Triage; PM-WATCH-PHASE-33). The finding record has no `detail` member, so
-"the finding's own detail classification" is the recorded combination of `disposition`, `suppress_reason`, `evidence`
-and `scope_class`.
+write seam (Phase Workflows § Unified Triage; the deleted watch item `PM-WATCH-PHASE-33`). The finding record has no
+`detail` member, so "the finding's own detail classification" is the recorded combination of `disposition`,
+`suppress_reason`, `evidence` and `scope_class`.
 
 == Decision
 
@@ -28,14 +28,19 @@ and `scope_class`.
   evidence fails.
 * It derives `resolution` by the specification's table: `FIX` resolves `fixed` when the record is already fixed and
   otherwise stays `pending`, and its reply is transmittable only when `fixed`; `ACCEPT` resolves
-  `taken_into_account` for scope class `out_of_footprint` and `accepted` otherwise; `SUPPRESS/claim_refuted` resolves
-  `rejected` for a resolvable job id of the plan executed at or after the finding was raised (its cited result is
-  required) and `suppressed` for a `file:line` or URL reference; `SUPPRESS/duplicate` resolves `suppressed` only when
-  the named finding exists, shares the `file_path` and the `line` or the `rule_id`, and is not itself a duplicate;
-  `rule_exception`, `generated_code` and `tool_limitation` resolve `suppressed` when their condition holds.
-* The evidence outside the record is behind ports on the seam: `JobRecordLookup` (executed-at instant and cited
-  result), `FindingLookup` (the ledger's current record), `RuleExceptionLookup` (delivered skills) and
-  `GeneratedCodeLookup` (git attributes at the raised head). Their adapters are owed to `plan-marshall-mcp`.
+  `taken_into_account` for scope class `out_of_footprint` or for a cited standing decision the plan resolves, and
+  `accepted` otherwise (a cited standing decision that does not resolve is refused); `SUPPRESS/claim_refuted` resolves
+  `rejected` for a resolvable job id of the plan executed at or after the finding's `raised_at_head`, whose executed-at
+  instant and cited result the job port supplies (the result is required), and `suppressed` for a valid `file:line` or
+  URL reference (another string is refused); `SUPPRESS/duplicate` resolves `suppressed` only when the named finding
+  exists, shares the `file_path` and the `line` or the `rule_id`, is no duplicate of itself and is not itself a
+  duplicate; `rule_exception`, `generated_code` (with a `raised_at_head` and a `file_path`) and `tool_limitation`
+  resolve `suppressed` when their condition holds.
+* The evidence outside the record is behind five ports on the seam: `JobRecordLookup` (the job executed at or after
+  the raised head, its executed-at instant and cited result), `FindingLookup` (the ledger's current record),
+  `RuleExceptionLookup` (delivered skills), `GeneratedCodeLookup` (git attributes at the raised head) and
+  `StandingDecisionLookup` (an `amendments[]` entry or ADR id the plan resolves). Their adapters are owed to
+  `plan-marshall-mcp`.
 * `evidence.class` remains the one-valued `none` (ADR 003); no second value is added for this seam.
 
 Rationale not recorded beyond the specification's table and conditions.
@@ -52,7 +57,10 @@ Rationale not recorded beyond the specification's table and conditions.
 * A refused disposition writes nothing and counts as the task's refused submission.
 * A `FIX` reply stays `not_sent / nothing_to_transmit` until the finding resolves `fixed`; the next re-attempt after
   that transmits it.
-* The assembly must wire the four ports; `DispositionSeamTest` tests every rule and port over EasyMock doubles.
+* The assembly must wire the five ports; `DispositionSeamTest` covers the contradiction refusal and control, the
+  `claim_refuted` job, `file:line`, URL and malformed references, the `FIX` gate, the `SUPPRESS` reasons including
+  `duplicate`, `rule_exception` and `generated_code` (with and without a raised head), `tool_limitation`, and
+  `ACCEPT` by scope class and standing decision over EasyMock doubles.
 
 == Source
 

@@ -12,13 +12,10 @@ package de.planmarshall.core.store;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
@@ -40,10 +37,11 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * <p>
  * Every update is one short transaction on the machine-store lock: the document is read, the pure decision of
  * {@link ReviewBotWindows} is applied, and the document is written back only when it changed. A claim made while the
- * window is closed returns {@link Refused} with the reason, the holder and the seconds remaining, and writes nothing.
- * At or after {@code reset_at} a trigger is allowed and counted; when an allowed trigger closes a wait that an earlier
- * refused trigger opened, the store hands exactly one {@code review_bot_window} wait slice to the
- * {@link ReviewBotWaitSlices} port. A wait still open hands none.
+ * window is closed returns {@link Refused} with the reason, the holder and the seconds remaining, and records the
+ * open wait's start once. At or after {@code reset_at} a trigger is allowed and counted; when an allowed trigger
+ * closes a wait that an earlier refused trigger opened, the store hands exactly one {@code review_bot_window} wait
+ * slice to the {@link ReviewBotWaitSlices} port and clears the wait, so a reopen resumes the wait and no second slice
+ * is handed; a wait still open hands none.
  * <p>
  * Re-reading the same refusal (the same {@code answers_trigger_id}) never restarts the window, whether it is still
  * closed or already waited out. A new refusal of another trigger updates the window's claim, reset, owner and answered
@@ -62,8 +60,6 @@ public final class ReviewBotWindowStore {
     private final AtomicStoreFile storeFile;
     private final LockManager lockManager;
     private final ReviewBotWaitSlices waitSlices;
-    private final Map<WindowKey, Instant> openWaits = new HashMap<>();
-    private final Set<WindowKey> handedWaits = new HashSet<>();
 
     /**
      * @param document the windows of the store, keyed by organisation and bot kind
@@ -141,12 +137,11 @@ public final class ReviewBotWindowStore {
                     .resetAt(decision.resetAt())
                     .attempts(existing == null ? Map.of() : existing.attempts())
                     .answersTriggerId(triggerId)
+                    .waitStartedAt(null)
                     .build();
             var windows = new LinkedHashMap<>(before.windows());
             windows.put(key, window);
             storeFile.write(transaction, ReviewBotWindowCodec.write(new Document(windows)));
-            openWaits.remove(key);
-            handedWaits.remove(key);
             return decision;
         }
     }
@@ -177,29 +172,45 @@ public final class ReviewBotWindowStore {
             var window = before.windows().get(key);
             var decision = ReviewBotWindows.decideTrigger(window, attemptKey, rules, now);
             if (decision instanceof Refused) {
-                openWaits.putIfAbsent(key, now);
+                if (window != null && window.waitStartedAt() == null) {
+                    var waiting = copy(window).waitStartedAt(now).build();
+                    write(transaction, before, key, waiting);
+                }
                 return decision;
             }
             if (decision instanceof ReviewBotWindows.Allowed allowed) {
-                var slice = openedWait(key, window, now);
+                var waitedFrom = window == null ? null : window.waitStartedAt();
+                var slice = waitedFrom == null ? Optional.<PauseSlices.WaitSlice>empty()
+                        : Optional.of(ReviewBotWindows.waitSlice(waitedFrom, now));
                 var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
                         : window.attempts());
                 attempts.put(attemptKey, allowed.attempt());
-                var updated = Window.builder()
-                        .owner(window == null ? owner : window.owner())
+                var updated = (window == null
+                        ? Window.builder().owner(owner)
+                        : copy(window))
                         .claimedAt(window == null ? now : window.claimedAt())
                         .resetAt(window == null ? now : window.resetAt())
                         .attempts(attempts)
-                        .answersTriggerId(window == null ? null : window.answersTriggerId())
+                        .waitStartedAt(null)
                         .build();
-                var windows = new LinkedHashMap<>(before.windows());
-                windows.put(key, updated);
-                storeFile.write(transaction, ReviewBotWindowCodec.write(new Document(windows)));
+                write(transaction, before, key, updated);
                 slice.ifPresent(waitSlices::hand);
                 return decision;
             }
             return decision;
         }
+    }
+
+    private static Window.WindowBuilder copy(Window window) {
+        return Window.builder().owner(window.owner()).claimedAt(window.claimedAt()).resetAt(window.resetAt())
+                .attempts(window.attempts()).answersTriggerId(window.answersTriggerId())
+                .waitStartedAt(window.waitStartedAt());
+    }
+
+    private void write(LockTransaction transaction, Document before, WindowKey key, Window window) {
+        var windows = new LinkedHashMap<>(before.windows());
+        windows.put(key, window);
+        storeFile.write(transaction, ReviewBotWindowCodec.write(new Document(windows)));
     }
 
     /**
@@ -211,19 +222,6 @@ public final class ReviewBotWindowStore {
      */
     public Document snapshot() {
         return StoreSnapshot.read(storeFile.store()).content().map(this::decode).orElseGet(Document::empty);
-    }
-
-    private Optional<PauseSlices.WaitSlice> openedWait(WindowKey key, Window window, Instant now) {
-        var opened = openWaits.remove(key);
-        if (opened != null) {
-            return handedWaits.add(key) ? Optional.of(ReviewBotWindows.waitSlice(opened, now))
-                    : Optional.empty();
-        }
-        if (window != null && window.answersTriggerId() != null && !now.isBefore(window.resetAt())
-                && handedWaits.add(key)) {
-            return Optional.of(ReviewBotWindows.waitSlice(window.claimedAt(), now));
-        }
-        return Optional.empty();
     }
 
     private Document read(LockTransaction transaction) {

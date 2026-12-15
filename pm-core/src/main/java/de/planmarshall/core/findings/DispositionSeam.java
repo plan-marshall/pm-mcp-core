@@ -25,10 +25,11 @@ import org.jspecify.annotations.Nullable;
  * (a {@code FIX} reply only once the finding resolves {@code fixed}).
  * <p>
  * The rules that need evidence outside the record are ports whose adapters belong to the assembly: the job records
- * (the executed-at instant and cited result of a {@code claim_refuted} job id), the findings ledger (the named finding
- * of a {@code duplicate}), the delivered skills (a {@code rule_exception}) and the git attributes at the finding's
- * raised head (a {@code generated_code}). A refusal carries the code {@code invalid_link_args} and names the finding
- * and the cause; it writes nothing.
+ * (a job of the plan executed at or after the raised head, its executed-at instant and cited result, for a
+ * {@code claim_refuted} job id), the findings ledger (the named finding of a {@code duplicate}), the delivered skills
+ * (a {@code rule_exception}), the git attributes at the finding's raised head (a {@code generated_code}) and the
+ * plan's standing decisions (a cited {@code amendments[]} entry or ADR id of an {@code ACCEPT}). A refusal carries the
+ * code {@code invalid_link_args} and names the finding and the cause; it writes nothing.
  *
  * @since 0.1
  */
@@ -40,6 +41,12 @@ public class DispositionSeam {
 
     /** The job-id grammar of a plan job record ({@code ^[bcglpv]-[0-9a-f]{16}$}). */
     private static final Pattern JOB_ID = Pattern.compile("^[bcglpv]-[0-9a-f]{16}$");
+
+    /** The file:line reference grammar of a suppression evidence ref. */
+    private static final Pattern FILE_LINE = Pattern.compile("^[^\\s]+:[1-9][0-9]*$");
+
+    /** The URL reference grammar of a suppression evidence ref. */
+    private static final Pattern URL = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*://[^\\s]+$");
 
     /**
      * One job resolved for a {@code claim_refuted} reference.
@@ -63,10 +70,14 @@ public class DispositionSeam {
     public interface JobRecordLookup {
 
         /**
-         * @param jobId a job id
-         * @return the job; empty when the plan holds no such job
+         * Resolves a job of the plan executed at or after the given raised head. The adapter resolves that ordering
+         * over the job records; the seam checks the resolved job's cited result.
+         *
+         * @param jobId        a job id
+         * @param raisedAtHead the commit the finding was raised at
+         * @return the job; empty when the plan holds no such job executed at or after that head
          */
-        Optional<JobExecution> resolveJob(String jobId);
+        Optional<JobExecution> resolveJob(String jobId, String raisedAtHead);
     }
 
     /** Reads the current record of a finding from the plan's findings ledger. */
@@ -104,17 +115,30 @@ public class DispositionSeam {
         boolean isGenerated(String commitSha, String filePath);
     }
 
+    /** Resolves whether a triage's evidence reference cites a standing decision of the plan. */
+    @FunctionalInterface
+    public interface StandingDecisionLookup {
+
+        /**
+         * @param finding     the finding
+         * @param evidenceRef the cited {@code amendments[]} entry or ADR id
+         * @return whether the plan resolves that standing decision
+         */
+        boolean cites(Finding finding, String evidenceRef);
+    }
+
     /**
      * The ports a {@link DispositionSeam} evaluation reads outside the stored finding.
      *
-     * @param jobRecords   the job records of the plan
-     * @param findings     the findings ledger of the plan
-     * @param ruleExceptions the delivered-skills rule check
-     * @param generatedCode the git-attributes check
+     * @param jobRecords        the job records of the plan
+     * @param findings          the findings ledger of the plan
+     * @param ruleExceptions    the delivered-skills rule check
+     * @param generatedCode     the git-attributes check
+     * @param standingDecisions the plan's standing-decision lookup
      */
     @Builder
     public record Ports(JobRecordLookup jobRecords, FindingLookup findings, RuleExceptionLookup ruleExceptions,
-    GeneratedCodeLookup generatedCode) {
+    GeneratedCodeLookup generatedCode, StandingDecisionLookup standingDecisions) {
 
         /**
          * @throws NullPointerException if a port is {@code null}
@@ -124,6 +148,7 @@ public class DispositionSeam {
             Objects.requireNonNull(findings, "findings");
             Objects.requireNonNull(ruleExceptions, "ruleExceptions");
             Objects.requireNonNull(generatedCode, "generatedCode");
+            Objects.requireNonNull(standingDecisions, "standingDecisions");
         }
     }
 
@@ -200,7 +225,7 @@ public class DispositionSeam {
         }
         return switch (submission.disposition()) {
             case FIX -> fix(finding);
-            case ACCEPT -> accept(finding);
+            case ACCEPT -> accept(finding, submission, ports);
             case SUPPRESS -> suppress(finding, submission, ports);
         };
     }
@@ -234,10 +259,18 @@ public class DispositionSeam {
         return new Accepted(Resolution.PENDING, false);
     }
 
-    private static Outcome accept(Finding finding) {
-        var resolution = finding.scopeClass() == ScopeClass.OUT_OF_FOOTPRINT
-                ? Resolution.TAKEN_INTO_ACCOUNT : Resolution.ACCEPTED;
-        return new Accepted(resolution, true);
+    private static Outcome accept(Finding finding, Submission submission, Ports ports) {
+        if (finding.scopeClass() == ScopeClass.OUT_OF_FOOTPRINT) {
+            return new Accepted(Resolution.TAKEN_INTO_ACCOUNT, true);
+        }
+        if (!blank(submission.evidenceRef())) {
+            if (!ports.standingDecisions().cites(finding, submission.evidenceRef())) {
+                return new Refused(refusal(finding,
+                        "the standing decision '%s' does not resolve".formatted(submission.evidenceRef())));
+            }
+            return new Accepted(Resolution.TAKEN_INTO_ACCOUNT, true);
+        }
+        return new Accepted(Resolution.ACCEPTED, true);
     }
 
     private static Outcome suppress(Finding finding, Submission submission, Ports ports) {
@@ -258,16 +291,19 @@ public class DispositionSeam {
         if (blank(ref)) {
             return new Refused(refusal(finding, "claim_refuted requires an evidence reference"));
         }
-        if (!JOB_ID.matcher(ref).matches()) {
+        if (FILE_LINE.matcher(ref).matches() || URL.matcher(ref).matches()) {
             return new Accepted(Resolution.SUPPRESSED, true);
         }
-        var job = ports.jobRecords().resolveJob(ref);
+        if (!JOB_ID.matcher(ref).matches()) {
+            return new Refused(refusal(finding,
+                    "claim_refuted evidence '%s' is neither a job id nor a file:line or URL".formatted(ref)));
+        }
+        if (finding.raisedAtHead() == null) {
+            return new Refused(refusal(finding, "claim_refuted requires a raised_at_head"));
+        }
+        var job = ports.jobRecords().resolveJob(ref, finding.raisedAtHead());
         if (job.isEmpty()) {
             return new Refused(refusal(finding, "the job '%s' does not resolve in the plan".formatted(ref)));
-        }
-        if (job.get().executedAt().isBefore(finding.createdAt())) {
-            return new Refused(refusal(finding,
-                    "the job '%s' executed before the finding was raised".formatted(ref)));
         }
         if (blank(job.get().result())) {
             return new Refused(refusal(finding, "the job '%s' cites no result".formatted(ref)));
@@ -319,6 +355,9 @@ public class DispositionSeam {
         var path = finding.filePath();
         if (blank(path)) {
             return new Refused(refusal(finding, "generated_code requires a file_path"));
+        }
+        if (finding.raisedAtHead() == null) {
+            return new Refused(refusal(finding, "generated_code requires a raised_at_head"));
         }
         if (!ports.generatedCode().isGenerated(finding.raisedAtHead(), path)) {
             return new Refused(refusal(finding, "the path '%s' is not generated or untracked".formatted(path)));

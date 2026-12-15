@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -44,10 +45,12 @@ import de.planmarshall.core.findings.Finding.Security;
  * Record).
  * <p>
  * The writer produces one JSON object, UTF-8 encoded, with every member of the schema {@code FindingRecord} present and
- * in schema order; an absent value is written as a JSON {@code null}. The reader accepts exactly one shape and never
- * tolerates another: only the declared members, each at most once, the members the schema requires, each with its one
- * JSON type, every enumeration's declared wire names, the canonical spelling of an instant, and the schema's rules
- * enforced by hand. Whatever does not parse is refused as an {@link IllegalArgumentException} naming what is wrong.
+ * in schema order; an absent value is written as a JSON {@code null}. The reader accepts one JSON object and nothing
+ * else: only the declared members, each at most once, the members the schema requires, each with its one JSON type,
+ * every enumeration's declared wire names, an RFC 3339 instant with an offset (normalized to an {@link Instant}) and the
+ * schema's rules enforced by hand; the optional schema defaults {@code transmit_outcome}, {@code resolve_state} and
+ * {@code evidence.claim_refuted} apply when absent. Whatever does not parse is refused as an
+ * {@link IllegalArgumentException} naming what is wrong.
  * <p>
  * No schema validator is consulted at run time: this class is the strict codec, and the test-scope schema check pins it
  * to {@code finding-record.schema.json}.
@@ -329,6 +332,12 @@ public class FindingCodec {
         if (formatVersion != Finding.FORMAT_VERSION) {
             throw refused("'format_version' must be %d, not %s".formatted(Finding.FORMAT_VERSION, formatVersion));
         }
+        if (transmitOutcome == null) {
+            transmitOutcome = TransmitOutcome.PENDING;
+        }
+        if (resolveState == null) {
+            resolveState = ResolveState.NOT_APPLICABLE;
+        }
         try {
             return new Finding(formatVersion, findingId, source, provider, ciFailure, phase, queueTaskId, batchId,
                     screen, requirementRefs, severity, submittedSeverity, security, blocking, status, ruleId, domain,
@@ -383,9 +392,6 @@ public class FindingCodec {
     }
 
     private static List<Screen.Span> readSpans(JsonParser parser, String name) throws IOException {
-        if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return List.of();
-        }
         requireArray(parser, name);
         var spans = new ArrayList<Screen.Span>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
@@ -832,15 +838,10 @@ public class FindingCodec {
     private static Instant instant(JsonParser parser, String field) throws IOException {
         var text = string(parser, field);
         try {
-            var instant = Instant.parse(text);
-            if (instant.toString().equals(text)) {
-                return instant;
-            }
+            return OffsetDateTime.parse(text).toInstant();
         } catch (DateTimeException e) {
             throw refused("'%s' is not an instant: %s".formatted(field, text), e);
         }
-        throw refused("'%s' is not in the one shape of an instant (RFC 3339, UTC, suffix Z): %s".formatted(field,
-                text));
     }
 
     private static Optional<Instant> nullableInstant(JsonParser parser, String field) throws IOException {

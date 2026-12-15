@@ -2603,10 +2603,11 @@ bytes.
 `ReviewBotWindowStore` owns the machine lease store `state/review-bot-windows.json` under
 `locks/review-bot.lock` (Store Schemas § Machine Lease Stores; Timeouts &amp; Budgets § Review-Bot Rate Windows).
 The document is `{"format_version": 1, "windows": {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at",
-"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id"}}}`; `ReviewBotWindowCodec` is its
-strict codec, `format_version` 1, and no schema file is added because the other machine lease stores carry none.
-Every update is one short transaction on the machine-store lock and writes only a changed document; a read is the
-lock-free `snapshot()`.
+"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id", "wait_started_at"}}}`; `ReviewBotWindowCodec`
+is its strict codec, `format_version` 1, and no schema file is added because the other machine lease stores carry
+none. `wait_started_at` is the persisted start of an open wait (null when no wait is open), so a reopened store
+resumes the wait and hands its slice once. Every update is one short transaction on the machine-store lock and writes
+only a changed document; a read is the lock-free `snapshot()`.
 
 `ReviewBotWindows` holds the pure decisions beside the store. `resetAt(claimedAt, rules, eta)` derives `reset_at` as
 the published parsed ETA, else `claimed_at + rate_interval_seconds`, else `claimed_at` plus the compiled floor, which
@@ -2617,13 +2618,15 @@ closed window with the reason, holder and seconds remaining, allows at `reset_at
 `BotRules` value carries the registry fields; the registry reader is `PLAN-CL-54`'s.
 
 `recordRefusal` opens or updates a window, preserving its attempt counters; a re-read of the same `answers_trigger_id`
-changes nothing, so a waited-out window is never restarted. `requestTrigger` counts an allowed trigger's attempt and,
-when it closes a wait that a refused trigger opened, hands exactly one `review_bot_window` wait slice
-(`PauseSlices.WaitSlice`, deliberate) to the `core.spi` port `ReviewBotWaitSlices`; an open wait hands none. The
-adapter of that port onto `PLAN-CL-23` deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The
-decisions are link:../adr/core-store/117-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 117] and, for the
-floor constant, link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR
-`core-config` 012].
+changes nothing, so a waited-out window is never restarted. `requestTrigger` counts an allowed trigger's attempt; a
+refused trigger inside the closed window records `wait_started_at` once, and when a later allowed trigger closes that
+open wait the store hands exactly one `review_bot_window` wait slice (`PauseSlices.WaitSlice`, deliberate) to the
+`core.spi` port `ReviewBotWaitSlices`; an open wait hands none. The persisted `wait_started_at` keeps the original
+start across a reopen and the cleared value prevents a second hand-over. The adapter of that port onto `PLAN-CL-23`
+deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The decisions are
+link:../adr/core-store/117-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 117] and, for the floor constant,
+link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR `core-config`
+012]. The re-review completion allowance and timeout are not built here.
 
 Tests: `ReviewBotWindowsTest` (the ETA precedence, the interval and floor fallback, the unparsed-ETA marker, the
 closed-window refusal and reset-time allow, the attempt ceiling per pull request, `auto_on_push`, the wait slice, the

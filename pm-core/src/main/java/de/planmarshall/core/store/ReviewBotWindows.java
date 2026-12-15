@@ -264,10 +264,12 @@ public class ReviewBotWindows {
      * @param attempts         the attempt counters keyed by {@code (repository, pr_number, bot_kind)}
      * @param answersTriggerId the trigger id the refusal answered; {@code null} for a window created only by an
      *                         allowed trigger's attempt counter
+     * @param waitStartedAt    the start instant of an open wait opened by a trigger refused inside the closed window;
+     *                         {@code null} when no wait is open
      */
     @Builder
     public record Window(String owner, Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts,
-    @Nullable String answersTriggerId) {
+    @Nullable String answersTriggerId, @Nullable Instant waitStartedAt) {
 
         /**
          * @throws NullPointerException     if owner, claimedAt, resetAt or attempts is {@code null}

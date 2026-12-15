@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.findings.Finding.Screen;
+import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -65,6 +68,11 @@ class FindingCodecTest {
     private static Map<?, ?> schemaProperties() {
         var schemaMap = SchemaResource.load(SCHEMA_PATH);
         return SchemaResource.object(schemaMap.get("properties"));
+    }
+
+    private static List<String> schemaRequired() {
+        var schemaMap = SchemaResource.load(SCHEMA_PATH);
+        return SchemaResource.array(schemaMap.get("required")).stream().map(String::valueOf).toList();
     }
 
     private static List<String> topLevelMembers(byte[] json) throws IOException {
@@ -103,8 +111,8 @@ class FindingCodecTest {
         assertAll(
                 () -> assertEquals(FindingCodec.MEMBERS, expected,
                         "the codec member list matches the schema properties in order"),
-                () -> assertTrue(FindingCodec.MEMBERS.containsAll(FindingCodec.REQUIRED),
-                        "the codec requires only declared members"));
+                () -> assertEquals(schemaRequired(), FindingCodec.REQUIRED,
+                        "the codec required list matches the schema required members"));
     }
 
     @Test
@@ -123,6 +131,8 @@ class FindingCodecTest {
     static List<Arguments> schemaRefusedDocuments() {
         var finding = CoreGenerators.findings().next();
         var document = new String(FindingCodec.write(finding), UTF_8);
+        var clean = finding.toBuilder().screen(new Screen(Screen.Verdict.CLEAN, false, List.of())).build();
+        var cleanDocument = new String(FindingCodec.write(clean), UTF_8);
         List<Arguments> variants = new ArrayList<>();
         variants.add(Arguments.of("unknown member",
                 document.substring(0, document.length() - 1) + ",\"extra\":1}"));
@@ -139,6 +149,8 @@ class FindingCodecTest {
                 document.replace("\"line\":" + finding.line(), "\"line\":0")));
         variants.add(Arguments.of("security on another source",
                 document.replace("\"source\":\"security_audit\"", "\"source\":\"qgate\"")));
+        variants.add(Arguments.of("null screen spans",
+                cleanDocument.replace("\"spans\":[]", "\"spans\":null")));
         return variants;
     }
 
@@ -167,7 +179,33 @@ class FindingCodecTest {
                         () -> FindingCodec.read((document + "{}").getBytes(UTF_8)),
                         "content after the object is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> FindingCodec.read("{".getBytes(UTF_8)), "malformed JSON is refused"));
+                        () -> FindingCodec.read("{".getBytes(UTF_8)), "malformed JSON is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(document.replace("202", "not2").getBytes(UTF_8)),
+                        "a malformed instant is refused by the codec"));
+    }
+
+    @Test
+    @DisplayName("schema defaults and offset instants are accepted by the codec")
+    void schemaDefaultsAndOffsetInstantsAreAccepted() {
+        var finding = CoreGenerators.findings().next();
+        var document = new String(FindingCodec.write(finding), UTF_8);
+        var withoutDefaults = document
+                .replace("\"transmit_outcome\":\"" + finding.transmitOutcome().wireName() + "\",", "")
+                .replace("\"resolve_state\":\"" + finding.resolveState().wireName() + "\",", "");
+        var offset = finding.createdAt().atOffset(ZoneOffset.ofHours(2)).toString();
+        var withOffset = document.replace(finding.createdAt().toString(), offset);
+        var expectedDefaults = finding.toBuilder().resolveState(ResolveState.NOT_APPLICABLE).build();
+
+        assertAll(
+                () -> assertEquals(List.of(), violations(schema, withoutDefaults),
+                        "the schema accepts omitted defaults"),
+                () -> assertEquals(expectedDefaults, FindingCodec.read(withoutDefaults.getBytes(UTF_8)),
+                        "the codec reads omitted defaults with the schema defaults"),
+                () -> assertEquals(List.of(), violations(schema, withOffset),
+                        "the schema accepts an offset instant"),
+                () -> assertEquals(finding, FindingCodec.read(withOffset.getBytes(UTF_8)),
+                        "the codec reads an offset instant as the same instant"));
     }
 
     @Test

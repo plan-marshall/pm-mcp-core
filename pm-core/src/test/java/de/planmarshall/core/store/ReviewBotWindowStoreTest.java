@@ -175,10 +175,7 @@ class ReviewBotWindowStoreTest {
     @Test
     @DisplayName("re-reading the same refusal never restarts a window already waited out")
     void sameRefusalDoesNotRestartAWaitedOutWindow() {
-        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(EasyMock.anyObject(WaitSlice.class));
-        expectLastCall().times(1);
-        replay(port);
+        var port = silentPort();
         var store = store(port);
         store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
         store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60));
@@ -209,6 +206,33 @@ class ReviewBotWindowStoreTest {
                 () -> assertEquals(NOW.plusSeconds(30), window.resetAt(), "the new refusal sets the reset instant"),
                 () -> assertEquals("trigger-2", window.answersTriggerId(), "the answered trigger is updated"),
                 () -> assertEquals(1, window.attempts().get(ATTEMPT), "the attempt counter survives the refusal"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a closed and reopened store hands the open wait slice once with its original start")
+    void reopenedStoreHandsTheOpenWaitOnce() {
+        Capture<WaitSlice> captured = newCapture();
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(capture(captured));
+        expectLastCall().times(1);
+        replay(port);
+        var first = store(port);
+        first.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+        assertInstanceOf(Refused.class,
+                first.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(10)),
+                "the wait opens on the refused trigger");
+        var reopened = store(port);
+        assertInstanceOf(Allowed.class,
+                reopened.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60)),
+                "the reopened store allows at reset_at");
+        assertInstanceOf(Allowed.class,
+                reopened.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(70)),
+                "a later trigger hands no second slice");
+
+        assertAll(
+                () -> assertEquals(new WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 50_000,
+                        NOW.plusSeconds(10)), captured.getValue(), "the wait keeps its original start"),
                 () -> verify(port));
     }
 
@@ -278,10 +302,7 @@ class ReviewBotWindowStoreTest {
     @Test
     @DisplayName("the codec round-trips the document and refuses an undeclared member")
     void codecIsStrict() {
-        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(EasyMock.anyObject(WaitSlice.class));
-        expectLastCall().times(1);
-        replay(port);
+        var port = silentPort();
         var store = store(port);
         store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
         store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(61));

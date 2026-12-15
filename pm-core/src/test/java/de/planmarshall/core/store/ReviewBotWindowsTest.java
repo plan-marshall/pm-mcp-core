@@ -17,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -182,12 +184,27 @@ class ReviewBotWindowsTest {
                 Path.of("src/main/java/de/planmarshall/core/store/ReviewBotWindows.java"),
                 Path.of("src/main/java/de/planmarshall/core/store/ReviewBotWindowStore.java"),
                 Path.of("src/main/java/de/planmarshall/core/store/ReviewBotWindowCodec.java"));
+        var floorLiteral = Pattern.compile("(?i)3[_,]?600");
         for (var source : sources) {
             var text = Files.readString(source);
-            assertFalse(text.contains("3600"), source + " should not hold its own 3600 copy");
+            assertFalse(floorLiteral.matcher(text).find(), source + " should not hold its own floor copy");
         }
+        var declaration = Pattern.compile("REVIEW_RATE_WINDOW_FLOOR_SECONDS\\s*=");
+        long declarations;
+        try (var paths = Files.walk(Path.of(".."), 12)) {
+            declarations = paths.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> path.toString().contains("/src/main/"))
+                    .filter(path -> {
+                        try {
+                            return declaration.matcher(Files.readString(path)).find();
+                        } catch (IOException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    }).count();
+        }
+        assertEquals(1L, declarations, "Only CompiledDefaults declares the floor constant");
         assertEquals(CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS, ReviewBotWindows.compiledFloorSeconds(),
-                "the floor is read from CompiledDefaults");
+                "The floor is read from CompiledDefaults");
     }
 
     @Test

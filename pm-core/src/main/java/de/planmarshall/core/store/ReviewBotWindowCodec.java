@@ -63,6 +63,7 @@ public class ReviewBotWindowCodec {
     private static final String FIELD_RESET_AT = "reset_at";
     private static final String FIELD_ATTEMPTS = "attempts";
     private static final String FIELD_ANSWERS_TRIGGER_ID = "answers_trigger_id";
+    private static final String FIELD_WAIT_STARTED_AT = "wait_started_at";
 
     /**
      * @param document the document to write
@@ -119,6 +120,11 @@ public class ReviewBotWindowCodec {
         } else {
             generator.writeStringField(FIELD_ANSWERS_TRIGGER_ID, window.answersTriggerId());
         }
+        if (window.waitStartedAt() == null) {
+            generator.writeNullField(FIELD_WAIT_STARTED_AT);
+        } else {
+            writeInstant(generator, FIELD_WAIT_STARTED_AT, window.waitStartedAt());
+        }
         generator.writeEndObject();
     }
 
@@ -158,6 +164,7 @@ public class ReviewBotWindowCodec {
         @Nullable Instant resetAt = null;
         Map<AttemptKey, Integer> attempts = null;
         @Nullable String answersTriggerId = null;
+        @Nullable Instant waitStartedAt = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -167,14 +174,15 @@ public class ReviewBotWindowCodec {
                 case FIELD_RESET_AT -> resetAt = instant(parser, field);
                 case FIELD_ATTEMPTS -> attempts = readAttempts(parser);
                 case FIELD_ANSWERS_TRIGGER_ID -> answersTriggerId = nullableString(parser, field).orElse(null);
+                case FIELD_WAIT_STARTED_AT -> waitStartedAt = StrictJson.nullableInstant(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, name, FIELD_OWNER, FIELD_CLAIMED_AT, FIELD_RESET_AT, FIELD_ATTEMPTS,
-                FIELD_ANSWERS_TRIGGER_ID);
+                FIELD_ANSWERS_TRIGGER_ID, FIELD_WAIT_STARTED_AT);
         try {
             return Window.builder().owner(owner).claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
-                    .answersTriggerId(answersTriggerId).build();
+                    .answersTriggerId(answersTriggerId).waitStartedAt(waitStartedAt).build();
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
