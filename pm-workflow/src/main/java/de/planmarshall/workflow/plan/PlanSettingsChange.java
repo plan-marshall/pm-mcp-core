@@ -262,7 +262,7 @@ public class PlanSettingsChange {
                     request.previous(), request.verificationSteps(), request.finalizeSteps());
             return switch (composer.compose(requestWithValues)) {
                 case CompositionResult.Composed composed ->
-                        new Composed.Version(composed.instance().version());
+                    new Composed.Version(composed.instance().version());
                 case CompositionResult.Refused refused -> refusal(refused);
             };
         }

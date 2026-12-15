@@ -32,7 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.jspecify.annotations.Nullable;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,6 +53,7 @@ import de.planmarshall.workflow.plan.PlanSettingsChange.InstanceComposition;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Refusal;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Result;
 import de.planmarshall.workflow.task.TestLocks;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A change of a plan's own settings (PM-WF-25; Store Schemas § Plan Overrides): the validation of the values, the
