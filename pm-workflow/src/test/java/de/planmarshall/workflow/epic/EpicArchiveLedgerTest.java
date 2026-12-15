@@ -206,7 +206,7 @@ class EpicArchiveLedgerTest {
 
             assertAll("the resumed run",
                     () -> assertInstanceOf(EpicArchiveLedger.Archived.class, resumed,
-                            "the next run finishes the move with the persisted archive date"),
+                            "the next run resumes with the persisted date"),
                     () -> assertFalse(Files.exists(active), "the active directory is gone"),
                     () -> assertTrue(Files.exists(archived.resolve("epic.json")),
                             "the archived ledger holds the header"));
@@ -262,7 +262,7 @@ class EpicArchiveLedgerTest {
 
         @Test
         @DisplayName("a pre-populated archive target refuses the archive and leaves both trees")
-        void prePopulatedTargetRefuses() throws IOException {
+        void prePopulatedTargetRefuses() throws Exception {
             Files.createDirectories(archived);
             Files.writeString(archived.resolve("marker.txt"), "existing archive");
             var resolver = resolver(1, 1, 0);

@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -171,7 +172,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("refuses a terminal and a released epic and offers the active one")
-        void refusesEndedEpics() throws IOException {
+        void refusesEndedEpics() throws Exception {
             var check = new EpicArchiveCheck();
             var register = newRegister();
             var terminal = check.check(Request.builder().header(header(Lifecycle.TERMINAL,
@@ -199,7 +200,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("a passing control answers through with its carried lists")
-        void passingControl() throws IOException {
+        void passingControl() throws Exception {
             var register = newRegister();
             var kept = keep(register, open(register, Register.FINDINGS));
             var watch = open(register, Register.WATCHES);
@@ -218,7 +219,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("a running, pausing or paused plan holds it")
-        void runningPlanHolds() throws IOException {
+        void runningPlanHolds() throws Exception {
             var register = newRegister();
             for (var status : List.of(EpicQueueRow.Status.RUNNING, EpicQueueRow.Status.PAUSING,
                     EpicQueueRow.Status.PAUSED)) {
@@ -228,14 +229,14 @@ class EpicArchiveCheckTest {
                 var result = notThrough(request);
                 assertTrue(result.open().stream().anyMatch(item ->
                                 EpicArchiveCheck.PLAN_RUNNING.equals(item.condition())
-                                        && item.detail().equals("plan-live")),
+                                        && "plan-live".equals(item.detail())),
                         "a live plan holds the archive with plan_running for " + status.wireName());
             }
         }
 
         @Test
         @DisplayName("a row not shipped or ended holds it")
-        void liveRowHolds() throws IOException {
+        void liveRowHolds() throws Exception {
             var request = Request.builder().header(activeCompleted())
                     .rows(List.of(row("plan-staged", EpicQueueRow.Status.STAGED, AT))).register(newRegister())
                     .ledgerLanded(true).build();
@@ -250,7 +251,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("an open finding holds it and is not carried")
-        void openFindingHolds() throws IOException {
+        void openFindingHolds() throws Exception {
             var register = newRegister();
             var open = open(register, Register.FINDINGS);
             var kept = keep(register, open(register, Register.FINDINGS));
@@ -270,7 +271,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("an unlanded ledger holds it")
-        void unlandedLedgerHolds() throws IOException {
+        void unlandedLedgerHolds() throws Exception {
             var request = Request.builder().header(activeCompleted()).rows(endedRows())
                     .register(newRegister()).ledgerLanded(false).build();
 
@@ -278,13 +279,13 @@ class EpicArchiveCheckTest {
 
             assertTrue(result.open().stream().anyMatch(item ->
                             EpicArchiveCheck.LEDGER_UNLANDED.equals(item.condition())
-                                    && item.detail().equals("ledger")),
+                                    && "ledger".equals(item.detail())),
                     "the unlanded ledger holds the archive");
         }
 
         @Test
         @DisplayName("a missing completion review or a continue verdict holds it")
-        void completionReviewHolds() throws IOException {
+        void completionReviewHolds() throws Exception {
             var register = newRegister();
             var missing = Request.builder().header(header(Lifecycle.ACTIVE, null)).rows(endedRows())
                     .register(register).ledgerLanded(true).build();
@@ -303,7 +304,7 @@ class EpicArchiveCheckTest {
 
         @Test
         @DisplayName("each open item names the condition and the thing leading to it")
-        void openItemNamesWhatIsOpen() throws IOException {
+        void openItemNamesWhatIsOpen() throws Exception {
             var request = Request.builder().header(activeCompleted())
                     .rows(List.of(row("plan-live", EpicQueueRow.Status.RUNNING, AT))).register(newRegister())
                     .ledgerLanded(false).build();
@@ -313,15 +314,15 @@ class EpicArchiveCheckTest {
             assertAll("the open items",
                     () -> assertTrue(result.open().stream().map(OpenItem::condition)
                                     .toList().containsAll(List.of(EpicArchiveCheck.PLAN_RUNNING,
-                                            EpicArchiveCheck.ROW_NOT_TERMINAL, EpicArchiveCheck.LEDGER_UNLANDED)),
+                                    EpicArchiveCheck.ROW_NOT_TERMINAL, EpicArchiveCheck.LEDGER_UNLANDED)),
                             "every failing condition has its item"),
                     () -> assertTrue(result.open().stream().anyMatch(item ->
                                     EpicArchiveCheck.LEDGER_UNLANDED.equals(item.condition())
-                                            && item.detail().equals("ledger")),
+                                            && "ledger".equals(item.detail())),
                             "the ledger item names the ledger"),
                     () -> assertTrue(result.open().stream().anyMatch(item ->
                                     EpicArchiveCheck.PLAN_RUNNING.equals(item.condition())
-                                            && item.detail().equals("plan-live")),
+                                            && "plan-live".equals(item.detail())),
                             "the running item names the plan"));
         }
     }
