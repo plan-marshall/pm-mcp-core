@@ -122,26 +122,31 @@ public final class AsciidocLinkChecker {
             if (token.isEmpty() || isExternal(token) || token.contains("{")) {
                 continue;
             }
-            var hash = token.indexOf('#');
-            var targetDocument = hash < 0 ? token : token.substring(0, hash).strip();
-            var anchor = hash < 0 ? "" : token.substring(hash + 1).strip();
-            if (targetDocument.isEmpty()) {
-                if (!anchors.of(roots, document, document).contains(anchor)) {
-                    findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
-                            "anchor '" + anchor + "' is not defined in this document"));
-                }
-                continue;
-            }
-            var resolved = resolve(roots, document, targetDocument);
-            if (resolved.isEmpty() || !Files.isRegularFile(resolved.get())) {
-                findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_XREF,
-                        "xref target document '" + token + "' does not exist"));
-                continue;
-            }
-            if (!anchor.isEmpty() && !anchors.of(roots, document, resolved.get()).contains(anchor)) {
+            checkTargetReference(roots, document, file, line, token, anchors, findings);
+        }
+    }
+
+    private static void checkTargetReference(WorkspaceRoots roots, Path document, String file, int line, String token,
+            AnchorCache anchors, List<DocumentFinding> findings) {
+        var hash = token.indexOf('#');
+        var targetDocument = hash < 0 ? token : token.substring(0, hash).strip();
+        var anchor = hash < 0 ? "" : token.substring(hash + 1).strip();
+        if (targetDocument.isEmpty()) {
+            if (!anchors.of(roots, document, document).contains(anchor)) {
                 findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
-                        "anchor '" + anchor + "' is not defined in '" + targetDocument + "'"));
+                        "anchor '" + anchor + "' is not defined in this document"));
             }
+            return;
+        }
+        var resolved = resolve(roots, document, targetDocument);
+        if (resolved.isEmpty() || !Files.isRegularFile(resolved.get())) {
+            findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_XREF,
+                    "xref target document '" + token + "' does not exist"));
+            return;
+        }
+        if (!anchor.isEmpty() && !anchors.of(roots, document, resolved.get()).contains(anchor)) {
+            findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
+                    "anchor '" + anchor + "' is not defined in '" + targetDocument + "'"));
         }
     }
 
@@ -153,16 +158,12 @@ public final class AsciidocLinkChecker {
                 continue;
             }
             var hash = token.indexOf('#');
-            if (hash >= 0) {
-                // A cross-document id reference is outside the line-based grammar; check the anchor in this document
-                // only when no document part is given.
-                var anchor = token.substring(hash + 1).strip();
-                if (hash == 0 || token.substring(0, hash).isBlank()) {
-                    checkSameDocumentAnchor(roots, document, file, line, anchor, anchors, findings);
-                }
+            if (hash == 0) {
+                checkSameDocumentAnchor(roots, document, file, line, token.substring(1).strip(), anchors, findings);
+            } else if (hash > 0) {
+                checkTargetReference(roots, document, file, line, token, anchors, findings);
             } else if (token.contains(".adoc") || token.contains("/")) {
-                // A document reference without an anchor names no id to check here.
-                continue;
+                checkTargetReference(roots, document, file, line, token, anchors, findings);
             } else {
                 checkSameDocumentAnchor(roots, document, file, line, token, anchors, findings);
             }

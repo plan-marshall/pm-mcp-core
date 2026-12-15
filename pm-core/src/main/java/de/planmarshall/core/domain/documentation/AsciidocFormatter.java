@@ -75,9 +75,14 @@ public final class AsciidocFormatter {
         stripTrailingWhitespace(content, file, findings);
         replaceTabIndentation(content, file, findings);
         insertBlankLines(content, file, findings);
-        var formatted = join(content) + "\n";
-        if (!hasSingleFinalNewline(text)) {
-            findings.add(new DocumentFinding(file, content.get(content.size() - 1).line(), Severity.WARNING,
+        var removedLine = -1;
+        while (!content.isEmpty() && content.get(content.size() - 1).text().isEmpty()) {
+            removedLine = content.remove(content.size() - 1).line();
+        }
+        var formatted = content.isEmpty() ? "" : join(content) + "\n";
+        if (!hasSingleFinalNewline(text) || removedLine != -1) {
+            var finalLine = removedLine != -1 ? removedLine : content.get(content.size() - 1).line();
+            findings.add(new DocumentFinding(file, finalLine, Severity.WARNING,
                     RULE_FINAL_NEWLINE, "the file must end with exactly one newline"));
         }
         findings.sort(Comparator.comparing(DocumentFinding::line, Comparator.nullsLast(Comparator.naturalOrder()))

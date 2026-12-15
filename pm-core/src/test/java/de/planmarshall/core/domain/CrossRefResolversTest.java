@@ -691,6 +691,7 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("an unowned documentation component reference is dropped with a note")
         void unownedDocumentationComponentReferenceIsNoted(@TempDir Path root) throws Exception {
+            Files.createDirectories(root.resolve("doc"));
             var docs = module("documentation", "doc", Set.of("documentation"), List.of("scratch/file.md"));
             var context = context(root, List.of(docs));
 
@@ -711,6 +712,7 @@ class CrossRefResolversTest {
                     List.of("marketplace/bundles/plugin-b/README.md"));
             var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            Files.createDirectories(root.resolve("docs"));
             write(root, "docs-b/source.md", """
                     # Source
 
@@ -734,6 +736,7 @@ class CrossRefResolversTest {
                     List.of("marketplace/bundles/plugin-b/README.md"));
             var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            Files.createDirectories(root.resolve("docs"));
             write(root, "docs-b/source.md", """
                     # Source
 
@@ -780,6 +783,7 @@ class CrossRefResolversTest {
                     List.of("marketplace/bundles/plan-marshall/SKILL.md"));
             var bundle = module("plan-marshall", "marketplace/bundles/plan-marshall",
                     Set.of("marshall-plugin"), List.of());
+            Files.createDirectories(root.resolve("doc"));
             write(root, "marketplace/bundles/plan-marshall/SKILL.md", "# Plan Marshall\n");
             var context = context(root, List.of(docs, bundle));
 
@@ -816,6 +820,64 @@ class CrossRefResolversTest {
                             () -> assertFalse(new MarkdownCrossRefResolver().deriveEdges(emptyContext)
                                             .edges().iterator().hasNext(),
                                     "A non-run markdown resolver has zero edges")));
+        }
+
+        @Test
+        @DisplayName("a repository root that is not a directory is NOT_RUN with a reason")
+        void rootThatIsNotADirectoryIsNotRun(@TempDir Path base) throws Exception {
+            var file = base.resolve("not-a-directory.txt");
+            Files.writeString(file, "text", StandardCharsets.UTF_8);
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var context = context(file, List.of(docs));
+
+            var markdown = new MarkdownCrossRefResolver().deriveEdges(context);
+            var documentation = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The non-directory repository root",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, markdown.status(), "Markdown does not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, markdown.nonRunReason(), "Markdown names the reason"),
+                    () -> assertFalse(markdown.edges().iterator().hasNext(), "Markdown carries zero edges"),
+                    () -> assertEquals(ResolverStatus.NOT_RUN, documentation.status(),
+                            "Documentation does not run on a non-directory root"),
+                    () -> assertEquals(NonRunReason.ABSENT, documentation.nonRunReason(),
+                            "Documentation names the reason"));
+        }
+
+        @Test
+        @DisplayName("a missing or escaping documentation module directory is NOT_RUN with a reason")
+        void missingOrEscapingDocumentationDirectoryIsNotRun(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var missing = module("documentation", "missing", Set.of("documentation"), List.of());
+            var escaping = module("escaping", "../escape", Set.of("documentation"), List.of());
+
+            var fromMissing = new DocumentationCrossRefResolver()
+                    .deriveEdges(context(root, List.of(missing)));
+            var fromEscaping = new DocumentationCrossRefResolver()
+                    .deriveEdges(context(root, List.of(escaping)));
+
+            assertAll("The unavailable documentation directories",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, fromMissing.status(), "A missing directory is not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, fromMissing.nonRunReason(), "Its reason is absent"),
+                    () -> assertEquals(ResolverStatus.NOT_RUN, fromEscaping.status(), "An escaping directory is not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, fromEscaping.nonRunReason(), "Its reason is absent"));
+        }
+
+        @Test
+        @DisplayName("sanitises a hostile component reference in its note")
+        void hostileComponentReferenceIsSanitised(@TempDir Path root) throws Exception {
+            Files.createDirectories(root.resolve("doc"));
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("scratch/bad\nmerge: forged.md"));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context(root, List.of(docs)));
+
+            assertAll("The hostile component reference",
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("component_refs:")),
+                            "The component reference note is present"),
+                    () -> assertTrue(result.notes().stream().allMatch(note -> note.lines().count() == 1
+                                    && !note.startsWith("merge: ")),
+                            "The note is single-line and has no merge prefix"));
         }
     }
 }

@@ -45,7 +45,7 @@ final class BuildSystemEdgeResolvers {
         var modules = context.modules().stream().filter(module -> module.hasBuildSystem(buildSystem)).toList();
         if (modules.isEmpty()) {
             return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
-                    "no module is attributed the " + buildSystem + " build system");
+                    DiagnosticText.sanitize("no module is attributed the " + buildSystem + " build system"));
         }
         var outputs = new TreeMap<String, DiscoveryJobOutput>();
         var modulesById = new TreeMap<String, DiscoveredModuleFacts>();
@@ -53,16 +53,19 @@ final class BuildSystemEdgeResolvers {
             var output = context.discoveryOutput(module.moduleId(), buildSystem);
             if (output.isEmpty()) {
                 return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
-                        "no " + buildSystem + " discovery output for module " + module.moduleId());
+                        DiagnosticText.sanitize("no " + buildSystem + " discovery output for module "
+                                + module.moduleId()));
             }
             var reason = ResolverSupport.nonRunReason(output.get().outcome()).orElse(null);
             if (reason != null) {
-                return ResolverSupport.notRun(resolverId, reason, "the " + buildSystem + " discovery job of "
-                        + module.moduleId() + " ended " + output.get().outcome().wireName());
+                return ResolverSupport.notRun(resolverId, reason, DiagnosticText.sanitize("the " + buildSystem
+                        + " discovery job of " + module.moduleId() + " ended "
+                        + output.get().outcome().wireName()));
             }
             if (!output.get().reported()) {
                 return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
-                        "no " + buildSystem + " discovery output for module " + module.moduleId());
+                        DiagnosticText.sanitize("no " + buildSystem + " discovery output for module "
+                                + module.moduleId()));
             }
             outputs.put(module.moduleId(), output.get());
             modulesById.put(module.moduleId(), module);
@@ -102,7 +105,7 @@ final class BuildSystemEdgeResolvers {
         var modules = context.modules().stream().filter(module -> module.hasBuildSystem(buildSystem)).toList();
         if (modules.isEmpty()) {
             return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
-                    "no module is attributed the " + buildSystem + " build system");
+                    DiagnosticText.sanitize("no module is attributed the " + buildSystem + " build system"));
         }
         var claimants = new TreeMap<String, TreeSet<String>>();
         for (var module : modules) {

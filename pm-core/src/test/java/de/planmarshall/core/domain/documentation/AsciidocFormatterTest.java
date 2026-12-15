@@ -84,12 +84,26 @@ class AsciidocFormatterTest {
         @DisplayName("ensures exactly one newline at the end of the file")
         void singleFinalNewline() {
             var result = AsciidocFormatter.format(fixture("final-newline.adoc"), "final-newline.adoc");
+            var findings = findingsWithRule(result.findings(), "format.final-newline");
 
             assertAll("The final newline rule",
-                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.final-newline").size(),
-                            "The missing final newline is reported"),
+                    () -> assertEquals(1, findings.size(), "The missing final newline is reported"),
+                    () -> assertEquals(3, findings.getFirst().line(), "The finding names the last line"),
+                    () -> assertEquals("final-newline.adoc", findings.getFirst().file(),
+                            "The finding names the file"),
                     () -> assertTrue(result.text().endsWith("\n"), "The formatted text ends with a newline"),
                     () -> assertFalse(result.text().endsWith("\n\n"), "It ends with exactly one newline"));
+        }
+
+        @Test
+        @DisplayName("removes a trailing blank line and reports the final newline rule")
+        void trailingBlankLineIsReported() {
+            var result = AsciidocFormatter.format(fixture("trailing-blank-line.adoc"), "trailing-blank-line.adoc");
+
+            assertAll("The trailing blank line",
+                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.final-newline").size(),
+                            "The trailing blank line breaks the final newline rule"),
+                    () -> assertEquals("a\n", result.text(), "The formatted text keeps one final newline"));
         }
 
         @Test
@@ -100,8 +114,8 @@ class AsciidocFormatterTest {
 
             assertAll("The blank line rule",
                     () -> assertEquals(3, findings.size(), "Each block boundary is reported"),
-                    () -> assertTrue(findings.stream().allMatch(finding -> finding.rule().equals("format.blank-line")),
-                            "Every finding carries the blank-line rule"),
+                    () -> assertEquals(List.of(4, 8, 13), findings.stream().map(DocumentFinding::line).toList(),
+                            "Each boundary is reported on its block line"),
                     () -> assertTrue(result.text().contains("A paragraph before a list.\n\n* first item"),
                             "The list gets its blank line"),
                     () -> assertTrue(result.text().contains("A paragraph before a table.\n\n|==="),

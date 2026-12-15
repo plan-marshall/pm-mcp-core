@@ -49,6 +49,10 @@ public final class MarkdownCrossRefResolver implements EdgeDerivationAxis {
         }
         var root = context.repositoryRoot();
         var documents = CrossRefDocuments.markdownDocuments(root, modules);
+        if (documents.isEmpty()) {
+            return ResolverSupport.notRun(RESOLVER_ID, NonRunReason.ABSENT,
+                    DiagnosticText.sanitize("the repository root is not a directory: " + root));
+        }
         var staticEdges = new ArrayList<CrossRefDocuments.StaticEdge>();
         for (var module : modules) {
             if (!module.hasBuildSystem(MARSHALL_PLUGIN)) {
@@ -63,6 +67,7 @@ public final class MarkdownCrossRefResolver implements EdgeDerivationAxis {
                         null));
             }
         }
-        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, documents, List.copyOf(staticEdges), List.of());
+        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, documents.get(), List.copyOf(staticEdges),
+                List.of());
     }
 }

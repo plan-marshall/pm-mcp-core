@@ -217,7 +217,9 @@ it confines a document to the repository root through `PathConfinement`, accepts
 reads with `readNBytes(MAX_BYTES + 1)` so a document one byte over the limit is refused without being read whole. Its
 sealed result is `Document(text)`, `Oversized(limitBytes)` or `Unreadable(reason)`. The resolvers skip an oversized
 document with one bounded note naming it, and report an unreadable or non-UTF-8 anchor target as an unreadable anchor
-target rather than as an anchor that does not resolve.
+target rather than as an anchor that does not resolve. A repository root that is not a directory and a documentation
+module directory that is missing or escapes the root answer `NOT_RUN` with `ABSENT` and a reason, never `RAN` with zero
+edges.
 
 `DiagnosticText` is the one sanitiser of every text a resolver takes from outside before it enters a note or a
 diagnostic message: a script status, an undeclared member name, a script id, a link token, an I/O exception message
@@ -378,8 +380,9 @@ the package.
   over-provisioned domain while keeping the recorded domain, the floor, a domain below the top score that the
   deliverables' paths match with its deliverable-evidence row, and a domain with evidence outside the deliverables
   when the detection is not over-provisioned, each beside its matched control.
-* `BuildSystemEdgeResolversTest` — the Maven, Gradle, npm and pyproject resolvers over their ported fixtures and expected
-  edges, the absent and non-ran discovery-output reasons, the ambiguous-identity notes, the shared-edge provenance through
+* `BuildSystemEdgeResolversTest` — the Maven, npm and pyproject resolvers over their ported fixtures beside the
+  hand-derived Gradle expectations, the absent, unreported and non-ran discovery-output reasons, the ambiguous-identity
+  notes, the shared-edge provenance through
   `DerivationMerge`, and the import-and-string fixture that yields no edge from any of the four.
 * `CrossRefResolversTest` — both slug forms of a spaced em dash heading, the dropped-reference note with source file,
   locator and target, the shared edge through `DerivationMerge`, the unknown-module drop with a merge note, the
@@ -396,15 +399,15 @@ formatter `AsciidocFormatter`, the enrolled-tool invocation `AsciidoctorInvocati
 and a verb ends in the sealed `DocumentVerbOutcome`: `Findings`, `FailedUnparsed` or `CapabilityMissing`. The package
 starts no process and writes no file. ADR
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006] records the
-package and the finding shape and states the two alternatives that were not taken.
+package and the finding shape and states the alternatives that were not taken.
 
 `AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]` and `[[id]]` anchors and the `_`-prefixed section ids Asciidoctor
 derives), a `link:`, `image::` or `include::` target missing from or outside the project root (`asciidoc.target`) and
-an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`). Every target
-path is confined through `PathConfinement`, never by a second check; external `http`/`https` targets are skipped and
-never fetched.
+an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`); a document
+that cannot be read as UTF-8 yields an `asciidoc.unreadable` error finding. Every target path is confined through
+`PathConfinement`, never by a second check; external `http`/`https` targets are skipped and never fetched.
 
 `AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line` and `format.tab-indent`.

@@ -125,10 +125,11 @@ final class CrossRefDocuments {
      * @return all markdown documents below the root, in a deterministic order
      * @throws ResolverException if the tree cannot be walked
      */
-    static List<Document> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules) throws ResolverException {
+    static Optional<List<Document>> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules)
+            throws ResolverException {
         var absoluteRoot = canonicalRoot(root);
         if (!Files.isDirectory(absoluteRoot)) {
-            return List.of();
+            return Optional.empty();
         }
         var files = walkFiles(absoluteRoot, absoluteRoot, false, name -> name.endsWith(MARKDOWN_SUFFIX),
                 "the markdown documents cannot be walked");
@@ -137,7 +138,7 @@ final class CrossRefDocuments {
             moduleForPath(modules, repositoryPath(absoluteRoot, file))
                     .ifPresent(moduleId -> documents.add(document(absoluteRoot, moduleId, file)));
         }
-        return List.copyOf(documents);
+        return Optional.of(List.copyOf(documents));
     }
 
     /**
@@ -146,15 +147,16 @@ final class CrossRefDocuments {
      * @return the documentation documents of that module, in a deterministic order
      * @throws ResolverException if the tree cannot be walked
      */
-    static List<Document> documentationDocuments(Path root, DiscoveredModuleFacts module) throws ResolverException {
+    static Optional<List<Document>> documentationDocuments(Path root, DiscoveredModuleFacts module)
+            throws ResolverException {
         var absoluteRoot = canonicalRoot(root);
         var directory = absoluteRoot.resolve(module.path()).normalize();
         if (!directory.startsWith(absoluteRoot)) {
-            return List.of();
+            return Optional.empty();
         }
         var confinedDirectory = confined(absoluteRoot, directory);
         if (confinedDirectory.isEmpty() || !Files.isDirectory(confinedDirectory.get())) {
-            return List.of();
+            return Optional.empty();
         }
         var walkedDirectory = confinedDirectory.get();
         var directOnly = ".".equals(module.path());
@@ -164,7 +166,7 @@ final class CrossRefDocuments {
         for (var file : files) {
             documents.add(document(absoluteRoot, module.moduleId(), file));
         }
-        return List.copyOf(documents);
+        return Optional.of(List.copyOf(documents));
     }
 
     private static List<Path> walkFiles(Path start, Path root, boolean directOnly, Predicate<String> acceptName,

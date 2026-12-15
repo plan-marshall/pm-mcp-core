@@ -28,7 +28,8 @@ edges, and the context read a bare `modules` key as a fallback for any build sys
   and is read with `readNBytes(MAX_BYTES + 1)` so one byte over the limit is refused without reading it whole. Its
   sealed result is `Document(text)`, `Oversized(limitBytes)` or `Unreadable(reason)`. The cross-reference resolvers
   skip an oversized document with one bounded note naming it and report an unreadable anchor target as unreadable,
-  not as a missing anchor.
+  not as a missing anchor. A repository root that is not a directory and a documentation module directory that is
+  missing or escapes the root answer `NOT_RUN`/`ABSENT` with a reason, never `RAN` with zero edges.
 * `DiagnosticText` is the one sanitiser of every outside text in a note or a diagnostic message (script status,
   undeclared member names, script id, link token, I/O message and edge detail): it collapses the control characters
   `Cc`, the line separators `U+0085`, `U+2028`, `U+2029` and the format characters `Cf` (bidirectional overrides

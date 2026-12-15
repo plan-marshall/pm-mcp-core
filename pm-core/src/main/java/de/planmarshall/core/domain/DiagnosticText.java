@@ -52,8 +52,8 @@ public final class DiagnosticText {
     }
 
     /**
-     * @param text text the merge echoes in a note; may be {@code null}, which reads as {@code null}
-     * @return the sanitised text, or {@code null}
+     * @param text text the merge echoes in a note; may be {@code null}, which reads as the literal text {@code null}
+     * @return the sanitised text, or the literal {@code "null"} where the text is {@code null}
      */
     public static String echo(@Nullable String text) {
         return text == null ? "null" : sanitize(text);

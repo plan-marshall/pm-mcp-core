@@ -8,3 +8,5 @@ include::missing-include.adoc[]
 image::missing.png[the missing image]
 The attribute {undefined_attribute} is not defined.
 An external link:http://127.0.0.1:9/never-fetched[external] is never fetched.
+image::http://127.0.0.1:9/never-fetched.png[external image]
+See xref:https://127.0.0.1:9/never-fetched[external xref].

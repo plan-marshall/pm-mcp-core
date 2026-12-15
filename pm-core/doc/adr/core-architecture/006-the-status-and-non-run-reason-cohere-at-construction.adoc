@@ -22,7 +22,7 @@ run.
 `ResolverExecutionResult`'s compact constructor calls `coherent(status, nonRunReason)` and throws
 `IllegalArgumentException` naming both values when the pair is outside that table. The table is enforced on every
 construction, including the `ran` and `notRun` factories, so an incoherent result cannot be represented. The coherence
-table is the one stated in ADR core-architecture/002 and in the Core Architecture Developer Guide.
+table is the one stated in the Core Architecture Developer Guide (`pm-core/doc/developer/core-architecture.adoc`).
 
 == Alternatives Considered
 

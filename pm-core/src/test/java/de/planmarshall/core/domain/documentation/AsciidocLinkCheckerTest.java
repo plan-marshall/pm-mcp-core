@@ -15,7 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +25,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
@@ -104,12 +107,54 @@ class AsciidocLinkCheckerTest {
             var findings = findings(fixtureDirectory(), "broken.adoc");
 
             assertAll("The missing targets",
+                    () -> assertEquals("broken.adoc", finding(findings, 6).file(),
+                            "The missing link names the document"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 6).severity(),
+                            "A missing link target is an error"),
                     () -> assertEquals("asciidoc.target", finding(findings, 6).rule(),
                             "A missing link target is reported"),
                     () -> assertEquals("asciidoc.target", finding(findings, 7).rule(),
                             "A missing include target is reported"),
                     () -> assertEquals("asciidoc.target", finding(findings, 8).rule(),
                             "A missing image target is reported"));
+        }
+
+        @Test
+        @DisplayName("cross-document angle references to a missing document or anchor")
+        void crossDocumentAngleReferences(@TempDir Path root) throws IOException {
+            Files.writeString(root.resolve("source.adoc"),
+                    "See <<missing.adoc>>.\nSee <<target.adoc#no-anchor>>.\nSee <<target.adoc#_section>>.\n");
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n== Section\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The cross-document angle references",
+                    () -> assertEquals("asciidoc.xref", finding(findings, 1).rule(),
+                            "A missing target document is reported"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "A missing target anchor is reported"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 3),
+                            "A defined target anchor yields no finding"));
+        }
+
+        @Test
+        @DisplayName("a missing anchor in an existing target and an escaping target")
+        void missingAnchorInExistingTargetAndEscapingTarget(@TempDir Path base) throws IOException {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("source.adoc"),
+                    "See xref:target.adoc#missing[missing].\nSee link:../outside.txt[outside].\n");
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n== Real Section\n");
+            Files.writeString(base.resolve("outside.txt"), "outside\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The missing anchor and escaping target",
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 1).rule(),
+                            "A missing anchor in an existing document is reported"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
+                            "A target escaping the project root is reported"));
         }
 
         @Test
@@ -143,8 +188,10 @@ class AsciidocLinkCheckerTest {
         void externalUrlIsNeverOpened() {
             var findings = findings(fixtureDirectory(), "broken.adoc");
 
-            assertTrue(findings.stream().noneMatch(finding -> finding.message().contains("never-fetched")),
-                    "An external URL is never opened or reported");
+            assertAll("The external URLs",
+                    () -> assertEquals(6, findings.size(), "Only the six real defects are reported"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.message().contains("never-fetched")),
+                            "An external URL is never opened or reported"));
         }
     }
 }

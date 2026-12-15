@@ -137,7 +137,7 @@ class AsciidoctorDiagnosticsTest {
         @Test
         @DisplayName("reports a clean document with empty stderr and exit 0 as no findings")
         void cleanDocumentHasNoFinding() {
-            var outcome = AsciidoctorDiagnostics.parse("", 0);
+            var outcome = AsciidoctorDiagnostics.validate(enrolled(), "guide.adoc", "", 0);
 
             var findings = assertInstanceOf(Findings.class, outcome, "A clean tool run yields findings");
             assertTrue(findings.findings().isEmpty(), "A clean document ends without findings");

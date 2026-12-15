@@ -41,7 +41,8 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
  * two resolvers carries both ids through {@link DerivationMerge}.
  * <p>
  * The fixture ids, paths, coordinates and expected edges are the fixture's contract; the expected values come from
- * {@code ported/architecture/build-system-cases.txt}, derived from the originals at record commit.
+ * {@code ported/architecture/build-system-cases.txt}: Maven, npm and pyproject are ported from the originals, Gradle is
+ * derived by hand because no original Gradle resolver exists.
  */
 @DisplayName("Build-system edge resolvers")
 class BuildSystemEdgeResolversTest {
