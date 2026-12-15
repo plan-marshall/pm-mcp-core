@@ -91,10 +91,14 @@ class LockOrderTest {
     class BetweenLevels {
 
         @Test
-        @DisplayName("the fixture holds one key of each of the eleven levels, in their order")
+        @DisplayName("the fixture holds one distinct key of each of the eleven levels, in their order")
         void fixtureCoversEveryLevel() {
-            assertEquals(Arrays.asList(LockLevel.values()), onePerLevel.stream().map(LockKey::level).toList(),
-                    "the fixture holds one key of every level");
+            assertAll("the fixture covers every level",
+                    () -> assertEquals(Arrays.asList(LockLevel.values()),
+                            onePerLevel.stream().map(LockKey::level).toList(),
+                            "the fixture holds one key of every level"),
+                    () -> assertEquals(LockLevel.values().length, Set.copyOf(onePerLevel).size(),
+                            "the fixture keys are distinct"));
         }
 
         @ParameterizedTest(name = "{0} then {1}")

@@ -361,7 +361,7 @@ link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evi
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
-link:../pm-core/doc/adr/core-store/112-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/112]
+link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract

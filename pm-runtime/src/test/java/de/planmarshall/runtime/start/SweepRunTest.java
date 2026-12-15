@@ -45,6 +45,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -74,7 +75,7 @@ class SweepRunTest {
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
     }
 
-    private SweepRun run(QuietWindowRetirement retirement, DiskUse diskUse) {
+    private SweepRun run(QuietWindowRetirement retirement, MachineStoreSize diskUse) {
         var retention = new SweepRetention(90, 5, 0, 90);
         var steps = List.<SweepStep>of(new StoreResidueSweep(SweepStep.Name.WORKSPACE_ROWS, base, locks,
                         events::add, clock, retention),
@@ -100,11 +101,12 @@ class SweepRunTest {
     @DisplayName("a listing removes nothing and calls neither the retirement nor the disk-use port")
     void listingRemovesNothing() {
         QuietWindowRetirement retirement = createMock(QuietWindowRetirement.class);
-        replay(retirement);
+        MachineStoreSize diskUse = createMock(MachineStoreSize.class);
+        replay(retirement, diskUse);
 
-        var listing = run(retirement, diskUse()).list(projectId, NOW, true);
+        var listing = run(retirement, diskUse).list(projectId, NOW, true);
 
-        verify(retirement);
+        verify(retirement, diskUse);
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
                 () -> assertEquals(5, listing.steps().size(), "the listing names every step"),
@@ -138,6 +140,16 @@ class SweepRunTest {
                 () -> assertEquals(applied.diskUse(), diskUse.last(),
                         "the port answers the last measurement without walking"),
                 () -> assertEquals(5, applied.steps().size(), "every step reports its count"),
+                () -> assertTrue(applied.steps().stream()
+                                .filter(step -> step.step() != SweepStep.Name.PENDING_ENTRY_RECORDS)
+                                .allMatch(step -> "none".equals(step.report())
+                                        || step.report().endsWith(": none")),
+                        "an empty pass reports none for every other step"),
+                () -> assertEquals("removed 0 pending entry directories",
+                        applied.steps().stream()
+                                .filter(step -> step.step() == SweepStep.Name.PENDING_ENTRY_RECORDS)
+                                .findFirst().orElseThrow().report(),
+                        "the pending step reports its zero count"),
                 () -> assertEquals(0, applied.removed(), "an empty pass removes nothing"));
     }
 

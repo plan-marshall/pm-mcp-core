@@ -942,7 +942,8 @@ id is allocated from a view the journal could not establish.
 |`IllegalArgumentException`; nothing is appended.
 
 |A second decision on a decided job
-|The first decision is returned unchanged; nothing is appended.
+|The first decision is returned unchanged; no new decision is appended, only kept events a stopped write of the first
+decision left missing are restored while a `released` event keeps its effect.
 |===
 
 Tested by `CleanupEventCodecTest` (round trip of the six events, the refusals), `CleanupEventSchemaParityTest` (the

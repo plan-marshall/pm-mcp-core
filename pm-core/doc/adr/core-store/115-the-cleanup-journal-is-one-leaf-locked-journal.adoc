@@ -1,4 +1,4 @@
-= ADR 112: The Cleanup Journal Is One Leaf-Locked Journal
+= ADR 115: The Cleanup Journal Is One Leaf-Locked Journal
 :nofooter:
 
 == Status

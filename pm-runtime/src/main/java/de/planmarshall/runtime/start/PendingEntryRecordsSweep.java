@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -116,23 +117,23 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
         Objects.requireNonNull(at, "at");
         var workspace = JournalScope.workspace(base, projectId);
         var store = new PendingEntryStore(workspace);
-        return selectResidueForListing(workspace, store).stream()
+        DigestSidecar sidecar;
+        try {
+            sidecar = DigestSidecar.load(workspace.sidecarFile());
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return List.of();
+        }
+        return selectResidue(store, entryId -> storesAbsent(workspace, sidecar, entryId)).stream()
                 .map(entryId -> new Candidate(PENDING_ENTRY, entryId.value(),
                         "stores absent from the workspace sidecar and filesystem"))
                 .toList();
     }
 
-    /** The read-only listing selection: the entry ids whose four stores and sidecar entries are all absent. */
-    private static List<EntryId> selectResidueForListing(JournalScope workspace, PendingEntryStore store) {
-        DigestSidecar sidecar;
-        try {
-            sidecar = DigestSidecar.load(workspace.sidecarFile());
-        } catch (StoreRefusal | UncheckedIOException unreadable) {
-            return List.of();
-        }
+    /** The one selection function: the entry ids that the evidence predicate admits. */
+    private List<EntryId> selectResidue(PendingEntryStore store, Predicate<EntryId> evidence) {
         var candidates = new ArrayList<EntryId>();
         for (var entryId : store.entryIds()) {
-            if (storesAbsent(workspace, sidecar, entryId)) {
+            if (evidence.test(entryId)) {
                 candidates.add(entryId);
             }
         }
@@ -141,7 +142,7 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
 
     private static boolean storesAbsent(JournalScope workspace, DigestSidecar sidecar, EntryId entryId) {
         for (var path : entryStorePaths(entryId)) {
-            if (sidecar.digest(path).isPresent()
+            if (sidecar.digest(path).isPresent() || pathThroughLink(workspace, path)
                     || Files.exists(workspace.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
@@ -149,22 +150,22 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
         return true;
     }
 
+    private static boolean pathThroughLink(JournalScope workspace, String relativePath) {
+        var current = workspace.pathBase();
+        for (var component : Path.of(relativePath)) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<String> entryStorePaths(EntryId entryId) {
         return List.of(PendingEntryStore.storePath(entryId),
                 PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCE_MANIFEST),
                 PendingEntryStore.entryPath(entryId, PendingEntryStore.QUESTIONS),
                 PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
-    }
-
-    /** The one selection the removal shares with the locked verification: the entry ids whose stores are absent. */
-    private List<EntryId> selectResidue(PendingEntryStore store, List<String> unreadable) {
-        var candidates = new ArrayList<EntryId>();
-        for (var entryId : store.entryIds()) {
-            if (isResidue(store, entryId, unreadable)) {
-                candidates.add(entryId);
-            }
-        }
-        return candidates;
     }
 
     /**
@@ -184,7 +185,7 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
         var unreadable = new ArrayList<String>();
         Removal removal;
         try {
-            var candidates = selectResidue(store, unreadable);
+            var candidates = selectResidue(store, entryId -> isResidue(store, entryId, unreadable));
             removal = candidates.isEmpty() ? new Removal(List.of(), List.of(), null)
                     : remove(workspace, store, candidates, at);
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException | InternalFaultException

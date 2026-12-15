@@ -206,11 +206,7 @@ public final class CleanupJournal {
             var job = jobs.computeIfAbsent(event.jobId(), JobPart::new);
             job.apply(event);
             switch (event.event()) {
-                case KEPT -> {
-                    var ref = Objects.requireNonNull(event.ref());
-                    keptJobs.put(ref, event.jobId());
-                    released.remove(ref);
-                }
+                case KEPT -> keptJobs.put(Objects.requireNonNull(event.ref()), event.jobId());
                 case RELEASED -> {
                     var ref = Objects.requireNonNull(event.ref());
                     keptJobs.remove(ref);

@@ -65,8 +65,9 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * Both steps select by the retention kind of {@link SweepStep.Selection#RETENTION}: the item's end must be positively
  * evidenced — a closed finding's resolution, an answered question, a closed decision, a cached screen verdict, a
  * recorded task row, a closed queue task, a settled job — and the store must record the instant that end was recorded,
- * older than the step's window. A row whose evidence or recorded instant cannot be read is kept and counted as
- * {@code skipped_no_evidence}; a row whose end carries no recorded instant is kept as well.
+ * older than the step's window. A row whose evidence or recorded instant cannot be read is kept; an unknown resolution,
+ * a decision-log line without a {@code decision_id}, or a malformed line that skips its whole store is counted as
+ * {@code skipped_no_evidence}. A row whose end carries no recorded instant is kept as well.
  * <p>
  * The workspace rows are removed one store per transaction of the workspace scope: the store is replaced without the
  * swept rows, the scope's digest sidecar covers the replacement, and every removed row owes one
@@ -410,12 +411,19 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private void selectQueue(String projectId, QueueStore queue, Instant cutoff, List<String> skipped,
             List<QueueCandidate> out) {
         for (var id : queue.queueTaskIds()) {
-            var read = readQueueTask(queue, id.value(), skipped);
-            if (read.isPresent() && read.get().closedAt() != null && read.get().closedAt().isBefore(cutoff)
-                    && !stillListedByScope(projectId, read.get(), skipped)) {
-                out.add(new QueueCandidate(queue, read.get()));
-            }
+            readQueueTask(queue, id.value(), skipped)
+                    .flatMap(task -> queueCandidate(projectId, queue, task, cutoff, skipped))
+                    .ifPresent(out::add);
         }
+    }
+
+    private Optional<QueueCandidate> queueCandidate(String projectId, QueueStore queue, QueueTaskRecord task,
+            Instant cutoff, List<String> skipped) {
+        if (task.closedAt() == null || !task.closedAt().isBefore(cutoff)
+                || stillListedByScope(projectId, task, skipped)) {
+            return Optional.empty();
+        }
+        return Optional.of(new QueueCandidate(queue, task));
     }
 
     /**
@@ -448,27 +456,26 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private void selectJobs(JobRecordStore store, Instant cutoff, List<String> skipped, List<JobCandidate> out) {
         for (var jobId : store.jobIds()) {
-            var read = readJob(store, jobId, skipped);
-            if (read.isPresent()) {
-                addJobCandidate(store, read.get(), cutoff, skipped, out);
-            }
+            readJob(store, jobId, skipped)
+                    .flatMap(job -> jobCandidate(store, job, cutoff, skipped))
+                    .ifPresent(out::add);
         }
     }
 
-    private void addJobCandidate(JobRecordStore store, JobRecord job, Instant cutoff, List<String> skipped,
-            List<JobCandidate> out) {
+    private Optional<JobCandidate> jobCandidate(JobRecordStore store, JobRecord job, Instant cutoff,
+            List<String> skipped) {
         if (!job.status().isSettled() || job.endedAt() == null || !job.endedAt().isBefore(cutoff)) {
-            return;
+            return Optional.empty();
         }
         if (job.scope().type() == JobRecord.Scope.Type.PLAN || job.scope().type() == JobRecord.Scope.Type.EPIC) {
-            return;
+            return Optional.empty();
         }
         var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
         if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
             skipped.add(job.jobId().value() + " (its job-private directory remains)");
-            return;
+            return Optional.empty();
         }
-        out.add(new JobCandidate(store, job));
+        return Optional.of(new JobCandidate(store, job));
     }
 
     private RecoveryStep.Outcome endedRecords(String projectId, Instant at) {
@@ -493,14 +500,13 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             var id = candidate.task().queueTaskId();
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(queue.lockKey());
-                var current = readQueueTask(queue, id, skipped);
-                if (current.isEmpty() || current.get().closedAt() == null
-                        || !current.get().closedAt().isBefore(cutoff)
-                        || stillListedByScope(projectId, current.get(), skipped)) {
+                var current = readQueueTask(queue, id, skipped)
+                        .flatMap(task -> queueCandidate(projectId, queue, task, cutoff, skipped));
+                if (current.isEmpty()) {
                     skipped.add(id + " (kept: evidence changed)");
                     continue;
                 }
-                var closedAt = current.get().closedAt();
+                var closedAt = current.get().task().closedAt();
                 auditSink.append(AuditEvent.technicalResidueRemoved(QUEUE_TASK_ENDED, id,
                         "queue task closed at " + closedAt, at, TransactionId.generate(clock).value()));
                 if (deleteRecord(queue.recordPath(id))) {
@@ -528,16 +534,15 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             var jobId = candidate.job().jobId();
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(store.lockKey(candidate.job().scope()));
-                var current = readJob(store, jobId, skipped);
-                if (current.isEmpty() || current.get().endedAt() == null
-                        || !current.get().endedAt().isBefore(cutoff) || !current.get().status().isSettled()
-                        || current.get().scope().type() == JobRecord.Scope.Type.PLAN
-                        || current.get().scope().type() == JobRecord.Scope.Type.EPIC) {
+                var current = readJob(store, jobId, skipped)
+                        .flatMap(job -> jobCandidate(store, job, cutoff, skipped));
+                if (current.isEmpty()) {
                     skipped.add(jobId.value() + " (kept: evidence changed)");
                     continue;
                 }
+                var endedAt = current.get().job().endedAt();
                 auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, jobId.value(),
-                        "job ended at " + current.get().endedAt(), at, TransactionId.generate(clock).value()));
+                        "job ended at " + endedAt, at, TransactionId.generate(clock).value()));
                 if (deleteRecord(store.recordPath(jobId))) {
                     swept.add("job " + jobId.value());
                 } else {
