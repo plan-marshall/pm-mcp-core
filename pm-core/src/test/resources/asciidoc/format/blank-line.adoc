@@ -1,0 +1,15 @@
+= Blank Line Fixture
+
+A paragraph before a list.
+* first item
+* second item
+
+A paragraph before a table.
+|===
+|A |B
+|===
+
+A paragraph before a delimited block.
+----
+literal text
+----

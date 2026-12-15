@@ -1,0 +1,159 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.domain.documentation;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.domain.documentation.AsciidocFormatter.FormatResult;
+import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
+import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
+
+/**
+ * {@link AsciidocFormatter} applies the closed list of house rules of {@code asciidoc.format} (Domain Extensions §
+ * Documentation Domain Verbs): no trailing whitespace, exactly one newline at the end of a file, a blank line between a
+ * paragraph and a following list, table or delimited block, and no tab indentation outside literal blocks. Every
+ * changed line is a finding with rule {@code format.<rule>}; the clean file is unchanged and the {@code check} form
+ * writes nothing and returns the findings.
+ * <p>
+ * The fixture documents below {@code src/test/resources/asciidoc/format} are written for the test: their names and the
+ * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
+ */
+@EnableGeneratorController
+@DisplayName("AsciiDoc house-rule formatter")
+class AsciidocFormatterTest {
+
+    private static final String FIXTURES = "/asciidoc/format/";
+
+    private static String fixture(String name) {
+        try (var stream = AsciidocFormatterTest.class.getResourceAsStream(FIXTURES + name)) {
+            if (stream == null) {
+                throw new IllegalArgumentException("fixture not on the test classpath: " + name);
+            }
+            return new String(stream.readAllBytes(), UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<DocumentFinding> findingsWithRule(List<DocumentFinding> findings, String rule) {
+        return findings.stream().filter(finding -> finding.rule().equals(rule)).toList();
+    }
+
+    @Nested
+    @DisplayName("the four closed rules")
+    class Rules {
+
+        @Test
+        @DisplayName("removes trailing whitespace and reports each changed line")
+        void noTrailingWhitespace() {
+            var result = AsciidocFormatter.format(fixture("trailing.adoc"), "trailing.adoc");
+            var findings = findingsWithRule(result.findings(), "format.trailing-whitespace");
+
+            assertAll("The trailing whitespace rule",
+                    () -> assertEquals(2, findings.size(), "Each changed line is reported"),
+                    () -> assertEquals(3, findings.get(0).line(), "The first changed line is line 3"),
+                    () -> assertEquals(4, findings.get(1).line(), "The second changed line is line 4"),
+                    () -> assertEquals(Severity.WARNING, findings.get(0).severity(), "A format finding is a warning"),
+                    () -> assertEquals("trailing.adoc", findings.get(0).file(), "The finding names the file"),
+                    () -> assertTrue(result.text().lines()
+                            .noneMatch(line -> line.endsWith(" ") || line.endsWith("\t")),
+                            "No line keeps trailing whitespace"));
+        }
+
+        @Test
+        @DisplayName("ensures exactly one newline at the end of the file")
+        void singleFinalNewline() {
+            var result = AsciidocFormatter.format(fixture("final-newline.adoc"), "final-newline.adoc");
+
+            assertAll("The final newline rule",
+                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.final-newline").size(),
+                            "The missing final newline is reported"),
+                    () -> assertTrue(result.text().endsWith("\n"), "The formatted text ends with a newline"),
+                    () -> assertFalse(result.text().endsWith("\n\n"), "It ends with exactly one newline"));
+        }
+
+        @Test
+        @DisplayName("inserts a blank line before a list, table or delimited block after a paragraph")
+        void blankLineBeforeBlock() {
+            var result = AsciidocFormatter.format(fixture("blank-line.adoc"), "blank-line.adoc");
+            var findings = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The blank line rule",
+                    () -> assertEquals(3, findings.size(), "Each block boundary is reported"),
+                    () -> assertTrue(findings.stream().allMatch(finding -> finding.rule().equals("format.blank-line")),
+                            "Every finding carries the blank-line rule"),
+                    () -> assertTrue(result.text().contains("A paragraph before a list.\n\n* first item"),
+                            "The list gets its blank line"),
+                    () -> assertTrue(result.text().contains("A paragraph before a table.\n\n|==="),
+                            "The table gets its blank line"),
+                    () -> assertTrue(result.text().contains("A paragraph before a delimited block.\n\n----"),
+                            "The delimited block gets its blank line"));
+        }
+
+        @Test
+        @DisplayName("replaces tab indentation outside literal blocks and keeps tabs inside them")
+        void noTabIndentationOutsideLiteralBlocks() {
+            var result = AsciidocFormatter.format(fixture("tab-indent.adoc"), "tab-indent.adoc");
+            var findings = findingsWithRule(result.findings(), "format.tab-indent");
+
+            assertAll("The tab indentation rule",
+                    () -> assertEquals(2, findings.size(), "Only non-literal tab lines are reported"),
+                    () -> assertEquals(3, findings.get(0).line(), "The indented paragraph is reported"),
+                    () -> assertEquals(6, findings.get(1).line(), "The nested list item is reported"),
+                    () -> assertTrue(result.text().contains("\n    An indented paragraph.\n"),
+                            "The tab becomes spaces"),
+                    () -> assertTrue(result.text().contains("\n\ttabbed literal line kept\n"),
+                            "A literal block keeps its tab"));
+        }
+    }
+
+    @Nested
+    @DisplayName("matched control and check form")
+    class Controls {
+
+        @Test
+        @DisplayName("leaves the formatted text of a clean file unchanged")
+        void cleanFileIsUnchanged() {
+            var source = fixture("clean.adoc");
+            var result = AsciidocFormatter.format(source, "clean.adoc");
+
+            assertAll("The clean fixture",
+                    () -> assertTrue(result.findings().isEmpty(), "A clean file gives no finding"),
+                    () -> assertEquals(source, result.text(), "The clean text is unchanged"));
+        }
+
+        @Test
+        @DisplayName("returns findings and writes no formatted text in check form")
+        void checkFormReturnsFindingsOnly() {
+            var outcome = AsciidocFormatter.check(fixture("trailing.adoc"), "trailing.adoc");
+            var result = AsciidocFormatter.format(fixture("trailing.adoc"), "trailing.adoc");
+
+            assertAll("The check form",
+                    () -> assertInstanceOf(Findings.class, outcome, "The check form ends in findings"),
+                    () -> assertEquals(result.findings(), assertInstanceOf(Findings.class, outcome).findings(),
+                            "The check form reports the same findings"),
+                    () -> assertEquals(2, assertInstanceOf(Findings.class, outcome).findings().size(),
+                            "Both changed lines are reported"));
+        }
+    }
+}
