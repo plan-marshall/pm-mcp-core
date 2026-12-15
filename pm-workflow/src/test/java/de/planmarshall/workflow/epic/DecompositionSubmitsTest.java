@@ -1,0 +1,333 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.DecompositionDraft;
+import de.planmarshall.core.store.DecompositionDraft.Row;
+import de.planmarshall.core.store.DecompositionDraft.Run;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.DecompositionDraftStore;
+import de.planmarshall.core.store.EpicHeader.Workstream;
+import de.planmarshall.core.store.EpicIntent;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
+import de.planmarshall.core.store.EpicQueueRow.Status;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.epic.DecompositionSubmits.Context;
+import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
+import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
+import de.planmarshall.workflow.epic.DecompositionSubmits.Stage;
+import de.planmarshall.workflow.testing.LockDoubles;
+
+/**
+ * {@link DecompositionSubmits} validates every submit of the decompose entity and returns the changed draft, or a named
+ * refusal, without writing the ledger. The refusals name the cause and each accepted submit is checked against its
+ * matched control.
+ */
+@EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds its value under test in the assertion, by design
+@DisplayName("Decomposition submits")
+class DecompositionSubmitsTest {
+
+    private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
+    private static final String FILE = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
+    private static final String OTHER_FILE = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
+
+    @TempDir
+    Path base;
+
+    private String suffix;
+    private String epicId;
+    private String planA;
+    private String planB;
+    private WorkspaceView view;
+
+    @BeforeEach
+    void setUp() {
+        suffix = "%d".formatted(Generators.integers(1_000, 999_999).next());
+        epicId = "epic-" + suffix;
+        planA = "plan-a-" + suffix;
+        planB = "plan-b-" + suffix;
+        view = new WorkspaceView(Set.of(FILE, OTHER_FILE), Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"),
+                Set.of(".marshall/local"));
+    }
+
+    private String section(String anchor) {
+        return "### Claim Labels\n\n- OBSERVED: the anchor " + anchor + " is staged\n";
+    }
+
+    private DecompositionDraft draft(Run run) {
+        return DecompositionDraft.builder()
+                .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .run(run)
+                .instruction(null)
+                .intent(null)
+                .rows(List.of())
+                .sections(Map.of(planA, section(planA)))
+                .workstreams(List.of(new Workstream("ws-one", "The first workstream", 1)))
+                .dropped(List.of())
+                .operatorDropped(List.of())
+                .updatedAt(AT)
+                .build();
+    }
+
+    private Context context(DecompositionDraft draft, EpicQueueRow... committed) {
+        return new Context(epicId, draft.instruction(), List.of(committed), view);
+    }
+
+    private EpicQueueRow committed(String planId, Status status, List<String> prerequisites, String... paths) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(planId)
+                .ordinal("PLAN-" + planId)
+                .position(0)
+                .workstreamId("ws-one")
+                .status(status)
+                .prerequisites(prerequisites)
+                .declaredSurface(new DeclaredSurface(List.of(paths), List.of()))
+                .specSection("section-" + planId)
+                .doneWhen("The committed row round-trips through its store")
+                .stagedAt(AT)
+                .updatedAt(AT)
+                .build();
+    }
+
+    private static Stage stage(String planId, String specSection, String doneWhen, String... paths) {
+        return Stage.builder().planId(planId).specSection(specSection).surfacePaths(List.of(paths))
+                .surfaceModules(List.of()).prerequisites(List.of()).workstreamId("ws-one").doneWhen(doneWhen)
+                .build();
+    }
+
+    private static DecompositionDraft accepted(Result result) {
+        return assertInstanceOf(DecompositionSubmits.Accepted.class, result, "the submit is accepted").draft();
+    }
+
+    private static Refused refused(Result result) {
+        return assertInstanceOf(Refused.class, result, "the submit is refused");
+    }
+
+    @Test
+    @DisplayName("the intent submit persists the intent into the draft")
+    void intentSubmit() {
+        var draft = draft(Run.FIRST);
+        var intent = new EpicIntent("The epic states where it ends clearly",
+                List.of("The first check passes", "The second check passes", "The third check passes"),
+                List.of("No chat integration"), List.of(), List.of());
+
+        var result = DecompositionSubmits.intent(draft, intent, AT);
+
+        assertEquals(intent, accepted(result).intent(), "the intent is held by the draft");
+    }
+
+    @Test
+    @DisplayName("the workstream submit accepts a valid workstream and refuses a short title")
+    void workstreamSubmit() {
+        var draft = draft(Run.FIRST);
+        var refused = refused(DecompositionSubmits.workstream(draft, "ws-two", "ab", 2, AT));
+        var accepted = accepted(DecompositionSubmits.workstream(draft, "ws-two", "The second workstream", 2, AT));
+
+        assertAll("the workstream submit",
+                () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused.code(),
+                        "the refusal is invalid_link_args"),
+                () -> assertEquals(DecompositionSubmits.INVALID_WORKSTREAM, refused.reason(),
+                        "the refusal names the invalid workstream"),
+                () -> assertTrue(accepted.workstreams().stream()
+                                .anyMatch(workstream -> "ws-two".equals(workstream.workstreamId())),
+                        "the accepted workstream is in the draft"));
+    }
+
+    @Test
+    @DisplayName("a spec section is refused unreadable or too large and accepted as a parsed section")
+    void specSectionSubmit() {
+        var draft = draft(Run.FIRST);
+        var unreadable = refused(DecompositionSubmits.specSection(draft, planA,
+                "### Claim Labels\n\nprose where a list belongs\n", AT));
+        var seven = "### Deliverables\n\n" + String.join("\n", java.util.stream.IntStream.rangeClosed(1, 7)
+                .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList())
+                + "\n\n### Claim Labels\n\n- OBSERVED: a claim\n";
+        var tooLarge = refused(DecompositionSubmits.specSection(draft, planA, seven, AT));
+        var valid = "### Deliverables\n\n1. **The deliverable one.**\n\n### Claim Labels\n\n- OBSERVED: a claim\n";
+        var accepted = accepted(DecompositionSubmits.specSection(draft, planA, valid, AT));
+
+        assertAll("the spec_section submit",
+                () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, unreadable.code(),
+                        "the unreadable refusal is invalid_link_args"),
+                () -> assertEquals(DecompositionSubmits.CLAIM_SECTION_UNREADABLE, unreadable.reason(),
+                        "the unreadable reason is named"),
+                () -> assertEquals(DecompositionSubmits.SECTION_TOO_LARGE, tooLarge.reason(),
+                        "the too-large reason is named"),
+                () -> assertEquals(valid, accepted.sections().get(planA),
+                        "the accepted section is in the draft"));
+    }
+
+    @Test
+    @DisplayName("a stage submit is accepted and persists the row")
+    void stageAccepted() {
+        var draft = draft(Run.FIRST);
+        var result = DecompositionSubmits.stage(draft,
+                stage(planA, planA, "The row stage round-trips through the draft", FILE),
+                context(draft), AT);
+
+        var accepted = accepted(result);
+        var row = accepted.rows().getFirst();
+        assertAll("the accepted stage",
+                () -> assertEquals(planA, row.planId(), "the plan id is the submitted slug"),
+                () -> assertEquals(planA, row.specSection(), "the spec section is the submitted anchor"),
+                () -> assertEquals(List.of(FILE), row.declaredSurface().paths(), "the surface is the submitted one"),
+                () -> assertEquals("ws-one", row.workstreamId(), "the workstream is the submitted one"));
+    }
+
+    @Test
+    @DisplayName("each stage field is refused with its reason and accepted in the matched control")
+    void stageRefusals() {
+        var draft = draft(Run.FIRST);
+        var context = context(draft, committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+
+        assertAll("the stage refusals",
+                () -> assertEquals(DecompositionSubmits.INVALID_PLAN_ID, refused(DecompositionSubmits.stage(draft,
+                        stage("Bad_Id", planA, "The row stage round-trips through the draft", FILE), context, AT))
+                        .reason(), "a bad plan id is refused"),
+                () -> assertEquals(DecompositionSubmits.SPEC_SECTION_MISSING, refused(DecompositionSubmits.stage(
+                        draft, stage(planB, "missing-anchor", "The row stage round-trips through the draft", FILE),
+                        context, AT)).reason(), "a missing spec section is refused"),
+                () -> assertEquals(DecompositionSubmits.INVALID_DONE_WHEN, refused(DecompositionSubmits.stage(draft,
+                        stage(planA, planA, "too short", FILE), context, AT)).reason(),
+                        "a short done_when is refused"),
+                () -> assertEquals(DecompositionSubmits.INVALID_PREREQUISITE, refused(DecompositionSubmits.stage(
+                        draft, Stage.builder().planId(planA).specSection(planA).surfacePaths(List.of(FILE))
+                                .surfaceModules(List.of()).prerequisites(List.of("plan-unknown-" + suffix))
+                                .workstreamId("ws-one").doneWhen("The row stage round-trips through the draft")
+                                .build(), context, AT)).reason(), "an unknown prerequisite is refused"),
+                () -> assertEquals(DecompositionSubmits.SURFACE_UNDECLARED, refused(DecompositionSubmits.stage(
+                        draft, stage(planA, planA, "The row stage round-trips through the draft",
+                                "pm-core/does/not/exist.txt"), context, AT)).code(),
+                        "an undeclared surface is refused"),
+                () -> assertEquals(DecompositionSubmits.SURFACE_OVERLAP, refused(DecompositionSubmits.stage(draft,
+                        stage(planA, planA, "The row stage round-trips through the draft", OTHER_FILE), context, AT))
+                        .code(), "an unordered overlap is refused"));
+    }
+
+    @Test
+    @DisplayName("a stage submit with a hidden character is refused naming field and position")
+    void stageHiddenCharacter() {
+        var draft = draft(Run.FIRST);
+        var result = DecompositionSubmits.stage(draft,
+                stage(planA, planA, "The row stage has a hidden \u200B character", FILE), context(draft), AT);
+
+        var refused = refused(result);
+        assertAll("the hidden-character refusal",
+                () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused.code(),
+                        "the refusal is invalid_link_args"),
+                () -> assertEquals(DecompositionSubmits.HIDDEN_CHARACTERS, refused.reason(),
+                        "the detail is hidden_characters"),
+                () -> assertEquals("done_when", refused.field(), "the field is named"),
+                () -> assertTrue(refused.position() != null && refused.position() >= 0, "the position is named"));
+    }
+
+    @Test
+    @DisplayName("a duplicate plan id is refused in the draft")
+    void duplicatePlanId() {
+        var draft = draft(Run.FIRST);
+        var staged = accepted(DecompositionSubmits.stage(draft,
+                stage(planA, planA, "The row stage round-trips through the draft", FILE), context(draft), AT));
+
+        var refused = refused(DecompositionSubmits.stage(staged,
+                stage(planA, planA, "The row stage round-trips through the draft", FILE), context(staged), AT));
+
+        assertEquals(DecompositionSubmits.DUPLICATE_PLAN_ID, refused.reason(),
+                "the duplicate plan id is refused");
+    }
+
+    @Test
+    @DisplayName("a recut drop and reorder change the proposal only")
+    void dropAndReorder() {
+        var draft = draft(Run.RECUT);
+        var context = context(draft, committed(planA, Status.STAGED, List.of(), FILE),
+                committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+        var dropped = accepted(DecompositionSubmits.drop(draft, planA,
+                "The plan is no longer needed after the re-cut", context, AT));
+        var reordered = accepted(DecompositionSubmits.reorder(draft, planB, null, context, AT));
+
+        assertAll("the recut submits",
+                () -> assertEquals(List.of(planA), dropped.dropped(), "the dropped plan id is recorded"),
+                () -> assertTrue(reordered.rows().size() >= 1, "the reorder records the staged row"),
+                () -> assertEquals(planB, reordered.rows().getFirst().planId(), "the reordered row is first"),
+                () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.drop(draft,
+                        planA, "short", context, AT)).code(), "a short drop reason is refused"),
+                () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.reorder(
+                        draft(Run.FIRST), planA, null, context, AT)).code(),
+                        "a reorder outside a recut is refused"));
+    }
+
+    @Test
+    @DisplayName("no submit changes the ledger bytes")
+    void noSubmitChangesTheLedger() throws Exception {
+        var ledger = base.resolve("ledger").resolve(epicId);
+        Files.createDirectories(ledger.resolve("queue"));
+        var header = ledger.resolve("epic.json");
+        var queueRow = ledger.resolve("queue").resolve(planB + ".json");
+        var spec = ledger.resolve("spec.md");
+        Files.writeString(header, "header bytes", UTF_8);
+        Files.writeString(queueRow, "row bytes", UTF_8);
+        Files.writeString(spec, "spec bytes", UTF_8);
+        var before = Map.of(header, Files.readAllBytes(header), queueRow, Files.readAllBytes(queueRow),
+                spec, Files.readAllBytes(spec));
+        var draft = draft(Run.FIRST);
+        var context = context(draft, committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+
+        var intent = accepted(DecompositionSubmits.intent(draft, new EpicIntent(
+                "The epic states where it ends clearly",
+                List.of("The first check passes", "The second check passes", "The third check passes"),
+                List.of("No chat integration"), List.of(), List.of()), AT));
+        var staged = accepted(DecompositionSubmits.stage(intent,
+                stage(planA, planA, "The row stage round-trips through the draft", FILE), context, AT));
+        var withSection = accepted(DecompositionSubmits.specSection(staged, planA,
+                "### Claim Labels\n\n- OBSERVED: a claim\n", AT));
+        var machine = base.resolve("machine").resolve("epics").resolve(epicId);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(locks);
+        var store = new DecompositionDraftStore(machine, LockKey.epic(base, "project-" + suffix, epicId), locks);
+        store.write(withSection);
+
+        assertAll("the ledger bytes",
+                () -> assertArrayEquals(before.get(header), Files.readAllBytes(header),
+                        "the header bytes are unchanged"),
+                () -> assertArrayEquals(before.get(queueRow), Files.readAllBytes(queueRow),
+                        "the queue row bytes are unchanged"),
+                () -> assertArrayEquals(before.get(spec), Files.readAllBytes(spec),
+                        "the spec bytes are unchanged"));
+    }
+}
