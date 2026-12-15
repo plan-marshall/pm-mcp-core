@@ -315,8 +315,10 @@ returned, waits the draft's chosen delay before it starts that job, measures the
 time between the end of the first job and the start of the resume job — never hands a session id that is no plain token to
 the argument vector (such an id keeps the placeholder and leaves the resume unmeasured), resumes the session the first job
 obtained once after the chosen delay and once more after a further delay plus the jobs between them — an age of about
-twice the delay — so the stale check passes only for a harness whose own session limit lies between the delay and about
-twice it, and reports
+twice the delay. A stale job that fails at once is credited as a measured refusal; a harness whose own session limit
+is longer continues the session, so the stage leaves the stale form `not_measured` (`stale_not_measured`) and does not
+require a refusal it could not measure, passing on a measured resume and a refused missing session (PLAN-CL-92
+deliverable 2, ADR `pm-runtime/doc/adr/runtime-worker/038`). It reports
 `not_declared` for a draft that declares no form. It never credits a hold: nothing on its one-shot job path asks a
 question, delivers an answer and sees the same generation continue, so the hold is reported
 `not_measured` for every draft and a hold-only draft fails as a form the stage did not measure. Matched
@@ -330,8 +332,9 @@ a scripted harness that answers the marker with `detected=true` is `not_measured
 fails its fault, a harness that refuses the declared resume form is not credited on a fresh run, a declared resume the
 harness carries no form for fails, a resume whose first job carried no session id is not credited, a session id that is no
 plain token reaches no argument vector and is not credited, the stale refusal runs on the session the first job obtained,
-the resume job starts after the draft's chosen delay, a fresh run under a hold-only draft is no hold, no draft's hold is
-measured, and the resume's window is the runtime's own. `StageEvaluationsTest` holds both evaluators' codes to
+the resume job starts after the draft's chosen delay, a stale job that continues the session leaves the stale form
+`not_measured` and passes, a fresh run under a hold-only draft is no hold, no draft's hold is measured, and the resume's
+window is the runtime's own. `StageEvaluationsTest` holds both evaluators' codes to
 the stage model and carries the measured controls.
 
 _State after PLAN-CL-70:_ the `faults` stage no longer reads the answer; no adapter of this repository measures one of

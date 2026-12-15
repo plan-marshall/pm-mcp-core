@@ -1,0 +1,56 @@
+= 038 — The stale refusal is measured or reported not measured
+:revdate: 2026-12-15
+:revnumber: 1
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+`ResumabilityStage` runs a stale-session job that resumes the first job's session after `resumeDelaySeconds() + 1`
+seconds; the resume job itself ran after `resumeDelaySeconds()`. Whether that stale job is refused depends on the
+harness's own session limit: it fails at once only when the limit lies between the chosen delay and about twice it, and
+a harness whose limit is hours or days continues the session. `ResumabilityEvaluation` required
+`staleSessionRefused` whenever the resume was measured, so such a harness was reported `FAILED` with
+`resume_did_not_fail` by a stage that had measured no failure at all (`PLAN-CL-70` landing L1-1).
+
+== Decision
+
+On the operator's selection of option A (2026-12-15), `ResumabilityEvaluation` carries `staleMeasured`: the stale
+form is `not_measured` whenever the stale job continued the session (its outcome was `SUCCEEDED`), and a stale refusal
+is required only when the stale form was measured. An observed refusal is still credited. The stage reports
+`stale_not_measured` on a `PASSED` stage with a measured resume and a refused missing session; a measured stale form
+that did not refuse still fails with `resume_did_not_fail`, so a stale job that hung is not excused. The
+missing-session requirement and the resume declaration rules are unchanged.
+
+`ResumabilityStage.verdict` sets `staleMeasured` to `false` when the stale observation succeeded and `true` otherwise
+(including a missing observation, which then fails as unrefused); `ResumabilityEvaluation.status()` and `code()` read
+the new component.
+
+== Alternatives Considered
+
+* **Keep the stale form as it is and document the band (option B).** The specification, the guide and ADR
+  runtime-worker/037 would state that a harness whose session limit lies outside the band cannot pass and must declare
+  a delay of half its limit. Rejected: it fails a correct harness by default, while an absent measurement is neither a
+  pass nor a fail.
+* **Report the stale form as measured and passing when the stale job continues.** Rejected: a continued stale session
+  measured no refusal, so claiming a measured stale form would credit a capability the stage did not observe; the
+  stale form stays `not_measured`.
+
+== Consequences
+
+* A harness whose limit is longer than the delay passes on a measured resume and a refused missing session, with the
+  code `stale_not_measured`; the stale check remains a measured refusal only for the harnesses in the band.
+* A stale job that fails at once is still credited, and one that hangs still fails with `resume_did_not_fail`.
+* The watch item `PM-WATCH-CLIENT-22`, the `resumability` row of the harness-profile schema specification, the
+  developer guides and `doc/Traceability.adoc` state the form; ADR runtime-worker/037 is corrected in place.
+
+== Source
+
+The landing analysis of PLAN-CL-70 (finding L1-1), the staged plan PLAN-CL-92 deliverable 2, and Harness Profiles §
+Profile Verification, row `resumability`, with `PM-WATCH-CLIENT-22`.

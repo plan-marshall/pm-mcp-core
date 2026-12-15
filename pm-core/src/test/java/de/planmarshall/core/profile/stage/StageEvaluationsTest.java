@@ -771,7 +771,7 @@ class StageEvaluationsTest {
                     .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(new ProfileStages.FormMeasurement(true, 60))
                     .declared(true)
-                    .missingSessionRefused(false).staleSessionRefused(true).build();
+                    .missingSessionRefused(false).staleMeasured(true).staleSessionRefused(true).build();
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a started new session fails"),
@@ -793,17 +793,54 @@ class StageEvaluationsTest {
         }
 
         @Test
-        @DisplayName("a measured resume that did not fail on a stale session fails")
+        @DisplayName("a measured stale form that did not refuse fails the stage")
         void aStaleResumeThatContinuedFails() {
             var evaluation = ResumabilityEvaluation.builder()
-                    .hold(new ProfileStages.FormMeasurement(true, 60))
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
                     .resume(new ProfileStages.FormMeasurement(true, 60))
                     .declared(true)
-                    .missingSessionRefused(true).staleSessionRefused(false).build();
+                    .resumeDeclared(true)
+                    .missingSessionRefused(true).staleMeasured(true).staleSessionRefused(false).build();
 
             assertAll(
-                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a measured resume needs the refusal"),
+                    () -> assertEquals(StageStatus.FAILED, evaluation.status(), "a measured stale form needs the refusal"),
                     () -> assertEquals("resume_did_not_fail", evaluation.code(), "the code names the stale resume"));
+        }
+
+        @Test
+        @DisplayName("a stale refusal that was observed is still credited")
+        void aMeasuredStaleRefusalIsCredited() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
+                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
+                    .resumeDeclared(true)
+                    .missingSessionRefused(true).staleMeasured(true).staleSessionRefused(true).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                            "A refused stale session passes the stage"),
+                    () -> assertEquals("resume_continued", evaluation.code(),
+                            "The code names the measured resume"));
+        }
+
+        @Test
+        @DisplayName("a stale form the stage did not measure passes with the code that names it")
+        void aStaleFormNotMeasuredPasses() {
+            var evaluation = ResumabilityEvaluation.builder()
+                    .hold(ProfileStages.FormMeasurement.notMeasured())
+                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .declared(true)
+                    .resumeDeclared(true)
+                    .missingSessionRefused(true).staleMeasured(false).staleSessionRefused(false).build();
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, evaluation.status(),
+                            "An unmeasured stale form is not required"),
+                    () -> assertFalse(evaluation.staleMeasured(),
+                            "The stale form is reported not measured"),
+                    () -> assertEquals("stale_not_measured", evaluation.code(),
+                            "The code names the stale form not measured"));
         }
 
         @Test

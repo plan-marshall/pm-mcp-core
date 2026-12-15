@@ -279,12 +279,18 @@ public final class ResumabilityStage {
         var hold = ProfileStages.FormMeasurement.notMeasured();
         var resume = resumeDeclared
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
+        // A stale job that continued the session did not measure a refusal: a harness whose own session limit is longer
+        // than the resume delay continues the session, and the stale form stays not measured rather than failing a
+        // correct harness.
+        var staleContinued = resumeDeclared && observations.size() > STALE_INDEX
+                && observations.get(STALE_INDEX).outcome() == StageJobOutcome.SUCCEEDED;
         return ResumabilityEvaluation.builder()
                 .hold(hold)
                 .resume(resume)
                 .declared(setup.declared())
                 .resumeDeclared(resumeDeclared)
                 .missingSessionRefused(resumeDeclared && refused(observations, MISSING_INDEX))
+                .staleMeasured(resumeDeclared && !staleContinued)
                 .staleSessionRefused(resumeDeclared && refused(observations, STALE_INDEX))
                 .build();
     }
