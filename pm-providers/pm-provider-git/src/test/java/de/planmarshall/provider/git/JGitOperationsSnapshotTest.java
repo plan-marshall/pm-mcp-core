@@ -366,8 +366,14 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
         commit(text());
         // generated bare repository directory name with standard .git suffix
         Path bare = temp.resolve(names.next() + ".git");
-        try (var _ = Git.cloneRepository().setURI(repo.toUri().toString()).setBare(true)
+        try (var clone = Git.cloneRepository().setURI(repo.toUri().toString()).setBare(true)
                      .setDirectory(bare.toFile()).call()) {
+            // the clone does not inherit the fixture's identity, and the snapshot asks for one before it reads the index
+            var config = clone.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
+            config.save();
+
             var result = git.captureSnapshot(bare);
 
             assertAll(result.detail(),
