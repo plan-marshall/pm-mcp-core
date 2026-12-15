@@ -48,6 +48,8 @@ public class EpicLaunchability {
         PARSED("parsed"),
         /** The section exists but does not parse. */
         UNREADABLE("unreadable"),
+        /** The claim section exists and holds no content. */
+        EMPTY("empty"),
         /** No parse state is recorded. */
         ABSENT("absent");
 

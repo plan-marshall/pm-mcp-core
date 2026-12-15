@@ -43,7 +43,7 @@ class EpicSpecTest {
     Path base;
 
     private static String section(String anchor) {
-        return "### Claim Labels\n\n- OBSERVED: the anchor " + anchor + " is read\n";
+        return "### Claim Labels\n\n- OBSERVED: the anchor " + anchor + " is read";
     }
 
     @Test
