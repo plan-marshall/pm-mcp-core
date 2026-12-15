@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
@@ -36,7 +35,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.findings.Finding.Screen;
-import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -111,7 +109,7 @@ class FindingCodecTest {
         assertAll(
                 () -> assertEquals(FindingCodec.MEMBERS, expected,
                         "the codec member list matches the schema properties in order"),
-                () -> assertEquals(schemaRequired(), FindingCodec.REQUIRED,
+                () -> assertEquals(FindingCodec.REQUIRED, schemaRequired(),
                         "the codec required list matches the schema required members"));
     }
 

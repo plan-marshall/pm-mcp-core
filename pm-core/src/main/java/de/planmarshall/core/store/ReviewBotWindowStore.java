@@ -173,7 +173,8 @@ public final class ReviewBotWindowStore {
             var decision = ReviewBotWindows.decideTrigger(window, attemptKey, rules, now);
             if (decision instanceof Refused) {
                 if (window != null && window.waitStartedAt() == null) {
-                    var waiting = copy(window).waitStartedAt(now).build();
+                    var waiting = new Window(window.owner(), window.claimedAt(), window.resetAt(),
+                            window.attempts(), window.answersTriggerId(), now);
                     write(transaction, before, key, waiting);
                 }
                 return decision;
@@ -185,14 +186,10 @@ public final class ReviewBotWindowStore {
                 var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
                         : window.attempts());
                 attempts.put(attemptKey, allowed.attempt());
-                var updated = (window == null
-                        ? Window.builder().owner(owner)
-                        : copy(window))
-                        .claimedAt(window == null ? now : window.claimedAt())
-                        .resetAt(window == null ? now : window.resetAt())
-                        .attempts(attempts)
-                        .waitStartedAt(null)
-                        .build();
+                var updated = window == null
+                        ? new Window(owner, now, now, attempts, null, null)
+                        : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,
+                                window.answersTriggerId(), null);
                 if (waitedFrom != null) {
                     var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
                     waitSlices.hand(handoverId, slice.orElseThrow());
@@ -202,12 +199,6 @@ public final class ReviewBotWindowStore {
             }
             return decision;
         }
-    }
-
-    private static Window.WindowBuilder copy(Window window) {
-        return Window.builder().owner(window.owner()).claimedAt(window.claimedAt()).resetAt(window.resetAt())
-                .attempts(window.attempts()).answersTriggerId(window.answersTriggerId())
-                .waitStartedAt(window.waitStartedAt());
     }
 
     private void write(LockTransaction transaction, Document before, WindowKey key, Window window) {
