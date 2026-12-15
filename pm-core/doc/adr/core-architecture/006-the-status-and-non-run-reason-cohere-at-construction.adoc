@@ -1,0 +1,45 @@
+= ADR core-architecture/006: A Resolver Result's Status and Non-Run Reason Cohere at Construction
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+`ResolverExecutionResult` carries both a `ResolverStatus` and a `NonRunReason`. The specification pairs them: `RAN` and
+`ERROR` carry `NONE`, `NOT_DISPATCHED` carries `DISABLED`, and `NOT_RUN` carries one of `ABSENT`,
+`FAILED_TO_START`, `TIMEOUT` or `UNSUPPORTED`. An incoherent pair — a `NOT_RUN` with `NONE` or `DISABLED`, or a `RAN`
+with `ABSENT` — would let a consumer read a clean scan from a result that did not run, or a disabled resolver as having
+run.
+
+== Decision
+
+`ResolverExecutionResult`'s compact constructor calls `coherent(status, nonRunReason)` and throws
+`IllegalArgumentException` naming both values when the pair is outside that table. The table is enforced on every
+construction, including the `ran` and `notRun` factories, so an incoherent result cannot be represented. The coherence
+table is the one stated in ADR core-architecture/002 and in the Core Architecture Developer Guide.
+
+== Alternatives Considered
+
+* *Enforce the pairing only in the merge.* Not taken: a result constructed elsewhere would carry the incoherent pair
+  until a merge reads it, and the invariant would be stated in two places.
+* *Accept any pair and let the consumer decide.* Not taken: the status and reason are one fact; a second rule would be
+  a second interpretation of the same result.
+
+== Consequences
+
+* A resolver that builds a result with a wrong reason fails at construction, under the called id, rather than in the
+  merge.
+* `DerivationMergeTest.refusesIncoherentPairs` is parameterised over the whole rejected table, `NOT_RUN` with
+  `DISABLED` included.
+
+== Source
+
+PLAN-AR-06 deliverable 4 (merge hardening and diagnostics), placed as PLAN-AR-03 deliverable 6(c); Domain Extensions §
+Edge Derivation Merge rule 4 and the Core Architecture Developer Guide (`pm-core/doc/developer/core-architecture.adoc`);
+ADR core-architecture/002.

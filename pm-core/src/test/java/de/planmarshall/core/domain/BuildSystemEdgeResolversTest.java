@@ -235,8 +235,8 @@ class BuildSystemEdgeResolversTest {
     class Gradle {
 
         @Test
-        @DisplayName("derives the ported expected edges from the discovery job output")
-        void derivesThePortedEdges() {
+        @DisplayName("derives the hand-derived expected edges from the discovery job output")
+        void derivesTheHandDerivedEdges() {
             var modules = List.of(
                     module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of()),
                     module("app", "app", Set.of("gradle"), Map.of("gradle", "app"), List.of()),
@@ -249,11 +249,11 @@ class BuildSystemEdgeResolversTest {
 
             var result = new GradleEdgeResolver().deriveEdges(context);
 
-            assertAll("The gradle join over the ported fixture",
+            assertAll("The gradle join over the hand-derived fixture",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
                     () -> assertEquals(value("gradle.id"), result.resolverId(), "The resolver id is gradle"),
                     () -> assertEquals(caseEdges("gradle"), edgeStrings(result),
-                            "The edges are the ported expected edges"));
+                            "The edges are the hand-derived expected edges"));
         }
 
         @Test

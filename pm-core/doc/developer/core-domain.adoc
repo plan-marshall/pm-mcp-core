@@ -70,8 +70,8 @@ packaging fact keeps `null`; a module to which discovery attributes no build sys
 The record also carries what the crawl reads and the fact preserves: the module's coordinate per build system (Maven
 `groupId:artifactId`, Gradle the project path, npm the package name, pyproject the `project.name`), the module id of its
 Maven reactor parent (`parentModule()`), the outbound `component_refs` of a documentation or plugin-bundle module, and
-the SHA-256 over the module's descriptor paths and content hashes (`descriptorHash`). The coordinate is what a resolver
-of PLAN-AR-06 joins a declared dependency to, and the descriptor hash is what PLAN-AR-08's drift report certifies (ADR
+the SHA-256 over the module's descriptor paths and content hashes (`descriptorHash`). The coordinate is what the
+build-system resolvers join a declared dependency to, and the descriptor hash is what the drift report certifies (ADR
 core-discovery/005).
 
 The `when.build_system` value `none` therefore holds exactly for a module with an empty build-system set, and a
@@ -88,9 +88,10 @@ ran (`ran()`) carries the module's active and optional profiles, its applied plu
 dependencies as coordinates and its external dependencies as `ExternalDependency(coordinate, scope)` with the scope or
 configuration they are resolved in. `diagnostics` names the sections of the output the parse could not read, so a
 consumer that sees dependencies and diagnostics together knows the list is incomplete. A job that did not run carries no
-facts at all, and the fact records that state instead of an empty edge set: a module the job's output does not report is
-recorded as `reported: false`. The shape, its record in the fact and the job's cache key are decided in ADR
-core-discovery/006.
+facts at all, and the fact records that state instead of an empty edge set. `DiscoveryJobOutput` carries `reported`;
+a module the job's output does not report arrives as `reported: false` with no facts, is recorded so in the fact, and
+is treated as an absent entry (`NOT_RUN`/`ABSENT`) by the build-system resolvers rather than as a clean scan. The
+shape, its record in the fact and the job's cache key are decided in ADR core-discovery/006.
 
 == Axis A: Skill Loading and Applicability
 
@@ -438,8 +439,9 @@ outside to `plan-marshall-mcp`.
   Axes A and B are sealed interfaces whose one implementation reads a validated descriptor, and the additive chain is
   resolved by a catalog over a deployment's descriptors.
 * link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]: the Axis-C
-  contract carries its `permits` clause from PLAN-AR-06 on, Axis D is sealed here, and the merges invoke a producer through
-  the unsealed `ResolverCall`/`AttributorCall` so a failing producer is never an implementation of a sealed axis.
+  contract is sealed with its eight permitted resolvers, Axis D is sealed with `DeclarativeDomainAxisD`, and the merges
+  invoke a producer through the unsealed `ResolverCall`/`AttributorCall` so a failing producer is never an implementation
+  of a sealed axis.
 * link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005]: the detector
   takes the narrative leg's matches as an input, a tie offers the union of the tied top candidates as an over-provisioned
   set, the widening is monotonic and the one narrowing removes over-provisioned domains alone.

@@ -707,16 +707,17 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("an invalid anchor drops its static component reference edge")
         void invalidAnchorDropsComponentReferenceEdge(@TempDir Path root) throws Exception {
-            var docs = module("documentation", "doc", Set.of("documentation"),
+            var docsWithComponentRef = module("documentation", "docs", Set.of("documentation"),
                     List.of("marketplace/bundles/plugin-b/README.md"));
+            var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", """
+            write(root, "docs-b/source.md", """
                     # Source
 
                     [bad](../marketplace/bundles/plugin-b/README.md#missing)
                     """);
             write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
-            var context = context(root, List.of(docs, bundle));
+            var context = context(root, List.of(docsWithComponentRef, docsWithDocument, bundle));
 
             var result = new DocumentationCrossRefResolver().deriveEdges(context);
 
@@ -729,16 +730,17 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("drops the component edge for a link with a query and a missing anchor")
         void queryBeforeAnchorStillValidatesTheAnchor(@TempDir Path root) throws Exception {
-            var docs = module("documentation", "doc", Set.of("documentation"),
+            var docsWithComponentRef = module("documentation", "docs", Set.of("documentation"),
                     List.of("marketplace/bundles/plugin-b/README.md"));
+            var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", """
+            write(root, "docs-b/source.md", """
                     # Source
 
                     [bad](../marketplace/bundles/plugin-b/README.md?view=plain#missing)
                     """);
             write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
-            var context = context(root, List.of(docs, bundle));
+            var context = context(root, List.of(docsWithComponentRef, docsWithDocument, bundle));
 
             var result = new DocumentationCrossRefResolver().deriveEdges(context);
 
