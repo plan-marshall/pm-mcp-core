@@ -102,8 +102,8 @@ class RuntimeResponsivenessTest {
     @DisplayName("the classifier yields not running when no live runtime is recorded")
     void classifierYieldsNotRunning() {
         var absent = RuntimeResponsiveness.classify(Optional.empty(), false, new NoAnswer());
-        var record = runtimeRecord();
-        var dead = RuntimeResponsiveness.classify(Optional.of(record), false, new Answered(runningAnswer()));
+        var runtime = runtimeRecord();
+        var dead = RuntimeResponsiveness.classify(Optional.of(runtime), false, new Answered(runningAnswer()));
 
         assertAll(
                 () -> assertEquals(State.NOT_RUNNING, absent.state(), "no record yields not running"),
@@ -115,25 +115,25 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields not responding with the recorded pid when no answer arrives")
     void classifierYieldsNotRespondingWithPid() {
-        var record = runtimeRecord();
+        var runtime = runtimeRecord();
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(record), true, new NoAnswer());
+        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new NoAnswer());
 
         assertAll(
                 () -> assertEquals(State.NOT_RESPONDING, answer.state(), "no answer is not responding"),
-                () -> assertEquals(record.pid(), answer.pid(), "the answer carries the recorded pid"),
+                () -> assertEquals(runtime.pid(), answer.pid(), "the answer carries the recorded pid"),
                 () -> assertNull(answer.lateHeartbeat(), "no answer carries no heartbeat"));
     }
 
     @Test
     @DisplayName("the classifier yields not responding with the heartbeat age when the answer carries it")
     void classifierYieldsNotRespondingWithHeartbeat() {
-        var record = runtimeRecord();
+        var runtime = runtimeRecord();
         var age = Duration.ofSeconds(Generators.longs(1, 600).next());
         var heartbeat = new LateHeartbeat(HeartbeatName.DRIVE_LOOP, age);
         var status = new StatusAnswer(State.NOT_RESPONDING, List.of(heartbeat));
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(record), true, new Answered(status));
+        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new Answered(status));
 
         assertAll(
                 () -> assertEquals(State.NOT_RESPONDING, answer.state(), "a late heartbeat is not responding"),
@@ -145,9 +145,9 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields running when the answered status has fresh heartbeats")
     void classifierYieldsRunning() {
-        var record = runtimeRecord();
+        var runtime = runtimeRecord();
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(record), true, new Answered(runningAnswer()));
+        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new Answered(runningAnswer()));
 
         assertAll(
                 () -> assertEquals(State.RUNNING, answer.state(), "fresh heartbeats yield running"),

@@ -148,7 +148,7 @@ class RuntimeLifecycleTest {
         var waitingDrain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
                 RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
         var before = waitingDrain.lifecycle(version);
-        var thread = Thread.ofVirtual().start(() -> waitingDrain.drain());
+        var thread = Thread.ofVirtual().start(waitingDrain::drain);
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
         during.set(waitingDrain.lifecycle(version));
         release.countDown();

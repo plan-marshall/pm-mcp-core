@@ -189,14 +189,10 @@ public record RuntimeLifecycle(String version, State state, @Nullable Draining d
      * @param runtimeRecord the path of {@code state/runtime.json}
      * @return the recorded version, or empty when no readable runtime record records one
      * @throws NullPointerException if the path is {@code null}
+     * @throws IOException          if the record cannot be read
      */
-    public static Optional<String> installedVersion(Path runtimeRecord) {
+    public static Optional<String> installedVersion(Path runtimeRecord) throws IOException {
         Objects.requireNonNull(runtimeRecord, "runtimeRecord");
-        try {
-            return RuntimeRecord.read(runtimeRecord).map(RuntimeRecord::version);
-        } catch (IOException e) {
-            // RuntimeRecord.read answers empty for every unreadable record; an IO failure of the read says nothing
-            return Optional.empty();
-        }
+        return RuntimeRecord.read(runtimeRecord).map(RuntimeRecord::version);
     }
 }

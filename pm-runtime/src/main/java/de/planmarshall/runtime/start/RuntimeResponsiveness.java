@@ -179,14 +179,12 @@ public final class RuntimeResponsiveness {
         if (recorded.isEmpty() || !processLive) {
             return new Answer(State.NOT_RUNNING, null, null);
         }
-        var record = recorded.get();
-        return switch (call) {
-            case NoAnswer _ -> new Answer(State.NOT_RESPONDING, record.pid(), null);
-            case Answered answered -> {
-                var answer = answered.answer();
-                yield answer.lateHeartbeats().isEmpty() ? new Answer(State.RUNNING, null, null)
-                        : new Answer(State.NOT_RESPONDING, null, answer.lateHeartbeats().getFirst());
-            }
-        };
+        var runtime = recorded.get();
+        if (call instanceof NoAnswer) {
+            return new Answer(State.NOT_RESPONDING, runtime.pid(), null);
+        }
+        var answer = ((Answered) call).answer();
+        return answer.lateHeartbeats().isEmpty() ? new Answer(State.RUNNING, null, null)
+                : new Answer(State.NOT_RESPONDING, null, answer.lateHeartbeats().getFirst());
     }
 }
