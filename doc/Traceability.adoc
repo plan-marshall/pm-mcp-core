@@ -1705,6 +1705,39 @@ link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Dev
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
 
+Implementation (of the holds and their acts: the one hold record with its six kinds and closed causes per kind, the
+`stalled` hold converted without losing a member, the act surface that validates, audits with channel and device and
+answers with the hold as it stands, the acts of `stalled` through the step port and the operator's recycle cause and
+of `integrity_hold` clearing only their own cause with the release's one `integrity_hold` wait row, the scope's
+cancel through `ScopeEnd` with `PlanOutcome.classify`'s outcome, the widened detector port of the self-release and
+the act-release report through `ReportSink`; the raisers of `integrity_breach` and its list of causes in the status
+schema, with the codec and the raise in one transaction): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/Hold.java[Hold],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldKind.java[HoldKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldActs.java[HoldActs],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeStepNow.java[ScopeStepNow],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent] (`holdActed`),
+link:../pm-core/src/main/java/de/planmarshall/core/store/IntegrityBreachRaise.java[IntegrityBreachRaise],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus] (the integrity causes),
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldTest.java[HoldTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldActsTest.java[HoldActsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/IntegrityBreachRaiseTest.java[IntegrityBreachRaiseTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/JournalRollForwardStepTest.java[JournalRollForwardStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentCheckTest.java[EnrolmentCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SubprocessJobRunnerTest.java[SubprocessJobRunnerTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_holds_and_their_acts[Runtime Start Developer Guide § Holds and Their Acts],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § The Engine Ports],
+link:../pm-core/doc/developer/core-store.adoc#_the_integrity_breach_and_its_causes[Scope Stores § The Integrity Breach and Its Causes],
+link:../pm-runtime/doc/adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR runtime-start/030],
+link:../pm-core/doc/adr/core-store/118-the-integrity-breach-carries-a-list-of-causes.adoc[ADR core-store/118]
+
 Implementation (of the epic's archive check, archive ledger, cancel and epic half of `ScopeEnd`:
 `EpicThrough`, `EpicArchiveCheck`, `EpicArchiveLedger`, `EpicCancel`, `EpicScopeEnd`, the epic-scope task withdrawal
 `TaskProtocol.endEpic`, and the epic-scope worker-end request kind `cancel`):

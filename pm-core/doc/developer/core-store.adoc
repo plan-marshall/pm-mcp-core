@@ -3998,6 +3998,29 @@ no end to classify and is refused. The status carries no reason member for a pla
 audit record and in the report `plan.ended`, and `terminal_reason` stays the epic's
 (link:../../../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task 008]).
 
+== The Integrity Breach and Its Causes
+
+The condition `integrity_breach` carries a list of causes, not one breached store: the `integrity` member of
+`pending_condition` is an array of `WorkflowStatus.Integrity` causes, each with its kind (`store_tampered`,
+`enrolment_tampered`, `git_metadata_changed`) and the facts of its kind — for a tampered file its store, recorded and
+current size and digest (`current_size` and `current_digest` are `null` when the file is missing); for changed git
+metadata its `parts`, one per changed part with path, recorded and current digest and, for a hook, its mode. The
+format version stays 1 and the member changed in place (R13): a document of the former single-object shape is
+refused, never read as close to it, and a cause of an unknown kind is refused with the member named. The list holds
+no cause twice (same kind and store).
+
+`IntegrityBreachRaise` is the one raise of the condition: it sets the breach on a scope without a condition, adds a
+cause to the list a breach already carries (keeping the first cause's `raised_at`), and replaces any other
+condition, in one transaction of the scope; raising no cause — the matched control of the raisers, whose evidence
+matches — writes nothing. Its raisers are in `pm-runtime`: `store_tampered` from the recovery-time locked reader
+(`JournalRollForwardStep`, which verifies every rolled-forward store under the scope lock and raises each
+`ScopeIntegrity.Mismatch`), `enrolment_tampered` from the enrolment check, which hands the cause to its raiser
+before it refuses, and `git_metadata_changed` where `SubprocessJobRunner` detects the change, at a worker's end or
+before a git job, raising it on every plan of the project. `EngineStep.raise` keeps refusing the kind: the raise is
+no engine step. The acts that clear a cause are `pm-runtime`'s `HoldActs`
+(link:../../../pm-runtime/doc/developer/runtime-start.adoc#_holds_and_their_acts[`runtime.start` Developer Guide § Holds and Their Acts],
+link:../adr/core-store/118-the-integrity-breach-carries-a-list-of-causes.adoc[ADR core-store/118]).
+
 == Chat Records
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 

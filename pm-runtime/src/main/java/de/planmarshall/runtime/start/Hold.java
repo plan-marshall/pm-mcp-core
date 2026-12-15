@@ -172,6 +172,50 @@ Map<String, String> facts) {
         facts = facts == null ? Map.of() : copyFacts(facts);
     }
 
+    /**
+     * The acts this hold offers, each with its name (State Catalogue § Holds and Their Acts): the acts of its kind,
+     * and the scope's cancel for a plan or an epic. A condition's own acts are the dialogues its reason names, which
+     * the clients render; the record offers the cancel beside them.
+     *
+     * @return the offered act names, in the order the catalogue lists them
+     */
+    public java.util.List<String> offeredActs() {
+        var acts = new java.util.ArrayList<String>();
+        switch (kind) {
+            case STALLED -> {
+                acts.add("retry_now");
+                acts.add("recycle_worker");
+            }
+            case OVERDUE -> {
+                acts.add("observe_now");
+                acts.add("cancel_run");
+            }
+            case CONDITION -> {
+                // its acts are the reason's dialogues of the clients, owed outside this record
+            }
+            case INTEGRITY_HOLD -> {
+                for (var carried : integrityCauses) {
+                    var act = "git_metadata_changed".equals(carried.kind()) ? "rebaseline" : "accept-edit";
+                    if (!acts.contains(act)) {
+                        acts.add(act);
+                    }
+                }
+            }
+            case HELD -> acts.add("retry");
+            case LANDING_FAILED -> {
+                acts.add("retry");
+                var landingKind = facts.get("landing_kind");
+                if ("removal".equals(landingKind) || "setup".equals(landingKind)) {
+                    acts.add("give_up");
+                }
+            }
+        }
+        if (scopeType == AuditRecord.Scope.PLAN || scopeType == AuditRecord.Scope.EPIC) {
+            acts.add("cancel");
+        }
+        return List.copyOf(acts);
+    }
+
     private static Map<String, String> copyFacts(Map<String, String> facts) {
         var copy = new LinkedHashMap<String, String>();
         facts.forEach((name, value) -> copy.put(Objects.requireNonNull(name, "facts key"),

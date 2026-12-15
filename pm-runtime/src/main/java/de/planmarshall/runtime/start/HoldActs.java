@@ -40,8 +40,11 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.TransactionId;
@@ -281,7 +284,11 @@ public final class HoldActs {
         if (routed.outcome() instanceof Outcome.StillHeld held) {
             return held;
         }
-        return answerAfter(presented);
+        var answer = answerAfter(presented);
+        if (answer instanceof Outcome.Released) {
+            reportReleased(request, presented);
+        }
+        return answer;
     }
 
     /** One dispatched act and whether its audit record was already owed in the act's own transaction. */
@@ -290,6 +297,9 @@ public final class HoldActs {
 
     /** Runs the act where its kind and seam are built; a kind whose seam is not built is refused as owed. */
     private Routed dispatch(ActRequest request, Hold presented) {
+        if (CANCEL.equals(request.act())) {
+            return cancelAct(request, presented);
+        }
         return switch (presented.kind()) {
             case STALLED -> new Routed(stalledAct(request, presented), false);
             case INTEGRITY_HOLD -> integrityAct(request, presented);
@@ -297,6 +307,66 @@ public final class HoldActs {
                     "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam"),
                     false);
         };
+    }
+
+    /**
+     * The cancel every hold of a plan or an epic offers (PLAN-CL-17 D4): a plan ends through the plan half of
+     * {@link ScopeEnd} with the outcome {@link PlanOutcome#classify(WorkflowStatus)} gives it — {@code aborted}
+     * under an integrity hold, {@code abandoned} for a paused plan, {@code cancelled} otherwise, with no outcome
+     * table of this surface's own; an epic ends through the epic half, its integrity hold naming the direct entry
+     * into {@code epic.aborted} ({@link ScopeEnd.TerminalReason#ABORTED}).
+     */
+    private Routed cancelAct(ActRequest request, Hold presented) {
+        var scope = journalOf(presented.scopeType(), presented.scopeId());
+        if (scope == null) {
+            return new Routed(refused("act_not_offered", "a hold outside a plan or an epic offers no cancel"), false);
+        }
+        var found = new WorkflowStatusStore(scope).read();
+        if (found.isEmpty()) {
+            return new Routed(refused("unknown_scope", "the scope has no status document"), false);
+        }
+        ScopeEnd.Result result;
+        if (presented.scopeType() == AuditRecord.Scope.EPIC) {
+            var terminal = presented.kind() == HoldKind.INTEGRITY_HOLD
+                    ? ScopeEnd.TerminalReason.ABORTED
+                    : ScopeEnd.TerminalReason.CANCELLED;
+            result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(presented.scopeId(), terminal, request.reason()));
+        } else {
+            PlanOutcome outcome;
+            try {
+                outcome = PlanOutcome.classify(found.get());
+            } catch (IllegalArgumentException e) {
+                return new Routed(refused("already_ended", e.getMessage()), false);
+            }
+            result = scopeEnd.endPlan(ScopeEnd.PlanEnd.builder()
+                    .planId(presented.scopeId())
+                    .outcome(switch (outcome) {
+                        case ABORTED -> ScopeEnd.Outcome.ABORTED;
+                        case ABANDONED -> ScopeEnd.Outcome.ABANDONED;
+                        default -> ScopeEnd.Outcome.CANCELLED;
+                    })
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build());
+        }
+        return result instanceof ScopeEnd.Refused refusedEnd
+                ? new Routed(refused("end_refused", refusedEnd.cause().wireName()), false)
+                : new Routed(new Outcome.Released(), false);
+    }
+
+    /** Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction. */
+    private void reportReleased(ActRequest request, Hold presented) {
+        var body = new java.util.LinkedHashMap<String, String>();
+        body.put("cause", presented.cause().wireName());
+        body.put("act", request.act());
+        presented.facts().forEach(body::putIfAbsent);
+        reports.report(ReportKind.PLAN_HOLD_RELEASED,
+                presented.scopeType() == AuditRecord.Scope.EPIC
+                        ? ReportFrom.epic(projectId, presented.scopeId())
+                        : ReportFrom.plan(projectId, presented.scopeId()),
+                Map.of("scope_id", presented.scopeId(), "state", presented.state()),
+                body, null);
     }
 
     private Outcome stalledAct(ActRequest request, Hold presented) {

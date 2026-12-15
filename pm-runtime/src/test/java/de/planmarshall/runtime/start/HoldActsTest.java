@@ -118,6 +118,8 @@ class HoldActsTest {
                 .andReturn(Optional.empty()).once();
         audit.append(EasyMock.anyObject());
         EasyMock.expectLastCall().once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var outcome = acts().act(request(hold, "retry_now", Map.of()));
@@ -330,11 +332,14 @@ class HoldActsTest {
     void acceptEditLastCauseReleasesWithWaitRow() throws Exception {
         GitBaseline git = createMock(GitBaseline.class);
         HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         var acts = storeActs(git, enrol);
         var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
         var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
         var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol, reports);
 
         var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
 
@@ -346,8 +351,7 @@ class HoldActsTest {
                 "the row reason is the integrity hold");
         assertEquals(AT, waits.getFirst().startedAt(), "the row starts at the raise instant");
         assertEquals(600_000L, waits.getFirst().durationMs(), "the row spans to the release instant");
-        replay(git, enrol);
-        verify(git, enrol);
+        verify(git, enrol, reports);
     }
 
     @Test
@@ -357,17 +361,19 @@ class HoldActsTest {
         HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
         enrol.rebaseline();
         EasyMock.expectLastCall().once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         var acts = storeActs(git, enrol);
         var scope = commitBreachedPlan(PLAN, List.of(enrolmentCause()), null);
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
-        replay(git, enrol);
+        replay(git, enrol, reports);
 
         var outcome = acts.act(integrityRequest(hold, "accept-edit",
                 Map.of("store", "project-under-test.json"), true));
 
         assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the enrolment cause gone releases");
         assertTrue(conditionOf(scope).isEmpty(), "the condition is cleared with its only cause");
-        verify(git, enrol);
+        verify(git, enrol, reports);
     }
 
     @Test
@@ -415,7 +421,7 @@ class HoldActsTest {
         var acts = storeActs(git, enrol);
         var scope = commitBreachedPlan(PLAN, List.of(gitCause()), null);
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
-        replay(git, enrol);
+        replay(git, enrol, reports);
 
         var outcome = acts.act(integrityRequest(hold, "rebaseline", Map.of(), true));
 
@@ -433,11 +439,13 @@ class HoldActsTest {
         expect(git.currentDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64)))).once();
         git.rebaseline();
         EasyMock.expectLastCall().once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         var acts = storeActs(git, enrol);
         var scope = commitBreachedPlan(PLAN, List.of(gitCause()), null);
         var otherScope = commitBreachedPlan(OTHER_PLAN, List.of(gitCause()), null);
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
-        replay(git, enrol);
+        replay(git, enrol, reports);
 
         var outcome = acts.act(integrityRequest(hold, "rebaseline", Map.of(), true));
 
@@ -446,7 +454,7 @@ class HoldActsTest {
         assertTrue(conditionOf(otherScope).isEmpty(), "every plan's cause is cleared by the rebaseline");
         assertEquals(1, new MetricsStore(scope).snapshot().waitRows().size(),
                 "the released plan wrote its one wait row");
-        verify(git, enrol);
+        verify(git, enrol, reports);
     }
 
     @Test
@@ -454,12 +462,14 @@ class HoldActsTest {
     void rebaselinedStoreVerifies() throws Exception {
         GitBaseline git = createMock(GitBaseline.class);
         HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         var acts = storeActs(git, enrol);
         var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
         var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
         var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
-        replay(git, enrol);
+        replay(git, enrol, reports);
 
         acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
 
@@ -470,6 +480,233 @@ class HoldActsTest {
             assertTrue(verifications.stream().noneMatch(v -> v instanceof ScopeIntegrity.Mismatch),
                     "no store mismatches its sidecar after the accept");
         }
-        verify(git, enrol);
+        verify(git, enrol, reports);
+    }
+
+    // --- D4: the shared act surface ---------------------------------------------------------
+
+    /** Commits a bare status of one plan (no store), for the cancel classification reads. */
+    private JournalScope commitPlanStatus(String planId, WorkflowStatus.PendingCondition condition,
+            de.planmarshall.core.store.PlanPauseRecord pause) throws Exception {
+        var scope = JournalScope.plan(base, "project-under-test", planId);
+        Files.createDirectories(scope.journalFile().getParent());
+        var sink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(planId)
+                .phase("phase-5-execute")
+                .state("execute.run")
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .pendingCondition(condition)
+                .pause(pause)
+                .createdAt(AT)
+                .phaseEnteredAt(AT)
+                .updatedAt(AT)
+                .retained(Map.of())
+                .build();
+        try (var transaction = storeLocks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, sink, Clock.systemUTC());
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
+        return scope;
+    }
+
+    private static ScopeEnd.PlanEnd planEnd(ScopeEnd.Outcome outcome, String reason) {
+        return ScopeEnd.PlanEnd.builder()
+                .planId(PLAN)
+                .outcome(outcome)
+                .reason(reason)
+                .channel(ScopeEnd.Channel.CLI)
+                .build();
+    }
+
+    @Test
+    @DisplayName("the cancel of a plan under an integrity hold hands the aborted outcome to the end port")
+    void cancelIntegrityPlanHandsAborted() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(scopeEnd.endPlan(eq(planEnd(ScopeEnd.Outcome.ABORTED, "the store is not trusted"))))
+                .andReturn(ScopeEnd.Result.ended()).once();
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        commitBreachedPlan(PLAN, List.of(storeCause(recorded, recorded)), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol, scopeEnd);
+
+        acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "the store is not trusted", false,
+                Map.of(), RELEASED_AT));
+
+        verify(git, enrol, scopeEnd);
+    }
+
+    @Test
+    @DisplayName("the cancel of a running held plan hands the cancelled outcome to the end port")
+    void cancelRunningPlanHandsCancelled() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(scopeEnd.endPlan(eq(planEnd(ScopeEnd.Outcome.CANCELLED, "stop this plan"))))
+                .andReturn(ScopeEnd.Result.ended()).once();
+        var acts = storeActs(git, enrol);
+        commitPlanStatus(PLAN, null, null);
+        var hold = stalledHold();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        replay(git, enrol, scopeEnd, currentHolds, reports);
+
+        var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "stop this plan", false,
+                Map.of(), RELEASED_AT));
+
+        assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the ended plan released its hold");
+        verify(git, enrol, scopeEnd, currentHolds, reports);
+    }
+
+    @Test
+    @DisplayName("the cancel of a paused held plan hands the abandoned outcome to the end port")
+    void cancelPausedPlanHandsAbandoned() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(scopeEnd.endPlan(eq(planEnd(ScopeEnd.Outcome.ABANDONED, "abandon the paused plan"))))
+                .andReturn(ScopeEnd.Result.ended()).once();
+        var acts = storeActs(git, enrol);
+        var pause = new de.planmarshall.core.store.PlanPauseRecord(
+                de.planmarshall.core.store.PlanPauseRecord.AFTER_TASK, AT, AT, "cli", null);
+        commitPlanStatus(PLAN, null, pause);
+        var hold = Hold.builder()
+                .holdId("condition:plan:workflow-engine:1")
+                .kind(HoldKind.CONDITION)
+                .cause(Hold.Cause.PRECONDITION_UNMET)
+                .since(AT)
+                .scopeType(AuditRecord.Scope.PLAN)
+                .scopeId(PLAN)
+                .state("execute.run")
+                .callPath(List.of())
+                .facts(Map.of("reason", "grant_missing"))
+                .build();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        replay(git, enrol, scopeEnd, currentHolds, reports);
+
+        var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "abandon the paused plan",
+                false, Map.of(), RELEASED_AT));
+
+        assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the abandoned plan released its hold");
+        verify(git, enrol, scopeEnd, currentHolds, reports);
+    }
+
+    @Test
+    @DisplayName("the cancel of an epic under an integrity hold hands the aborted terminal reason to the port")
+    void cancelIntegrityEpicHandsAborted() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var epicId = "epic-under-cancel";
+        var expected = new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.ABORTED, "the ledger is not trusted");
+        expect(scopeEnd.endEpic(eq(expected))).andReturn(ScopeEnd.Result.ended()).once();
+        var acts = storeActs(git, enrol);
+        var scope = JournalScope.epic(base, "project-under-test", epicId);
+        Files.createDirectories(scope.journalFile().getParent());
+        var sink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
+        var condition = WorkflowStatus.PendingCondition.builder()
+                .kind("integrity_breach")
+                .remedyAttempts(0)
+                .integrities(List.of(enrolmentCause()))
+                .facts("{}")
+                .raisedAt(AT)
+                .build();
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.EPIC)
+                .scopeId(epicId)
+                .phase("epic")
+                .state("epic.active")
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .pendingCondition(condition)
+                .createdAt(AT)
+                .phaseEnteredAt(AT)
+                .updatedAt(AT)
+                .retained(Map.of())
+                .build();
+        try (var transaction = storeLocks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, sink, Clock.systemUTC());
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
+        var hold = acts.integrityHold(AuditRecord.Scope.EPIC, epicId).orElseThrow();
+        replay(git, enrol, scopeEnd);
+
+        acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "the ledger is not trusted", false,
+                Map.of(), RELEASED_AT));
+
+        verify(git, enrol, scopeEnd);
+    }
+
+    @Test
+    @DisplayName("an act is audited with its channel and device")
+    void actAuditedWithChannelAndDevice() {
+        Capture<AuditEvent> events = newCapture(CaptureType.ALL);
+        var sink = AuditSinkDoubles.capturing(events);
+        LockManager locksMock = createMock(LockManager.class);
+        var capturingActs = new HoldActs(base, "project-under-test", locksMock, sink,
+                Clock.fixed(AT, java.time.ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
+                enrolments, gitBaseline);
+        var hold = stalledHold();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(stepNow.stepNow(EasyMock.anyObject(ScopeStepNow.StepNow.class)))
+                .andReturn(ScopeStepNow.Result.stepped()).once();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        replay(currentHolds, stepNow);
+
+        capturingActs.act(new ActRequest(hold, "retry_now", ScopeEnd.Channel.WEB, "dev-0123456789ab",
+                "the scope is stuck", false, Map.of(), AT));
+
+        var event = events.getValues().getFirst();
+        assertEquals("hold_acted", event.event(), "the audit record is the hold act");
+        assertEquals("web", event.details().get("channel"), "the audit names the web channel");
+        assertEquals("dev-0123456789ab", event.details().get("device_id"), "the audit names the paired device");
+        verify(currentHolds, stepNow);
+    }
+
+    @Test
+    @DisplayName("a hold released by an act hands one plan.hold_released report to the sink")
+    void actReleaseHandsReport() {
+        var hold = stalledHold();
+        Capture<de.planmarshall.core.store.ReportKind> kinds = newCapture(CaptureType.ALL);
+        Capture<de.planmarshall.core.store.ReportFrom> froms = newCapture(CaptureType.ALL);
+        Capture<Map<String, String>> subjects = newCapture(CaptureType.ALL);
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(workers.endStalledWorker(GENERATION)).andReturn(true).once();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
+        audit.append(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
+        expect(reports.report(EasyMock.capture(kinds), EasyMock.capture(froms), EasyMock.capture(subjects),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        replay(currentHolds, workers, audit, reports);
+
+        var outcome = acts().act(request(hold, "recycle_worker", Map.of("generation_id", GENERATION)));
+
+        assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the recycled worker released the hold");
+        assertEquals(de.planmarshall.core.store.ReportKind.PLAN_HOLD_RELEASED, kinds.getValue(),
+                "the report is the hold released");
+        assertEquals(de.planmarshall.core.store.ReportFrom.plan("project-under-test", PLAN), froms.getValue(),
+                "the report comes from the project and the plan");
+        assertEquals(PLAN, subjects.getValue().get("scope_id"), "the subject names the held plan");
+        verify(currentHolds, workers, audit, reports);
     }
 }

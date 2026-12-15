@@ -108,8 +108,8 @@ class StalledScopeDetectorTest {
     private static final String STATE = "execute.review";
 
     private final List<AuditEvent> records = new ArrayList<>();
-    private final List<StalledHold> opened = new ArrayList<>();
-    private final List<StalledHold> released = new ArrayList<>();
+    private final List<Hold> opened = new ArrayList<>();
+    private final List<Hold> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
     private String failure;
     private boolean failNextRelease;
@@ -161,12 +161,12 @@ class StalledScopeDetectorTest {
         return new OperatorPort() {
 
             @Override
-            public void holdOpened(StalledHold hold) {
+            public void holdOpened(Hold hold) {
                 opened.add(hold);
             }
 
             @Override
-            public void holdReleased(StalledHold hold, String report) {
+            public void holdReleased(Hold hold, String report) {
                 if (failNextRelease) {
                     failNextRelease = false;
                     throw new IllegalStateException("the operator port is down");
@@ -589,7 +589,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(2, records.size(), "the new episode must append its own record"),
                 () -> assertEquals(1, released.size(), "the old episode must be released"),
-                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().since(),
                         "the released hold is the old episode"),
                 () -> assertEquals(progressAt, activity.hold().idleSince(),
                         "the new hold must count from the progress"),
@@ -650,7 +650,7 @@ class StalledScopeDetectorTest {
                 () -> assertNull(cleared.hold(), "the hold must clear after the progress"),
                 () -> assertEquals(1, released.size(), "the cleared hold must be released once"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"),
-                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().since(),
                         "the released hold is the old episode"),
                 () -> assertNotNull(again.hold(), "a new stall must be held again"),
                 () -> assertEquals(2, records.size(), "the new episode must append a record"));
@@ -724,12 +724,12 @@ class StalledScopeDetectorTest {
         }, new OperatorPort() {
 
             @Override
-            public void holdOpened(StalledHold hold) {
+            public void holdOpened(Hold hold) {
                 opened.add(hold);
             }
 
             @Override
-            public void holdReleased(StalledHold hold, String report) {
+            public void holdReleased(Hold hold, String report) {
                 released.add(hold);
             }
         });
@@ -754,12 +754,12 @@ class StalledScopeDetectorTest {
         var detector = new Detector(records::add, new OperatorPort() {
 
             @Override
-            public void holdOpened(StalledHold hold) {
+            public void holdOpened(Hold hold) {
                 opened.add(hold);
             }
 
             @Override
-            public void holdReleased(StalledHold hold, String report) {
+            public void holdReleased(Hold hold, String report) {
                 if (fail.getAndSet(false)) {
                     throw new IllegalStateException(failure);
                 }
@@ -793,7 +793,7 @@ class StalledScopeDetectorTest {
         var detector = new Detector(records::add, new OperatorPort() {
 
             @Override
-            public void holdOpened(StalledHold hold) {
+            public void holdOpened(Hold hold) {
                 if (fail.getAndSet(false)) {
                     throw new IllegalStateException(failure);
                 }
@@ -801,7 +801,7 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(StalledHold hold, String report) {
+            public void holdReleased(Hold hold, String report) {
                 released.add(hold);
             }
         });
@@ -831,12 +831,12 @@ class StalledScopeDetectorTest {
         }, new OperatorPort() {
 
             @Override
-            public void holdOpened(StalledHold hold) {
+            public void holdOpened(Hold hold) {
                 opened.add(hold);
             }
 
             @Override
-            public void holdReleased(StalledHold hold, String report) {
+            public void holdReleased(Hold hold, String report) {
                 released.add(hold);
             }
         });
@@ -856,7 +856,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(2, records.size(), "both episodes must append their record"),
                 () -> assertEquals(1, released.size(), "the release must be announced once"),
-                () -> assertEquals(lastProgress, released.getFirst().idleSince(),
+                () -> assertEquals(lastProgress, released.getFirst().since(),
                         "the released hold is the old episode"));
     }
 

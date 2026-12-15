@@ -263,20 +263,23 @@ public final class StalledScopeDetector {
 
     /**
      * The port that shows the hold to the operator and announces it: the event streams of the scope and, when the hold
-     * ends by itself, the report {@link #HOLD_RELEASED} (the assembly wires the local API).
+     * ends by itself, the report {@link #HOLD_RELEASED} (the assembly wires the local API). The port speaks the one
+     * hold record (PLAN-CL-17 D4): a stalled hold of this detector crosses it as a {@link Hold} of kind
+     * {@code stalled}, through {@link StalledHold#toHold()}.
      */
     public interface OperatorPort {
 
         /**
-         * @param hold the hold that was found stalled
+         * @param hold the hold that was found stalled, as the one hold record
          */
-        void holdOpened(StalledHold hold);
+        void holdOpened(Hold hold);
 
         /**
-         * @param hold   the hold that ended by itself because the scope transitioned or made task progress
+         * @param hold   the hold that ended by itself because the scope transitioned or made task progress, as the
+         *               one hold record
          * @param report the report the release writes: {@link #HOLD_RELEASED}
          */
-        void holdReleased(StalledHold hold, String report);
+        void holdReleased(Hold hold, String report);
     }
 
     /**
@@ -433,7 +436,7 @@ public final class StalledScopeDetector {
             return;
         }
         while (!releases.isEmpty()) {
-            operator.holdReleased(releases.peek(), HOLD_RELEASED);
+            operator.holdReleased(releases.peek().toHold(), HOLD_RELEASED);
             releases.poll();
         }
         pendingReleases.remove(key, releases);
@@ -444,7 +447,7 @@ public final class StalledScopeDetector {
         if (episode == null || episode.announced()) {
             return;
         }
-        operator.holdOpened(episode.hold());
+        operator.holdOpened(episode.hold().toHold());
         stalled.computeIfPresent(key, (ignored, current) -> current == episode
                 ? new Episode(current.hold(), true)
                 : current);

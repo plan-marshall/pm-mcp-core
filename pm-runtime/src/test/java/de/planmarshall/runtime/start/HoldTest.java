@@ -164,6 +164,46 @@ class HoldTest {
     }
 
     @Test
+    @DisplayName("each kind offers its acts and the scope's cancel")
+    void eachKindOffersActsAndCancel() {
+        var store = WorkflowStatus.Integrity.builder()
+                .kind("store_tampered")
+                .store("mcp/status.json")
+                .recordedDigest(RECORDED)
+                .currentDigest(CURRENT)
+                .parts(List.of())
+                .build();
+        var git = WorkflowStatus.Integrity.builder()
+                .kind("git_metadata_changed")
+                .parts(List.of(new WorkflowStatus.Integrity.GitPart("config", RECORDED, CURRENT, null)))
+                .build();
+
+        assertEquals(List.of("retry_now", "recycle_worker", "cancel"),
+                base(HoldKind.STALLED, Hold.Cause.NO_PROGRESS).build().offeredActs(),
+                "a stalled hold offers its two acts and the cancel");
+        assertEquals(List.of("accept-edit", "rebaseline", "cancel"),
+                base(HoldKind.INTEGRITY_HOLD, Hold.Cause.STORE_TAMPERED).integrityCauses(List.of(store, git))
+                        .build().offeredActs(),
+                "an integrity hold offers each cause its act and the cancel");
+        assertEquals(List.of("observe_now", "cancel_run", "cancel"),
+                base(HoldKind.OVERDUE, Hold.Cause.NO_CHANGE).build().offeredActs(),
+                "an overdue hold offers its acts and the cancel");
+        assertEquals(List.of("retry", "cancel"),
+                base(HoldKind.HELD, Hold.Cause.LOST).build().offeredActs(),
+                "a held item offers retry and the cancel");
+        assertEquals(List.of("retry", "cancel"),
+                base(HoldKind.LANDING_FAILED, Hold.Cause.EJECTED).build().offeredActs(),
+                "a failed landing offers retry and the cancel");
+        assertEquals(List.of("retry", "give_up", "cancel"),
+                base(HoldKind.LANDING_FAILED, Hold.Cause.CLOSED).facts(Map.of("landing_kind", "removal")).build()
+                        .offeredActs(),
+                "a removal landing also offers give_up");
+        assertEquals(List.of("cancel"),
+                base(HoldKind.CONDITION, Hold.Cause.PRECONDITION_UNMET).build().offeredActs(),
+                "a condition hold offers the cancel beside its owed dialogues");
+    }
+
+    @Test
     @DisplayName("the six kinds are the closed list, overdue included with its two causes")
     void closedKindList() {
         assertEquals(6, HoldKind.values().length, "exactly six hold kinds exist");

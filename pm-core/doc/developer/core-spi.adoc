@@ -372,6 +372,13 @@ three operator outcomes, and the epic's cancel) are refused, while the integrity
 plan half is called by the plan's end and by the release of a project, the epic half by the epic cancel and the
 integrity abort; `ScopeEndTest` guards the refusals of each member.
 
+`ScopeStepNow` is the second port that runs the other way (PM-WF-23; PLAN-CL-17 D2): the runtime calls it and the
+engine's own step implements it — no class of `pm-core` or `pm-runtime` does, and the assembly adapts the engine's
+step to it (the wiring is `plan-marshall-mcp`'s, because `pm-runtime` may not depend on the engine). It carries the
+act `retry_now` of the hold `stalled`: the scope (type `plan` or `epic`, id in the identifier grammar and never the
+pending entry form), the operator's reason, channel and device, each answering `stepped` or a `Refused` with its
+cause (`unknown_scope`, `already_ended`, `not_offered`).
+
 `WorkerEndPort` is the pause's other half (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan, the point `now`):
 the operator's pause act in `pm-workflow` asks this port once to end and fence the plan's workers and to cancel its
 running jobs, instead of reaching into the supervisor of `pm-runtime`. A request names its scope (`PLAN` or `EPIC`), a

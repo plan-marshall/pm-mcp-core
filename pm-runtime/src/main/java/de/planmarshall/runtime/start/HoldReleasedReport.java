@@ -17,7 +17,6 @@ import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
-import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 
 /**
  * The one source of the reports to the operator that exists at this head (PM-WF-21): an adapter over
@@ -52,23 +51,23 @@ public final class HoldReleasedReport implements OperatorPort {
     }
 
     @Override
-    public void holdOpened(StalledHold hold) {
+    public void holdOpened(Hold hold) {
         opening.holdOpened(hold);
     }
 
     @Override
-    public void holdReleased(StalledHold hold, String report) {
+    public void holdReleased(Hold hold, String report) {
         Objects.requireNonNull(hold, "hold");
         if (!StalledScopeDetector.HOLD_RELEASED.equals(report)) {
             return;
         }
         reports.report(ReportKind.PLAN_HOLD_RELEASED, from(hold),
                 Map.of("scope_id", hold.scopeId(), "state", hold.state()),
-                Map.of("idle_seconds", Long.toString(hold.idleSeconds())), null);
+                Map.of("idle_seconds", hold.facts().getOrDefault("idle_seconds", "0")), null);
     }
 
     /** @return the origin of the report: the plan, or the epic, of the project the hold belongs to */
-    private ReportFrom from(StalledHold hold) {
+    private ReportFrom from(Hold hold) {
         return hold.scopeType() == AuditRecord.Scope.EPIC
                 ? ReportFrom.epic(projectId, hold.scopeId())
                 : ReportFrom.plan(projectId, hold.scopeId());

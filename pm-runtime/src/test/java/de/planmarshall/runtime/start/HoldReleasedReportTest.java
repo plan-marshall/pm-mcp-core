@@ -95,7 +95,7 @@ class HoldReleasedReportTest {
         adapter = new HoldReleasedReport(project, new JournalReportSink(journal, locks, auditSink), opening);
     }
 
-    private StalledHold hold(AuditRecord.Scope scopeType) {
+    private Hold hold(AuditRecord.Scope scopeType) {
         return StalledHold.builder()
                 .scopeType(scopeType)
                 .scopeId(scopeType == AuditRecord.Scope.EPIC
@@ -106,7 +106,8 @@ class HoldReleasedReportTest {
                 .idleSince(Instant.parse("2026-12-12T08:00:00Z"))
                 .idleSeconds(Generators.longs(600, 3_600).next())
                 .callPath(List.of())
-                .build();
+                .build()
+                .toHold();
     }
 
     @Test
@@ -146,7 +147,7 @@ class HoldReleasedReportTest {
     @DisplayName("a hold that never ends writes no report")
     void neverEndingHoldWritesNone() {
         var hold = hold(AuditRecord.Scope.PLAN);
-        Capture<StalledHold> opened = newCapture(CaptureType.ALL);
+        Capture<Hold> opened = newCapture(CaptureType.ALL);
         OperatorPort port = createNiceMock(OperatorPort.class);
         port.holdOpened(EasyMock.capture(opened));
         expectLastCall().once();
