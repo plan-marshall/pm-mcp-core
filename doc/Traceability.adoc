@@ -4041,14 +4041,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DigestSidecarTest.java[
 link:../pm-core/src/test/java/de/planmarshall/core/store/JsonlStoreFileTest.java[JsonlStoreFileTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java[EnrolmentCodecTest]
 
-Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict reading, and the finding record with its `format_version`; writing either store is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
+Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict
+reading; the finding ledger record `Finding` with its strict codec `FindingCodec`, the versioned ledger
+`FindingLedger`, the grounding seam `FindingGrounding` with its `CommitFileReader` port, and the disposition write
+seam `DispositionSeam`; writing `analysis.jsonl` is not implemented yet):
+link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
 link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResultCodec.java[AnalysisResultCodec],
-link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding]
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingCodec.java[FindingCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/CommitFileReader.java[CommitFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingGrounding.java[FindingGrounding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/DispositionSeam.java[DispositionSeam],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FindingLedger.java[FindingLedger]
 
-Verified by (the analysis result record and the finding record): link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
+Verified by (the analysis result record and the finding record, codec, ledger and seams):
+link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultCodecTest.java[AnalysisResultCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultSchemaTest.java[AnalysisResultSchemaTest],
-link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingTest.java[FindingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingGroundingTest.java[FindingGroundingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/DispositionSeamTest.java[DispositionSeamTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FindingLedgerTest.java[FindingLedgerTest]
 
 Implementation (the versioned records of the operator and question stores and the project store identity: one line of `waivers.jsonl`, of `waiver-consumptions.jsonl` and of `questions.jsonl`, the waiver request of a plan's status, and `store.json`, each in `format_version` 1, read strictly with every other version refused naming the file and a refused line naming its line, and written in one canonical form): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecord.java[WaiverRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecordCodec.java[WaiverRecordCodec],
@@ -4072,7 +4087,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaPar
 link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreIdentityCodecTest.java[ProjectStoreIdentityCodecTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_operator_and_question_stores[Scope Stores Developer Guide § Operator and Question Stores, the Project Store and the Project Resolution],
-link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
+link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-findings.adoc[Developer Guide § Findings], link:../pm-core/doc/developer/core-store.adoc#_the_findings_ledger[Developer Guide § The Findings Ledger], link:../pm-core/doc/adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR core-findings/003], link:../pm-core/doc/adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR core-findings/004], link:../pm-core/doc/adr/core-store/119-the-findings-ledger-reads-the-last-readable-line.adoc[ADR core-store/119], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
 
 Implementation (the derived facts store `derived-facts.json` of a project at `format_version` 1, read strictly over `StrictJson` with every other version refused naming the file, never as an empty store; the store reads and writes the document under its own lock and a read is a lock-free snapshot): link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFacts.java[DerivedFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactsCodec.java[DerivedFactsCodec],
@@ -4523,7 +4538,9 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_build_output_parsing[Job Runt
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
 
-Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the four lease stores with their own documents, the task leases, and the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
+Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the
+remaining lease stores with their own documents (the review-bot rate windows are built below), the task leases, and
+the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockOrder.java[LockOrder],
 link:../pm-core/src/main/java/de/planmarshall/core/service/LockManager.java[LockManager],
@@ -4579,6 +4596,20 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreCrashTest.ja
 link:../pm-core/src/test/java/de/planmarshall/core/store/OrderedWriteTest.java[OrderedWriteTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentStoreTest.java[EnrolmentStoreTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest]
+
+Implementation (the review-bot rate-window machine store `state/review-bot-windows.json` under
+`locks/review-bot.lock`, its strict codec, the pure reset/closure/attempt-ceiling decisions and the wait-slice port
+onto `PLAN-CL-23`'s seam): link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindows.java[ReviewBotWindows],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowCodec.java[ReviewBotWindowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowStore.java[ReviewBotWindowStore],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ReviewBotWaitSlices.java[ReviewBotWaitSlices]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowsTest.java[ReviewBotWindowsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowStoreTest.java[ReviewBotWindowStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsOwnerPinTest.java[CompiledDefaultsOwnerPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_bot_rate_windows[Developer Guide § The Review-Bot Rate Windows],
+link:../pm-core/doc/adr/core-store/118-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR core-store/118]
 
 Implementation (the append-only operator and question stores of a scope as targets of its transaction: the waiver and waiver consumption logs of a plan, read as the last readable line of a key; the question log of a plan, an epic, the workspace and an entry, whose invariants (one closing line per question, the current revision) are decided under the scope lock and returned as refusal values with nothing added; the move of an entry's question log into the new scope as a create target and a delete target in two transactions; and the per-project machine store, whose identity record is created once under the project's workspace lock; the single writers of the waiver logs, their audit mirroring, and the runtime/CDI wiring of `QuestionLogRecordReader` into the engine are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverLog.java[WaiverLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverConsumptionLog.java[WaiverConsumptionLog],

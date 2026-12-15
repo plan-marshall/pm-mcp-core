@@ -16,8 +16,9 @@ findings implements: what a finding is, what a scope is asked about, under which
 finding is answered on its provider. The provider modules are where the calls belong; no module of this repository
 implements these contracts, and the store and the workflow own recording what is observed.
 
-The package holds declarations, validation and lookup only: it makes no HTTP call, writes no file or store and depends
-on no store class. Why the contract lives in the foundation and not in a provider module is stated in
+The package holds declarations, validation, lookup and the strict JSON codec `FindingCodec`: it makes no HTTP call,
+writes no file or store and depends on no store class. Why the contract lives in the foundation and not in a provider
+module is stated in
 link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure § Findings &
 Code-Analysis Contracts].
 
@@ -30,8 +31,39 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 |link:{src}/Finding.java[`Finding`]
 |One finding as the findings ledger records it: a record with exactly the members of the ledger record, in schema
-order, with nested records for the object-valued members. Its constructor refuses every rule the schema states. It has
-no codec; writing the ledger is not part of this package.
+order, with nested records for the object-valued members (`Security` with `Ingress`, `ProviderRef`, `Evidence`,
+`CiFailure`, `Screen`, `CarriedTo`, `IntroducedBy`) and the closed enumerations of the record. Its constructor enforces
+the record's member rules, including that `security` is present exactly for source `security_audit` and
+`submitted_severity` is set only there; the date-time shape and range are enforced by `FindingCodec` on read and
+written output. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
+is the one-valued `none` (ADR 003).
+
+|link:{src}/FindingCodec.java[`FindingCodec`]
+|The strict JSON writer and reader of a `Finding`: the closed member list in schema order, the required members, each
+with its one JSON type, the enumeration wire names, the schema defaults when an optional member is absent, offset
+instants normalized to an instant, and the schema's rules enforced by hand; an unknown, duplicate or malformed member
+is refused. No production schema validator is consulted; the test-scope `FindingCodecTest` pins the codec to
+`finding-record.schema.json` through `SchemaValidation`. The ledger itself is `FindingLedger` of `core.store`
+(link:core-store.adoc#_the_findings_ledger[`core.store` § The Findings Ledger]).
+
+|link:{src}/CommitFileReader.java[`CommitFileReader`], link:{src}/FindingGrounding.java[`FindingGrounding`]
+|The port that reads a file's raw bytes at a commit and the located-finding grounding check at filing (Store Schemas §
+Located Finding Grounding): a model-filed finding (`self_review`, `security_audit`, `code_review`, `qgate`) with a
+`file_path` must exist at its `raised_at_head` and its `line` must not lie beyond the last line there, and a
+`security.ingress` is checked the same way; a finding without `file_path` is not checked. A refusal carries the code
+`invalid_link_args` and names the finding and the cause; it files nothing. The lines are counted from LF bytes (CRLF
+is one ending; a file without a final newline still has its last line). The adapter over `GitOperations.readFile` with
+`commonDir` and the filing route are owed to `plan-marshall-mcp`; the seam is tested over the port with EasyMock.
+
+|link:{src}/DispositionSeam.java[`DispositionSeam`]
+|The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
+Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix): refuses with `invalid_link_args` naming
+the finding a disposition that contradicts the recorded classification, any disposition but `FIX` of a security
+finding, or a `SUPPRESS` without its reason or evidence, derives the `resolution` by the specification's table and
+reports whether the reply is transmittable (a `FIX` reply only once the finding resolves `fixed`). Its five evidence
+ports (`JobRecordLookup`, `FindingLookup`,
+`RuleExceptionLookup`, `GeneratedCodeLookup`, `StandingDecisionLookup`) have adapters owed to `plan-marshall-mcp`; the
+seam is tested over them with EasyMock (ADR 004).
 
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
@@ -141,6 +173,18 @@ The schema is the file beside the record,
 link:../../src/main/resources/de/planmarshall/core/findings/finding-record.schema.json[`de/planmarshall/core/findings/finding-record.schema.json`],
 read from the class path through `SchemaResource` of `pm-core:tests`; document 03 of the store schemas includes it
 (link:../../../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]).
+link:{test}/FindingCodecTest.java[`FindingCodecTest`]:: the round trip of every member, the member list and the
+required list in schema order, every written document valid against the schema, the omitted-default and offset-instant
+inputs accepted by both, and the sampled strict refusals refused by the schema.
+link:{test}/FindingGroundingTest.java[`FindingGroundingTest`]:: every case of the grounding check over the
+`CommitFileReader` port with EasyMock — an existing line, an absent path, a line beyond the last, a file without a
+final newline, a `security.ingress` on an absent path or beyond the last line, a file deleted in the working tree, a
+finding without `file_path`, a source outside the model sources and the LF line-count rule.
+link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
+contradiction refusal and matched control, `claim_refuted` with a job id, a `file:line`, a URL and a malformed
+reference, the `FIX` transmission gate, `SUPPRESS` without a reason, the `duplicate` preconditions, `rule_exception`
+and `generated_code` (with and without a raised head) through their ports, `tool_limitation`, and `ACCEPT`'s
+resolution by scope class and by a standing decision.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.
@@ -166,5 +210,9 @@ dependency.
 * Decisions: link:../adr/core-findings/001-registry-keyed-by-the-store-source-vocabulary.adoc[ADR 001] the registry is
   keyed by the store's source vocabulary,
   link:../adr/core-findings/002-provider-neutrality-guard-with-one-exemption.adoc[ADR 002] the provider-neutrality
-  guard and its one exemption
+  guard and its one exemption,
+  link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
+  the security and triage members and `evidence.class` stays `none`,
+  link:../adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR 004] the disposition seam derives
+  the resolution by the specification's table
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]

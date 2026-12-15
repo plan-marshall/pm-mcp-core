@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.store.QualificationSettings;
+import de.planmarshall.core.store.ReviewBotWindows;
 
 /**
  * Holds the pm-core owner constants equal to their compiled default rows (G15, R10).
@@ -43,5 +44,14 @@ class CompiledDefaultsOwnerPinTest {
                 CompiledDefaults.valueOf("local-config.envelope_budget_tokens").orElseThrow()
                         .integerValue().orElseThrow(),
                 "The context budget constant should equal its row");
+    }
+
+    @Test
+    @DisplayName("The review-bot windows read the compiled floor constant")
+    void reviewBotWindowsReadTheCompiledFloor() {
+        assertEquals(CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS, ReviewBotWindows.compiledFloorSeconds(),
+                "The store should read the CompiledDefaults floor");
+        assertEquals(CompiledDefaults.pinnedConstants().get(CompiledDefaults.RATE_WINDOW_FLOOR_KEY),
+                ReviewBotWindows.compiledFloorSeconds(), "The store floor should equal the pinned constant");
     }
 }
