@@ -21,6 +21,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.workflow.epic.PlanFollow;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -240,6 +241,31 @@ public class PlanSettingsChange {
     public static Result change(PlanOverridesStore store, ScopeTransaction transaction, String planId,
             PlanOverrides values, long revision, String channel, @Nullable String deviceId, Instant at,
             InstanceComposition composition, Validation validation) {
+        return change(store, transaction, planId, values, revision, channel, deviceId, at, composition, validation,
+                null);
+    }
+
+    /**
+     * The same change, telling the epic through the follow seam after the write.
+     *
+     * @param store       the plan's overrides
+     * @param transaction the open transaction of the plan
+     * @param planId      the plan whose settings change
+     * @param values      the new values
+     * @param revision    the revision the operator read
+     * @param channel     the channel of the act
+     * @param deviceId    the paired device, or {@code null}
+     * @param at          the instant of the act
+     * @param composition the composition of the event {@code override}
+     * @param validation  the facts the change is validated against
+     * @param follow      the epic-follow seam, or {@code null}
+     * @return the written document and its composed version, or the refusal
+     */
+    @SuppressWarnings("java:S107") // the settings act's seams plus the epic-follow seam
+    public static Result change(PlanOverridesStore store, ScopeTransaction transaction, String planId,
+            PlanOverrides values, long revision, String channel, @Nullable String deviceId, Instant at,
+            InstanceComposition composition, Validation validation,
+            @Nullable PlanFollow follow) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(planId, "planId");
@@ -274,6 +300,9 @@ public class PlanSettingsChange {
         var written = store.write(transaction, values, revision, by, at);
         transaction.owe(AuditEvent.planSettingsChanged(planId, channel, deviceId,
                 transaction.recordId().value()));
+        if (follow != null) {
+            follow.onSettingsChanged(planId, "plan settings changed", channel, deviceId, at);
+        }
         return new Result.Applied(written, version);
     }
 
