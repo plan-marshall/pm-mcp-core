@@ -95,7 +95,7 @@ slot by slot before the spawn (link:../model-work/04-worker-launch.adoc#launch-c
 Contract]), and two slots that touch leave no literal to bound the first
 (link:../../../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide]).
 
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-85[PM-WATCH-DISP-85]_
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-85[PM-WATCH-DISP-85], link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-23[PM-WATCH-CLIENT-23]_
 
 [#headless-usage]
 *Usage pointers*: Usage is read from the harness output through `headless.usage`, never asked from a model. The same per-turn figures give the supervisor a warm worker's context size for its token budget (link:../model-work/03-supervision-and-recycling.adoc[Model Work Specification, Supervision & Recycling]).
@@ -349,7 +349,7 @@ The effective profile set is the compiled profiles, each replaced as a whole by 
 [#profile-verification]
 === Profile Verification
 
-_Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-84[PM-WATCH-DISP-84]_
+_Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-84[PM-WATCH-DISP-84], link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-23[PM-WATCH-CLIENT-23]_
 
 `pm-operator profile verify <harness_id>` tests a harness on this machine and emits its profile. It is the only way a profile comes into being: the shipped profiles are its output on the release's reference machines, and the values of the link:../../../../plan-marshall-documentation/doc/specification/evaluation.adoc[Evaluation Reference] are its measurements.
 

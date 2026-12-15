@@ -60,7 +60,7 @@ are the scope members whose writers other plans own: the
 position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
 values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
-<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+<<_the_scopes_title_its_instants_and_the_epics_terminal_reason>>), the loop-back accounting
 (`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
 (`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
@@ -2468,9 +2468,9 @@ Tests: `EpicHeaderTest`, `EpicHeaderCodecTest`, `EpicIntentCodecTest`, `EpicHead
 === The Landing Record and Its Envelope
 
 A landing is one record of `landings.jsonl`, `{format_version, plan_id, envelope}`
-(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
+(link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
 `LandingRecord` holds the record, `LandingRecordCodec` its strict reading and writing; the envelope of
-link:{docs}/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
+link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
 Workflows § Landing Envelope] is `LandingEnvelope`, read and written by `LandingEnvelopeCodec`.
 
 The envelope is not a typed tree. Its closed top level carries the members the specification's bullets name, in a closed
@@ -2499,7 +2499,7 @@ codec, a schema file or the test alone fails it for every rule the test samples.
 === The Landing Store
 
 `LandingStore` is the append of `landings.jsonl` in an epic's ledger directory
-(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
+(link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#landing-record[Store Schemas § Landing Record]).
 It takes the ledger directory and the epic lock, as the other epic-ledger stores do, and appends through
 `JsonlStoreFile`, so a torn tail is repaired before an append and an unreadable complete line stays in place.
 
@@ -2516,14 +2516,14 @@ while the other records stay readable.
 
 When a landing cannot be delivered, the plan keeps the undelivered envelope as
 `plans/<plan_id>/landing-envelope.json`, `{format_version, envelope}`
-(link:{docs}/specification/store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[Store Schemas § Kept
+(link:{spec}/store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[Store Schemas § Kept
 Landing Envelope]). `KeptLandingEnvelope` writes and replaces it only under the plan lock, through the plan scope's
 transaction, so the plan's digest sidecar covers the file. A late finding carried out while the envelope is kept appends
 one entry to its `late_findings` by a replace — no writer deletes the file, and it travels with the plan directory into
 the archive.
 
 `LandingDelivery` holds the delivery rules of
-link:{docs}/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
+link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_landing_envelope_emit_landing[Phase
 Workflows § Delivery Verification]. A read-back is `verified` only for a record the strict codec accepts: a store that
 ends in a torn tail is `incomplete`, a line the codec refuses is `failed`, and a store without the plan's record is
 `failed` too, so an unvalidated record is never `verified`. The keep-or-retry decision takes the retry budget from its
@@ -2538,7 +2538,7 @@ unwritten with the plan named by the refusal.
 `EpicLinkage` is the one resolver of epic membership: it derives the four states from the plan's `origin.epic_id` and
 the two roots the caller passes in — the active root `.marshall/epics/` and the archived root
 `.marshall/archived-epics/` — and reads every header through `EpicHeaderStore`
-(link:{docs}/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic
+(link:{spec}/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic
 Linkage]). A null `epic_id` is `not_orchestrated`. A header readable in the active root is `orchestrated`; a header
 readable in the archived root is `detached`, and the epic is identified only by the `epic_id` in its header, never by
 the dated suffix of its directory. Every other answer is `indeterminate`: an absent epic, an active directory holding
@@ -2550,7 +2550,7 @@ The two roots are the epic ledger resolution seam's and are passed in as directo
 
 `EpicEnumeration` lists the epics of both roots through the same header reads and reports per root `root`, `exists`,
 `listed`, `entries_scanned` and `unreadable`
-(link:{docs}/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan &amp; Epic
+(link:{spec}/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan &amp; Epic
 Archives]). A directory without a readable header is named in `unreadable` and does not enter the listing; the other
 epics stay readable, so a single broken snapshot never hides the enumeration. `Report.siblings(epicId)` leaves out every
 archived snapshot whose `epic_id` equals the enumerating epic's own, so an epic never lists itself among its siblings
