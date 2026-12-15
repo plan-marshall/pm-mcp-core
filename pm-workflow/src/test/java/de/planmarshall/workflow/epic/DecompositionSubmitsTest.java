@@ -74,6 +74,7 @@ class DecompositionSubmitsTest {
     private String epicId;
     private String planA;
     private String planB;
+    private String planC;
     private WorkspaceView view;
 
     @BeforeEach
@@ -82,6 +83,7 @@ class DecompositionSubmitsTest {
         epicId = "epic-" + suffix;
         planA = "plan-a-" + suffix;
         planB = "plan-b-" + suffix;
+        planC = "plan-c-" + suffix;
         view = new WorkspaceView(Set.of(FILE, OTHER_FILE), Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"),
                 Set.of(".marshall/local"));
     }
@@ -407,7 +409,9 @@ class DecompositionSubmitsTest {
         var changed = accepted(DecompositionSubmits.stage(draft,
                 stage(planA, planA, "The instructed criterion change is accepted", FILE), context, AT));
         var restaged = accepted(DecompositionSubmits.stage(changed,
-                stage(planC, planC, "The instructed dropped plan is staged again", FILE), context, AT));
+                Stage.builder().planId(planC).specSection(planC).surfacePaths(List.of(FILE))
+                        .surfaceModules(List.of()).prerequisites(List.of(planA)).workstreamId("ws-one")
+                        .doneWhen("The instructed dropped plan is staged again").build(), context, AT));
 
         assertAll("the matched control",
                 () -> assertTrue(changed.row(planA).orElseThrow().doneWhen()

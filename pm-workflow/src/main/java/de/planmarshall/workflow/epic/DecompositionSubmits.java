@@ -394,7 +394,9 @@ public class DecompositionSubmits {
         } else {
             rows.add(row);
         }
-        return new Accepted(copyOf(draft).rows(rows).updatedAt(at).build());
+        var operatorDropped = new ArrayList<>(draft.operatorDropped());
+        operatorDropped.remove(stage.planId());
+        return new Accepted(copyOf(draft).rows(rows).operatorDropped(operatorDropped).updatedAt(at).build());
     }
 
     /**
