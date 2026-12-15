@@ -190,7 +190,7 @@ public final class GradleDiscoveryOutputParser {
             var expected = PROJECT + currentProject + QUOTE;
             if (!ROOT_PATH.equals(currentProject) && line.startsWith(expected)
                     && (line.length() == expected.length()
-                            || line.startsWith(CONFIGURATION_SEPARATOR, expected.length()))) {
+                    || line.startsWith(CONFIGURATION_SEPARATOR, expected.length()))) {
                 return Optional.of(currentProject);
             }
             return quotedName(line, PROJECT);
