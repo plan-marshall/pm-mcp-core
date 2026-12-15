@@ -56,7 +56,10 @@
  * record and an unreadable or deleted entry record are explicit results, never exceptions or a default.
  * {@code pm-runtime} implements the ports; no class of this module does. {@link de.planmarshall.core.spi.ScopeEnd} is
  * the one port that runs the other way: the runtime calls it to end a plan or an epic and the engine's own end act
- * implements it, so no class of {@code pm-core} or {@code pm-runtime} implements it either.
+ * implements it, so no class of {@code pm-core} or {@code pm-runtime} implements it either. The epic archive's
+ * {@link de.planmarshall.core.spi.EpicLedgerResolverPort} and
+ * {@link de.planmarshall.core.spi.EpicArchiveLandingPort} carry the directories of the ledger move and the landing facts
+ * the archive outcomes read.
  * <p>
  * The sub-package {@link de.planmarshall.core.spi.validation} holds the content validators a primitive runs over
  * submitted text.

@@ -18,13 +18,17 @@ package de.planmarshall.core.domain;
  * {@link ResolverException} so the edge derivation merge can report it as {@link ResolverStatus#ERROR} while the sibling
  * resolvers still contribute.
  * <p>
- * Unlike Axes A, B and D, this interface is not sealed yet: its eight permitted resolvers are the classes of PLAN-AR-06,
- * and a {@code permits} clause may name no class that does not exist. The sealing of the eight resolvers is that plan's
- * change; see ADR core-domain/004.
+ * The interface is sealed with its eight permitted resolvers of Domain Extensions § Four-Axis Domain Architecture:
+ * {@link MavenEdgeResolver}, {@link GradleEdgeResolver}, {@link NpmEdgeResolver}, {@link PyprojectEdgeResolver},
+ * {@link MarkdownCrossRefResolver}, {@link DocumentationCrossRefResolver}, {@link LspSymbolEdgeResolver} and
+ * {@link ProjectScriptEdgeResolver}. The merges invoke a producer through the unsealed {@code ResolverCall}, so a
+ * failing-producer fixture never implements this sealed axis; see ADR core-domain/004.
  *
  * @since 0.1
  */
-public interface EdgeDerivationAxis {
+public sealed interface EdgeDerivationAxis
+        permits MavenEdgeResolver, GradleEdgeResolver, NpmEdgeResolver, PyprojectEdgeResolver,
+        MarkdownCrossRefResolver, DocumentationCrossRefResolver, LspSymbolEdgeResolver, ProjectScriptEdgeResolver {
 
     /**
      * @return the stable, unique resolver id, for example {@code maven} or {@code markdown}

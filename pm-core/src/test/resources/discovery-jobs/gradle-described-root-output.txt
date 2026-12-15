@@ -1,0 +1,100 @@
+> Task :app:properties
+
+------------------------------------------------------------
+Project ':app'
+------------------------------------------------------------
+
+plugins: Plugin collection
+sourceSets: SourceSet container
+version: unspecified
+
+> Task :app:dependencies
+
+------------------------------------------------------------
+Project ':app'
+------------------------------------------------------------
+
+compileClasspath - Compile classpath for source set 'main'.
+\--- project :lib
+
+runtimeClasspath - Runtime classpath of source set 'main'.
+\--- project :lib
+
+> Task :app:tasks
+
+------------------------------------------------------------
+Tasks runnable from project ':app'
+------------------------------------------------------------
+
+Build tasks
+-----------
+assemble - Assembles the outputs of this project.
+
+> Task :lib:properties
+
+------------------------------------------------------------
+Project ':lib'
+------------------------------------------------------------
+
+plugins: Plugin collection
+sourceSets: SourceSet container
+version: unspecified
+
+> Task :lib:dependencies
+
+------------------------------------------------------------
+Project ':lib'
+------------------------------------------------------------
+
+compileClasspath - Compile classpath for source set 'main'.
+\--- com.google.guava:guava:33.4.8-jre FAILED
+
+runtimeClasspath - Runtime classpath of source set 'main'.
+\--- com.google.guava:guava:33.4.8-jre FAILED
+
+> Task :lib:tasks
+
+------------------------------------------------------------
+Tasks runnable from project ':lib'
+------------------------------------------------------------
+
+Build tasks
+-----------
+assemble - Assembles the outputs of this project.
+
+> Task :properties
+
+------------------------------------------------------------
+Root project 'described-fixture' - described root project
+------------------------------------------------------------
+
+allprojects: [root project 'described-fixture', project ':app', project ':lib']
+plugins: Plugin collection
+sourceSets: SourceSet container
+version: unspecified
+
+> Task :dependencies
+
+------------------------------------------------------------
+Root project 'described-fixture' - described root project
+------------------------------------------------------------
+
+compileClasspath - Compile classpath for source set 'main'.
+\--- project :lib
+
+runtimeClasspath - Runtime classpath of source set 'main'.
+\--- project :lib
+     \--- com.google.guava:guava:33.4.8-jre FAILED
+
+> Task :tasks
+
+------------------------------------------------------------
+Tasks runnable from root project 'described-fixture' - described root project
+------------------------------------------------------------
+
+Build tasks
+-----------
+assemble - Assembles the outputs of this project.
+
+BUILD SUCCESSFUL in 6s
+3 actionable tasks: 3 executed

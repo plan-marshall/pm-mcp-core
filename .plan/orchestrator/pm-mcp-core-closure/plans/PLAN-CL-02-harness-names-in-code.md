@@ -24,7 +24,7 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 - Package task 3 (test names) — deliverable 3, with the flip of the row.
 - No old `PLAN-V2` spec carried this package.
 - Deliverable 4: the landing carry of PLAN-V2-52 (landed, #851; re-read at the head of `main`): the renderer's trace and table conformance, the bounded refusal token, and the reserved `{{` of the grilling pass (Operator decision (2026-12-11, grilling G13)).
-- Owed outside: the harness detection, the neutral profile's signal variable and the relay's session headers (`pm-mcp-clients` / `harness-names-in-code`, `relay-session-mode-removal`; `plan-marshall-mcp`) are renamed there, not here.
+- Owed outside: the harness detection, the neutral profile's signal variable and the relay's session headers (`pm-mcp-clients` / `harness-names-in-code`, `relay-session-mode-removal`; `plan-marshall-mcp`) are renamed there, not here. Corrected 2026-12-15 (doc review message `doc-review-2026-12-15-001.md`, sent separately to `pm-mcp-clients`): the neutral profile's signal variable is not renamed but removed there, with `neutral.json`, its index line and `pm-mcp serve --client`; this plan neither renames nor removes it, and any register line it owes for it says removal.
 
 ## Deliverables
 

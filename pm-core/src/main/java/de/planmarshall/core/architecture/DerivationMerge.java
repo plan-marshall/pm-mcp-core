@@ -44,8 +44,10 @@ import de.planmarshall.core.domain.WorkspaceDiscoveryContext;
  * result depends on it.
  * <p>
  * The merge itself never throws on a producer's output. {@link #invoke(ResolverCall, WorkspaceDiscoveryContext)} is the
- * one adapter from a resolver call to a result, folding a thrown {@link ResolverException} into an
- * {@link ResolverStatus#ERROR} report while the siblings still contribute.
+ * one adapter from a resolver call to a result, folding a thrown {@link ResolverException}, a thrown unchecked
+ * {@link RuntimeException}, a {@code null} result and a result of another resolver id into an
+ * {@link ResolverStatus#ERROR} report with a single-line, sanitised and bounded note while the siblings still
+ * contribute.
  *
  * @since 0.1
  */
@@ -173,23 +175,46 @@ public final class DerivationMerge {
     }
 
     /**
-     * Invokes one resolver and folds its failure into an {@link ResolverStatus#ERROR} result (rule 5): the note carries
-     * the simple class name and the message, single-line and bounded, and never a stack trace. The result counts as
-     * dispatched; the merge never aborts.
+     * Invokes one resolver and folds its failure into an {@link ResolverStatus#ERROR} result (rule 5): a thrown
+     * {@link ResolverException}, a thrown unchecked {@link RuntimeException}, a {@code null} result and a result of
+     * another resolver id each answer an {@code ERROR} result under the called resolver's id, with a single-line,
+     * sanitised and bounded note and zero edges. The result counts as dispatched; the merge never aborts.
+     * <p>
+     * The catch of {@code RuntimeException} is the last-resort handler the specification names (Domain Extensions §
+     * Edge Derivation Merge, rule 5); it never reaches {@code Throwable}, so an {@code Error} is not contained.
      *
      * @param call    the resolver call to invoke
      * @param context the workspace the resolver reads
-     * @return the resolver's own result, or the error result that stands for its thrown failure
+     * @return the resolver's own result, or the error result that stands for its failure
      */
+    @SuppressWarnings({"java:S112", "java:S2583"}) // the specification names the RuntimeException handler and the null return check (rule 5)
     public static ResolverExecutionResult invoke(ResolverCall call, WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(call, "call");
         Objects.requireNonNull(context, "context");
+        var resolverId = call.resolverId();
+        ResolverExecutionResult result;
         try {
-            return call.deriveEdges(context);
+            result = call.deriveEdges(context);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (ResolverException exception) {
-            return new ResolverExecutionResult(call.resolverId(), ResolverStatus.ERROR, NonRunReason.NONE, null,
-                    List.of(), List.of(MERGE_NOTE + "deriveEdges() failed: " + sanitize(exception)));
+            return error(resolverId, "deriveEdges() failed: " + sanitize(exception));
+        } catch (RuntimeException failure) {
+            return error(resolverId, "deriveEdges() failed: " + MergeDiagnostics.sanitize(failure));
         }
+        if (result == null) {
+            return error(resolverId, "deriveEdges() returned null");
+        }
+        if (!resolverId.equals(result.resolverId())) {
+            return error(resolverId, "deriveEdges() returned result of resolver id '"
+                    + MergeDiagnostics.echo(result.resolverId()) + "' instead of '"
+                    + MergeDiagnostics.echo(resolverId) + "'");
+        }
+        return result;
+    }
+
+    private static ResolverExecutionResult error(String resolverId, String detail) {
+        return new ResolverExecutionResult(resolverId, ResolverStatus.ERROR, NonRunReason.NONE, null, List.of(),
+                List.of(MERGE_NOTE + detail));
     }
 
     /**
@@ -219,7 +244,8 @@ public final class DerivationMerge {
         for (var result : results) {
             if (reports.containsKey(result.resolverId())) {
                 duplicateNotes.computeIfAbsent(result.resolverId(), id -> new ArrayList<>())
-                        .add(MERGE_NOTE + "dropped duplicate registration of resolver id '" + result.resolverId()
+                        .add(MERGE_NOTE + "dropped duplicate registration of resolver id '"
+                                + MergeDiagnostics.echo(result.resolverId())
                                 + "' (status " + result.status() + ") - the first registration wins");
             } else {
                 reports.put(result.resolverId(), register(result, knownModules, provenance, details));
@@ -277,23 +303,27 @@ public final class DerivationMerge {
      */
     private static CandidateAdmission admit(RawEdge edge, Set<String> knownModules) {
         if (edge.fromModule() == null || edge.toModule() == null) {
-            return CandidateAdmission.dropped(MERGE_NOTE + "dropped malformed candidate " + edge
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped malformed candidate "
+                    + MergeDiagnostics.echo(String.valueOf(edge))
                     + " - not a (from, to) pair of module names");
         }
         if (edge.fromModule().equals(edge.toModule())) {
-            return CandidateAdmission.dropped(MERGE_NOTE + "dropped self-edge (" + edge.fromModule() + " -> "
-                    + edge.toModule() + ") - a module does not depend on itself");
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped self-edge ("
+                    + MergeDiagnostics.echo(edge.fromModule()) + " -> "
+                    + MergeDiagnostics.echo(edge.toModule()) + ") - a module does not depend on itself");
         }
         List<String> unknown = new ArrayList<>();
         if (!knownModules.contains(edge.fromModule())) {
-            unknown.add(edge.fromModule());
+            unknown.add(MergeDiagnostics.echo(edge.fromModule()));
         }
         if (!knownModules.contains(edge.toModule())) {
-            unknown.add(edge.toModule());
+            unknown.add(MergeDiagnostics.echo(edge.toModule()));
         }
         if (!unknown.isEmpty()) {
-            return CandidateAdmission.dropped(MERGE_NOTE + "dropped edge (" + edge.fromModule() + " -> "
-                    + edge.toModule() + ") - unknown module endpoint(s): " + String.join(", ", unknown));
+            return CandidateAdmission.dropped(MERGE_NOTE + "dropped edge ("
+                    + MergeDiagnostics.echo(edge.fromModule()) + " -> "
+                    + MergeDiagnostics.echo(edge.toModule())
+                    + ") - unknown module endpoint(s): " + String.join(", ", unknown));
         }
         return CandidateAdmission.admitted(new EdgeKey(edge.fromModule(), edge.toModule()));
     }

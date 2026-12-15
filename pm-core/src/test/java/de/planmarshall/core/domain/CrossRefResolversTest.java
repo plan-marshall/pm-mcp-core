@@ -1,0 +1,672 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.domain;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+
+/**
+ * The {@code markdown} and {@code documentation} Axis-C resolvers (Domain Extensions § Four-Axis Domain Architecture;
+ * § Server-Owned Module Discovery): a heading with a spaced em dash resolves through both the exact GitHub slug and
+ * the collapsed slug form, a dropped reference's note names source file, locator and target, an edge both resolvers
+ * find carries both ids, and a reference to a module outside the discovered set is dropped by the merge with a note.
+ * <p>
+ * The fixture documents and module facts are the contract of the cross-reference scan; the expected resolver ids and
+ * edges come from {@code ported/architecture/cross-reference-cases.txt}.
+ */
+@DisplayName("Cross-reference resolvers")
+class CrossRefResolversTest {
+
+    private static final String CASES = "/ported/architecture/cross-reference-cases.txt";
+
+    /** The descriptor hash is not read by these resolvers; a 64-character digest is the record's wire shape. */
+    private static final String DESCRIPTOR_HASH = "0".repeat(64);
+
+    private static final DerivationMerge MERGE = new DerivationMerge();
+
+    private static Map<String, String> cases() {
+        String text;
+        try (InputStream stream = CrossRefResolversTest.class.getResourceAsStream(CASES)) {
+            if (stream == null) {
+                throw new IllegalStateException("the fixture is absent: " + CASES);
+            }
+            text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("the fixture cannot be read: " + CASES, e);
+        }
+        var parsed = new TreeMap<String, String>();
+        for (var line : text.lines().toList()) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            var separator = line.indexOf('=');
+            parsed.put(line.substring(0, separator), line.substring(separator + 1));
+        }
+        return parsed;
+    }
+
+    private static String value(String key) {
+        var answer = cases().get(key);
+        if (answer == null) {
+            throw new IllegalStateException("the fixture has no value for " + key);
+        }
+        return answer;
+    }
+
+    private static DiscoveredModuleFacts module(String moduleId, String path, Set<String> buildSystems,
+            List<String> componentRefs) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(moduleId)
+                .path(path)
+                .declaredDependencies(List.of())
+                .buildSystems(buildSystems)
+                .testDirectoryPresent(false)
+                .files(Set.of())
+                .coordinates(Map.of())
+                .componentRefs(componentRefs)
+                .descriptorHash(DESCRIPTOR_HASH)
+                .build();
+    }
+
+    private static void write(Path root, String path, String content) throws IOException {
+        var file = root.resolve(path);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    private static WorkspaceDiscoveryContext context(Path root, List<DiscoveredModuleFacts> modules) {
+        return WorkspaceDiscoveryContext.builder()
+                .repositoryRoot(root)
+                .modules(modules)
+                .jobFacts(Map.of())
+                .edgeResolverJobs(List.of())
+                .build();
+    }
+
+    private static List<String> edgeStrings(ResolverExecutionResult result) {
+        var edges = new ArrayList<String>();
+        result.edges().forEach(edge -> edges.add(edge.fromModule() + "->" + edge.toModule()));
+        return edges;
+    }
+
+    @Nested
+    @DisplayName("the resolver identity")
+    class Identity {
+
+        @Test
+        @DisplayName("the markdown and documentation resolvers stamp their ids")
+        void stampsBothIds() {
+            assertAll("The cross-reference resolver ids",
+                    () -> assertEquals(value("markdown.id"), new MarkdownCrossRefResolver().resolverId(),
+                            "The markdown resolver stamps markdown"),
+                    () -> assertEquals(value("documentation.id"), new DocumentationCrossRefResolver().resolverId(),
+                            "The documentation resolver stamps documentation"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the slug forms")
+    class Slugs {
+
+        @Test
+        @DisplayName("a heading with a spaced em dash resolves through both slug forms")
+        void resolvesBothSlugForms(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [exact](../marketplace/bundles/plugin-b/docs/guide.md#alpha--beta)
+                    [collapsed](../marketplace/bundles/plugin-b/docs/guide.md#alpha-beta)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n\n## Alpha — Beta\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The two slug forms of a spaced em dash heading",
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "Both references resolve to the plug-in bundle"),
+                    () -> assertTrue(result.notes().isEmpty(),
+                            "Neither slug form produces a dropped reference note"));
+        }
+
+        @Test
+        @DisplayName("the anchor forms include the exact and the collapsed slug")
+        void headingFormsIncludeBothSlugs() {
+            var forms = CrossRefDocuments.headingForms("Alpha — Beta");
+
+            assertAll("The heading anchor forms",
+                    () -> assertTrue(forms.contains("alpha--beta"),
+                            "The exact GitHub slug never collapses hyphens"),
+                    () -> assertTrue(forms.contains("alpha-beta"),
+                            "The collapsed slug form is present too"));
+        }
+
+        @Test
+        @DisplayName("a raw title without whitespace is not an accepted anchor form")
+        void nonWhitespaceRawTitleIsNotAnAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [c](../marketplace/bundles/plugin-b/docs/guide.md#c++)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n\n## C++\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The raw title of a non-whitespace heading",
+                    () -> assertFalse(CrossRefDocuments.headingForms("C++").contains("c++"),
+                            "The raw title of C++ is not an anchor form"),
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor yields no edge"),
+                    () -> assertTrue(result.notes().stream()
+                                    .anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The invalid anchor is reported as a dropped reference"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the document syntax of the scan")
+    class DocumentSyntax {
+
+        @Test
+        @DisplayName("accepts an inline Markdown link with a title")
+        void acceptsATitledMarkdownLink(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md "Guide title")
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The titled Markdown link",
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The titled link resolves to its destination"),
+                    () -> assertTrue(result.notes().isEmpty(), "The titled link yields no dropped note"));
+        }
+
+        @Test
+        @DisplayName("treats a line of dashes in Markdown as a thematic break, not a fence")
+        void markdownThematicBreakIsNotAFence(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Intro
+
+                    ----
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The Markdown thematic break",
+                    () -> assertTrue(result.notes().isEmpty(), "The thematic break is not a code fence"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The link after the break still resolves"));
+        }
+
+        @Test
+        @DisplayName("closes a fenced code block only with the matching fence")
+        void closesAFenceOnlyWithTheMatchingLength(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ````
+                    ```
+                    [hidden](../scratch/scratch.md)
+                    ````
+
+                    [visible](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "scratch/scratch.md", "# Scratch\n");
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The length of the closing fence",
+                    () -> assertTrue(result.notes().isEmpty(),
+                            "The four-backtick fence is closed only by four"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The visible link after the block still resolves"));
+        }
+
+        @Test
+        @DisplayName("does not open a backtick fence when its info string carries a backtick")
+        void inlineBacktickCodeSpanIsNotAFenceOpener(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ```code```
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The inline backtick code span",
+                    () -> assertTrue(result.notes().isEmpty(), "The inline code span is not a fence"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The link after the inline code span still resolves"));
+        }
+
+        @Test
+        @DisplayName("keeps a heading inside a fenced block out of the target anchors")
+        void fencedHeadingIsNotATargetAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md#fake)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", """
+                    # Guide
+
+                    ```
+                    # Fake
+                    ```
+                    """);
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The fenced heading of the target",
+                    () -> assertTrue(result.edges().isEmpty(), "The fake heading inside code yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The invalid anchor is reported as dropped"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("prunes a skipped directory before traversing it")
+        void prunesASkippedDirectory(@TempDir Path root) throws Exception {
+            var locked = root.resolve("node_modules/locked");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+                write(root, "doc/source.md", "# Source\n");
+                var context = context(root, List.of(docs));
+
+                var result = new MarkdownCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The walk skips an unreadable excluded tree");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("prunes an inaccessible skipped directory itself")
+        void prunesAnInaccessibleSkippedDirectory(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            write(root, "doc/source.md", "# Source\n");
+            var locked = root.resolve("node_modules");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var context = context(root, List.of(docs));
+
+                var result = new MarkdownCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The walk skips an unreadable excluded directory itself");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("does not descend below an inaccessible root documentation child")
+        void rootDocumentationCorpusDoesNotDescend(@TempDir Path root) throws Exception {
+            var docs = module("documentation", ".", Set.of("documentation"), List.of());
+            write(root, "README.md", "# Root\n");
+            var locked = root.resolve("locked");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var context = context(root, List.of(docs));
+
+                var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The root documentation corpus reads only its direct files");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("the confinement of the document read")
+    class Confinement {
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a symbolic link to a file outside the root is never read")
+        void symlinkOutsideRootIsRefused(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root.resolve("doc"));
+            var outside = base.resolve("outside.md");
+            Files.writeString(outside, "# Outside\n\n[back](doc/source.md)\n", StandardCharsets.UTF_8);
+            Files.writeString(root.resolve("doc/source.md"),
+                    "# Source\n\n[x](outside.md)\n", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(root.resolve("doc/outside.md"), outside);
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The escaping symbolic link",
+                    () -> assertTrue(result.edges().isEmpty(), "The escaping link yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/source.md:3")
+                                    && note.contains("outside.md")
+                                    && note.contains("target escapes the repository root")),
+                            "The escaping target is reported as dropped"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the dropped reference note")
+    class DroppedReferences {
+
+        @Test
+        @DisplayName("names the source file, the locator and the target")
+        void namesFileLocatorAndTarget(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            write(root, "doc/source.adoc", """
+                    = Source
+
+                    xref:missing.adoc[missing]
+                    xref:target.adoc#missing-anchor[bad anchor]
+                    """);
+            write(root, "doc/target.adoc", "= Target\n\n== Real Heading\n");
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            var notes = result.notes();
+            assertAll("The dropped reference notes",
+                    () -> assertTrue(notes.stream().anyMatch(note -> note.contains("doc/source.adoc:3")
+                                    && note.contains("missing.adoc")),
+                            "The missing file note names file, locator and target"),
+                    () -> assertTrue(notes.stream().anyMatch(note -> note.contains("doc/source.adoc:4")
+                                    && note.contains("target.adoc#missing-anchor")),
+                            "The dangling anchor note names file, locator and target"),
+                    () -> assertTrue(result.edges().isEmpty(), "A dropped reference yields no edge"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the overlap between the resolvers")
+    class Overlap {
+
+        @Test
+        @DisplayName("an edge found by both resolvers carries both ids")
+        void edgeFoundByBothResolversCarriesBothIds(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var merged = MERGE.merge(Set.of("documentation", "plugin-b"), List.of(
+                    new DocumentationCrossRefResolver().deriveEdges(context),
+                    new MarkdownCrossRefResolver().deriveEdges(context)));
+
+            assertAll("The provenance of a shared cross-reference edge",
+                    () -> assertEquals(1, merged.edges().size(), "The two resolvers yield one edge"),
+                    () -> assertEquals(List.of("documentation", "markdown"),
+                            merged.edges().getFirst().resolverIds(),
+                            "The shared edge carries both resolver ids"));
+        }
+
+        @Test
+        @DisplayName("a reference to a file no discovered module owns is dropped with a note")
+        void unownedTargetIsDroppedByTheResolver(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var other = module("notes", "notes", Set.of("maven"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [scratch](../scratch/scratch.md)
+                    """);
+            write(root, "scratch/scratch.md", "# Scratch\n");
+            var context = context(root, List.of(docs, other));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The unowned target reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The unowned target yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/source.md:3")
+                                    && note.contains("scratch/scratch.md")
+                                    && note.contains("no module owns the target")),
+                            "The note names file, locator, target and reason"));
+        }
+
+        @Test
+        @DisplayName("a reference to a module outside the discovered set is dropped by the merge")
+        void unknownModuleIsDroppedByTheMerge(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [ghost](../marketplace/bundles/ghost-bundle/README.md)
+                    """);
+            write(root, "marketplace/bundles/ghost-bundle/README.md", "# Ghost\n");
+            var context = context(root, List.of(docs));
+
+            var merged = MERGE.merge(Set.of("documentation"), List.of(
+                    new DocumentationCrossRefResolver().deriveEdges(context)));
+
+            assertAll("The unknown module reference",
+                    () -> assertTrue(merged.edges().isEmpty(), "The unknown module edge is dropped"),
+                    () -> assertTrue(merged.resolverReports().getFirst().notes().stream()
+                                    .anyMatch(note -> note.startsWith("merge: ")
+                                            && note.contains("unknown module")
+                                            && note.contains("ghost-bundle")),
+                            "The merge note names the unknown module endpoint"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the plugin bundle component references")
+    class ComponentReferences {
+
+        @Test
+        @DisplayName("the markdown resolver joins a bundle's component references")
+        void markdownJoinsComponentReferences(@TempDir Path root) throws Exception {
+            var alpha = module("alpha", "marketplace/bundles/alpha", Set.of("marshall-plugin"),
+                    List.of("beta"));
+            var beta = module("beta", "marketplace/bundles/beta", Set.of("marshall-plugin"), List.of());
+            var context = context(root, List.of(alpha, beta));
+
+            var result = new MarkdownCrossRefResolver().deriveEdges(context);
+
+            assertEquals(List.of(value("markdown.edge")), edgeStrings(result),
+                    "The bundle component reference yields the ported edge");
+        }
+
+        @Test
+        @DisplayName("an unowned documentation component reference is dropped with a note")
+        void unownedDocumentationComponentReferenceIsNoted(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of("scratch/file.md"));
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The unowned component reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The unowned component reference yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("component_refs:")
+                                    && note.contains("scratch/file.md")
+                                    && note.contains("no module owns the target")),
+                            "The component reference note names the target and reason"));
+        }
+
+        @Test
+        @DisplayName("an invalid anchor drops its static component reference edge")
+        void invalidAnchorDropsComponentReferenceEdge(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/README.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../marketplace/bundles/plugin-b/README.md#missing)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The invalid anchor of a component reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor drops the component edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The dangling anchor is reported as dropped"));
+        }
+
+        @Test
+        @DisplayName("drops the component edge for a link with a query and a missing anchor")
+        void queryBeforeAnchorStillValidatesTheAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/README.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../marketplace/bundles/plugin-b/README.md?view=plain#missing)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The query before an invalid anchor",
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor drops the component edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The query is removed before the anchor is validated"));
+        }
+
+        @Test
+        @DisplayName("drops a component reference that only names a fenced example link")
+        void fencedExampleDoesNotProduceAComponentEdge(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/docs/guide.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ```
+                    [example](../marketplace/bundles/plugin-b/docs/guide.md)
+                    ```
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The fenced example link",
+                    () -> assertTrue(result.edges().isEmpty(), "The fenced example yields no component edge"),
+                    () -> assertTrue(result.notes().isEmpty(), "The fenced example yields no dropped note"));
+        }
+
+        @Test
+        @DisplayName("the documentation resolver joins a module's component references")
+        void documentationJoinsComponentReferences(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plan-marshall/SKILL.md"));
+            var bundle = module("plan-marshall", "marketplace/bundles/plan-marshall",
+                    Set.of("marshall-plugin"), List.of());
+            write(root, "marketplace/bundles/plan-marshall/SKILL.md", "# Plan Marshall\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertEquals(List.of(value("documentation.edge")), edgeStrings(result),
+                    "The documentation component reference yields the ported edge");
+        }
+    }
+
+    @Nested
+    @DisplayName("a resolver without its corpus")
+    class NonRun {
+
+        @Test
+        @DisplayName("a project without a documentation module or any module is NOT_RUN")
+        void absentCorpusIsNotRun(@TempDir Path root) {
+            var maven = module("app", "app", Set.of("maven"), List.of());
+            var context = context(root, List.of(maven));
+            var emptyContext = context(root, List.of());
+
+            assertAll("The absent cross-reference corpora",
+                    () -> assertAll("The documentation resolver without its module",
+                            () -> assertEquals(ResolverStatus.NOT_RUN,
+                                    new DocumentationCrossRefResolver().deriveEdges(context).status(),
+                                    "The documentation resolver does not run"),
+                            () -> assertEquals(NonRunReason.ABSENT,
+                                    new DocumentationCrossRefResolver().deriveEdges(context).nonRunReason(),
+                                    "The documentation reason is absent")),
+                    () -> assertAll("The markdown resolver without a module",
+                            () -> assertEquals(ResolverStatus.NOT_RUN,
+                                    new MarkdownCrossRefResolver().deriveEdges(emptyContext).status(),
+                                    "The markdown resolver does not run"),
+                            () -> assertFalse(new MarkdownCrossRefResolver().deriveEdges(emptyContext)
+                                            .edges().iterator().hasNext(),
+                                    "A non-run markdown resolver has zero edges")));
+        }
+    }
+}

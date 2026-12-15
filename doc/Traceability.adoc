@@ -129,13 +129,17 @@ link:../pm-core/doc/adr/core-store/100-the-scope-members-are-typed-and-the-termi
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7]
 
-Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below. Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the operator's lifecycle acts of the last bullet; the status report "not responding" of the runtime's self-watch (link:plans/runtime-control.adoc[`runtime-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
+Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below; the operator's lifecycle acts — the lifecycle state and lifecycle record with the installed version, the stop with `when` `drain`/`now` and `then` `exit`/`restart`, the withdrawable drain, the restart through `OnDemandStart` or exit `75` under the service manager, and the privileged, audited, announced operator acts — and the status report "not responding" with its pure classifier, while the routes, the operator-channel check implementation, the events' transport and the client round trip stay owed outside (link:plans/runtime-control.adoc[`runtime-control`], tasks 1 to 4, 7 and 8). Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the version state and upgrade of the lifecycle acts (the remainder of `runtime-control`, deferred): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceManager.java[ServiceManager],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StartupSequence.java[StartupSequence],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/AuditChainVerification.java[AuditChainVerification],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeDrain.java[RuntimeDrain],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java[DrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java[RuntimeLifecycle],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeRestart.java[RuntimeRestart],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java[RuntimeControl],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeResponsiveness.java[RuntimeResponsiveness],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainTimeout.java[DrainTimeout],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RelayVersionCheck.java[RelayVersionCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ProjectRecovery.java[ProjectRecovery],
@@ -159,6 +163,10 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstal
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StartupSequenceTest.java[StartupSequenceTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/BoundedVerificationKilledRuntimeIT.java[BoundedVerificationKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainTest.java[RuntimeDrainTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeLifecycleTest.java[RuntimeLifecycleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeRestartTest.java[RuntimeRestartTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeResponsivenessTest.java[RuntimeResponsivenessTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DrainTimeoutTest.java[DrainTimeoutTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainKilledRuntimeIT.java[RuntimeDrainKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RelayVersionCheckTest.java[RelayVersionCheckTest],
@@ -195,6 +203,8 @@ link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#drain
 link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#per-project-recovery[Concepts § Per-Project Recovery],
 link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#periodic-sweep[Concepts § Periodic Sweep],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Developer Guide § Runtime Lifecycle],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Developer Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
 link:../pm-runtime/doc/developer/runtime-lock.adoc#_the_stale_lease_sweep[Developer Guide § The Stale Lease Sweep],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#drain-timeout-seconds[User Guide § drain_timeout_seconds],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#what-a-drain-does[User Guide § What a Drain Does],
@@ -1057,6 +1067,45 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
 
+Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader] (`completion_review`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCompletionReviewTest.java[EpicHeaderCompletionReviewTest]
+
+Documentation (the through point and the archive check):
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_through_the_archive_check_and_the_completion_reviews_record[Epic Package Developer Guide § Through, the Archive Check and the Completion Review's Record],
+link:../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]
+
+Implementation (of the archive ledger and its outcomes: the two-directory resolver and landing-outcome ports, the
+resumable header-and-move protocol, the archive outcome predicates and the terminal epic-scope status):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLedgerResolverPort.java[EpicLedgerResolverPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicArchiveLandingPort.java[EpicArchiveLandingPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest]
+
+Documentation (the archive ledger): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes], link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007]
+
+Implementation (of the epic cancel and the epic half of `ScopeEnd`: the operator's cancel with its plan choice, the
+epic-scope task withdrawal, the worker-end request of kind `cancel`, the archive with the cancelled header, the
+integrity direct entry into `epic.aborted`, and the port's epic half):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java[EpicCancel],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicScopeEnd.java[EpicScopeEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java[EpicCancelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolEndEpicTest.java[TaskProtocolEndEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/WorkerEndPortCancelTest.java[WorkerEndPortCancelTest]
+
+Documentation (the cancel): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_cancel_and_the_epic_half_of_scopeend[Epic Package Developer Guide § The Cancel and the Epic Half of ScopeEnd], link:../pm-workflow/doc/adr/workflow-epic/008-the-cancel-takes-the-archive-path-and-the-integrity-abort-enters-directly.adoc[ADR workflow-epic/008]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
@@ -1655,6 +1704,29 @@ Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operato
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
+
+Implementation (of the epic's archive check, archive ledger, cancel and epic half of `ScopeEnd`:
+`EpicThrough`, `EpicArchiveCheck`, `EpicArchiveLedger`, `EpicCancel`, `EpicScopeEnd`, the epic-scope task withdrawal
+`TaskProtocol.endEpic`, and the epic-scope worker-end request kind `cancel`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java[EpicCancel],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicScopeEnd.java[EpicScopeEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java[EpicCancelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolEndEpicTest.java[TaskProtocolEndEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/WorkerEndPortCancelTest.java[WorkerEndPortCancelTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_cancel_and_the_epic_half_of_scopeend[§ The Cancel and the Epic Half of ScopeEnd],
+link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007],
+link:../pm-workflow/doc/adr/workflow-epic/008-the-cancel-takes-the-archive-path-and-the-integrity-abort-enters-directly.adoc[ADR workflow-epic/008]
 
 [#PM-WF-24]
 === PM-WF-24: Chatting with the Planning Role
@@ -2860,7 +2932,10 @@ request is a typed member of the plan's status, at most one pending at a time an
 records the channel, the device and a decline's reason; an answer line of a question names its channel and, exactly for
 the web channel, its paired device, so a web answer without a device and a device on another channel are refused. The
 operator CLI and the paired web devices, their authentication and the local API of either channel, the withdrawal of a
-grant, the filing and announcement of a waiver request, and the prompt for an operator wait are not traced here):
+grant, the filing and announcement of a waiver request, and the prompt for an operator wait are not traced here; the
+runtime's privileged, audited, announced operator acts check the caller's privilege through the port the assembly
+implements, append the operator audit record with the channel and announce the matching runtime-wide event):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java[RuntimeControl],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecord.java[WaiverRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverLog.java[WaiverLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverConsumptionRecord.java[WaiverConsumptionRecord],
@@ -2871,7 +2946,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[Wor
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionChannel.java[QuestionChannel]
 
-Verified by (the operator's acts and their channel): link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverRecordCodecTest.java[WaiverRecordCodecTest],
+Verified by (the operator's acts and their channel): link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverRecordCodecTest.java[WaiverRecordCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverLogTest.java[WaiverLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverConsumptionCodecTest.java[WaiverConsumptionCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverConsumptionLogTest.java[WaiverConsumptionLogTest],
@@ -2880,7 +2956,9 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaPar
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTripTest.java[QuestionRecordRoundTripTest]
 
-Documentation: link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
+link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
 link:../pm-core/doc/developer/core-store.adoc#_waiver_requests[§ The Waiver Requests of a Plan],
 link:../pm-core/doc/adr/core-store/034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR core-store/034],
 link:../pm-core/doc/adr/core-store/035-waiver-requests-typed-in-the-status-document.adoc[ADR core-store/035],
@@ -3207,14 +3285,23 @@ Implementation (the service unit of the upgrade's rollback, as far as the librar
 yet wired into the runtime `pm-mcpd`: a reinstall keeps the service unit in force beside the unit before it writes the
 new one, restores and reloads it when the new one does not load, and a start restores what a reinstall left behind when
 its caller ended inside the load. The rest of the upgrade, the version authority, the fetch of a release and the switch
-of the links, is not implemented here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile]
+of the links, is not implemented here; the installed version of the lifecycle state is read from `runtime.json`
+through `RuntimeRecord`, and a restart exits `75` under the service manager whose unit restarts on failure):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java[RuntimeLifecycle],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeRestart.java[RuntimeRestart]
 
-Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstallerTest.java[ServiceUnitInstallerTest]
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstallerTest.java[ServiceUnitInstallerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeLifecycleTest.java[RuntimeLifecycleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeRestartTest.java[RuntimeRestartTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_previous_unit_of_a_failed_load[Runtime Start
 Developer Guide § The Previous Unit of a Failed Load],
-link:../pm-runtime/doc/adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR runtime-start/014]
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer
+Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR runtime-start/014],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029]
 
 == link:../../plan-marshall-documentation/doc/requirements/11-migration.adoc[Migration]
 
@@ -4520,7 +4607,7 @@ link:../pm-core/doc/adr/core-store/056-the-derivation-runs-outside-the-lock.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
 
-Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, and the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor; the eight Axis-C resolvers, the dispatch that builds a workspace context and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor, and the eight Axis-C resolvers over the widened `WorkspaceDiscoveryContext`; the dispatch that builds the workspace context, the registration of the resolvers and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptors.java[DomainDescriptors],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
@@ -4542,7 +4629,16 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverException.java
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathClaimSet.java[PathClaimSet],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipClaim.java[PathOwnershipClaim],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/AttributorException.java[AttributorException],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext]
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeResolverJobOutput.java[EdgeResolverJobOutput],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
@@ -4552,13 +4648,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java[ResolverEnablementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
-link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
 Implementation (the domain detection of a plan's footprint: the three inclusion legs with the per-domain match
@@ -4585,26 +4685,38 @@ core-domain/005]
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
 
-Implementation (the declarative carrier of the two axes and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the eight concrete resolvers, the dispatch that builds the workspace context and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative carrier of the two axes, the eight concretely sealed Axis-C resolvers over the widened `WorkspaceDiscoveryContext` and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, the eight resolvers derive the build-system, cross-reference, lsp and project-script edges from the discovery job output, the declared dependencies, the component references and the recorded project-script outputs, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the dispatch that builds the workspace context, the registration of the resolvers and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/DerivationMerge.java[DerivationMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/PathAttributionMerge.java[PathAttributionMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverCall.java[ResolverCall],
-link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall]
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/DerivationMergeTest.java[DerivationMergeTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest]
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
-link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
+link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]
 
 [#PM-EXT-3]
 === PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment

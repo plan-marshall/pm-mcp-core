@@ -36,14 +36,20 @@ class GradleDiscoveryOutputParserTest {
 
     private static final String FIXTURE = "/discovery-jobs/gradle-build-output.txt";
 
+    private static final String DESCRIBED_ROOT_FIXTURE = "/discovery-jobs/gradle-described-root-output.txt";
+
     private static String fixture() {
-        try (InputStream stream = GradleDiscoveryOutputParserTest.class.getResourceAsStream(FIXTURE)) {
+        return fixture(FIXTURE);
+    }
+
+    private static String fixture(String path) {
+        try (InputStream stream = GradleDiscoveryOutputParserTest.class.getResourceAsStream(path)) {
             if (stream == null) {
-                throw new IllegalStateException("the fixture is absent: " + FIXTURE);
+                throw new IllegalStateException("the fixture is absent: " + path);
             }
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("the fixture cannot be read: " + FIXTURE, e);
+            throw new IllegalStateException("the fixture cannot be read: " + path, e);
         }
     }
 
@@ -80,6 +86,70 @@ class GradleDiscoveryOutputParserTest {
                             "The bare project reference is normalized once"),
                     () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
                             ":lib depends on no project of the build"));
+        }
+
+        @Test
+        @DisplayName("reads a described root heading and keeps its dependencies on the root project")
+        void readsADescribedRootHeading() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture(DESCRIBED_ROOT_FIXTURE));
+
+            assertAll("The described root heading",
+                    () -> assertEquals(List.of(":lib"), project(outputs, ":").moduleDependencies(),
+                            "The root report owns its dependency"),
+                    () -> assertEquals(List.of(":lib"), project(outputs, ":app").moduleDependencies(),
+                            "The app report keeps its own dependency"),
+                    () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
+                            "The lib report gains no root dependency"));
+        }
+
+        @Test
+        @DisplayName("keeps an apostrophe inside a described or undescribed Gradle project name")
+        void keepsAnApostropheInsideAProjectName() {
+            var apostrophe = List.of(
+                    "> Task :properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'team's-root' - team's build",
+                    "------------------------------------------------------------",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+            var undescribed = List.of(
+                    "> Task :properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'team's-root'",
+                    "------------------------------------------------------------",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            assertAll("A Gradle project name that carries an apostrophe",
+                    () -> assertTrue(GradleDiscoveryOutputParser.parse(String.join("\n", apostrophe)).containsKey(":"),
+                            "The described apostrophe heading is the root project"),
+                    () -> assertTrue(GradleDiscoveryOutputParser.parse(String.join("\n", undescribed)).containsKey(":"),
+                            "The undescribed apostrophe heading is the root project"));
+        }
+
+        @Test
+        @DisplayName("keeps an apostrophe and a spaced dash inside a subproject heading")
+        void keepsAnApostropheAndASpacedDashInsideASubprojectName() {
+            var lines = List.of(
+                    "> Task :team' - service:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':team' - service'",
+                    "------------------------------------------------------------",
+                    "",
+                    "No dependencies",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var outputs = GradleDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll("A subproject name with an apostrophe and a spaced dash",
+                    () -> assertTrue(outputs.containsKey(":team' - service"),
+                            "The subproject heading keeps its full path"),
+                    () -> assertFalse(outputs.containsKey(":team"),
+                            "The prefix is not a separate project"));
         }
 
         @Test
