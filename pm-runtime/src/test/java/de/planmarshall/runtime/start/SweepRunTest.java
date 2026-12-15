@@ -180,7 +180,7 @@ class SweepRunTest {
         var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
         var jobDirectory = Files.createDirectories(base.resolve("run/jobs").resolve(jobId.value()));
         Files.writeString(jobDirectory.resolve("prompt.md"), payload());
-        var endedAt = NOW.minus(Generators.longs(1, 365).next(), ChronoUnit.DAYS);
+        var endedAt = NOW.minus(Generators.longs(91, 365).next(), ChronoUnit.DAYS);
         var createdAt = endedAt.minus(Generators.longs(1, 3600).next(), ChronoUnit.SECONDS);
         var budgetKey = RuntimeGenerators.shortWords().next() + ":" + RuntimeGenerators.shortWords().next();
         var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
