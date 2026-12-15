@@ -1,0 +1,74 @@
+= ADR core-domain/006: The Documentation Verbs Live in Their Own Sub-package and Report the Five-Member `DocumentFinding`
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+Domain Extensions § Documentation Domain Verbs names three compiled verbs of the `documentation` domain —
+`asciidoc.verify-links`, `asciidoc.format` and the `asciidoc.validate` parts — whose findings carry `file`, `line`,
+`severity`, `rule` and `message` and whose closed outcome includes `capability_missing` and `failed_unparsed`. The
+foundation holds no such verb yet. The existing shapes do not fit: `Finding` has no rule member, and `ContentViolation`
+carries a rule key, a line and a message but neither the file nor the severity. The outcome types of `core.spi` are
+interfaces each primitive implements with its own enum, and `failed_unparsed` exists only as a job fate, not as a verb
+outcome.
+
+The package and the finding shape are a choice between alternatives that change the file set and the public contract.
+
+== Decision
+
+The three verbs live in the new sub-package `de.planmarshall.core.domain.documentation`, with its own
+`package-info.java` carrying `@NullMarked`. The package holds the compiled link checker `AsciidocLinkChecker`, the
+house-rule formatter `AsciidocFormatter`, the enrolled-tool invocation `AsciidoctorInvocation` and the diagnostics
+parser `AsciidoctorDiagnostics`.
+
+A finding is the closed five-member record `DocumentFinding(file, line, severity, rule, message)`: `line` is a nullable
+`Integer` (absent where the finding concerns no single line, such as an `asciidoctor` diagnostic without `line <n>`),
+and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`ERROR` whose wire names are `warning`
+and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
+`asciidoc.target`, `asciidoc.attribute` for the link checker, `format.<rule>` for the formatter, and `asciidoctor` for
+the diagnostics parser.
+
+A verb outcome is the closed sealed interface `DocumentVerbOutcome` with three records: `Findings(findings)` for a
+completed check (an empty list is a measured clean result), `FailedUnparsed(detail)` for a non-zero exit without a
+parsable diagnostic line, and `CapabilityMissing(detail)` for an enrolled host tool or its interpreter that is absent.
+A verb behind an unavailable host tool reports `CapabilityMissing` and never a synthetic pass.
+
+The package starts no process: `AsciidoctorInvocation` builds the argument vector and `AsciidoctorDiagnostics` parses
+the tool's `stderr`; running the confined job is the assembly's. No dependency is added.
+
+== Alternatives Considered
+
+* *Reuse `Finding` or `ContentViolation`.* `Finding` has no rule member and `ContentViolation` lacks the file and the
+  severity; mapping one to the other would either drop a member the contract names or need a parallel type anyway.
+* *Put the verbs directly in `de.planmarshall.core.domain`.* The domain package already carries the descriptor and
+  axes; a separate sub-package keeps the documentation verbs and their findings together and gives them their own
+  `package-info.java` without widening the descriptor package's surface.
+* *An enumeration outcome with nullable fields.* A sealed interface makes each outcome carry exactly its own data and
+  keeps `Findings`, `FailedUnparsed` and `CapabilityMissing` exhaustive.
+* *AsciidoctorJ for the validation.* It would add a dependency the operator has not allowed and would execute the
+  tool in this module, which starts no process.
+
+== Consequences
+
+* The documentation verbs are compiled classes of `pm-core`, testable without a host `asciidoctor` and without a
+  process.
+* Callers that need the primitive registration, the confined job that writes the worktree for `asciidoc.format` and
+  the job run of `asciidoc.validate` live in `plan-marshall-mcp` and map their outcome vocabulary onto
+  `DocumentVerbOutcome`.
+* A new finding rule is a new stable key beside the verb's existing keys; a caller tells findings apart by `rule`,
+  never by `message`.
+* A verb that cannot reach its host tool answers `CapabilityMissing` with a detail naming the operator enrolment act,
+  never an empty finding list.
+
+== Source
+
+PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; Domain Extensions §
+Documentation Domain Verbs (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`); Core Domain
+Developer Guide (`pm-core/doc/developer/core-domain.adoc`).
