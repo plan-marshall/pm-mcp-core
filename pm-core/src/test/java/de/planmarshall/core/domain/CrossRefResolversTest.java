@@ -230,6 +230,29 @@ class CrossRefResolversTest {
         }
 
         @Test
+        @DisplayName("a reference to a file no discovered module owns is dropped with a note")
+        void unownedTargetIsDroppedByTheResolver(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var other = module("notes", "notes", Set.of("maven"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [scratch](../scratch/scratch.md)
+                    """);
+            write(root, "scratch/scratch.md", "# Scratch\n");
+            var context = context(root, List.of(docs, other));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The unowned target reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The unowned target yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/source.md:3")
+                                    && note.contains("scratch/scratch.md")
+                                    && note.contains("no module owns the target")),
+                            "The note names file, locator, target and reason"));
+        }
+
+        @Test
         @DisplayName("a reference to a module outside the discovered set is dropped by the merge")
         void unknownModuleIsDroppedByTheMerge(@TempDir Path root) throws Exception {
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());

@@ -17,12 +17,13 @@ import java.util.Objects;
  * The {@code documentation} Axis-C resolver (Domain Extensions § Four-Axis Domain Architecture; § Server-Owned Module
  * Discovery): the module edges from the cross-references of the discovered documentation modules' documents.
  * <p>
- * The resolver reads the documentation modules' corpora ({@code .adoc} and {@code .md} documents), resolves each
- * cross-reference's relative target and anchor (both the exact GitHub slug and the collapsed slug form), derives the
- * edge to the target module, and records every dropped reference with its source file, locator and target. A reference
- * to a module outside the discovered set is emitted as the candidate edge and dropped by {@code DerivationMerge} with
- * its own note. The resolver reads no document outside the discovered documentation modules and runs no
- * subprocess.
+ * The resolver reads the documentation modules' corpora ({@code .adoc} and {@code .md} documents) and their
+ * {@link DiscoveredModuleFacts#componentRefs()}, resolves each cross-reference's relative target and anchor (both the
+ * exact GitHub slug and the collapsed slug form) by reading the target documents under the context's repository root,
+ * derives the edge to the target module, and records every dropped reference with its source file, locator and target.
+ * A reference to a module outside the discovered set is emitted as the candidate edge and dropped by
+ * {@code DerivationMerge} with its own note; a target no discovered module owns is dropped with a resolver note. The
+ * resolver reads no file outside the repository root and starts no subprocess.
  *
  * @since 0.1
  */
@@ -59,9 +60,9 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
                     continue;
                 }
                 var targetModule = CrossRefDocuments.moduleOf(modules, target);
-                if (!targetModule.equals(module.moduleId())) {
-                    staticEdges.add(new RawEdge(module.moduleId(), targetModule, "component_refs: " + target));
-                }
+                var resolvedTarget = target;
+                targetModule.filter(id -> !id.equals(module.moduleId())).ifPresent(
+                        id -> staticEdges.add(new RawEdge(module.moduleId(), id, "component_refs: " + resolvedTarget)));
             }
         }
         return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, List.copyOf(documents),

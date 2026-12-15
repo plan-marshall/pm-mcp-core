@@ -17,12 +17,14 @@ import java.util.Objects;
  * The {@code markdown} Axis-C resolver (Domain Extensions § Four-Axis Domain Architecture; § Server-Owned Module
  * Discovery): the module edges from the cross-references of the markdown documents and of the plugin bundles.
  * <p>
- * The resolver reads the markdown documents of the discovered modules and the component references the plugin bundles
- * declare. A cross-reference is resolved against its target file and, when it carries an anchor, against the target
- * document's headings through both the exact GitHub slug form (hyphens never collapsed, so a spaced em dash becomes
- * {@code --}) and the collapsed slug form. Every dropped reference is reported with its source file, locator and
- * target. Its overlap with {@code documentation} on {@code .md} documents is intended: where both resolvers find one
- * edge, the merge carries both ids.
+ * The resolver reads the markdown documents of the discovered modules under the context's repository root and the
+ * component references the plugin bundles declare, and resolves a cross-reference against its target file and, when it
+ * carries an anchor, against the target document's headings through both the exact GitHub slug form (hyphens never
+ * collapsed, so a spaced em dash becomes {@code --}) and the collapsed slug form. Every dropped reference is reported
+ * with its source file, locator and target; a target no discovered module owns is dropped with a resolver note, while a
+ * reference naming a module outside the discovered set is emitted for {@code DerivationMerge} to drop with its note.
+ * Its overlap with {@code documentation} on {@code .md} documents is intended: where both resolvers find one edge, the
+ * merge carries both ids. The resolver reads no file outside the repository root and starts no subprocess.
  *
  * @since 0.1
  */

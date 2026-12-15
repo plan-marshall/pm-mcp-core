@@ -163,11 +163,13 @@ The resolvers derive directed module edges as pure functions over `WorkspaceDisc
 * `NpmEdgeResolver` and `PyprojectEdgeResolver` join the descriptors' `declaredDependencies` against the modules'
   published names (case-folded for npm, PEP 503 normal form for Python), scoped to their build system; an undeclared
   dependency is no edge, an unnamed module publishes nothing, and an external dependency yields no edge and no note.
-* `MarkdownCrossRefResolver` reads the workspace's markdown documents and plugin-bundle `componentRefs`, and
-  `DocumentationCrossRefResolver` reads the documentation modules' `.adoc` and `.md` documents and their
-  `componentRefs`. Both resolve relative targets and anchors through the exact GitHub slug form and the collapsed form,
+* `MarkdownCrossRefResolver` reads the workspace's markdown documents (the discovered modules' `.md` files under the
+  context's repository root) and plugin-bundle `componentRefs`, and `DocumentationCrossRefResolver` reads the
+  documentation modules' `.adoc` and `.md` documents and their `componentRefs`. Both resolve relative targets and
+  anchors by reading the target documents under that root through the exact GitHub slug form and the collapsed form,
   map a target to its owning module, and report every dropped reference with its source file, locator and target; a
-  reference to a module outside the discovered set is emitted for the merge to drop with its `merge: ` note.
+  reference to a module outside the discovered set is emitted for the merge to drop with its `merge: ` note, while a
+  target no discovered module owns is dropped with a resolver note and no file outside the root is read.
 * `LspSymbolEdgeResolver` answers `NOT_RUN`/`ABSENT` with its explicit reason until the language-server milestone.
 * `ProjectScriptEdgeResolver` folds the recorded outputs of the enrolled `edge_resolver` project scripts
   (`EdgeResolverJobOutput` with its script id and parsed `JsonValue` output): a failed or contract-violating script is

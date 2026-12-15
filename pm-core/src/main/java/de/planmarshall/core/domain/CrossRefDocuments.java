@@ -213,11 +213,15 @@ final class CrossRefDocuments {
             return;
         }
         var targetModule = moduleOf(modules, repositoryPath(root, targetFile));
-        if (targetModule.equals(document.moduleId())) {
+        if (targetModule.isEmpty()) {
+            notes.add(locator + ": dropped cross-reference " + reference.token() + " (no module owns the target)");
+            return;
+        }
+        if (targetModule.get().equals(document.moduleId())) {
             notes.add(locator + ": dropped cross-reference " + reference.token() + " (self-reference)");
             return;
         }
-        addEdge(edges, document.moduleId(), targetModule, locator + " -> " + reference.token());
+        addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
     }
 
     private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to, String detail) {
@@ -230,9 +234,10 @@ final class CrossRefDocuments {
     /**
      * @param modules the discovered modules
      * @param path    the repository-relative target path
-     * @return the target module id: the bundle id of a marketplace path, or the longest matching module path
+     * @return the target module id: the bundle id of a marketplace path (whether or not that bundle is discovered), or
+     *         the longest matching discovered module path; empty when no discovered module owns the target
      */
-    static String moduleOf(List<DiscoveredModuleFacts> modules, String path) {
+    static Optional<String> moduleOf(List<DiscoveredModuleFacts> modules, String path) {
         var normalized = path;
         while (normalized.startsWith("./")) {
             normalized = normalized.substring(2);
@@ -241,10 +246,10 @@ final class CrossRefDocuments {
             var rest = normalized.substring(MARKETPLACE_PREFIX.length());
             var bundle = rest.split("/", 2)[0];
             if (!bundle.isEmpty()) {
-                return moduleForPath(modules, MARKETPLACE_PREFIX + bundle).orElse(bundle);
+                return Optional.of(moduleForPath(modules, MARKETPLACE_PREFIX + bundle).orElse(bundle));
             }
         }
-        return moduleForPath(modules, normalized).or(() -> documentationModule(modules)).orElse("default");
+        return moduleForPath(modules, normalized);
     }
 
     private static Optional<String> moduleForPath(List<DiscoveredModuleFacts> modules, String repositoryPath) {
@@ -268,11 +273,6 @@ final class CrossRefDocuments {
             }
         }
         return Optional.ofNullable(best).map(DiscoveredModuleFacts::moduleId);
-    }
-
-    private static Optional<String> documentationModule(List<DiscoveredModuleFacts> modules) {
-        return modules.stream().filter(module -> module.hasBuildSystem("documentation"))
-                .map(DiscoveredModuleFacts::moduleId).findFirst();
     }
 
     private static List<Reference> extractReferences(String text, String sourceFile) {
@@ -425,14 +425,15 @@ final class CrossRefDocuments {
 
     /**
      * @param title a heading title
-     * @return the raw lower-cased title, the exact GitHub slug and the collapsed slug form
+     * @return the exact GitHub slug, the collapsed slug form and, for a title containing whitespace, the raw
+     *         lower-cased title that a natural AsciiDoc reference uses
      */
     static Set<String> headingForms(String title) {
         var cleaned = ATTRIBUTE_REF.matcher(title).replaceAll("");
         cleaned = LINK_MACRO.matcher(cleaned).replaceAll("");
         cleaned = cleaned.replaceAll("[`*_]", "").strip().toLowerCase(Locale.ROOT);
         var forms = new LinkedHashSet<String>();
-        if (!cleaned.isEmpty()) {
+        if (!cleaned.isEmpty() && cleaned.chars().anyMatch(Character::isWhitespace)) {
             forms.add(cleaned);
         }
         var slugSource = NON_WORD.matcher(cleaned).replaceAll("");

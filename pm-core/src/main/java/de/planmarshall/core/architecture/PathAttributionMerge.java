@@ -91,7 +91,10 @@ public final class PathAttributionMerge {
         /** The attributor answered its claim set; its claims were merged. */
         OK,
 
-        /** The attributor threw {@link AttributorException}; it contributes nothing and its note carries the failure. */
+        /**
+         * The attributor threw {@link AttributorException}, threw an unchecked {@link RuntimeException} or returned a
+         * {@code null} claim set; it contributes nothing and its note carries the sanitised failure.
+         */
         ERROR
     }
 

@@ -40,9 +40,11 @@ the context and is invoked by its resolver id, never by a file pattern:
 * `npm` and `pyproject` join the descriptors' `declaredDependencies` against the modules' published names, scoped to
   their build system; an import or a string that looks like a dependency yields no edge.
 * `markdown` and `documentation` read the materialized `componentRefs` and their document corpora under the repository
-  root, resolve relative targets and anchors through both the exact GitHub slug form and the collapsed form, and report
-  every dropped reference with its source file, locator and target; a reference to a module outside the discovered set is
-  emitted for `DerivationMerge` to drop with a `merge: ` note.
+  root, resolve relative targets and anchors by reading the target documents under that root through both the exact
+  GitHub slug form and the collapsed form (the materialized references carry no anchors or locators), and report every
+  dropped reference with its source file, locator and target; a reference to a module outside the discovered set is
+  emitted for `DerivationMerge` to drop with a `merge: ` note, while a target no discovered module owns is dropped with
+  a resolver note. No document outside the repository root is read.
 * `lsp` answers `NOT_RUN`/`ABSENT` with an explicit reason until the language-server milestone.
 * `project-script` folds the recorded `edge_resolver` outputs (`facts.edges` of `{from, to, detail}`, detail at most 200
   characters, empty `findings`, no other facts key); it starts no job. A failed or contract-violating script is reported

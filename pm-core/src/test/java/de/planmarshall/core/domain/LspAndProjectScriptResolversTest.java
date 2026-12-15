@@ -173,6 +173,10 @@ class LspAndProjectScriptResolversTest {
             var result = new ProjectScriptEdgeResolver().deriveEdges(context);
 
             assertAll("The healthy script beside a failing one",
+                    () -> assertEquals(ResolverStatus.RAN, result.status(),
+                            "The mixed outcome status is RAN"),
+                    () -> assertEquals(NonRunReason.NONE, result.nonRunReason(),
+                            "The mixed outcome reason is NONE"),
                     () -> assertTrue(result.edges().contains(new RawEdge("a", "b", null)),
                             "The healthy script's edge still counts"),
                     () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("script-failed")),

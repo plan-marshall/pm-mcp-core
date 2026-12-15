@@ -64,10 +64,9 @@ Commands, one per project of the three-project fixture (`described-fixture` with
   gradle --no-daemon --console=plain --offline -p <project directory> properties dependencies tasks
 The fixture project declares `description = 'described root project'` in the root `build.gradle`, has
 `implementation project(':lib')` at the root and in `:app`, and `com.google.guava:guava:33.4.8-jre` in
-`:lib`. The recordings are `.plan/temp/described-root-app-recorded-8.txt`,
-`.plan/temp/described-root-lib-recorded-8.txt` and `.plan/temp/described-root-recorded-8.txt` of the
-PLAN-AR-06 worktree's temp directory; the fixture is the three of them concatenated in the order app,
-lib, root, with these differences and no other change:
+`:lib`. The three per-project recordings were temporary evidence of the PLAN-AR-06 run and are not
+retained; the fixture is their concatenation in the order app, lib, root, with these differences and no
+other change:
 
   1. each recording is trimmed to its three reporting tasks and the welcome/daemon notices are dropped;
   2. the `properties` reports keep three representative property lines; every kept line is verbatim;

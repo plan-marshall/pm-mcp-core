@@ -393,6 +393,34 @@ class BuildSystemEdgeResolversTest {
         }
 
         @Test
+        @DisplayName("two modules publishing one name yield no edge and a note per resolver")
+        void ambiguousNameYieldsNoEdgeAndNote() {
+            var first = module("first", "first", Set.of("npm", "pyproject"),
+                    Map.of("npm", "@sample/shared", "pyproject", "shared-dist"), List.of());
+            var second = module("second", "second", Set.of("npm", "pyproject"),
+                    Map.of("npm", "@sample/shared", "pyproject", "shared-dist"), List.of());
+            var consumer = module("consumer", "consumer", Set.of("npm", "pyproject"),
+                    Map.of("npm", "@sample/consumer", "pyproject", "consumer-dist"),
+                    List.of("@sample/shared@*", "shared-dist>=1"));
+            var context = context(Path.of("."), List.of(first, second, consumer), Map.of());
+
+            var npmResult = new NpmEdgeResolver().deriveEdges(context);
+            var pyprojectResult = new PyprojectEdgeResolver().deriveEdges(context);
+
+            assertAll("The ambiguous published name",
+                    () -> assertTrue(npmResult.edges().isEmpty(),
+                            "The npm ambiguous name yields no edge"),
+                    () -> assertTrue(npmResult.notes().stream()
+                                    .anyMatch(note -> note.startsWith("ambiguous name @sample/shared")),
+                            "The npm note names the colliding name"),
+                    () -> assertTrue(pyprojectResult.edges().isEmpty(),
+                            "The pyproject ambiguous name yields no edge"),
+                    () -> assertTrue(pyprojectResult.notes().stream()
+                                    .anyMatch(note -> note.startsWith("ambiguous name shared-dist")),
+                            "The pyproject note names the colliding name"));
+        }
+
+        @Test
         @DisplayName("an import and a string that looks like a dependency yield no edge")
         void importAndStringFixtureYieldsNoEdge(@TempDir Path root) throws Exception {
             writeFixture(root);
