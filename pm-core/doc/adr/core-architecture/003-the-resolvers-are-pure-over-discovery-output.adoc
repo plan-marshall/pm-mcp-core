@@ -38,10 +38,10 @@ the context and is invoked by its resolver id, never by a file pattern:
   join names a module by its project path relative to the nearest ancestor module that carries a `settings.gradle(.kts)`
   descriptor, and scopes the key by that build root so separate Gradle builds stay distinct. The discovery job facts must
   key a nested build's output by the same build root for the join to match; composing those facts is discovery's
-  responsibility and lies outside this plan. An absent entry is `NOT_RUN`/`ABSENT`; a module the job's output did not
-  report (`DiscoveryJobOutput.reported() == false`) is treated as an absent entry (`NOT_RUN`/`ABSENT`), never a clean
-  scan; `failed_to_start` and `refused` map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an ambiguous coordinate yields
-  no edge and a note.
+  responsibility and lies outside this plan. An absent entry is `NOT_RUN`/`ABSENT`; `failed_to_start` and `refused`
+  map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an unreported `RAN` output (`DiscoveryJobOutput.reported() == false`)
+  is treated as an absent entry (`NOT_RUN`/`ABSENT`), never a clean scan; an ambiguous coordinate yields no edge and a
+  note.
 * `npm` and `pyproject` join the descriptors' `declaredDependencies` against the modules' published names, scoped to
   their build system; an import or a string that looks like a dependency yields no edge.
 * `markdown` and `documentation` read their document corpora under the repository root and the materialized

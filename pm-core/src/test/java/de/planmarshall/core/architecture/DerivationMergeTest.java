@@ -514,24 +514,18 @@ class DerivationMergeTest {
         }
 
         private static Stream<Arguments> incoherentPairs() {
-            return Stream.of(
-                    Arguments.of(ResolverStatus.RAN, NonRunReason.ABSENT),
-                    Arguments.of(ResolverStatus.RAN, NonRunReason.FAILED_TO_START),
-                    Arguments.of(ResolverStatus.RAN, NonRunReason.TIMEOUT),
-                    Arguments.of(ResolverStatus.RAN, NonRunReason.UNSUPPORTED),
-                    Arguments.of(ResolverStatus.RAN, NonRunReason.DISABLED),
-                    Arguments.of(ResolverStatus.ERROR, NonRunReason.ABSENT),
-                    Arguments.of(ResolverStatus.ERROR, NonRunReason.FAILED_TO_START),
-                    Arguments.of(ResolverStatus.ERROR, NonRunReason.TIMEOUT),
-                    Arguments.of(ResolverStatus.ERROR, NonRunReason.UNSUPPORTED),
-                    Arguments.of(ResolverStatus.ERROR, NonRunReason.DISABLED),
-                    Arguments.of(ResolverStatus.NOT_DISPATCHED, NonRunReason.NONE),
-                    Arguments.of(ResolverStatus.NOT_DISPATCHED, NonRunReason.ABSENT),
-                    Arguments.of(ResolverStatus.NOT_DISPATCHED, NonRunReason.FAILED_TO_START),
-                    Arguments.of(ResolverStatus.NOT_DISPATCHED, NonRunReason.TIMEOUT),
-                    Arguments.of(ResolverStatus.NOT_DISPATCHED, NonRunReason.UNSUPPORTED),
-                    Arguments.of(ResolverStatus.NOT_RUN, NonRunReason.NONE),
-                    Arguments.of(ResolverStatus.NOT_RUN, NonRunReason.DISABLED));
+            return Stream.of(ResolverStatus.values())
+                    .flatMap(status -> Stream.of(NonRunReason.values())
+                            .filter(reason -> !coherent(status, reason))
+                            .map(reason -> Arguments.of(status, reason)));
+        }
+
+        private static boolean coherent(ResolverStatus status, NonRunReason reason) {
+            return switch (status) {
+                case RAN, ERROR -> reason == NonRunReason.NONE;
+                case NOT_DISPATCHED -> reason == NonRunReason.DISABLED;
+                case NOT_RUN -> reason != NonRunReason.NONE && reason != NonRunReason.DISABLED;
+            };
         }
 
         @Test

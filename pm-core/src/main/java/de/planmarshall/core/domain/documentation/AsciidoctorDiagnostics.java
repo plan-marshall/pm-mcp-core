@@ -41,7 +41,7 @@ public final class AsciidoctorDiagnostics {
     static final String RULE = "asciidoctor";
 
     private static final String PREFIX = "asciidoctor: ";
-    private static final String LINE_MARKER = ": line ";
+    private static final String LINE_MARKER = "line ";
 
     /**
      * Validates one file from the enrolment: when {@code asciidoctor} or its Ruby interpreter is not enrolled the
@@ -59,7 +59,7 @@ public final class AsciidoctorDiagnostics {
         if (invocation instanceof Missing(var outcome)) {
             return outcome;
         }
-        return parse(stderr, exitCode);
+        return parse(stderr, exitCode, file);
     }
 
     /**
@@ -71,6 +71,10 @@ public final class AsciidoctorDiagnostics {
      * @throws NullPointerException if the stderr is {@code null}
      */
     public static DocumentVerbOutcome parse(String stderr, int exitCode) {
+        return parse(stderr, exitCode, "");
+    }
+
+    private static DocumentVerbOutcome parse(String stderr, int exitCode, String fallbackFile) {
         Objects.requireNonNull(stderr, "stderr");
         var findings = new ArrayList<DocumentFinding>();
         for (var raw : stderr.split("\\R", -1)) {
@@ -78,7 +82,7 @@ public final class AsciidoctorDiagnostics {
             if (line.isBlank()) {
                 continue;
             }
-            parseLine(line).ifPresent(findings::add);
+            parseLine(line, fallbackFile).ifPresent(findings::add);
         }
         if (findings.isEmpty() && exitCode != 0) {
             return new FailedUnparsed(
@@ -87,7 +91,7 @@ public final class AsciidoctorDiagnostics {
         return new Findings(List.copyOf(findings));
     }
 
-    private static Optional<DocumentFinding> parseLine(String line) {
+    private static Optional<DocumentFinding> parseLine(String line, String fallbackFile) {
         if (!line.startsWith(PREFIX)) {
             return Optional.empty();
         }
@@ -101,21 +105,26 @@ public final class AsciidoctorDiagnostics {
             return Optional.empty();
         }
         var body = rest.substring(severityEnd + 2);
-        var lineMarker = body.indexOf(LINE_MARKER);
-        if (lineMarker >= 0) {
-            return withLine(body, lineMarker, severity.get());
-        }
-        var separator = body.indexOf(": ");
-        if (separator <= 0) {
+        var fileEnd = body.indexOf(": ");
+        if (fileEnd <= 0) {
             return Optional.empty();
         }
-        return Optional.of(new DocumentFinding(body.substring(0, separator), null, severity.get(), RULE,
-                body.substring(separator + 2)));
+        var file = body.substring(0, fileEnd);
+        var remainder = body.substring(fileEnd + 2);
+        if (file.indexOf(' ') >= 0) {
+            return Optional.of(new DocumentFinding(fallbackFile, null, severity.get(), RULE, body));
+        }
+        if (remainder.startsWith("line ")) {
+            var located = withLine(file, remainder, severity.get());
+            if (located.isPresent()) {
+                return located;
+            }
+        }
+        return Optional.of(new DocumentFinding(file, null, severity.get(), RULE, remainder));
     }
 
-    private static Optional<DocumentFinding> withLine(String body, int lineMarker, Severity severity) {
-        var file = body.substring(0, lineMarker);
-        var rest = body.substring(lineMarker + LINE_MARKER.length());
+    private static Optional<DocumentFinding> withLine(String file, String remainder, Severity severity) {
+        var rest = remainder.substring("line ".length());
         var separator = rest.indexOf(": ");
         if (separator <= 0) {
             return Optional.empty();

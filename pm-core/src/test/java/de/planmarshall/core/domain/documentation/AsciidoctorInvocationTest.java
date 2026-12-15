@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -54,7 +55,7 @@ class AsciidoctorInvocationTest {
         return new HostTool(HostToolName.RUBY, RUBY_PATH, RUBY_DIGEST, null, null);
     }
 
-    private static HostTool asciidoctor(Interpreter interpreter) {
+    private static HostTool asciidoctor(@Nullable Interpreter interpreter) {
         return new HostTool(HostToolName.ASCIIDOCTOR, ASCIIDOCTOR_PATH, ASCIIDOCTOR_DIGEST, interpreter, null);
     }
 

@@ -89,8 +89,7 @@ Extensions § Edge Derivation Merge];
 link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_path_attribution_merge_collision_rejection_pathattributionmerge[Domain
 Extensions § Path Attribution Merge & Collision Rejection];
 link:../core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
-link:../adr/core-architecture/004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR
-core-architecture/004],
-link:../adr/core-architecture/005-a-null-result-is-an-error.adoc[ADR core-architecture/005],
-link:../adr/core-architecture/006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006];
+link:004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR core-architecture/004],
+link:005-a-null-result-is-an-error.adoc[ADR core-architecture/005],
+link:006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006];
 the operator's answers of the grilling of 2026-12-11.

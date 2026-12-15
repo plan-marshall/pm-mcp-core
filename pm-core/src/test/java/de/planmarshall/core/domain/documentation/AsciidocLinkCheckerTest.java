@@ -30,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 import de.planmarshall.core.store.WorkspaceRoots;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link AsciidocLinkChecker} reports the four defect classes of {@code asciidoc.verify-links} (Domain Extensions §
@@ -139,6 +140,38 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("resolves expanded attributes, bare local ids and the images directory")
+        void attributesLocalIdsAndImagesDirectory(@TempDir Path root) throws IOException {
+            Files.createDirectories(root.resolve("images"));
+            Files.writeString(root.resolve("images/logo.png"), "png");
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n[[here]]\n== Section\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    = Source
+                    :dest: target.adoc
+                    :imagesdir: images
+
+                    [[here]]
+                    == Local
+                    See xref:here[local], xref:{dest}[expanded], image::logo.png[logo], include::{dest}[].
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertTrue(findings.isEmpty(), "The expanded targets and imagesdir resolve cleanly");
+        }
+
+        @Test
+        @DisplayName("reports invalid target syntax as a finding without throwing")
+        void invalidTargetSyntaxIsAFinding(@TempDir Path root) throws IOException {
+            Files.writeString(root.resolve("source.adoc"), "See link:bad\u0000name[x].\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                    "An invalid target syntax is reported as a target finding");
+        }
+
+        @Test
         @DisplayName("a missing anchor in an existing target and an escaping target")
         void missingAnchorInExistingTargetAndEscapingTarget(@TempDir Path base) throws IOException {
             var root = base.resolve("repo");
@@ -146,7 +179,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"),
                     "See xref:target.adoc#missing[missing].\nSee link:../outside.txt[outside].\n");
             Files.writeString(root.resolve("target.adoc"), "= Target\n\n== Real Section\n");
-            Files.writeString(base.resolve("outside.txt"), "outside\n");
+            Files.writeString(base.resolve("outside.txt"), CoreGenerators.lowerCaseWords(1, 3).next());
 
             var findings = findings(root, "source.adoc");
 

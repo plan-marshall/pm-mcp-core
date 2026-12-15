@@ -12,7 +12,6 @@ package de.planmarshall.core.domain.documentation;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
@@ -36,7 +35,8 @@ public final class AsciidocFormatter {
     static final String RULE_BLANK_LINE = "format.blank-line";
     static final String RULE_TAB_INDENT = "format.tab-indent";
 
-    private static final Pattern DELIMITED_BLOCK = Pattern.compile("^([-./+=!])\\1{3,}$");
+    private static final String REPEATED_DELIMITER_CHARACTERS = "-.=*_+/";
+    private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
 
     /**
      * The formatted text and the findings of one formatting run.
@@ -66,9 +66,17 @@ public final class AsciidocFormatter {
      */
     public static FormatResult format(String text, String file) {
         var findings = new ArrayList<DocumentFinding>();
-        var content = contentLines(text);
-        if (content.isEmpty()) {
+        if (text.isEmpty()) {
             return new FormatResult("", List.of());
+        }
+        var input = text.replace("\r\n", "\n").replace('\r', '\n');
+        var content = contentLines(input);
+        if (content.isEmpty()) {
+            if (!hasSingleFinalNewline(input)) {
+                findings.add(new DocumentFinding(file, 1, Severity.WARNING, RULE_FINAL_NEWLINE,
+                        "the file must end with exactly one newline"));
+            }
+            return new FormatResult("\n", List.copyOf(findings));
         }
         stripTrailingWhitespace(content, file, findings);
         replaceTabIndentation(content, file, findings);
@@ -81,7 +89,7 @@ public final class AsciidocFormatter {
             }
         }
         var formatted = content.isEmpty() ? "" : join(content) + "\n";
-        if (!hasSingleFinalNewline(text) || removedLine != -1) {
+        if (!hasSingleFinalNewline(input) || removedLine != -1) {
             var finalLine = removedLine == -1 ? content.get(content.size() - 1).line() : removedLine;
             findings.add(new DocumentFinding(file, finalLine, Severity.WARNING,
                     RULE_FINAL_NEWLINE, "the file must end with exactly one newline"));
@@ -138,15 +146,18 @@ public final class AsciidocFormatter {
         var blocks = new LiteralBlocks();
         for (var line : content) {
             var toggled = blocks.toggled(line.text().strip());
-            if (!toggled && !blocks.inside() && line.text().startsWith("\t")) {
+            if (!toggled && !blocks.inside()) {
                 var text = line.text();
-                var index = 0;
-                while (index < text.length() && text.charAt(index) == '\t') {
-                    index++;
+                var end = 0;
+                while (end < text.length() && (text.charAt(end) == ' ' || text.charAt(end) == '\t')) {
+                    end++;
                 }
-                line.replace("    ".repeat(index) + text.substring(index));
-                findings.add(new DocumentFinding(file, line.line(), Severity.WARNING, RULE_TAB_INDENT,
-                        "the line is indented with a tab outside a literal block"));
+                var prefix = text.substring(0, end);
+                if (prefix.indexOf('\t') >= 0) {
+                    line.replace(prefix.replace("\t", "    ") + text.substring(end));
+                    findings.add(new DocumentFinding(file, line.line(), Severity.WARNING, RULE_TAB_INDENT,
+                            "the line is indented with a tab outside a literal block"));
+                }
             }
         }
     }
@@ -177,9 +188,30 @@ public final class AsciidocFormatter {
     }
 
     private static boolean startsBlock(String line) {
-        var stripped = line.strip();
-        return isListItem(line) || stripped.startsWith("|===")
-                || !stripped.isEmpty() && DELIMITED_BLOCK.matcher(stripped).matches();
+        return isListItem(line) || isBlockDelimiter(line.strip());
+    }
+
+    private static boolean isBlockDelimiter(String stripped) {
+        if ("--".equals(stripped)) {
+            return true;
+        }
+        if (stripped.length() < 4) {
+            return false;
+        }
+        var first = stripped.charAt(0);
+        if (REPEATED_DELIMITER_CHARACTERS.indexOf(first) >= 0) {
+            return allSame(stripped, first, 0);
+        }
+        return TABLE_DELIMITER_SEPARATORS.indexOf(first) >= 0 && allSame(stripped, '=', 1);
+    }
+
+    private static boolean allSame(String text, char character, int start) {
+        for (int index = start; index < text.length(); index++) {
+            if (text.charAt(index) != character) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isListItem(String line) {
@@ -191,8 +223,13 @@ public final class AsciidocFormatter {
             return false;
         }
         var first = line.charAt(index);
-        if (first == '*' || first == '-' || first == '.') {
-            return index + 1 < line.length() && Character.isWhitespace(line.charAt(index + 1));
+        if (first == '*' || first == '.' || first == '-') {
+            var marker = first;
+            index++;
+            while (marker != '-' && index < line.length() && line.charAt(index) == marker) {
+                index++;
+            }
+            return index < line.length() && Character.isWhitespace(line.charAt(index));
         }
         if (Character.isDigit(first)) {
             index++;
@@ -259,7 +296,7 @@ public final class AsciidocFormatter {
         private boolean toggled(String stripped) {
             if (open) {
                 if (!stripped.isEmpty() && stripped.charAt(0) == marker
-                        && runLength(stripped, marker) == stripped.length() && stripped.length() >= length) {
+                        && runLength(stripped, marker) == stripped.length() && stripped.length() == length) {
                     open = false;
                     marker = 0;
                     length = 0;

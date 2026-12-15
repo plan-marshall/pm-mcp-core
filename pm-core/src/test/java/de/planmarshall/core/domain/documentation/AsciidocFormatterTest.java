@@ -95,6 +95,38 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("normalizes CRLF line endings and newline-only files")
+        void crlfAndNewlineOnlyInputs() {
+            var crlf = AsciidocFormatter.format("a  \r\n", "crlf.adoc");
+            var newlineOnly = AsciidocFormatter.format("\n\n", "newline-only.adoc");
+
+            assertAll("The line-ending cases",
+                    () -> assertEquals("a\n", crlf.text(), "The CRLF input yields an LF file"),
+                    () -> assertEquals(1, findingsWithRule(crlf.findings(), "format.trailing-whitespace").size(),
+                            "The trailing whitespace before CRLF is reported"),
+                    () -> assertTrue(findingsWithRule(crlf.findings(), "format.final-newline").isEmpty(),
+                            "A single CRLF final newline needs no finding"),
+                    () -> assertEquals(1, findingsWithRule(newlineOnly.findings(), "format.final-newline").size(),
+                            "A newline-only file reports the final newline rule"),
+                    () -> assertEquals("\n", newlineOnly.text(), "A newline-only file ends with one newline"));
+        }
+
+        @Test
+        @DisplayName("replaces every indentation tab and recognizes repeated list markers")
+        void leadingTabsAndRepeatedListMarkers() {
+            var tabs = AsciidocFormatter.format(" \ttext\n\t \tmore\n", "tabs.adoc");
+            var list = AsciidocFormatter.format("paragraph\n** item\n", "list.adoc");
+
+            assertAll("The indentation and list-marker cases",
+                    () -> assertEquals("     text\n         more\n", tabs.text(),
+                            "Every indentation tab becomes four spaces"),
+                    () -> assertEquals(2, findingsWithRule(tabs.findings(), "format.tab-indent").size(),
+                            "Both tab-indented lines are reported"),
+                    () -> assertEquals(1, findingsWithRule(list.findings(), "format.blank-line").size(),
+                            "A repeated asterisk list marker gets its blank line"));
+        }
+
+        @Test
         @DisplayName("removes trailing blank lines and reports the final newline rule")
         void trailingBlankLineIsReported() {
             var result = AsciidocFormatter.format(fixture("trailing-blank-line.adoc"), "trailing-blank-line.adoc");

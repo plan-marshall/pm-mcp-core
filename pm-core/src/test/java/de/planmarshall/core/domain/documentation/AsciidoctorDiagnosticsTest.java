@@ -21,10 +21,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.CapabilityMissing;
@@ -67,58 +71,62 @@ class AsciidoctorDiagnosticsTest {
         return findings.findings().getFirst();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("diagnosticForms")
+    @DisplayName("parses each diagnostic form into its finding")
+    void parsesDiagnosticForm(String stderr, Integer expectedLine, Severity expectedSeverity,
+            String expectedMessage) {
+        var finding = singleFinding(stderr, 0);
+
+        assertAll("The diagnostic finding",
+                () -> assertEquals("doc/guide.adoc", finding.file(), "The finding names the file"),
+                () -> assertEquals(expectedLine, finding.line(), "The finding carries the expected line"),
+                () -> assertEquals(expectedSeverity, finding.severity(), "The severity matches the form"),
+                () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"),
+                () -> assertEquals(expectedMessage, finding.message(), "The message is preserved"));
+    }
+
+    private static Stream<Arguments> diagnosticForms() {
+        return Stream.of(
+                Arguments.of("asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n", 7,
+                        Severity.WARNING, "unterminated block"),
+                Arguments.of("asciidoctor: ERROR: doc/guide.adoc: line 12: include file not found\n", 12,
+                        Severity.ERROR, "include file not found"),
+                Arguments.of("asciidoctor: WARNING: doc/guide.adoc: dropping line\n", null,
+                        Severity.WARNING, "dropping line"),
+                Arguments.of("asciidoctor: ERROR: doc/guide.adoc: missing attribute entry\n", null,
+                        Severity.ERROR, "missing attribute entry"));
+    }
+
     @Nested
     @DisplayName("diagnostic forms")
     class DiagnosticForms {
 
         @Test
-        @DisplayName("parses a WARNING with a line number")
-        void warningWithLine() {
-            var finding = singleFinding("asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n", 0);
+        @DisplayName("keeps an unlocated warning's complete message with the validated file as fallback")
+        void unlocatedWarningUsesFallbackFile() {
+            var outcome = AsciidoctorDiagnostics.validate(enrolled(), "guide.adoc",
+                    "asciidoctor: WARNING: skipping reference to missing attribute: missing\n", 0);
 
-            assertAll("The warning with a line",
-                    () -> assertEquals("doc/guide.adoc", finding.file(), "The finding names the file"),
-                    () -> assertEquals(7, finding.line(), "The finding carries the line"),
-                    () -> assertEquals(Severity.WARNING, finding.severity(), "The severity is warning"),
-                    () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"),
-                    () -> assertEquals("unterminated block", finding.message(), "The message is preserved"));
+            var finding = assertInstanceOf(Findings.class, outcome, "The unlocated warning is parsed")
+                    .findings().getFirst();
+            assertAll("The unlocated warning",
+                    () -> assertEquals("guide.adoc", finding.file(), "The fallback file is used"),
+                    () -> assertNull(finding.line(), "The unlocated warning carries no line"),
+                    () -> assertEquals("skipping reference to missing attribute: missing", finding.message(),
+                            "The complete message is preserved"));
         }
 
         @Test
-        @DisplayName("parses an ERROR with a line number")
-        void errorWithLine() {
-            var finding = singleFinding("asciidoctor: ERROR: doc/guide.adoc: line 12: include file not found\n", 0);
+        @DisplayName("recognizes the location marker only in the location field")
+        void locationMarkerInMessageIsNoLine() {
+            var finding = singleFinding("asciidoctor: WARNING: doc/guide.adoc: message: line x\n", 0);
 
-            assertAll("The error with a line",
-                    () -> assertEquals("doc/guide.adoc", finding.file(), "The finding names the file"),
-                    () -> assertEquals(12, finding.line(), "The finding carries the line"),
-                    () -> assertEquals(Severity.ERROR, finding.severity(), "The severity is error"),
-                    () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"),
-                    () -> assertEquals("include file not found", finding.message(), "The message is preserved"));
-        }
-
-        @Test
-        @DisplayName("parses a WARNING without a line number")
-        void warningWithoutLine() {
-            var finding = singleFinding("asciidoctor: WARNING: doc/guide.adoc: dropping line\n", 0);
-
-            assertAll("The warning without a line",
-                    () -> assertEquals("doc/guide.adoc", finding.file(), "The finding names the file"),
-                    () -> assertNull(finding.line(), "A diagnostic without a line carries no line"),
-                    () -> assertEquals(Severity.WARNING, finding.severity(), "The severity is warning"),
-                    () -> assertEquals("dropping line", finding.message(), "The message is preserved"));
-        }
-
-        @Test
-        @DisplayName("parses an ERROR without a line number")
-        void errorWithoutLine() {
-            var finding = singleFinding("asciidoctor: ERROR: doc/guide.adoc: missing attribute entry\n", 0);
-
-            assertAll("The error without a line",
-                    () -> assertEquals("doc/guide.adoc", finding.file(), "The finding names the file"),
-                    () -> assertNull(finding.line(), "A diagnostic without a line carries no line"),
-                    () -> assertEquals(Severity.ERROR, finding.severity(), "The severity is error"),
-                    () -> assertEquals("missing attribute entry", finding.message(), "The message is preserved"));
+            assertAll("The message containing a location marker",
+                    () -> assertEquals("doc/guide.adoc", finding.file(), "The file is the location prefix"),
+                    () -> assertNull(finding.line(), "The marker in the message is no line number"),
+                    () -> assertEquals("message: line x", finding.message(), "The complete message is preserved"),
+                    () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"));
         }
     }
 

@@ -10,6 +10,10 @@
 package de.planmarshall.core.domain;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -207,8 +212,11 @@ class DomainOverridesReaderTest {
 
         @Test
         @DisplayName("requests at most the bound plus one byte from the stream")
-        void requestsAtMostBoundPlusOneByte() {
-            var stream = new GuardedInputStream(DescriptorReader.MAX_BYTES + 2);
+        void requestsAtMostBoundPlusOneByte() throws Exception {
+            InputStream stream = createMock(InputStream.class);
+            expect(stream.readNBytes(DescriptorReader.MAX_BYTES + 1))
+                    .andReturn(new byte[DescriptorReader.MAX_BYTES + 1]);
+            replay(stream);
 
             var refusal = assertThrows(Refusal.class, () -> DomainOverridesReader.readBounded(stream),
                     "An oversized stream is refused");
@@ -217,48 +225,7 @@ class DomainOverridesReaderTest {
                     () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "The oversized stream is unreadable"),
                     () -> assertTrue(refusal.detail().contains("override file"),
                             "The refusal names the override file"));
-        }
-
-        /**
-         * A stream that fails the test when more than {@code MAX_BYTES + 1} bytes are requested of it, so the bound
-         * is pinned on the read request and not only on the array length check after a full read.
-         */
-        private static final class GuardedInputStream extends java.io.InputStream {
-
-            private static final int LIMIT = DescriptorReader.MAX_BYTES + 1;
-
-            private final int total;
-            private int position;
-            private int requested;
-
-            private GuardedInputStream(int total) {
-                this.total = total;
-            }
-
-            @Override
-            public int read() {
-                if (++requested > LIMIT) {
-                    throw new AssertionError("more than bound plus one byte was requested");
-                }
-                return position < total ? 'a' : -1;
-            }
-
-            @Override
-            public int read(byte[] buffer, int offset, int length) {
-                requested += length;
-                if (requested > LIMIT) {
-                    throw new AssertionError("more than bound plus one byte was requested");
-                }
-                if (position >= total) {
-                    return -1;
-                }
-                var count = Math.min(length, total - position);
-                for (int index = 0; index < count; index++) {
-                    buffer[offset + index] = 'a';
-                }
-                position += count;
-                return count;
-            }
+            verify(stream);
         }
     }
 
