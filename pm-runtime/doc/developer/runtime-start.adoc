@@ -804,8 +804,8 @@ the participants that got quiet, what was terminated, the failures, whether it w
 `lifecycle(version)` maps the phase to `RuntimeLifecycle`.
 
 |`DrainParticipant`
-|The seam of the drain: `stopAdmitting()`, `endIdle()`, `awaitQuiet(deadline)`, `terminateRemaining()`, `close()` and
-`readmit()`, called in that order on every participant (the last on a withdrawal).
+|The seam of the drain: `stopAdmitting()`, `endIdle()`, `awaitQuiet(deadline)`, `terminateRemaining()` and `close()`,
+called in that order on every participant; a withdrawal calls `readmit()` instead of the remaining phases.
 
 |`RuntimeLifecycle`, `RuntimeRestart`, `RuntimeControl`, `RuntimeResponsiveness`
 |The lifecycle record with the installed version, the finish of a `then: restart` drain (detached successor once, or

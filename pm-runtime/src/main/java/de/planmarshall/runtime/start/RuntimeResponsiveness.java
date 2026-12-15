@@ -12,7 +12,6 @@ package de.planmarshall.runtime.start;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -42,15 +41,6 @@ import de.planmarshall.runtime.start.RuntimeSelfWatch.LateHeartbeat;
  */
 @UtilityClass
 public final class RuntimeResponsiveness {
-
-    /** The status the runtime answers while it runs with fresh heartbeats. */
-    public static final String RUNNING = "running";
-
-    /** The status when no live runtime is recorded. */
-    public static final String NOT_RUNNING = "not_running";
-
-    /** The status when a live runtime does not answer or answers with a late heartbeat. */
-    public static final String NOT_RESPONDING = "not_responding";
 
     /** The three states the report can state. */
     public enum State {
@@ -140,7 +130,6 @@ public final class RuntimeResponsiveness {
      * @param lateHeartbeat the late heartbeat with its age when an answer carried one, {@code null} otherwise
      * @since 0.1
      */
-    @Builder
     public record Answer(State state, @Nullable Long pid, @Nullable LateHeartbeat lateHeartbeat) {
 
         /**
@@ -188,17 +177,16 @@ public final class RuntimeResponsiveness {
         Objects.requireNonNull(recorded, "recorded");
         Objects.requireNonNull(call, "call");
         if (recorded.isEmpty() || !processLive) {
-            return Answer.builder().state(State.NOT_RUNNING).build();
+            return new Answer(State.NOT_RUNNING, null, null);
         }
         var record = recorded.get();
-        if (call instanceof NoAnswer) {
-            return Answer.builder().state(State.NOT_RESPONDING).pid(record.pid()).build();
-        }
-        var answer = ((Answered) call).answer();
-        if (!answer.lateHeartbeats().isEmpty()) {
-            return Answer.builder().state(State.NOT_RESPONDING).lateHeartbeat(answer.lateHeartbeats().getFirst())
-                    .build();
-        }
-        return Answer.builder().state(State.RUNNING).build();
+        return switch (call) {
+            case NoAnswer _ -> new Answer(State.NOT_RESPONDING, record.pid(), null);
+            case Answered answered -> {
+                var answer = answered.answer();
+                yield answer.lateHeartbeats().isEmpty() ? new Answer(State.RUNNING, null, null)
+                        : new Answer(State.NOT_RESPONDING, null, answer.lateHeartbeats().getFirst());
+            }
+        };
     }
 }

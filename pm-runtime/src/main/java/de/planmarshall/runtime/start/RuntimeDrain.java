@@ -89,12 +89,13 @@ public final class RuntimeDrain {
     /** Guards the drain's phase and the handshake between the drain, a withdrawal and a cut to now. */
     private final Object monitor = new Object();
 
+    // java:S3077 does not apply: Ask is an immutable record and the reference is replaced as a whole, never mutated.
+    @SuppressWarnings("java:S3077")
     private volatile Ask ask;
     private Phase phase = Phase.RUNNING;
     private boolean cut;
     private boolean stopBegun;
     private boolean withdrawRequested;
-    private boolean withdrawnInRun;
     private @Nullable Instant startedAt;
     private @Nullable Instant deadline;
     private CompletableFuture<Void> readmitted = new CompletableFuture<>();
@@ -229,6 +230,7 @@ public final class RuntimeDrain {
      * @param ask          who asked the drain and what it does
      * @throws IllegalArgumentException if the timeout is negative
      */
+    @SuppressWarnings("java:S2637") // sonar's symbolic execution misreads the volatile ask field's assignment here
     public RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
             Clock clock, Ask ask) {
         this.paths = Objects.requireNonNull(paths, "paths");
@@ -262,24 +264,23 @@ public final class RuntimeDrain {
      */
     public RuntimeLifecycle lifecycle(String version) {
         Objects.requireNonNull(version, "version");
-        var current = ask;
-        var currentPhase = phase;
-        if (currentPhase == Phase.RUNNING) {
-            return RuntimeLifecycle.running(version);
-        }
-        if (currentPhase == Phase.DRAINING) {
-            var start = startedAt;
-            var end = deadline;
-            if (start != null && end != null) {
+        synchronized (monitor) {
+            var current = ask;
+            if (phase == Phase.RUNNING) {
+                return RuntimeLifecycle.running(version);
+            }
+            if (phase == Phase.DRAINING) {
+                var start = startedAt != null ? startedAt : clock.instant();
+                var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
                 return new RuntimeLifecycle(version, RuntimeLifecycle.State.DRAINING,
                         RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
                                 .then(current.then()).startedAt(start).deadline(end).build());
             }
+            return RuntimeLifecycle.stopping(version);
         }
-        return RuntimeLifecycle.stopping(version);
     }
 
-    private synchronized boolean withdrawable() {
+    private boolean withdrawable() {
         return phase == Phase.DRAINING && ask.askedBy() == RuntimeLifecycle.AskedBy.OPERATOR && !stopBegun && !cut
                 && !withdrawRequested;
     }
@@ -307,7 +308,7 @@ public final class RuntimeDrain {
      *                                                  gets the same cause
      */
     public Outcome drain(Ask requestedAsk) {
-        Objects.requireNonNull(requestedAsk, "askedBy");
+        Objects.requireNonNull(requestedAsk, "requestedAsk");
         var mine = new CompletableFuture<Outcome>();
         CompletableFuture<Outcome> existing = null;
         synchronized (monitor) {
@@ -318,7 +319,6 @@ public final class RuntimeDrain {
                 cut = false;
                 stopBegun = false;
                 withdrawRequested = false;
-                withdrawnInRun = false;
                 startedAt = null;
                 deadline = null;
                 readmitted = new CompletableFuture<>();
@@ -353,7 +353,7 @@ public final class RuntimeDrain {
      * @throws NullPointerException if the ask is {@code null}
      */
     public CompletableFuture<Outcome> begin(Ask requestedAsk) {
-        Objects.requireNonNull(requestedAsk, "askedBy");
+        Objects.requireNonNull(requestedAsk, "requestedAsk");
         return CompletableFuture.supplyAsync(() -> drain(requestedAsk),
                 task -> Thread.ofVirtual().name("pm-runtime-drain").start(task));
     }
@@ -398,12 +398,13 @@ public final class RuntimeDrain {
         return Withdrawal.accepted();
     }
 
+    @SuppressWarnings("java:S3776") // the drain runs the specified phases in their order; the orchestration is one sequence
     private Outcome runOnce() {
         LOGGER.info(INFO.RUNTIME_DRAIN_STARTED, timeout.toSeconds());
         var failures = new ArrayList<String>();
         var ended = new ArrayList<String>();
         var terminated = new ArrayList<String>();
-        var cleanup = true;
+        var keepRunning = false;
         try {
             var start = clock.instant();
             synchronized (monitor) {
@@ -417,6 +418,7 @@ public final class RuntimeDrain {
                     return Boolean.TRUE;
                 }, failures);
                 if (withdrawRequested()) {
+                    keepRunning = true;
                     return finishWithdrawal(failures, ended, terminated);
                 }
                 call(participant, "endIdle", () -> {
@@ -424,6 +426,7 @@ public final class RuntimeDrain {
                     return Boolean.TRUE;
                 }, failures);
                 if (withdrawRequested()) {
+                    keepRunning = true;
                     return finishWithdrawal(failures, ended, terminated);
                 }
             }
@@ -432,14 +435,19 @@ public final class RuntimeDrain {
                 remaining = List.copyOf(participants);
             } else {
                 remaining = awaitQuiet(failures);
-                if (withdrawRequested()) {
-                    return finishWithdrawal(failures, ended, terminated);
+            }
+            boolean withdrawNow;
+            synchronized (monitor) {
+                withdrawNow = withdrawRequested;
+                if (!withdrawNow) {
+                    phase = Phase.STOPPING;
+                    stopBegun = true;
+                    monitor.notifyAll();
                 }
             }
-            synchronized (monitor) {
-                phase = Phase.STOPPING;
-                stopBegun = true;
-                monitor.notifyAll();
+            if (withdrawNow) {
+                keepRunning = true;
+                return finishWithdrawal(failures, ended, terminated);
             }
             participants.stream().filter(p -> !remaining.contains(p)).map(DrainParticipant::name).forEach(ended::add);
             if (!remaining.isEmpty()) {
@@ -463,7 +471,7 @@ public final class RuntimeDrain {
             return Outcome.builder().exitCode(EXIT_DRAINED).ended(ended).terminated(terminated).failures(failures)
                     .build();
         } finally {
-            if (cleanup && !withdrawnInRun) {
+            if (!keepRunning) {
                 // Whatever happened to the participants, the runtime files go and the singleton lock is released
                 for (var file : List.of(paths.runtimeRecord(), paths.runtimeToken(), paths.socket())) {
                     remove(file, failures);
@@ -473,8 +481,6 @@ public final class RuntimeDrain {
                 } catch (IOException e) {
                     failures.add("release of the singleton lock: " + e.getMessage());
                 }
-            }
-            if (!withdrawnInRun) {
                 synchronized (monitor) {
                     phase = Phase.DRAINED;
                 }
@@ -496,7 +502,6 @@ public final class RuntimeDrain {
             }, failures);
         }
         synchronized (monitor) {
-            withdrawnInRun = true;
             phase = Phase.RUNNING;
             run.set(null);
             stopBegun = false;

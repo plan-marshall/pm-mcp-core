@@ -102,7 +102,7 @@ class RuntimeResponsivenessTest {
     @DisplayName("the classifier yields not running when no live runtime is recorded")
     void classifierYieldsNotRunning() {
         var absent = RuntimeResponsiveness.classify(Optional.empty(), false, new NoAnswer());
-        var record = record();
+        var record = runtimeRecord();
         var dead = RuntimeResponsiveness.classify(Optional.of(record), false, new Answered(runningAnswer()));
 
         assertAll(
@@ -115,7 +115,7 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields not responding with the recorded pid when no answer arrives")
     void classifierYieldsNotRespondingWithPid() {
-        var record = record();
+        var record = runtimeRecord();
 
         var answer = RuntimeResponsiveness.classify(Optional.of(record), true, new NoAnswer());
 
@@ -128,7 +128,7 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields not responding with the heartbeat age when the answer carries it")
     void classifierYieldsNotRespondingWithHeartbeat() {
-        var record = record();
+        var record = runtimeRecord();
         var age = Duration.ofSeconds(Generators.longs(1, 600).next());
         var heartbeat = new LateHeartbeat(HeartbeatName.DRIVE_LOOP, age);
         var status = new StatusAnswer(State.NOT_RESPONDING, List.of(heartbeat));
@@ -145,7 +145,7 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields running when the answered status has fresh heartbeats")
     void classifierYieldsRunning() {
-        var record = record();
+        var record = runtimeRecord();
 
         var answer = RuntimeResponsiveness.classify(Optional.of(record), true, new Answered(runningAnswer()));
 
@@ -155,7 +155,7 @@ class RuntimeResponsivenessTest {
                 () -> assertNull(answer.lateHeartbeat(), "running carries no late heartbeat"));
     }
 
-    private static RuntimeRecord record() {
+    private static RuntimeRecord runtimeRecord() {
         var pid = Generators.longs(1_000L, 99_999L).next();
         var startInstant = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         var version = "1." + Generators.integers(0, 99).next() + "." + Generators.integers(0, 99).next();

@@ -39,7 +39,6 @@ import de.planmarshall.api.system.PostStopAction;
  * @param draining the drain details while {@link State#DRAINING}, {@code null} otherwise
  * @since 0.1
  */
-@Builder
 public record RuntimeLifecycle(String version, State state, @Nullable Draining draining) {
 
     /**
@@ -189,16 +188,14 @@ public record RuntimeLifecycle(String version, State state, @Nullable Draining d
      *
      * @param runtimeRecord the path of {@code state/runtime.json}
      * @return the recorded version, or empty when no readable runtime record records one
-     * @throws IllegalArgumentException if the path is {@code null}
+     * @throws NullPointerException if the path is {@code null}
      */
     public static Optional<String> installedVersion(Path runtimeRecord) {
         Objects.requireNonNull(runtimeRecord, "runtimeRecord");
         try {
             return RuntimeRecord.read(runtimeRecord).map(RuntimeRecord::version);
-        } catch (IllegalArgumentException e) {
-            // RuntimeRecord.read answers empty for every unreadable record; a record without a version says nothing
-            return Optional.empty();
         } catch (IOException e) {
+            // RuntimeRecord.read answers empty for every unreadable record; an IO failure of the read says nothing
             return Optional.empty();
         }
     }

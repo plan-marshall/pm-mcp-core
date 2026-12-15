@@ -48,7 +48,7 @@
  * The drain maps its phase to {@link de.planmarshall.runtime.start.RuntimeLifecycle}, which also reads the installed
  * version from {@code state/runtime.json}. {@link de.planmarshall.runtime.start.RuntimeRestart} finishes a
  * {@code then: restart} drain: it starts the detached successor once through {@code OnDemandStart}, or under the
- * service manager exits with code 75. {@link de.planmarshall.runtime.start.RuntimeControl} is the logic of the
+ * service manager returns the exit code 75 for the caller to exit with. {@link de.planmarshall.runtime.start.RuntimeControl} is the logic of the
  * operator's stop, withdraw and restart acts: it checks the operator-channel port, appends the operator audit record
  * with the channel and announces the matching event once.
  * <p>

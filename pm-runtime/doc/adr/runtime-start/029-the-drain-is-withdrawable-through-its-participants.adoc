@@ -28,8 +28,9 @@ which clears admission under the admission lock and settles the jobs recorded `q
 `killed`), and by `WorkerDrainParticipant` (calls `WorkerSupervisor.readmit()`, which admits starts again; workers
 re-spawn on demand). `RuntimeDrain.withdraw()` accepts only while the phase is `DRAINING`, the ask is the operator's
 and the stop has not begun; it records one withdrawal, wakes the drain, readmits every participant and resets the run so
-`isDraining()` is false and the runtime is `running` again. `RuntimeDrain.cutNow()` marks the drain's wait cut and its
-phase stopping, so a withdrawal is refused afterwards. `RuntimeDrain.drain(Ask)` runs the requested ask and
+`isDraining()` is false and the runtime is `running` again. `RuntimeDrain.cutNow()` marks the drain's wait cut and the
+stop as begun, so a withdrawal is refused afterwards; the running drain leaves `DRAINING` for `STOPPING` once its
+wait loop wakes. `RuntimeDrain.drain(Ask)` runs the requested ask and
 `begin(Ask)` starts it on a virtual thread; a stop with `NOW` during a running drain calls `cutNow()` instead of
 starting a second drain.
 

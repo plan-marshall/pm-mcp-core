@@ -18,9 +18,9 @@ predecessor epic named ten sites, and a re-read at `d9f4aa11` found twenty-four 
 `pm-workflow` and `pm-runtime`: one in `pm-workflow` (`RoleGrader`), five `Throwable` sites forced by
 `MethodHandle` downcalls, and eighteen last-resort sites that catch `RuntimeException`,
 `IOException | RuntimeException` or `RuntimeException | Error`. Eight of them are in
-`SubprocessJobRunner` (`:1546`, `:1615`, `:1865`, `:1874`, `:1900`, `:2072`, `:2080` and `:2294`), which catch
-`RuntimeException | Error`; five of those log a WARN and continue (`:1546`, `:1615`, `:2072`, `:2080` and `:2294`),
-while `:1900` is left to the recovery.
+`SubprocessJobRunner` (`:1561`, `:1631`, `:1881`, `:1890`, `:1916`, `:2088`, `:2096` and `:2310`), which catch
+`RuntimeException | Error`; five of those log a WARN and continue (`:1561`, `:1631`, `:2088`, `:2096` and `:2310`),
+while `:1916` attaches the fault as suppressed and logs an ERROR, the record staying running for the recovery.
 The sites are not uniform: one guards a call whose only failure is a typed `InvalidPathException`, while
 the others guard last-resort cleanup, audit, sweep or settlement paths where a narrower catch would let
 a fault escape and replace the primary outcome or leave a job unsettled. Re-read at the head of `main`
@@ -65,20 +65,20 @@ build-failing gate, so review and this ADR's record are the gate (operator-deleg
 | `pm-runtime/.../runtime/credentials/MacSecurity.java:316` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/worker/SystemProcessExecutables.java:165` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/job/KillBinding.java:72` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/job/JobSettlement.java:228` | (c) | Last-resort settlement handler: a later step's fault must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1546` | (c) | A signalling-protocol fault destroys the process by handle and is logged (Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1615` | (c) | An audit-sink fault must not stop the descendant sweep or settlement (Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1865` | (c) | A settlement failure is followed by the fallback settlement and rethrown (Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1874` | (c) | A fallback-settlement failure is followed by the last-resort record and rethrown (Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1900` | (c) | The last-resort settlement write is logged and left to recovery (Job Runtime § Outcome Derivation, Write order at job end). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2072` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2080` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2294` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:257` | (c) | Last-resort cleanup: pending jobs see any failure of the stage body before it is rethrown (Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:438` | (c) | Last-resort cleanup: close failures are collected and rethrown after every job closes (Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:517` | (c) | Last-resort handler: a cancel failure is suppressed onto the primary failure (Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:445` | (c) | The stream-facts seam is the assembly's; a throwing read is a failed measure, not a failed run (Harness Profiles § Profile Verification; ADR runtime-worker/033). |
-| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:461` | (c) | The relay observation seam is the assembly's; a throwing observation is no measure (Harness Profiles § Profile Verification; ADR runtime-worker/033). |
+| `pm-runtime/.../runtime/job/JobSettlement.java:229` | (c) | Last-resort settlement handler recorded in this ADR class (c), not named by the specification: a later step's fault is returned as a `Failed` outcome and must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end is context only). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1561` | (c) | A signalling-protocol fault destroys the process by handle and is logged (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1631` | (c) | An audit-sink fault is logged and must not stop the descendant sweep or settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1881` | (c) | A settlement failure is followed by the fallback settlement and rethrown (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1890` | (c) | A fallback-settlement failure is followed by the last-resort record and rethrown (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1916` | (c) | The last-resort settlement write attaches its fault as suppressed and logs an ERROR, leaving the record to recovery (context: Job Runtime § Outcome Derivation, Write order at job end). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2088` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2096` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2310` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:258` | (c) | Last-resort cleanup recorded in this ADR class (c): pending jobs see any failure of the stage body before it is rethrown (context: Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:439` | (c) | Last-resort cleanup recorded in this ADR class (c): close failures are collected and rethrown after every job closes (context: Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageRunner.java:519` | (c) | Last-resort handler recorded in this ADR class (c): a cancel failure is suppressed onto the primary failure (context: Harness Profiles § Profile Verification, How It Runs). |
+| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:446` | (c) | The stream-facts seam is the assembly's; a throwing read is logged and is a failed measure, not a failed run (context: Harness Profiles § Profile Verification; ADR runtime-worker/033). |
+| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:463` | (c) | The relay observation seam is the assembly's; a throwing observation is logged and is no measure (context: Harness Profiles § Profile Verification; ADR runtime-worker/033). |
 | `pm-runtime/.../runtime/verify/IsolationStage.java:247` | (c) | Last-resort cleanup: the decoy placement closes before the failure is rethrown (Harness Profiles § Profile Verification, row isolation). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299` | (c) | The release port is the assembly's; a failed release must not replace the item's answer (Model Work § Grading; ADR runtime-worker/027). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378` | (c) | The end-path collaborators may fail any runtime way; the item's outcome must survive the rotation (Model Work § Grading; ADR runtime-worker/027). |
@@ -96,12 +96,12 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 * **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these
   guards sit around injected ports, audit sinks, process primitives and assembly seams that may fail any
   runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.
-* **Swallowing the faults without rethrowing.** Rejected: the kept handlers log the fault or attach it to
-  the primary failure as suppressed, or rethrow it. The settlement and verification handlers rethrow or
-  attach the fault as suppressed (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and
+* **Swallowing the faults without reporting them.** Rejected: the kept handlers report the fault. The
+  settlement and verification handlers rethrow it, attach it to the primary failure as suppressed, or
+  return it as a `Failed` outcome (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and
   last-resort sites of `SubprocessJobRunner`); the sink, audit and seam handlers log a WARN and continue
   (`SubprocessJobRunner`'s audit, sink and sweep sites, `StageWorkerJobs`, `WorkerGradingHarness` and
-  `RoleGrader`). None swallows a fault silently.
+  `RoleGrader`); no handler swallows a fault without reporting it.
 * **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM
   cannot parse is an environment the resolver cannot trust; failing closed refuses the listing instead of
   running a later entry.

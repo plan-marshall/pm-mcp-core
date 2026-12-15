@@ -490,11 +490,7 @@ class RuntimeDrainTest {
             public List<String> terminateRemaining() {
                 calls.add(name + " terminateRemaining");
                 entered.countDown();
-                try {
-                    release.await(10, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                awaitUninterruptibly(release);
                 return List.of(job1);
             }
         };

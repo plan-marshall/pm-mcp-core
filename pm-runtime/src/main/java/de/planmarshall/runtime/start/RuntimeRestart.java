@@ -41,6 +41,8 @@ public final class RuntimeRestart {
     private final boolean serviceManaged;
     private final RuntimeStarter successor;
     private final AtomicBoolean finished = new AtomicBoolean();
+    // java:S3077 does not apply: Decision is an immutable record and the reference is replaced as a whole, never mutated.
+    @SuppressWarnings("java:S3077")
     private volatile @Nullable Decision decision;
 
     /**

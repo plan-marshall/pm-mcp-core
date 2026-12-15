@@ -278,7 +278,7 @@ class RuntimeControlTest {
 
     @Test
     @DisplayName("an unprivileged withdraw is refused with no record and no event")
-    void unprivilegedWithdrawIsRefused() throws Exception {
+    void unprivilegedWithdrawIsRefused() {
         AuditSink audit = createMock(AuditSink.class);
         RuntimeControl.EventAnnouncer events = createMock(RuntimeControl.EventAnnouncer.class);
         RuntimeControl.OperatorChannelCheck privilege = createMock(RuntimeControl.OperatorChannelCheck.class);
