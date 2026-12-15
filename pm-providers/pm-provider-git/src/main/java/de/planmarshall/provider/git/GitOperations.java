@@ -770,8 +770,8 @@ public interface GitOperations {
      * One commit of {@code git.log-range}: its facts and the changed paths under the prefixes.
      *
      * @param commit       the commit
-     * @param changedPaths the changed paths under the prefixes — read against the single parent, or differing from
-     *                     every parent for a merge — sorted
+     * @param changedPaths the changed paths under the prefixes — the intersection of the per-parent diffs in which the
+     *                     commit differs from each of its parents (or against the empty tree for a root commit) — sorted
      */
     record LoggedCommit(CommitInfo commit, List<String> changedPaths) {
 

@@ -55,12 +55,13 @@ import org.jspecify.annotations.Nullable;
  * {@code open}, {@code log}, {@code fetch}, {@code push}, {@code init}, {@code initCache}, {@code fetchCommit} and
  * {@code readFile} are served by {@link JGitRepositoryOperations}; the working trees, the commit with an explicit path
  * set, the worktree digest, the project reads and the capture operations stay local and obtain their repository
- * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's {@link RefusingFS}, so
- * no operation of this module starts a process.
+ * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's
+ * {@link de.cuioss.git.document.core.RefusingFS}, so no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
  * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: the local operations that can
- * reach {@link RefusingFS} ({@code worktreeSha}, {@code status}, {@code commit}, {@code captureSnapshot}) and the
+ * reach {@link de.cuioss.git.document.core.RefusingFS} ({@code worktreeSha}, {@code status}, {@code commit},
+ * {@code captureSnapshot}) and the
  * delegated library operations ({@code init}, {@code open}, {@code log}, {@code worktreeAdd}, {@code worktreeList},
  * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
  * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught

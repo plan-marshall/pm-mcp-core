@@ -193,7 +193,7 @@ class-dependency budget (link:../adr/provider-git/010-the-project-reads-live-in-
 
 |`status` (`git.status`)
 |`StatusInput(root, listIgnored)`
-|`OK` with the flat sorted sets `changed`, `deleted`, `untracked`, `conflicting` and, only when asked, `ignored`; `NOT_A_REPOSITORY`; `FAILED`
+|`OK` with the flat sorted sets `changed`, `deleted`, `untracked`, `conflicting` and, only when asked, `ignored`; `REFUSED_BY_POLICY`; `NOT_A_REPOSITORY`; `FAILED`
 
 |`mergeBase` (`git.merge-base`)
 |`MergeBaseInput(root, revision, other)`
@@ -270,7 +270,7 @@ link:{spec}/store-schemas/03-findings-and-review-records.adoc#fix-attribution[St
 
 |`captureSnapshot` (`git.capture-snapshot`)
 |`Path root`
-|`OK` with the commit id; `NOT_A_REPOSITORY`; `FAILED` (an unborn head among them)
+|`OK` with the commit id; `REFUSED_BY_POLICY`; `NOT_A_REPOSITORY`; `FAILED` (an unborn head among them)
 
 |`captureRefWrite` (`git.capture-ref-write`)
 |`CaptureRefWriteInput(root, planId, commit)`
