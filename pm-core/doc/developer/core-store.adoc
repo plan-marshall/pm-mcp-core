@@ -2597,6 +2597,41 @@ unreadable refuses the whole rendering with a `StoreRefusal` naming the row file
 without a row the queue holds would hide a plan that is in flight. Two renders of an unchanged ledger produce the same
 bytes.
 
+[#_the_review_bot_rate_windows]
+== The Review-Bot Rate Windows
+
+`ReviewBotWindowStore` owns the machine lease store `state/review-bot-windows.json` under
+`locks/review-bot.lock` (Store Schemas § Machine Lease Stores; Timeouts &amp; Budgets § Review-Bot Rate Windows).
+The document is `{"format_version": 1, "windows": {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at",
+"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id"}}}`; `ReviewBotWindowCodec` is its
+strict codec, `format_version` 1, and no schema file is added because the other machine lease stores carry none.
+Every update is one short transaction on the machine-store lock and writes only a changed document; a read is the
+lock-free `snapshot()`.
+
+`ReviewBotWindows` holds the pure decisions beside the store. `resetAt(claimedAt, rules, eta)` derives `reset_at` as
+the published parsed ETA, else `claimed_at + rate_interval_seconds`, else `claimed_at` plus the compiled floor, which
+is read through `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and never declared here; a detected but unparsed
+ETA returns the `eta_unparsed` marker and falls back. `decideTrigger(window, attemptKey, rules, now)` refuses inside a
+closed window with the reason, holder and seconds remaining, allows at `reset_at`, resolves the bot `unproven` at its
+`attempt_ceiling` per `(repository, pr_number, bot_kind)` (default `6`), and never triggers an `auto_on_push` bot. The
+`BotRules` value carries the registry fields; the registry reader is `PLAN-CL-54`'s.
+
+`recordRefusal` opens or updates a window, preserving its attempt counters; a re-read of the same `answers_trigger_id`
+changes nothing, so a waited-out window is never restarted. `requestTrigger` counts an allowed trigger's attempt and,
+when it closes a wait that a refused trigger opened, hands exactly one `review_bot_window` wait slice
+(`PauseSlices.WaitSlice`, deliberate) to the `core.spi` port `ReviewBotWaitSlices`; an open wait hands none. The
+adapter of that port onto `PLAN-CL-23` deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The
+decisions are link:../adr/core-store/117-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 117] and, for the
+floor constant, link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR
+`core-config` 012].
+
+Tests: `ReviewBotWindowsTest` (the ETA precedence, the interval and floor fallback, the unparsed-ETA marker, the
+closed-window refusal and reset-time allow, the attempt ceiling per pull request, `auto_on_push`, the wait slice, the
+registry bounds and key grammars, and the source scan that keeps the store free of its own `3600` copy),
+`ReviewBotWindowStoreTest` (the reopened remainder, the contended claim, the one wait slice and the silent open wait,
+the same-refusal no-restart rule, the preserved attempts, the ceiling, `auto_on_push`, the unparsed ETA and the
+strict codec), and `CompiledDefaultsOwnerPinTest` pinning the store's read of the floor constant.
+
 [#_the_findings_ledger]
 == The Findings Ledger
 

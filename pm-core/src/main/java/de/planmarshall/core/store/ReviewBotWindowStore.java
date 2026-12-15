@@ -1,0 +1,235 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.ReviewBotWaitSlices;
+import de.planmarshall.core.store.ReviewBotWindows.AttemptKey;
+import de.planmarshall.core.store.ReviewBotWindows.BotRules;
+import de.planmarshall.core.store.ReviewBotWindows.Decision;
+import de.planmarshall.core.store.ReviewBotWindows.Eta;
+import de.planmarshall.core.store.ReviewBotWindows.Refused;
+import de.planmarshall.core.store.ReviewBotWindows.ResetDecision;
+import de.planmarshall.core.store.ReviewBotWindows.Window;
+import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
+
+/**
+ * The review-bot rate-window store {@code state/review-bot-windows.json} under {@code locks/review-bot.lock} (PM-IMPL-7,
+ * Store Schemas § Machine Lease Stores): the windows keyed by {@code <org>/<bot_kind>} and the attempt counters inside
+ * them keyed by {@code (repository, pr_number, bot_kind)}.
+ * <p>
+ * Every update is one short transaction on the machine-store lock: the document is read, the pure decision of
+ * {@link ReviewBotWindows} is applied, and the document is written back only when it changed. A claim made while the
+ * window is closed returns {@link Refused} with the reason, the holder and the seconds remaining, and writes nothing.
+ * At or after {@code reset_at} a trigger is allowed and counted; when an allowed trigger closes a wait that an earlier
+ * refused trigger opened, the store hands exactly one {@code review_bot_window} wait slice to the
+ * {@link ReviewBotWaitSlices} port. A wait still open hands none.
+ * <p>
+ * Re-reading the same refusal (the same {@code answers_trigger_id}) never restarts the window, whether it is still
+ * closed or already waited out. A new refusal of another trigger updates the window's claim, reset, owner and answered
+ * trigger id while keeping the attempt counters.
+ *
+ * @since 0.1
+ */
+public final class ReviewBotWindowStore {
+
+    /** The format version of the review-bot windows document. */
+    public static final int FORMAT_VERSION = 1;
+
+    /** The name of the document below the machine state directory. */
+    public static final String FILE_NAME = "review-bot-windows.json";
+
+    private final AtomicStoreFile storeFile;
+    private final LockManager lockManager;
+    private final ReviewBotWaitSlices waitSlices;
+    private final Map<WindowKey, Instant> openWaits = new HashMap<>();
+    private final Set<WindowKey> handedWaits = new HashSet<>();
+
+    /**
+     * @param document the windows of the store, keyed by organisation and bot kind
+     */
+    public record Document(Map<WindowKey, Window> windows) {
+
+        /**
+         * @throws NullPointerException if the map is {@code null}
+         */
+        public Document {
+            windows = Map.copyOf(Objects.requireNonNull(windows, "windows"));
+        }
+
+        /** @return the empty document */
+        public static Document empty() {
+            return new Document(Map.of());
+        }
+    }
+
+    /**
+     * @param base        the base directory of the runtime
+     * @param lockManager the lock manager of the runtime
+     * @param waitSlices  the port onto the plan's wait-slice writer
+     */
+    public ReviewBotWindowStore(Path base, LockManager lockManager, ReviewBotWaitSlices waitSlices) {
+        Objects.requireNonNull(base, "base");
+        this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.waitSlices = Objects.requireNonNull(waitSlices, "waitSlices");
+        var root = base.toAbsolutePath().normalize();
+        this.storeFile = new AtomicStoreFile(root.resolve("state").resolve(FILE_NAME),
+                LockKey.reviewBotWindows(root));
+    }
+
+    /** @return the store file, absolute and normalized */
+    public Path store() {
+        return storeFile.store();
+    }
+
+    /**
+     * Records a rate-limit refusal and opens or updates the bot's window under the machine-store lock.
+     *
+     * @param key       the window key {@code <org>/<bot_kind>}
+     * @param owner     the owner of the claim
+     * @param triggerId the trigger id the refusal answered, recorded as {@code answers_trigger_id}
+     * @param rules     the bot's registry values
+     * @param eta       the published ETA state
+     * @param now       the instant the refusal is recorded
+     * @return the derived reset instant and the {@code eta_unparsed} marker when an unparsed ETA fell back
+     * @throws StoreRefusal           if the document is in another format version or unreadable
+     * @throws UncheckedIOException   if the store cannot be read or written
+     * @throws InternalFaultException if the lock must not be acquired by the transaction
+     */
+    public ResetDecision recordRefusal(WindowKey key, String owner, String triggerId, BotRules rules, Eta eta,
+            Instant now) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(triggerId, "triggerId");
+        Objects.requireNonNull(rules, "rules");
+        Objects.requireNonNull(eta, "eta");
+        Objects.requireNonNull(now, "now");
+        if (triggerId.isBlank()) {
+            throw new IllegalArgumentException("triggerId must not be blank");
+        }
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(storeFile.lockKey());
+            var before = read(transaction);
+            var existing = before.windows().get(key);
+            if (existing != null && triggerId.equals(existing.answersTriggerId())) {
+                return new ResetDecision(existing.resetAt(), null);
+            }
+            var decision = ReviewBotWindows.resetAt(now, rules, eta);
+            var window = Window.builder()
+                    .owner(owner)
+                    .claimedAt(now)
+                    .resetAt(decision.resetAt())
+                    .attempts(existing == null ? Map.of() : existing.attempts())
+                    .answersTriggerId(triggerId)
+                    .build();
+            var windows = new LinkedHashMap<>(before.windows());
+            windows.put(key, window);
+            storeFile.write(transaction, ReviewBotWindowCodec.write(new Document(windows)));
+            openWaits.remove(key);
+            handedWaits.remove(key);
+            return decision;
+        }
+    }
+
+    /**
+     * Requests a trigger for one {@code (repository, pr_number, bot_kind)} under the machine-store lock.
+     *
+     * @param key        the window key {@code <org>/<bot_kind>}
+     * @param attemptKey the attempt key {@code (repository, pr_number, bot_kind)}
+     * @param owner      the owner of an attempts-only window created by the allowed trigger
+     * @param rules      the bot's registry values
+     * @param now        the instant of the request
+     * @return the decision; an allowed trigger is counted and closes an open wait, a refused trigger opens or keeps
+     *         the wait and writes nothing, an unproven or auto_on_push bot gets no trigger
+     * @throws StoreRefusal           if the document is in another format version or unreadable
+     * @throws UncheckedIOException   if the store cannot be read or written
+     * @throws InternalFaultException if the lock must not be acquired by the transaction
+     */
+    public Decision requestTrigger(WindowKey key, AttemptKey attemptKey, String owner, BotRules rules, Instant now) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(attemptKey, "attemptKey");
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(rules, "rules");
+        Objects.requireNonNull(now, "now");
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(storeFile.lockKey());
+            var before = read(transaction);
+            var window = before.windows().get(key);
+            var decision = ReviewBotWindows.decideTrigger(window, attemptKey, rules, now);
+            if (decision instanceof Refused) {
+                openWaits.putIfAbsent(key, now);
+                return decision;
+            }
+            if (decision instanceof ReviewBotWindows.Allowed allowed) {
+                var slice = openedWait(key, window, now);
+                var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
+                        : window.attempts());
+                attempts.put(attemptKey, allowed.attempt());
+                var updated = Window.builder()
+                        .owner(window == null ? owner : window.owner())
+                        .claimedAt(window == null ? now : window.claimedAt())
+                        .resetAt(window == null ? now : window.resetAt())
+                        .attempts(attempts)
+                        .answersTriggerId(window == null ? null : window.answersTriggerId())
+                        .build();
+                var windows = new LinkedHashMap<>(before.windows());
+                windows.put(key, updated);
+                storeFile.write(transaction, ReviewBotWindowCodec.write(new Document(windows)));
+                slice.ifPresent(waitSlices::hand);
+                return decision;
+            }
+            return decision;
+        }
+    }
+
+    /**
+     * Reads the document without a lock, as it is at the moment of the read.
+     *
+     * @return the document; the empty document if the store does not exist
+     * @throws StoreRefusal         if the store is in another format version or unreadable
+     * @throws UncheckedIOException if the store exists and cannot be read
+     */
+    public Document snapshot() {
+        return StoreSnapshot.read(storeFile.store()).content().map(this::decode).orElseGet(Document::empty);
+    }
+
+    private java.util.Optional<PauseSlices.WaitSlice> openedWait(WindowKey key, Window window, Instant now) {
+        var opened = openWaits.remove(key);
+        if (opened != null) {
+            return handedWaits.add(key) ? java.util.Optional.of(ReviewBotWindows.waitSlice(opened, now))
+                    : java.util.Optional.empty();
+        }
+        if (window != null && window.answersTriggerId() != null && !now.isBefore(window.resetAt())
+                && handedWaits.add(key)) {
+            return java.util.Optional.of(ReviewBotWindows.waitSlice(window.claimedAt(), now));
+        }
+        return java.util.Optional.empty();
+    }
+
+    private Document read(LockTransaction transaction) {
+        return storeFile.read(transaction).map(this::decode).orElseGet(Document::empty);
+    }
+
+    private Document decode(byte[] document) {
+        return ReviewBotWindowCodec.read(storeFile.store(), document);
+    }
+}

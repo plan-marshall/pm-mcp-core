@@ -4399,7 +4399,9 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_build_output_parsing[Job Runt
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
 
-Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the four lease stores with their own documents, the task leases, and the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
+Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the
+remaining lease stores with their own documents (the review-bot rate windows are built below), the task leases, and
+the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockOrder.java[LockOrder],
 link:../pm-core/src/main/java/de/planmarshall/core/service/LockManager.java[LockManager],
@@ -4455,6 +4457,20 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreCrashTest.ja
 link:../pm-core/src/test/java/de/planmarshall/core/store/OrderedWriteTest.java[OrderedWriteTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentStoreTest.java[EnrolmentStoreTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest]
+
+Implementation (the review-bot rate-window machine store `state/review-bot-windows.json` under
+`locks/review-bot.lock`, its strict codec, the pure reset/closure/attempt-ceiling decisions and the wait-slice port
+onto `PLAN-CL-23`'s seam): link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindows.java[ReviewBotWindows],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowCodec.java[ReviewBotWindowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowStore.java[ReviewBotWindowStore],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ReviewBotWaitSlices.java[ReviewBotWaitSlices]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowsTest.java[ReviewBotWindowsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowStoreTest.java[ReviewBotWindowStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsOwnerPinTest.java[CompiledDefaultsOwnerPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_bot_rate_windows[Developer Guide § The Review-Bot Rate Windows],
+link:../pm-core/doc/adr/core-store/117-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR core-store/117]
 
 Implementation (the append-only operator and question stores of a scope as targets of its transaction: the waiver and waiver consumption logs of a plan, read as the last readable line of a key; the question log of a plan, an epic, the workspace and an entry, whose invariants (one closing line per question, the current revision) are decided under the scope lock and returned as refusal values with nothing added; the move of an entry's question log into the new scope as a create target and a delete target in two transactions; and the per-project machine store, whose identity record is created once under the project's workspace lock; the single writers of the waiver logs, their audit mirroring, and the runtime/CDI wiring of `QuestionLogRecordReader` into the engine are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverLog.java[WaiverLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverConsumptionLog.java[WaiverConsumptionLog],

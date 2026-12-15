@@ -40,8 +40,9 @@ the digest's behaviour. The row's digest is the SHA-256 over its canonical seria
 
 * A new compiled default needs a row, its owner and the owner's pin test.
 * A changed owner constant fails the pin test until the row changes, and a changed row fails the digest test.
-* The table's second part stays closed at the one floor constant; the completion allowance, the `attempt_ceiling` and
-  the rest of the review-bot rate-window claims remain PLAN-CL-51 deliverable 5's.
+* The table's second part stays closed at the one floor constant; the review-bot rate-window store reads that
+  constant (`ReviewBotWindows.compiledFloorSeconds()`), and the completion allowance, the `attempt_ceiling` and the
+  rest of the rate-window decisions live in `core.store` beside the review-bot windows.
 
 == Source
 

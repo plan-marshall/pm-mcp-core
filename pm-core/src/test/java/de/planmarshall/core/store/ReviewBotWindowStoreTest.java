@@ -1,0 +1,301 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
+import org.easymock.Capture;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.spi.ReviewBotWaitSlices;
+import de.planmarshall.core.store.PauseSlices.WaitSlice;
+import de.planmarshall.core.store.ReviewBotWindows.Allowed;
+import de.planmarshall.core.store.ReviewBotWindows.AttemptKey;
+import de.planmarshall.core.store.ReviewBotWindows.BotRules;
+import de.planmarshall.core.store.ReviewBotWindows.Eta;
+import de.planmarshall.core.store.ReviewBotWindows.NeverTriggered;
+import de.planmarshall.core.store.ReviewBotWindows.Refused;
+import de.planmarshall.core.store.ReviewBotWindows.TriggerSemantics;
+import de.planmarshall.core.store.ReviewBotWindows.Unproven;
+import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
+
+/**
+ * The review-bot rate-window store: short transactions under the machine-store lock, the RESTART-resumed remainder
+ * from the persisted reset instant, the contended claim's holder and remainder, the same-refusal no-restart rule, the
+ * attempt ceiling per pull request, the {@code auto_on_push} refusal, the one wait slice handed to the port and the
+ * strict codec.
+ */
+@EnableGeneratorController
+@DisplayName("Review-bot window store")
+class ReviewBotWindowStoreTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-15T10:00:00Z");
+    private static final WindowKey KEY = new WindowKey("plan-marshall", "coderabbit");
+    private static final AttemptKey ATTEMPT = new AttemptKey("plan-marshall/pm-mcp-core", 51, "coderabbit");
+    private static final BotRules COMMENT = new BotRules(TriggerSemantics.COMMENT_TRIGGER, null, null);
+
+    @TempDir
+    Path base;
+
+    private RecordingLockManager locks;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        Files.createDirectories(base.resolve("state"));
+        locks = new RecordingLockManager();
+    }
+
+    private ReviewBotWindowStore store(ReviewBotWaitSlices port) {
+        return new ReviewBotWindowStore(base, locks, port);
+    }
+
+    private static ReviewBotWaitSlices silentPort() {
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        replay(port);
+        return port;
+    }
+
+    private static BotRules rules(Long interval, Integer ceiling) {
+        return new BotRules(TriggerSemantics.COMMENT_TRIGGER, interval, ceiling);
+    }
+
+    @Test
+    @DisplayName("a closed and reopened store resumes the remainder from the persisted reset_at")
+    void reopenedStoreResumesTheRemainder() {
+        var port = silentPort();
+        var first = store(port);
+        first.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(100)), NOW);
+        var before = assertInstanceOf(Refused.class,
+                first.requestTrigger(KEY, ATTEMPT, "plan-b", COMMENT, NOW.plusSeconds(30)),
+                "the first store refuses inside the window");
+        var reopened = store(port);
+        var after = assertInstanceOf(Refused.class,
+                reopened.requestTrigger(KEY, ATTEMPT, "plan-b", COMMENT, NOW.plusSeconds(60)),
+                "the reopened store resumes the remainder");
+
+        assertAll(
+                () -> assertEquals(70, before.secondsRemaining(), "the first remainder is from reset_at"),
+                () -> assertEquals(40, after.secondsRemaining(), "the reopened remainder is from reset_at"),
+                () -> assertEquals("plan-a", after.holder(), "the holder is persisted and named"),
+                () -> assertEquals(NOW.plusSeconds(100), reopened.snapshot().windows().get(KEY).resetAt(),
+                        "the reset instant is persisted"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a contended claim returns its reason, holder and seconds_remaining")
+    void contendedClaimReturnsHolderAndRemainder() {
+        var port = silentPort();
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(100)), NOW);
+
+        var refused = assertInstanceOf(Refused.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-b", COMMENT, NOW.plusSeconds(20)),
+                "the second owner contends for the closed window");
+
+        assertAll(
+                () -> assertEquals(ReviewBotWindows.WINDOW_CLOSED, refused.reason(), "the reason is named"),
+                () -> assertEquals("plan-a", refused.holder(), "the holder is the window owner"),
+                () -> assertEquals(80, refused.secondsRemaining(), "the remainder is computed from reset_at"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a waited-out window hands exactly one review_bot_window slice and an open wait hands none")
+    void waitedOutWindowHandsExactlyOneSlice() {
+        Capture<WaitSlice> captured = newCapture();
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(capture(captured));
+        expectLastCall().times(1);
+        replay(port);
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+
+        var open = assertInstanceOf(Refused.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(10)),
+                "the trigger inside the window is refused");
+        var allowed = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60)),
+                "the trigger at reset_at is allowed");
+        var again = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(70)),
+                "a later trigger is allowed again");
+        var expected = new WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 50_000, NOW.plusSeconds(10));
+
+        assertAll(
+                () -> assertEquals(50, open.secondsRemaining(), "the open wait refuses without a slice"),
+                () -> assertEquals(1, allowed.attempt(), "the allowed trigger counts one attempt"),
+                () -> assertEquals(2, again.attempt(), "the later trigger counts another attempt"),
+                () -> assertEquals(expected, captured.getValue(), "one review_bot_window slice is handed"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("an open wait hands no slice to the port")
+    void openWaitHandsNone() {
+        var port = silentPort();
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+
+        assertInstanceOf(Refused.class, store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(10)),
+                "the trigger is refused inside the window");
+
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("re-reading the same refusal never restarts a window already waited out")
+    void sameRefusalDoesNotRestartAWaitedOutWindow() {
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(org.easymock.EasyMock.anyObject(WaitSlice.class));
+        expectLastCall().times(1);
+        replay(port);
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+        store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60));
+
+        var reread = store.recordRefusal(KEY, "plan-b", "trigger-1", rules(600L, null),
+                Eta.parsed(NOW.plusSeconds(160)), NOW.plusSeconds(100));
+        var window = store.snapshot().windows().get(KEY);
+
+        assertAll(
+                () -> assertEquals(NOW.plusSeconds(60), reread.resetAt(), "the old reset instant is kept"),
+                () -> assertTrue(reread.marker() == null, "a re-read records no marker"),
+                () -> assertEquals(NOW.plusSeconds(60), window.resetAt(), "the window was not restarted"),
+                () -> assertEquals(NOW, window.claimedAt(), "the claim instant is unchanged"),
+                () -> assertEquals("plan-a", window.owner(), "the owner is unchanged"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a new refusal updates the window and keeps the attempt counters")
+    void newRefusalKeepsAttempts() {
+        var port = silentPort();
+        var store = store(port);
+        store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW);
+        store.recordRefusal(KEY, "plan-a", "trigger-2", COMMENT, Eta.parsed(NOW.plusSeconds(30)), NOW.plusSeconds(1));
+        var window = store.snapshot().windows().get(KEY);
+
+        assertAll(
+                () -> assertEquals(NOW.plusSeconds(30), window.resetAt(), "the new refusal sets the reset instant"),
+                () -> assertEquals("trigger-2", window.answersTriggerId(), "the answered trigger is updated"),
+                () -> assertEquals(1, window.attempts().get(ATTEMPT), "the attempt counter survives the refusal"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("the attempt ceiling resolves the bot unproven and keeps another pull request separate")
+    void attemptCeilingPerPullRequest() {
+        var port = silentPort();
+        var store = store(port);
+        var limited = rules(null, 2);
+        var otherPr = new AttemptKey("plan-marshall/pm-mcp-core", 52, "coderabbit");
+
+        var first = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", limited, NOW), "the first trigger is allowed");
+        var second = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", limited, NOW.plusSeconds(1)),
+                "the second trigger is allowed");
+        var unproven = assertInstanceOf(Unproven.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", limited, NOW.plusSeconds(2)),
+                "the third trigger is at the ceiling");
+        var other = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, otherPr, "plan-a", limited, NOW.plusSeconds(2)),
+                "another pull request is counted separately");
+
+        assertAll(
+                () -> assertEquals(1, first.attempt(), "the first attempt is counted"),
+                () -> assertEquals(2, second.attempt(), "the second attempt is counted"),
+                () -> assertEquals(ReviewBotWindows.UNPROVEN, unproven.reason(), "the bot resolves unproven"),
+                () -> assertEquals(2, unproven.attempts(), "the ceiling count is reported"),
+                () -> assertEquals(1, other.attempt(), "the other pull request starts at one"),
+                () -> assertEquals(1, store.snapshot().windows().get(KEY).attempts().get(otherPr),
+                        "the other pull request's attempt is persisted"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("an auto_on_push bot is never triggered and writes nothing")
+    void autoOnPushIsNeverTriggered() {
+        var port = silentPort();
+        var store = store(port);
+        var rules = new BotRules(TriggerSemantics.AUTO_ON_PUSH, 600L, null);
+
+        var decision = assertInstanceOf(NeverTriggered.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", rules, NOW), "auto_on_push is never triggered");
+
+        assertAll(
+                () -> assertEquals(ReviewBotWindows.AUTO_ON_PUSH, decision.reason(), "the reason is auto_on_push"),
+                () -> assertTrue(store.snapshot().windows().isEmpty(), "nothing was written to the store"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("an unparsed ETA is recorded and the window falls back to the interval")
+    void unparsedEtaIsRecorded() {
+        var port = silentPort();
+        var store = store(port);
+
+        var decision = store.recordRefusal(KEY, "plan-a", "trigger-1", rules(120L, null), Eta.unparsed(), NOW);
+
+        assertAll(
+                () -> assertEquals(ReviewBotWindows.ETA_UNPARSED, decision.marker(), "eta_unparsed is recorded"),
+                () -> assertEquals(NOW.plusSeconds(120), decision.resetAt(), "the interval is the fallback"),
+                () -> assertEquals(NOW.plusSeconds(120), store.snapshot().windows().get(KEY).resetAt(),
+                        "the fallback reset instant is persisted"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("the codec round-trips the document and refuses an undeclared member")
+    void codecIsStrict() {
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(org.easymock.EasyMock.anyObject(WaitSlice.class));
+        expectLastCall().times(1);
+        replay(port);
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+        store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(61));
+        var document = store.snapshot();
+        var bytes = ReviewBotWindowCodec.write(document);
+        var tampered = new String(bytes, UTF_8).replace("\"format_version\":1",
+                "\"format_version\":1,\"extra\":1");
+
+        assertAll(
+                () -> assertEquals(document, ReviewBotWindowCodec.read(store.store(), bytes),
+                        "the document round-trips through the strict codec"),
+                () -> assertEquals(document.windows().get(KEY).attempts(),
+                        Map.of(ATTEMPT, 1), "the attempt is in the written document"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReviewBotWindowCodec.read(store.store(), tampered.getBytes(UTF_8)),
+                        "an undeclared member is refused by the codec"),
+                () -> verify(port));
+    }
+}

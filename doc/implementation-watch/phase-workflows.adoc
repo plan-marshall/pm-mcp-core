@@ -801,12 +801,27 @@ PLAN-219 D5.
 Anchor:: link:../specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format § Deterministic Evaluation & Immediate Short-Circuit Matrix] (`refused_awaitable` routing),
 link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review: Registry, Participation, Refusals & Ingestion],
 link:../specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows]
+**Remainder (PLAN-CL-51 deliverable 5):** the pure decisions `ReviewBotWindows` and the machine store
+`ReviewBotWindowStore` (`state/review-bot-windows.json` under `locks/review-bot.lock`) cover the guard over the store
+and EasyMock port (`ReviewBotWindowsTest`, `ReviewBotWindowStoreTest`): no trigger is allowed inside a closed window
+and one is allowed at `reset_at`; the published parsed ETA beats `claimed_at + rate_interval_seconds` and the floor,
+the floor is `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` without an interval, and a detected but unparsed ETA
+records `eta_unparsed` and falls back; the same refusal (`answers_trigger_id`) never restarts a waited-out window; the
+remainder is computed from the persisted `reset_at`, resuming after a reopen; the attempt ceiling per
+`(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
+`auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window hands
+exactly one `review_bot_window` wait slice to the `ReviewBotWaitSlices` port while an open wait hands none. Owed to
+`plan-marshall-mcp`: the matrix's `refused_awaitable` routing where `PLAN-CL-54` deliverable 3 has not covered it, the
+posting of a trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
+`ReviewBotWaitSlices` onto `PLAN-CL-23` deliverable 5's wait-slice writer seam.
+
 Hazard:: Six triggers over ~12 h and five waits produced nothing, because each trigger inside a closed window
 extended it; configured floors beat published ETAs, turning minute-scale windows into multi-hour waits.
 Guard:: Scenario with a simulated provider whose window extends on trigger: no trigger is posted before expiry; a
 published ETA takes precedence over every derived value, then `claimed_at + rate_interval_seconds`, then the compiled
 floor `3600`, and waiting past the ETA is recorded with a reason; triggers stop at the registry's `attempt_ceiling`
 (default `6`) with the bot `unproven`; a bot registered `trigger_semantics: auto_on_push` never receives a trigger.
+The pure decisions and the store cover it; the trigger posting and the wait record remain as named in the remainder.
 Fixture:: force-push 13:43:40Z → 50-min window, close/reopen 14:45:25Z → 52 min, force-push 16:05:03Z → 40 min; only
 full expiry then a trigger worked; a recreated PR was reviewed in under 15 min. TokenSheriff 57 s / 6 / 5 / 3-min
 windows became waits of up to 6 h (~5 h lost vs a 21-min window). ETA floor off by ~2.4× and ~15×; windows

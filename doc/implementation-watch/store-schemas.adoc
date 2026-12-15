@@ -472,10 +472,11 @@ floors, and the registry default attempt ceiling had no source).
 Guard:: The review rate-window values are compiled constants (waiting for a rate window always on, the rate-window
 floor `3600` applied only without a published ETA and without a registered `rate_interval_seconds`, the re-review
 completion allowance `600`, the default `attempt_ceiling` `6`); the compiled default table that every
-effective-configuration computation starts from carries the floor `3600` as its one pinned constant, and
-`CompiledDefaultsTest` reads `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and holds it equal to the Timeouts row's
-`3600` literal. The completion allowance `600`, the default `attempt_ceiling` `6` and the other rate-window claims stay
-with `PLAN-CL-51` deliverable 5; the table's row references the floor constant that plan declares.
+effective-configuration computation starts from carries the floor `3600` as its one pinned constant, declared in
+`CompiledDefaults` and read by `ReviewBotWindows` (`CompiledDefaultsOwnerPinTest` pins the store's use of it), and
+`CompiledDefaultsTest` reads `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and holds it equal to the Timeouts
+row's `3600` literal. The completion allowance `600`, the default `attempt_ceiling` `6` and the other rate-window
+decisions are stated by `ReviewBotWindows` (`ReviewBotWindowsTest`).
 Fixture:: A review bot without a published ETA and without a registered `rate_interval_seconds` waits for its rate
 window with the floor `3600`; a registry entry without `attempt_ceiling` reads `6`.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-155 D2 (carrying PLAN-TRUTH-091 D2 (b)).

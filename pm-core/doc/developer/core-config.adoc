@@ -252,9 +252,9 @@ Configuration], the compiled-default paragraph). It has two parts:
   keyword, the classified prose defaults of `EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS`, or a code constant of
   `QualificationSettings`, `CleanupDuration`, `CleanupSettings`, `EnvelopeBudget` and `EffectiveRole`;
 * exactly one specification-pinned constant that is no effective key: `REVIEW_RATE_WINDOW_FLOOR_SECONDS` (`3600`) of the
-  Timeouts row `review-bot-windows`. The owner constant is deferred to PLAN-CL-51 deliverable 5 (not yet landed); this
-  row currently holds the Timeouts literal and records the reference. The completion allowance `600`, the default
-  `attempt_ceiling` `6` and the other rate-window claims stay with that plan.
+  Timeouts row `review-bot-windows`, declared here and read by the review-bot rate-window store
+  (`ReviewBotWindows.compiledFloorSeconds()`); the completion allowance `600`, the default `attempt_ceiling` `6` and
+  the other rate-window claims live with the review-bot windows' own decisions (`core.store`).
 
 The owners keep their constants. `CompiledDefaultsTest` pins the key set in both directions, every row value as a
 literal copy of its owner and the one pinned constant; the compiled-default flag itself is pinned to the schema's
