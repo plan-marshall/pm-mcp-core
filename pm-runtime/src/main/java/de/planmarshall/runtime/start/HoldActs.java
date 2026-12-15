@@ -9,27 +9,44 @@
  */
 package de.planmarshall.runtime.start;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.function.Supplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.ScopeStepNow;
 import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.IntegrityBreachRaise;
+import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ScopeIntegrity;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 
@@ -254,24 +271,31 @@ public final class HoldActs {
         if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
             return new Outcome.Released();
         }
-        var outcome = dispatch(request, presented);
-        if (outcome instanceof Outcome.Refused) {
-            return outcome;
+        var routed = dispatch(request, presented);
+        if (routed.outcome() instanceof Outcome.Refused) {
+            return routed.outcome();
         }
-        auditAct(request, presented);
-        if (outcome instanceof Outcome.StillHeld held) {
+        if (!routed.audited()) {
+            auditAct(request, presented);
+        }
+        if (routed.outcome() instanceof Outcome.StillHeld held) {
             return held;
         }
         return answerAfter(presented);
     }
 
+    /** One dispatched act and whether its audit record was already owed in the act's own transaction. */
+    private record Routed(Outcome outcome, boolean audited) {
+    }
+
     /** Runs the act where its kind and seam are built; a kind whose seam is not built is refused as owed. */
-    private Outcome dispatch(ActRequest request, Hold presented) {
+    private Routed dispatch(ActRequest request, Hold presented) {
         return switch (presented.kind()) {
-            case STALLED -> stalledAct(request, presented);
+            case STALLED -> new Routed(stalledAct(request, presented), false);
             case INTEGRITY_HOLD -> integrityAct(request, presented);
-            case OVERDUE, CONDITION, HELD, LANDING_FAILED -> refused("seam_owed",
-                    "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam");
+            case OVERDUE, CONDITION, HELD, LANDING_FAILED -> new Routed(refused("seam_owed",
+                    "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam"),
+                    false);
         };
     }
 
@@ -299,9 +323,188 @@ public final class HoldActs {
         };
     }
 
-    /** The acts of an integrity hold (D3); the dispatch lands with their seam. */
-    private Outcome integrityAct(ActRequest request, Hold presented) {
-        return refused("seam_owed", "the acts of an integrity hold are built with D3 of this plan");
+    /**
+     * The acts of an integrity hold (PLAN-CL-17 D3): {@code accept-edit} accepts a tampered file as it is and
+     * clears only its cause; {@code rebaseline} takes changed git metadata as the baseline and clears its cause on
+     * every plan. An act clears only its own cause; the hold is released when no cause remains, and the release
+     * appends its one {@code integrity_hold} wait row in the transaction of the release.
+     */
+    private Routed integrityAct(ActRequest request, Hold presented) {
+        return switch (request.act()) {
+            case ACCEPT_EDIT -> acceptEdit(request, presented);
+            case REBASELINE -> rebaseline(request, presented);
+            case CANCEL -> new Routed(refused("seam_owed",
+                    "the cancel every hold offers is built with the shared act surface (D4)"), false);
+            default -> new Routed(refused("act_not_offered",
+                    "a hold of kind integrity_hold offers accept-edit, rebaseline and cancel, not "
+                            + request.act()), false);
+        };
+    }
+
+    private Routed acceptEdit(ActRequest request, Hold presented) {
+        var store = request.arguments().get("store");
+        if (store == null) {
+            return new Routed(refused("invalid_link_args", "accept-edit names its store"), false);
+        }
+        var cause = presented.integrityCauses().stream()
+                .filter(carried -> store.equals(carried.store()))
+                .findFirst();
+        if (cause.isEmpty()) {
+            return new Routed(refused("cause_not_carried", "the hold carries no cause for the store " + store),
+                    false);
+        }
+        var held = cause.get();
+        if ("enrolment_tampered".equals(held.kind())) {
+            enrolments.rebaseline();
+            return clearRouted(request, presented, held, List.of(scopeOf(presented)));
+        }
+        var scope = scopeOf(presented);
+        Outcome outcome;
+        boolean audited;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
+            if (!(ScopeIntegrity.verify(transaction, scope, held.store(), audit)
+                    instanceof ScopeIntegrity.Verified)) {
+                return new Routed(new Outcome.StillHeld(presented, presented.cause()), false);
+            }
+            var cleared = clearCause(transaction, scope, held, request.at(), owedAudit(request, presented));
+            outcome = new Outcome.Released();
+            audited = cleared;
+        }
+        return new Routed(outcome, audited);
+    }
+
+    private Routed rebaseline(ActRequest request, Hold presented) {
+        if (!request.confirmed()) {
+            return new Routed(refused("unconfirmed", "rebaseline is confirmed first"), false);
+        }
+        var cause = presented.integrityCauses().stream()
+                .filter(carried -> "git_metadata_changed".equals(carried.kind()))
+                .findFirst();
+        if (cause.isEmpty()) {
+            return new Routed(refused("cause_not_carried", "the hold carries no git metadata cause"), false);
+        }
+        var held = cause.get();
+        var current = gitBaseline.currentDigests();
+        for (var part : held.parts()) {
+            if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
+                return new Routed(refused("rebaseline_stale",
+                        "the part '" + part.path() + "' differs from what was shown"), false);
+            }
+        }
+        gitBaseline.rebaseline();
+        var scopes = new ArrayList<JournalScope>();
+        if (presented.scopeType() == AuditRecord.Scope.EPIC) {
+            scopes.add(scopeOf(presented));
+        }
+        for (var planId : planIds()) {
+            scopes.add(JournalScope.plan(base, projectId, planId));
+        }
+        return clearRouted(request, presented, held, scopes);
+    }
+
+    /** Clears one cause on each given scope, each in its own transaction under its lock; owes the act's audit once. */
+    private Routed clearRouted(ActRequest request, Hold presented, WorkflowStatus.Integrity cause,
+            List<JournalScope> scopes) {
+        var audited = false;
+        for (var scope : scopes) {
+            var owe = !audited && scope.equals(scopeOf(presented));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var cleared = clearCause(transaction, scope, cause, request.at(),
+                        owe ? owedAudit(request, presented) : null);
+                audited |= cleared && owe;
+            }
+        }
+        return new Routed(new Outcome.Released(), audited);
+    }
+
+    /**
+     * Clears one cause from the breach of a scope, in one transaction of the scope: when the last cause goes, the
+     * condition is cleared and — for a plan — its one {@code integrity_hold} wait row is appended (from the
+     * condition's {@code raised_at} to the release) in the same transaction.
+     *
+     * @return whether the stored status changed
+     */
+    private boolean clearCause(LockTransaction transaction, JournalScope scope, WorkflowStatus.Integrity cause,
+            Instant at, @Nullable Supplier<AuditEvent> owedAudit) {
+        JournalRecovery.recover(transaction, scope, audit);
+        var store = new WorkflowStatusStore(scope);
+        var found = store.read();
+        if (found.isEmpty()) {
+            return false;
+        }
+        var status = found.get();
+        var condition = status.condition().filter(held -> "integrity_breach".equals(held.kind()));
+        if (condition.isEmpty()) {
+            return false;
+        }
+        var held = condition.get();
+        var remaining = held.integrities().stream()
+                .filter(carried -> !(carried.kind().equals(cause.kind())
+                        && Objects.equals(carried.store(), cause.store())))
+                .toList();
+        if (remaining.size() == held.integrities().size()) {
+            return false;
+        }
+        var write = ScopeTransaction.open(transaction, scope, audit, clock);
+        if (remaining.isEmpty()) {
+            appendWaitRow(write, scope, status, held, at);
+            store.write(write, status.toBuilder().pendingCondition(null).updatedAt(at).build());
+        } else {
+            var updated = new WorkflowStatus.PendingCondition(held.kind(), held.remedyAttempts(), remaining,
+                    IntegrityBreachRaise.facts(remaining), held.raisedAt());
+            store.write(write, status.toBuilder().pendingCondition(updated).updatedAt(at).build());
+        }
+        if (owedAudit != null) {
+            write.owe(owedAudit.get());
+        }
+        write.commit();
+        return true;
+    }
+
+    /** Appends the one wait row of a released integrity hold to a plan's metrics store, in the release transaction. */
+    private void appendWaitRow(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status,
+            WorkflowStatus.PendingCondition held, Instant at) {
+        if (scope.type() != JournalScopeType.PLAN) {
+            return;
+        }
+        var phase = MetricsRow.Phase.fromWireName(status.phase());
+        if (phase.isEmpty()) {
+            return;
+        }
+        var duration = Math.max(0L, Duration.between(held.raisedAt(), at).toMillis());
+        new MetricsStore(scope).append(transaction, WaitRow.builder()
+                .phase(phase.get())
+                .waitReason(WaitReason.INTEGRITY_HOLD)
+                .deliberate(false)
+                .durationMs(duration)
+                .startedAt(held.raisedAt())
+                .build());
+    }
+
+    /** @return the audit record of this act, owed in the transaction that carries it; needs the transaction's id */
+    private Supplier<AuditEvent> owedAudit(ActRequest request, Hold presented) {
+        return () -> AuditEvent.holdActed(presented.scopeType().wireName(), presented.scopeId(),
+                presented.holdId(), presented.kind().wireName(), presented.cause().wireName(), request.act(),
+                request.channel().wireName(), request.deviceId(), request.reason(),
+                TransactionId.generate(clock).value());
+    }
+
+    /** @return the plan ids of the project, from its plans directory */
+    private List<String> planIds() {
+        var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
+        try (var entries = Files.list(plans)) {
+            return entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The plans of the project " + projectId + " cannot be listed", e);
+        }
+    }
+
+    /** @return the journal scope of the presented hold */
+    private JournalScope scopeOf(Hold presented) {
+        return Objects.requireNonNull(journalOf(presented.scopeType(), presented.scopeId()), "presented scope");
     }
 
     /**

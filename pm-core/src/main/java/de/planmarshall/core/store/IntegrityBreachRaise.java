@@ -135,7 +135,7 @@ public class IntegrityBreachRaise {
      * @param causes the causes the condition carries
      * @return the facts of the breach: every cause with its kind and the facts of that kind, as one JSON object
      */
-    static String facts(List<Integrity> causes) {
+    public static String facts(List<Integrity> causes) {
         var text = new StringWriter();
         try (var json = new JsonFactory().createGenerator(text)) {
             json.writeStartObject();
