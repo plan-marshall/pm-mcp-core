@@ -292,12 +292,12 @@ final class CrossRefDocuments {
             }
             var line = INLINE_CODE.matcher(rawLine).replaceAll("");
             var lineNumber = index + 1;
-            for (Matcher match = ANGLE_REFERENCE.matcher(line); match.find();) {
+            for (Matcher match = ANGLE_REFERENCE.matcher(line); match.find(); ) {
                 var token = match.group(1).strip();
                 addReference(references, seen, sourceFile, lineNumber, token,
                         !hasSuffix(token) && !token.contains("/"));
             }
-            for (Matcher match = MACRO_REFERENCE.matcher(line); match.find();) {
+            for (Matcher match = MACRO_REFERENCE.matcher(line); match.find(); ) {
                 var token = match.group(2).strip();
                 if (isExternal(token)) {
                     continue;
@@ -316,7 +316,7 @@ final class CrossRefDocuments {
                     addReference(references, seen, sourceFile, lineNumber, token, false);
                 }
             }
-            for (Matcher match = MARKDOWN_LINK.matcher(line); match.find();) {
+            for (Matcher match = MARKDOWN_LINK.matcher(line); match.find(); ) {
                 var token = match.group(1).strip();
                 if (!isExternal(token)) {
                     addReference(references, seen, sourceFile, lineNumber, token, false);

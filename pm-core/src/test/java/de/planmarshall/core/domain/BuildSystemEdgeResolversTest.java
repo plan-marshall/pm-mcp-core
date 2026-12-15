@@ -394,7 +394,7 @@ class BuildSystemEdgeResolversTest {
 
         @Test
         @DisplayName("an import and a string that looks like a dependency yield no edge")
-        void importAndStringFixtureYieldsNoEdge(@TempDir Path root) throws IOException {
+        void importAndStringFixtureYieldsNoEdge(@TempDir Path root) throws Exception {
             writeFixture(root);
             var moduleNames = Set.of("maven", "gradle", "npm", "pyproject");
             var app = module("app", "app", moduleNames,

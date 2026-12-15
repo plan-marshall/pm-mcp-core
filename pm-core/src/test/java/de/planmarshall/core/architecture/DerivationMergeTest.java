@@ -467,7 +467,7 @@ class DerivationMergeTest {
                             "The note names the failure type"),
                     () -> assertEquals(1L, note.lines().count(), "The note stays one single line"),
                     () -> assertTrue(note.length() <= "merge: deriveEdges() failed: ".length()
-                                    + MergeDiagnostics.MAX_FAILURE_TEXT,
+                            + MergeDiagnostics.MAX_FAILURE_TEXT,
                             "The failure stays inside the declared bound"),
                     () -> assertFalse(note.chars().anyMatch(character -> character < 0x20
                                     || character == 0x85 || character == 0x2028 || character == 0x2029),
@@ -504,7 +504,7 @@ class DerivationMergeTest {
                     () -> assertEquals(calledId, result.resolverId(), "The result stays under the called id"),
                     () -> assertTrue(result.edges().isEmpty(), "The mismatched edges are not merged"),
                     () -> assertTrue(result.notes().getFirst().contains(calledId)
-                                    && result.notes().getFirst().contains(returnedId),
+                            && result.notes().getFirst().contains(returnedId),
                             "The note names both resolver ids"));
         }
 
