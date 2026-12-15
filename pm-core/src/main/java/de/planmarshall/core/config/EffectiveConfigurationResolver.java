@@ -307,8 +307,12 @@ public class EffectiveConfigurationResolver {
     }
 
     private static ConfigFinding redundant(String key, @Nullable String file) {
+        var pointer = new StringBuilder();
+        for (var segment : key.substring(key.indexOf('.') + 1).split("\\.", -1)) {
+            pointer.append('/').append(segment.replace("~", "~0").replace("/", "~1"));
+        }
         return ConfigFinding.builder().file(file == null ? "local-config.json" : file)
-                .pointer("/" + key.substring(key.indexOf('.') + 1).replace('.', '/'))
+                .pointer(pointer.toString())
                 .code(ConfigFinding.Code.REDUNDANT_CONFIG_KEY)
                 .reason("%s: '%s' equals the next applicable level and can be removed"
                         .formatted(ConfigFinding.Code.REDUNDANT_CONFIG_KEY.wireName(), key))

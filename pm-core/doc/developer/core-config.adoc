@@ -256,9 +256,11 @@ Configuration], the compiled-default paragraph). It has two parts:
   row currently holds the Timeouts literal and records the reference. The completion allowance `600`, the default
   `attempt_ceiling` `6` and the other rate-window claims stay with that plan.
 
-The owners keep their constants. `CompiledDefaultsTest` pins the key set in both directions, every value to its owner and
-the one pinned constant; `CompiledDefaultsOwnerPinTest` (`pm-core`), `EnvelopeBudgetTest` (`pm-workflow`) and
-`CleanupDurationDefaultPinTest` (`pm-runtime`) hold the owner constants equal to their rows. `CompiledDefaults.digest()`
+The owners keep their constants. `CompiledDefaultsTest` pins the key set in both directions, every row value as a
+literal copy of its owner and the one pinned constant; the compiled-default flag itself is pinned to the schema's
+`default` keyword and classified prose defaults by `EffectiveConfigKeysSchemaParityTest`. `CompiledDefaultsOwnerPinTest`
+(`pm-core`), `EnvelopeBudgetTest` (`pm-workflow`) and `CleanupDurationDefaultPinTest` (`pm-runtime`) hold the owner
+constants equal to their rows. `CompiledDefaults.digest()`
 is the SHA-256 over the canonical serialization of the rows and the pinned constants; `ConfigHash` includes it. A
 changed value changes the digest; a reordered construction does not.
 
@@ -274,9 +276,10 @@ and `ConfigCheck` perform.
 * The document is walked against `EffectiveConfigKeys` and its domains. An undeclared key is `unknown_config_key` with
   the file and JSON pointer; a value outside its domain is reported at its pointer. An absent file is no deviation: no
   value and no finding.
-* A team file's finding carries `refuse_lifecycle`; the operator file's read is reported with status `INVALID` and
-  `degrade`, and its values are never folded into the defaults. The schema is the reader's contract and is compared by
-  the tests; no schema is loaded at run time.
+* A team file's finding carries `refuse_lifecycle`; an invalid operator file is reported with status `INVALID` and
+  `degrade`, and its values are never folded into the defaults. A valid operator file is `VALID` and its values resolve
+  over the compiled defaults. The schema is the reader's contract and is compared by the tests; no schema is loaded at
+  run time.
 
 == The Resolver
 
@@ -290,16 +293,19 @@ several are `squash`, none is absent.
 
 Every `EffectiveEntry` carries its `source` (`default`, `derived`, `machine`, `team`, `project`, `plan`), the file of a
 machine, team or project value, the fact state of a derived value, and the origin it overrides. A key with no level set
-and no compiled default is absent, never `null` or empty. A recorded value equal to its compiled default raises the
-advisory `redundant_config_key`, except `project.review.required_bots`, whose presence is itself the answer.
+and no compiled default is absent, never `null` or empty. A recorded team or project value equal to the next applicable
+level — the value that would win without it — raises the advisory `redundant_config_key`, except
+`project.review.required_bots`, whose presence is itself the answer.
 
 [#config-hash-and-the-read-model]
 == `config_hash` and the Read Model
 
 `ConfigHash.compute` is the SHA-256 over the canonical serialization of the effective configuration: every effective
 value with its source, the digests of the process units the project loads, the derived facts the values rest on (value
-and `input_digest`), the team files and the operator file, and `CompiledDefaults.digest()`. It is never computed over raw
-file bytes alone; canonical ordering keeps a reordered map or file input stable. `EffectiveConfiguration` is the read
+and `input_digest`), the team files and the operator file, and `CompiledDefaults.digest()`. For a file the hash includes
+its reading's status and accepted values, not the raw file bytes: an invalid file contributes `INVALID` with an empty
+value map, so two invalid files with different unknown keys hash alike. Canonical ordering keeps a reordered map or file
+input stable. `EffectiveConfiguration` is the read
 model of `pm://project/config`: `configHash`, `entries[]`, `units[]` and `findings[]` with file and pointer or line. The
 resource, the local-API routes and the wiring of the hash into the phase handshake are owed outside this repository.
 

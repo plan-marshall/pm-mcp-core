@@ -95,12 +95,10 @@ public class ConfigCheck {
         try {
             realConfig = config.toRealPath();
         } catch (IOException _) {
-            return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
-                    "the .marshall/config directory cannot be resolved").findings().getFirst());
+            return directoryRefusal(realRoot, verifier, "the .marshall/config directory cannot be resolved");
         }
         if (!Files.isDirectory(realConfig) || !realConfig.startsWith(realRoot)) {
-            return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
-                    "the .marshall/config directory leaves the checkout").findings().getFirst());
+            return directoryRefusal(realRoot, verifier, "the .marshall/config directory leaves the checkout");
         }
         var findings = new ArrayList<ConfigFinding>();
         for (var kind : List.of(ConfigFileReader.Kind.PROJECT, ConfigFileReader.Kind.WORKFLOW)) {
@@ -127,6 +125,13 @@ public class ConfigCheck {
         } catch (IOException _) {
             return outside(kind, kind.fileName(), "the configuration file cannot be resolved or read");
         }
+    }
+
+    private static List<ConfigFinding> directoryRefusal(Path realRoot, UnitVerifier verifier, String detail) {
+        var findings = new ArrayList<ConfigFinding>();
+        findings.add(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY, detail).findings().getFirst());
+        findings.addAll(verifier.verify(realRoot));
+        return List.copyOf(findings);
     }
 
     private static ConfigFileReader.Reading outside(ConfigFileReader.Kind kind, String file, String detail) {
