@@ -64,8 +64,8 @@ import org.jspecify.annotations.Nullable;
  * delegated library operations ({@code init}, {@code open}, {@code log}, {@code worktreeAdd}, {@code worktreeList},
  * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
  * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught
- * locally as {@link CapabilityRefusedException} or returned by the library under {@code RefusingFS}'s closed reason
- * tokens), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
+ * locally as {@link CapabilityRefusedException} or returned by the library under the reason tokens {@code RefusingFS}
+ * emits at the resolved library version), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
  * {@code mergePreview}, {@code diff}, {@code logRange}, {@code captureRefWrite}) start no process and cannot raise a
  * capability refusal; a {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit} names no
  * remote-refused class, so read the detail.
@@ -847,7 +847,8 @@ public final class JGitOperations implements GitOperations {
 
     /**
      * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail
-     * while prefixing capability refusals identified by {@code RefusingFS}'s closed reason tokens.
+     * while prefixing capability refusals identified by the reason tokens {@code RefusingFS} emits at the resolved
+     * library version.
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
@@ -865,8 +866,8 @@ public final class JGitOperations implements GitOperations {
     /**
      * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch},
      * {@code push} and {@code fetchCommit} names no remote-refused class; read the detail (capability refusals whose
-     * detail is one of {@code RefusingFS}'s closed reason tokens carry {@code capability refused:}, and every other
-     * policy refusal passes the library's detail through un-prefixed).
+     * detail is one of the reason tokens {@code RefusingFS} emits at the resolved library version carry
+     * {@code capability refused:}, and every other policy refusal passes the library's detail through un-prefixed).
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
