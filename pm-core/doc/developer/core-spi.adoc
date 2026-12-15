@@ -374,10 +374,12 @@ integrity abort; `ScopeEndTest` guards the refusals of each member.
 
 `WorkerEndPort` is the pause's other half (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan, the point `now`):
 the operator's pause act in `pm-workflow` asks this port once to end and fence the plan's workers and to cancel its
-running jobs, instead of reaching into the supervisor of `pm-runtime`. A request names one kind — `pause_at_once` — and
-answers `Ended(jobsCancelled)` or a `Refused(reason)` for a kind the runtime cannot map; nothing is thrown and nothing
-is silently ignored. `pm-runtime` implements the port and the assembly wires the implementation; the act's own writer,
-the refusal of an act the activity does not offer and the point's record are `pm-workflow`'s
+running jobs, instead of reaching into the supervisor of `pm-runtime`. A request names its scope (`PLAN` or `EPIC`), a
+kind (`pause_at_once`, `plan_ended`, or `cancel` for the epic cancel of `PLAN-CL-09`) and answers
+`Ended(jobsCancelled)` or a `Refused(reason)` for a kind the runtime cannot map; nothing is thrown and nothing is
+silently ignored. The runtime's mapping of `cancel` onto the cancel end cause is `PLAN-CL-13`'s; until it lands the
+implementation refuses it `kind_unmapped`. `pm-runtime` implements the port and the assembly wires the implementation;
+the act's own writer, the refusal of an act the activity does not offer and the point's record are `pm-workflow`'s
 (link:../../../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The
 Operator's Acts on a Plan's Activity]).
 

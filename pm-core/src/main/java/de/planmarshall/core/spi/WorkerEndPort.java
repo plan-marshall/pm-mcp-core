@@ -36,6 +36,13 @@ public interface WorkerEndPort {
     String PLAN_ENDED = "plan_ended";
 
     /**
+     * The kind of a request that ends the workers and jobs of an epic because the operator cancelled it. The runtime's
+     * mapping of this kind onto the cancel end cause is added by {@code PLAN-CL-13} deliverable 2; until then the
+     * implementation refuses it as an unmapped kind.
+     */
+    String CANCEL = "cancel";
+
+    /**
      * Ends and fences the workers of the plan and cancels its running jobs.
      *
      * @param request the plan and the kind of end the act asks for
@@ -44,23 +51,66 @@ public interface WorkerEndPort {
     EndResult end(EndRequest request);
 
     /**
-     * What the engine asks the port to end: the workers and the jobs of one plan, for one kind of end.
+     * What the engine asks the port to end: the workers and the jobs of one scope, for one kind of end.
      *
-     * @param planId the plan whose workers and jobs end
-     * @param kind   the kind of end, one of the constants of this port
-     * @param at     the instant of the act
+     * @param scopeId the plan or epic id whose workers and jobs end
+     * @param kind    the kind of end, one of the constants of this port
+     * @param at      the instant of the act
+     * @param scope   whether the id names a plan or an epic
      * @since 0.1
      */
-    record EndRequest(String planId, String kind, Instant at) {
+    record EndRequest(String scopeId, String kind, Instant at, Scope scope) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the plan id or the kind is blank
+         * @throws IllegalArgumentException if the scope id or the kind is blank
          */
         public EndRequest {
-            requireNonBlank(planId, "planId");
+            requireNonBlank(scopeId, "scopeId");
             requireNonBlank(kind, "kind");
             Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(scope, "scope");
+        }
+
+        /**
+         * The three-argument constructor of the plan requests, kept for the existing callers and the runtime's
+         * implementation.
+         *
+         * @param planId the plan whose workers and jobs end
+         * @param kind   the kind of end
+         * @param at     the instant of the act
+         */
+        public EndRequest(String planId, String kind, Instant at) {
+            this(planId, kind, at, Scope.PLAN);
+        }
+
+        /**
+         * @param epicId the epic whose workers and jobs end
+         * @param kind   the kind of end
+         * @param at     the instant of the act
+         * @return an epic-scope request
+         */
+        public static EndRequest epic(String epicId, String kind, Instant at) {
+            return new EndRequest(epicId, kind, at, Scope.EPIC);
+        }
+
+        /**
+         * @return the legacy plan-id accessor of the runtime's implementation, which names the scope id
+         */
+        public String planId() {
+            return scopeId;
+        }
+
+        /**
+         * What scope a request names.
+         *
+         * @since 0.1
+         */
+        public enum Scope {
+            /** The id names a plan. */
+            PLAN,
+            /** The id names an epic. */
+            EPIC
         }
     }
 

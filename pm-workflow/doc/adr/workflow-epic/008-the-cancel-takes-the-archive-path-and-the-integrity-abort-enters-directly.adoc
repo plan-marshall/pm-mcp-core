@@ -1,0 +1,64 @@
+= ADR 008: The Cancel Takes the Archive Path and the Integrity Abort Enters Directly
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+The operator cancels an epic with a reason and a choice for its plans (Model Work § An Epic's Actions): cancel them too
+with the outcome `cancelled`, or let them run detached. The epic ends through its archive path in `epic.aborted` with
+`terminal_reason` `cancelled`, while the integrity hold's abort enters `epic.aborted` directly and commits nothing from
+the tampered ledger. The `ScopeEnd` port of `PLAN-CL-15` carries an epic end without a plan choice, and `WorkerEndPort`
+names a plan id only. Three choices were owed at the outline: how the epic's own tasks and workers are withdrawn, how
+the epic half of `ScopeEnd` is composed, and which stored `terminal_reason` the integrity abort writes.
+
+== Decision
+
+**Epic-scope withdrawal.** `TaskProtocol.endEpic` withdraws the open tasks of the epic scope (`ScopeType.EPIC`) exactly
+as `endPlan` withdraws a plan's; `WorkerEndPort.EndRequest` names its scope (`PLAN` or `EPIC`, the three-argument
+constructor keeping the plan scope) and the cancel asks through `EndRequest.epic(epicId, CANCEL, at)`. The port gains
+the kind `cancel` only; the runtime maps it onto the cancel cause in `PLAN-CL-13`, and until then the implementation
+refuses it as `kind_unmapped`, while the task withdrawal and the archive commit and the result carries the refusal.
+The epic's open tasks and workers are therefore reached without bending the plan-scoped port.
+
+**Two classes in the assembly.** `EpicScopeEnd` in `workflow.epic` implements the epic half of `ScopeEnd` beside the
+plan half `PlanEndActs`; its `endPlan` refuses `not_offered`, its `cancelled` delegates to `EpicCancel` with the port's
+no plan choice (the plans run detached), and its `aborted` delegates to the integrity direct entry. `PlanEndActs` stays
+unchanged.
+
+**Integrity terminal reason.** The integrity abort writes the machine status's `terminal_reason` `cancelled` (the same
+stored value as the operator's cancel), in the epic-scope `status.json` with state `epic.aborted`, and leaves the
+tampered ledger's header untouched. No new enum value is added to `EpicHeader.TerminalReason` or
+`WorkflowStatus.TERMINAL_REASONS`: the state catalogue records the integrity abort as `cancelled`, and the ledger is not
+written at all.
+
+== Alternatives Considered
+
+*Ending only the cancelled plans' tasks and workers.* Rejected: it leaves the epic's own tasks (decomposition, review,
+coordination) running against an ended epic.
+
+*Changing `WorkerEndPort.EndRequest` to name only an epic id.* Rejected: the existing plan requests and the runtime's
+implementation read the plan id; the scope component and the three-argument constructor keep them source-compatible.
+
+*Extending `EpicHeader.TerminalReason` with `aborted`.* Rejected: the integrity abort commits nothing to the tampered
+ledger, so the header value would never be written, and the state catalogue already names the stored reason `cancelled`.
+
+*Filling `PlanEndActs.endEpic` by delegation.* Rejected: it couples the plan end to the epic cancel and its many
+collaborators; composing the two halves in the assembly keeps each class to its own scope.
+
+== Consequences
+
+* `EpicCancelTest`, `TaskProtocolEndEpicTest`, `WorkerEndPortCancelTest` and the integrity arm of `EpicCancelTest` pin
+  the choices, refusals, worker request, direct entry and unchanged ledger bytes.
+* The `pm-runtime` mapping of `cancel` and the assembly endpoint remain `PLAN-CL-13` and `plan-marshall-mcp`.
+
+== Source
+
+PLAN-CL-09 deliverable 3; Model Work § An Epic's Actions, § Server-Started Plans, _Children of a Terminal Epic_; State
+Catalogue § Epic Workflow, `epic.aborted`; ADR `core-spi/021`; ADR `core-store/100`.

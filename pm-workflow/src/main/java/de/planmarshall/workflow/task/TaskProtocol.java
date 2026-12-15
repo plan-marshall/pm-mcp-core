@@ -873,14 +873,31 @@ public final class TaskProtocol {
      * @return the number of tasks the end closed
      */
     public int endPlan(String planId, Instant at) {
-        Objects.requireNonNull(planId, "planId");
+        return endScope(ScopeType.PLAN, planId, at);
+    }
+
+    /**
+     * Ends an epic's tasks: every task of the epic scope that has not closed is withdrawn and closed, its open attempt
+     * ended {@code withdrawn} without spending a re-offer, and its lease and continuation released. A plan's tasks
+     * are not touched; the operator's cancel ends a plan through the plan end.
+     *
+     * @param epicId the epic
+     * @param at     the instant of the end
+     * @return the number of tasks the end closed
+     */
+    public int endEpic(String epicId, Instant at) {
+        return endScope(ScopeType.EPIC, epicId, at);
+    }
+
+    private int endScope(ScopeType type, String scopeId, Instant at) {
+        Objects.requireNonNull(scopeId, "scopeId");
         Objects.requireNonNull(at, "at");
         var closed = new AtomicReference<>(0);
         queue.updateAll(records -> {
             var count = 0;
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
-                if (isOpenTaskOfPlan(task, planId)) {
+                if (isOpenTaskOfScope(task, type, scopeId)) {
                     after.add(withdrawn(task, at));
                     count++;
                 } else {
@@ -894,9 +911,9 @@ public final class TaskProtocol {
         return closed.get();
     }
 
-    private static boolean isOpenTaskOfPlan(QueueTaskRecord task, String planId) {
-        return task.status() != Status.CLOSED && task.scope().type() == ScopeType.PLAN
-                && planId.equals(task.scope().id());
+    private static boolean isOpenTaskOfScope(QueueTaskRecord task, ScopeType type, String scopeId) {
+        return task.status() != Status.CLOSED && task.scope().type() == type
+                && scopeId.equals(task.scope().id());
     }
 
     /** The task as the end leaves it: no lease or continuation, closed `lost`/`withdrawn` at or after its offer. */
