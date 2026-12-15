@@ -347,6 +347,47 @@ the package.
 * `LspAndProjectScriptResolversTest` — the `lsp` `NOT_RUN` reason, the project-script statuses for absent, failed,
   contract-violating, empty-edge and mixed scripts, and the sealed interface's eight permitted classes.
 
+== Documentation Domain Verbs
+
+`de.planmarshall.core.domain.documentation` holds the compiled share of the three `documentation` domain verbs
+(Domain Extensions § Documentation Domain Verbs): the AsciiDoc link checker `AsciidocLinkChecker`, the house-rule
+formatter `AsciidocFormatter`, the enrolled-tool invocation `AsciidoctorInvocation` and the diagnostics parser
+`AsciidoctorDiagnostics`. A finding is the closed five-member `DocumentFinding(file, line, severity, rule, message)`
+and a verb ends in the sealed `DocumentVerbOutcome`: `Findings`, `FailedUnparsed` or `CapabilityMissing`. The package
+starts no process and writes no file. ADR
+link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006] records the
+package and the finding shape and states the two alternatives that were not taken.
+
+`AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
+a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
+(`asciidoc.anchor`, covering explicit `[#id]` and `[[id]]` anchors and the `_`-prefixed section ids Asciidoctor
+derives), a `link:`, `image::` or `include::` target missing from or outside the project root (`asciidoc.target`) and
+an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`). Every target
+path is confined through `PathConfinement`, never by a second check; external `http`/`https` targets are skipped and
+never fetched.
+
+`AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed
+house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line` and `format.tab-indent`.
+Every changed line is a warning finding with its rule; literal blocks keep their tabs. `AsciidocFormatter.check(text,
+file)` is the `check` form: it returns the findings outcome and no formatted text, and writes nothing.
+
+`AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,
+`<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null <file>`, from the enrolled Ruby interpreter and
+`asciidoctor` host tool, carrying their absolute paths and SHA-256 digests and never using the script's shebang. When
+either tool is not enrolled it returns `Missing` with a `CapabilityMissing` outcome whose detail names
+`pm-operator project add`. `AsciidoctorDiagnostics.parse(stderr, exitCode)` turns the four forms of
+`asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` (with and without the `line <n>` part) into findings with
+rule `asciidoctor`, and a non-zero exit without a parsable line into `FailedUnparsed`; `validate(enrolment, file,
+stderr, exitCode)` answers `CapabilityMissing` first, so a verb behind an unavailable host tool never reports a
+synthetic pass while the two compiled verbs still report on the same file.
+
+Fixtures live below `pm-core/src/test/resources/asciidoc/`: `links/` holds the clean, broken and target documents of
+`AsciidocLinkCheckerTest` and `format/` the four rule fixtures and the clean control of `AsciidocFormatterTest`.
+`AsciidoctorInvocationTest` and `AsciidoctorDiagnosticsTest` build an enrolment through `CoreGenerators` and feed the
+diagnostic lines and an exit code as fixtures, so no test depends on a host `asciidoctor`. The primitive registration,
+the confined job that writes the worktree for `asciidoc.format` and the job run of `asciidoc.validate` are owed
+outside to `plan-marshall-mcp`.
+
 == Decisions
 
 * link:../adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001]: the module
@@ -363,6 +404,9 @@ the package.
 * link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005]: the detector
   takes the narrative leg's matches as an input, a tie offers the union of the tied top candidates as an over-provisioned
   set, the widening is monotonic and the one narrowing removes over-provisioned domains alone.
+* link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]: the
+  documentation verbs live in `de.planmarshall.core.domain.documentation`, report the five-member `DocumentFinding` and
+  end in the sealed `DocumentVerbOutcome` with `Findings`, `FailedUnparsed` and `CapabilityMissing`.
 * link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]: the
   eight Axis-C resolvers are pure over the widened `WorkspaceDiscoveryContext`, the sealed `EdgeDerivationAxis` lists
   them, and no resolver parses a build file or starts a job.

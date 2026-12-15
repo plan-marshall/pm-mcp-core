@@ -36,7 +36,11 @@ provenance, the widen-only union and the one narrowing (PLAN-AR-07). The remaind
 with a `build` job's confinement, and the call of the write path with the job's recorded output. The seeding, write-once
 and reseed of the build map, and the seeding of its Failsafe route, are owed outside (R24) to the setup state machine
 (`project-onboarding-unit`); the call sites of `derive-verification` in tasks 1 and 4 of the planning phases are
-PLAN-CL-44's. Tasks 5 and 6 remain, so the package stays open.
+PLAN-CL-44's. Task 6 is built in this repository: the compiled `asciidoc.verify-links` checker, the `asciidoc.format`
+house-rule formatter and the `asciidoc.validate` invocation vector, diagnostics parser and outcomes (PLAN-AR-03);
+the primitive registration of the three verbs, the job that writes the plan worktree for `asciidoc.format` and the
+confined job run of `asciidoc.validate` are owed outside (R24) to `plan-marshall/plan-marshall-mcp`. Task 5 remains, so
+the package stays open.
 
 == Trace
 

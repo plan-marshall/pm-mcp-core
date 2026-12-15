@@ -4624,6 +4624,29 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detect
 Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
 core-domain/005]
 
+Implementation (the compiled share of the `documentation` domain verbs: the line-based `asciidoc.verify-links`
+checker over `PathConfinement`, the pure `asciidoc.format` house-rule formatter with its `check` form, and the
+`asciidoc.validate` argument vector through the enrolled Ruby interpreter, `stderr` diagnostics parser and
+`failed_unparsed`/`capability_missing` outcomes, all over the closed `DocumentFinding` and `DocumentVerbOutcome`;
+the primitive registration of the three verbs, the job that writes the plan worktree for `asciidoc.format` and the
+confined job run of `asciidoc.validate` are `plan-marshall-mcp`'s, owed to that repository):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocation.java[AsciidoctorInvocation],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnostics.java[AsciidoctorDiagnostics],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentFinding.java[DocumentFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentVerbOutcome.java[DocumentVerbOutcome]
+
+Verified by:
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocationTest.java[AsciidoctorInvocationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnosticsTest.java[AsciidoctorDiagnosticsTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs],
+link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]
+
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 
