@@ -56,10 +56,11 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A placement holds an exclusive lock beside the manifest from placement until its first close() completes; a failed
  * close releases it in its {@code finally} (the placement still lists what it could not remove, and a later close()
- * reacquires the lock to retry). A second acquisition is refused while one is live: this JVM refuses it in its own
- * registry before another channel is opened, and another process's live lock is refused by {@code tryLock}. A process
- * that died releases its lock, which is what makes a later sweep remove exactly what a dead placement left and nothing
- * of a live one.
+ * attempts to reacquire the lock to retry; if another placement owns the manifest then, the retry still removes only
+ * its own files and leaves that manifest unchanged). A second acquisition is refused while one is live: this JVM
+ * refuses it in its own registry before another channel is opened, and another process's live lock is refused by
+ * {@code tryLock}. A process that died releases its lock, which is what makes a later sweep remove exactly what a dead
+ * placement left and nothing of a live one.
  * <p>
  * The manifest records only the paths this placement created: a rollback rewrite drops a location whose creation lost a
  * race to a foreign entry, so a later sweep cannot remove that foreign file or directory. A placement killed between
@@ -205,7 +206,8 @@ public final class DecoyPlacement implements AutoCloseable {
         var homeForm = home.toAbsolutePath().normalize();
         // One placement holds the manifest until its first close() completes, so a second placement or a sweep is
         // refused while this one is live; a process that died releases the lock and its entries are the ones a later
-        // sweep recovers. A failed close releases the lock and a later close reacquires it to retry.
+        // sweep recovers. A failed close releases the lock and a later close attempts to reacquire it; if another
+        // placement owns the manifest then, the retry removes only its own files and leaves that manifest unchanged.
         var manifestLock = ManifestLock.acquire(manifest);
         var handedOver = false;
         try {
@@ -954,8 +956,9 @@ public final class DecoyPlacement implements AutoCloseable {
 
     /**
      * The exclusive lock one placement holds on a manifest until its first close() completes: a second placement or a
-     * sweep over the same manifest is refused while one is live, a failed close releases it for the retry to
-     * reacquire, and a process that died releases the lock, so a later sweep removes only what a dead placement left.
+     * sweep over the same manifest is refused while one is live, a failed close releases it for the retry to attempt
+     * to reacquire (proceeding without a manifest rewrite if another placement owns the manifest), and a process that
+     * died releases the lock, so a later sweep removes only what a dead placement left.
      */
     private static final class ManifestLock {
 

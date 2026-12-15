@@ -52,7 +52,9 @@ that cannot damage the home.
 * It holds an **exclusive lock** beside the manifest from placement until its first `close()` completes, so a second
   `place` or an explicit `sweep` over the same manifest is refused while one is live (the answer of PLAN-V2-284
   Deliverable 1). A failed `close()` releases the lock in its `finally` even though the placement still lists what it
-  could not remove; a later `close()` reacquires the lock to retry. A process that died releases the lock, so a later
+  could not remove; a later `close()` attempts to reacquire the lock to retry. If another placement owns the manifest
+  when that retry tries, the retry still removes only its own files and leaves that manifest unchanged (no manifest
+  rewrite). A process that died releases the lock, so a later
   sweep removes only what a dead placement left. The manifest records only the paths
   this placement created: a location whose creation lost a race to a foreign entry is dropped at rollback, so a later
   sweep cannot remove that foreign file or directory.

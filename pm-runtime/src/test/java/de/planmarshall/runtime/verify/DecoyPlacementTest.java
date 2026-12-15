@@ -954,6 +954,7 @@ class DecoyPlacementTest {
         var firstDirectory = firstFile.getParent();
         Files.writeString(home.resolve("blocker"), CONTROL_CONTENT);
         var second = Path.of("blocker", "skills", DecoyPlacement.CANARY_PREFIX + canary, "second.txt");
+        assumeCannotWriteRestrictedDirectory(home);
         try {
             assertThrows(IOException.class,
                     () -> DecoyPlacement.place(home, List.of(first, second), canary, manifestPath,
@@ -982,7 +983,17 @@ class DecoyPlacementTest {
     private static void lockFirstDirectory(Path path, Path directory) throws IOException {
         if (path.endsWith(Path.of("blocker", "skills"))) {
             Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
-            Assumptions.assumeFalse(Files.isWritable(directory), "the process cannot write the decoy directory");
+        }
+    }
+
+    private static void assumeCannotWriteRestrictedDirectory(Path home) throws IOException {
+        var probe = Files.createDirectory(home.resolve("probe-" + words().next()));
+        Files.setPosixFilePermissions(probe, PosixFilePermissions.fromString("r-x------"));
+        try {
+            Assumptions.assumeFalse(Files.isWritable(probe), "the process cannot write the restricted directory");
+        } finally {
+            Files.setPosixFilePermissions(probe, PosixFilePermissions.fromString("rwx------"));
+            Files.delete(probe);
         }
     }
 
