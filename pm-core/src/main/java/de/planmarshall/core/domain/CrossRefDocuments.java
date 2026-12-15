@@ -398,10 +398,7 @@ final class CrossRefDocuments {
      *         the longest matching discovered module path; empty when no discovered module owns the target
      */
     static Optional<String> moduleOf(List<DiscoveredModuleFacts> modules, String path) {
-        var normalized = path;
-        while (normalized.startsWith("./")) {
-            normalized = normalized.substring(2);
-        }
+        var normalized = stripLeadingDotSlash(path);
         if (normalized.startsWith(MARKETPLACE_PREFIX)) {
             var rest = normalized.substring(MARKETPLACE_PREFIX.length());
             var bundle = rest.split("/", 2)[0];
@@ -420,29 +417,39 @@ final class CrossRefDocuments {
 
     private static Optional<String> moduleForPath(List<DiscoveredModuleFacts> modules, String repositoryPath,
             boolean includeRoot) {
-        var normalized = repositoryPath;
-        while (normalized.startsWith("./")) {
-            normalized = normalized.substring(2);
-        }
+        var normalized = stripLeadingDotSlash(repositoryPath);
         DiscoveredModuleFacts best = null;
         var bestLength = -1;
         for (var module : modules) {
             var modulePath = module.path();
-            if (!includeRoot && ".".equals(modulePath)) {
+            if ((!includeRoot && ".".equals(modulePath)) || !matchesModule(modulePath, normalized)) {
                 continue;
             }
-            var matches = ".".equals(modulePath) || normalized.equals(modulePath)
-                    || normalized.startsWith(modulePath + "/");
-            if (matches) {
-                var length = ".".equals(modulePath) ? 0 : modulePath.length();
-                if (length > bestLength || length == bestLength && best != null
-                        && module.moduleId().compareTo(best.moduleId()) < 0) {
-                    best = module;
-                    bestLength = length;
-                }
+            var length = ".".equals(modulePath) ? 0 : modulePath.length();
+            if (precedes(module, best, length, bestLength)) {
+                best = module;
+                bestLength = length;
             }
         }
         return Optional.ofNullable(best).map(DiscoveredModuleFacts::moduleId);
+    }
+
+    private static boolean precedes(DiscoveredModuleFacts module, @Nullable DiscoveredModuleFacts best, int length,
+            int bestLength) {
+        return best == null || length > bestLength
+                || length == bestLength && module.moduleId().compareTo(best.moduleId()) < 0;
+    }
+
+    private static boolean matchesModule(String modulePath, String normalized) {
+        return ".".equals(modulePath) || normalized.equals(modulePath) || normalized.startsWith(modulePath + "/");
+    }
+
+    private static String stripLeadingDotSlash(String path) {
+        var normalized = path;
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        return normalized;
     }
 
     private static List<Reference> extractReferences(String text, String sourceFile) {
