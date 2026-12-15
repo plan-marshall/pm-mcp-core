@@ -180,7 +180,9 @@ The values of the two axes are records of this package:
   `ResolverStatus` is `RAN`, `NOT_RUN`, `NOT_DISPATCHED` or `ERROR`, and `NonRunReason` is `NONE`, `ABSENT`,
   `FAILED_TO_START`, `TIMEOUT`, `UNSUPPORTED` or `DISABLED`. Only `RAN` carries edges, and zero edges from it is a
   measured scan; the other three statuses report their reason or their diagnostic, never an empty list posing as a clean
-  scan.
+  scan. The status and the non-run reason must cohere (`RAN` and `ERROR` with `NONE`, `NOT_DISPATCHED` with `DISABLED`,
+  `NOT_RUN` with `ABSENT`, `FAILED_TO_START`, `TIMEOUT` or `UNSUPPORTED`), and the record refuses any other pair at
+  construction; the table is stated in the Core Architecture Developer Guide.
 * `RawEdge(fromModule, toModule, detail)` is one candidate edge as the resolver submitted it, with the resolver's own
   detail. It validates nothing: the merge drops a malformed candidate with a `merge: ` note on the producer's report, so a
   missing endpoint is representable and never throws.

@@ -89,6 +89,23 @@ class PathAttributionMergeTest {
         return call;
     }
 
+    private static AttributorCall uncheckedFailing(String attributorId, RuntimeException failure)
+            throws AttributorException {
+        AttributorCall call = createMock(AttributorCall.class);
+        expect(call.attributorId()).andStubReturn(attributorId);
+        expect(call.claimPaths()).andThrow(failure);
+        replay(call);
+        return call;
+    }
+
+    private static AttributorCall returningNull(String attributorId) throws AttributorException {
+        AttributorCall call = createMock(AttributorCall.class);
+        expect(call.attributorId()).andStubReturn(attributorId);
+        expect(call.claimPaths()).andReturn(null);
+        replay(call);
+        return call;
+    }
+
     /**
      * @param attributorId the id the call reports
      * @return a strict call that answers its id and fails on any other invocation, so a test proves the call is not asked
@@ -358,6 +375,102 @@ class PathAttributionMergeTest {
                             failingReport.notes().getFirst(), "The note carries the sanitised failure"),
                     () -> assertEquals(1, table.claimsByDescendingLength().size(),
                             "The sibling attributor still contributes"));
+        }
+
+        @Test
+        @DisplayName("isolates an attributor that throws an unchecked exception")
+        void isolatesAnUncheckedFailure() throws Exception {
+            var failingId = word();
+            var runningId = word();
+            var module = word();
+            var prefix = word();
+            var failure = new IllegalStateException("cannot read\n" + (char) 0x2028 + "descriptor");
+
+            var table = merge.buildTable(Set.of(module), List.of(
+                    uncheckedFailing(failingId, failure),
+                    call(runningId, claimsOf(claim(prefix, module)))));
+            var failingReport = report(table, failingId);
+
+            assertAll("The isolation of an unchecked failing attributor",
+                    () -> assertEquals(AttributorStatus.ERROR, failingReport.status(), "The failure is an ERROR"),
+                    () -> assertEquals(0, failingReport.claimCount(), "A failing attributor claims nothing"),
+                    () -> assertEquals(1L, failingReport.notes().getFirst().lines().count(),
+                            "The failure note stays one line"),
+                    () -> assertTrue(failingReport.notes().getFirst().contains("IllegalStateException"),
+                            "The note names the failure type"),
+                    () -> assertTrue(failingReport.notes().getFirst().chars()
+                                    .noneMatch(character -> character < 0x20 || character == 0x2028),
+                            "The failure note carries no control character"),
+                    () -> assertEquals(1, table.claimsByDescendingLength().size(),
+                            "The sibling attributor still contributes"));
+        }
+
+        @Test
+        @DisplayName("isolates an attributor that returns a null claim set")
+        void isolatesANullClaimSet() throws Exception {
+            var failingId = word();
+            var runningId = word();
+            var module = word();
+            var prefix = word();
+
+            var table = merge.buildTable(Set.of(module), List.of(
+                    returningNull(failingId),
+                    call(runningId, claimsOf(claim(prefix, module)))));
+            var failingReport = report(table, failingId);
+
+            assertAll("The isolation of a null claim set",
+                    () -> assertEquals(AttributorStatus.ERROR, failingReport.status(), "The null set is an ERROR"),
+                    () -> assertEquals(0, failingReport.claimCount(), "A null claim set claims nothing"),
+                    () -> assertEquals(List.of("merge: claimPaths() returned null"), failingReport.notes(),
+                            "The note states the absent claim set"),
+                    () -> assertEquals(1, table.claimsByDescendingLength().size(),
+                            "The sibling attributor still contributes"));
+        }
+
+        @Test
+        @DisplayName("sanitizes and bounds the producer text a drop note echoes")
+        void sanitizesAndBoundsDropNotes() throws Exception {
+            var attributorId = word();
+            var module = word();
+            var longModule = "ghost\n" + (char) 0x85 + "z".repeat(400);
+            var longPrefix = "dir/" + "y".repeat(400);
+            var malformed = new PathOwnershipClaim(null, "m" + (char) 0x2028 + "x".repeat(400));
+            var unknown = new PathOwnershipClaim(longPrefix, longModule);
+
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(attributorId, claimsOf(malformed, unknown))));
+            var notes = report(table, attributorId).notes();
+
+            assertAll("The echoed producer text of a drop note",
+                    () -> assertEquals(2, notes.size(), "Each dropped claim yields one note"),
+                    () -> assertTrue(notes.stream().allMatch(note -> note.lines().count() == 1),
+                            "Every drop note is single-line"),
+                    () -> assertTrue(notes.stream().allMatch(note -> note.chars().noneMatch(
+                                    character -> character < 0x20 || character == 0x85 || character == 0x2028
+                                            || character == 0x2029)),
+                            "Every drop note carries no control character"),
+                    () -> assertTrue(notes.stream().filter(note -> note.contains("malformed"))
+                                    .allMatch(note -> note.length() <= 300),
+                            "The malformed-claim note stays bounded"),
+                    () -> assertTrue(notes.stream().filter(note -> note.contains("unknown module"))
+                                    .allMatch(note -> note.length() <= 500),
+                            "The unknown-module note stays bounded"));
+        }
+
+        @Test
+        @DisplayName("sanitizes the failure note of an AttributorException")
+        void sanitizesTheFailureNote() throws Exception {
+            var attributorId = word();
+            var failure = new AttributorException("bad" + (char) 0x85 + "line" + (char) 0x2028 + "next");
+
+            var table = merge.buildTable(Set.of(word()), List.of(failing(attributorId, failure)));
+            var note = report(table, attributorId).notes().getFirst();
+
+            assertAll("The failure note of an attributor",
+                    () -> assertEquals(1L, note.lines().count(), "The failure note stays one line"),
+                    () -> assertTrue(note.chars().noneMatch(character -> character == 0x85
+                                    || character == 0x2028 || character == 0x2029),
+                            "The failure note carries no line terminator"));
         }
 
         @Test

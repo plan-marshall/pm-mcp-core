@@ -283,7 +283,8 @@ public final class PathAttributionMerge {
             if (statusById.containsKey(attributor.attributorId())) {
                 notesById.computeIfAbsent(attributor.attributorId(), ignored -> new ArrayList<>())
                         .add(MERGE_NOTE + "dropped duplicate registration of attributor id '"
-                                + attributor.attributorId() + "' - the first registration wins");
+                                + MergeDiagnostics.echo(attributor.attributorId())
+                                + "' - the first registration wins");
             } else {
                 register(attributor, knownModules, producers, statusById, notesById);
             }
@@ -294,6 +295,10 @@ public final class PathAttributionMerge {
 
     /**
      * Registers one attributor: its claims are folded into the merge's maps, and its report's status and notes are put.
+     * A thrown {@link AttributorException}, a thrown unchecked {@link RuntimeException} and a {@code null} claim set
+     * each report the attributor as {@code ERROR} with zero claims and a single-line, sanitised and bounded note while
+     * its siblings still contribute. The catch of {@code RuntimeException} is the last-resort handler the specification
+     * names (Domain Extensions § Path Attribution Merge, rule 3); it never reaches {@code Throwable}.
      *
      * @param attributor   the attributor call
      * @param knownModules the discovered module ids
@@ -301,6 +306,7 @@ public final class PathAttributionMerge {
      * @param statusById   the status per attributor id, accumulated
      * @param notesById    the notes per attributor id, accumulated
      */
+    @SuppressWarnings("java:S112") // the specification names this last-resort RuntimeException handler (rule 3)
     private static void register(AttributorCall attributor, Set<String> knownModules,
             Map<ClaimKey, TreeSet<String>> producers, Map<String, AttributorStatus> statusById,
             Map<String, List<String>> notesById) {
@@ -308,9 +314,20 @@ public final class PathAttributionMerge {
         PathClaimSet declared;
         try {
             declared = attributor.claimPaths();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (AttributorException exception) {
             statusById.put(id, AttributorStatus.ERROR);
             notesById.put(id, new ArrayList<>(List.of(MERGE_NOTE + "claimPaths() failed: " + sanitize(exception))));
+            return;
+        } catch (RuntimeException failure) {
+            statusById.put(id, AttributorStatus.ERROR);
+            notesById.put(id, new ArrayList<>(
+                    List.of(MERGE_NOTE + "claimPaths() failed: " + MergeDiagnostics.sanitize(failure))));
+            return;
+        }
+        if (declared == null) {
+            statusById.put(id, AttributorStatus.ERROR);
+            notesById.put(id, new ArrayList<>(List.of(MERGE_NOTE + "claimPaths() returned null")));
             return;
         }
         statusById.put(id, AttributorStatus.OK);
@@ -333,19 +350,22 @@ public final class PathAttributionMerge {
      */
     private static ClaimAdmission admit(PathOwnershipClaim claim, Set<String> knownModules) {
         if (claim.pathPrefix() == null || claim.targetModule() == null) {
-            return ClaimAdmission.dropped(MERGE_NOTE + "dropped malformed claim " + claim
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped malformed claim "
+                    + MergeDiagnostics.echo(String.valueOf(claim))
                     + " - not a (path_prefix, module_name) pair");
         }
         var prefix = normalizePrefix(claim.pathPrefix());
         if (prefix.isEmpty()) {
-            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim ('" + claim.pathPrefix() + "' -> "
-                    + claim.targetModule()
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim ('"
+                    + MergeDiagnostics.echo(claim.pathPrefix()) + "' -> "
+                    + MergeDiagnostics.echo(claim.targetModule())
                     + ") - blank, root-level, absolute, or repository-escaping prefix does not bound a subtree"
                     + " inside the repository");
         }
         if (!knownModules.contains(claim.targetModule())) {
-            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim (" + prefix.get() + " -> "
-                    + claim.targetModule() + ") - unknown module name");
+            return ClaimAdmission.dropped(MERGE_NOTE + "dropped claim ("
+                    + MergeDiagnostics.echo(prefix.get()) + " -> "
+                    + MergeDiagnostics.echo(claim.targetModule()) + ") - unknown module name");
         }
         return ClaimAdmission.admitted(new ClaimKey(prefix.get(), claim.targetModule()));
     }
@@ -410,8 +430,9 @@ public final class PathAttributionMerge {
      */
     private static void noteContenders(String prefix, TreeMap<String, TreeSet<String>> targets,
             Map<String, List<String>> notesById) {
-        var note = MERGE_NOTE + "suppressed claim on prefix '" + prefix
-                + "' - contested by more than one module (" + String.join(", ", targets.keySet()) + ")";
+        var note = MERGE_NOTE + "suppressed claim on prefix '" + MergeDiagnostics.echo(prefix)
+                + "' - contested by more than one module ("
+                + String.join(", ", targets.keySet().stream().map(MergeDiagnostics::echo).toList()) + ")";
         targets.values().stream()
                 .flatMap(Set::stream)
                 .distinct()

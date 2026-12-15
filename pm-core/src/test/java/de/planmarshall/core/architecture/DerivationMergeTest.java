@@ -14,6 +14,8 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -80,6 +82,32 @@ class DerivationMergeTest {
         ResolverCall call = createMock(ResolverCall.class);
         expect(call.resolverId()).andStubReturn(resolverId);
         expect(call.deriveEdges(CONTEXT)).andThrow(failure);
+        replay(call);
+        return call;
+    }
+
+    private static ResolverCall uncheckedFailingCall(String resolverId, RuntimeException failure)
+            throws ResolverException {
+        ResolverCall call = createMock(ResolverCall.class);
+        expect(call.resolverId()).andStubReturn(resolverId);
+        expect(call.deriveEdges(CONTEXT)).andThrow(failure);
+        replay(call);
+        return call;
+    }
+
+    private static ResolverCall nullReturningCall(String resolverId) throws ResolverException {
+        ResolverCall call = createMock(ResolverCall.class);
+        expect(call.resolverId()).andStubReturn(resolverId);
+        expect(call.deriveEdges(CONTEXT)).andReturn(null);
+        replay(call);
+        return call;
+    }
+
+    private static ResolverCall returningCall(String resolverId, ResolverExecutionResult result)
+            throws ResolverException {
+        ResolverCall call = createMock(ResolverCall.class);
+        expect(call.resolverId()).andStubReturn(resolverId);
+        expect(call.deriveEdges(CONTEXT)).andReturn(result);
         replay(call);
         return call;
     }
@@ -412,6 +440,136 @@ class DerivationMergeTest {
                     () -> assertEquals(List.of(new MergedDependencyEdge(lower, higher, List.of(), Map.of()),
                                     new MergedDependencyEdge(higher, lower, List.of(), Map.of())),
                             result.edges(), "The edges are ordered by (from, to)"));
+        }
+    }
+
+    @Nested
+    @DisplayName("on an unchecked failure, an absent result and the coherence of a report")
+    class Hardening {
+
+        @Test
+        @DisplayName("folds an unchecked failure into an ERROR result with a bounded single-line note")
+        void foldsAnUncheckedFailureIntoAnErrorResult() throws Exception {
+            var resolverId = word();
+            var longMessage = "cannot read\n" + "x".repeat(400) + (char) 0x85 + (char) 0;
+            var failure = new IllegalStateException(longMessage);
+
+            var result = DerivationMerge.invoke(uncheckedFailingCall(resolverId, failure), CONTEXT);
+
+            var note = result.notes().getFirst();
+            assertAll("The unchecked failure of a resolver",
+                    () -> assertEquals(ResolverStatus.ERROR, result.status(), "The failure is an ERROR"),
+                    () -> assertEquals(resolverId, result.resolverId(), "The result keeps the called id"),
+                    () -> assertTrue(result.edges().isEmpty(), "A failing resolver contributes no edge"),
+                    () -> assertTrue(note.startsWith("merge: deriveEdges() failed: "),
+                            "The note carries the merge failure prefix"),
+                    () -> assertTrue(note.contains("IllegalStateException"),
+                            "The note names the failure type"),
+                    () -> assertEquals(1L, note.lines().count(), "The note stays one single line"),
+                    () -> assertTrue(note.length() <= "merge: deriveEdges() failed: ".length()
+                                    + MergeDiagnostics.MAX_FAILURE_TEXT,
+                            "The failure stays inside the declared bound"),
+                    () -> assertFalse(note.chars().anyMatch(character -> character < 0x20
+                                    || character == 0x85 || character == 0x2028 || character == 0x2029),
+                            "The note carries no control or line terminator"));
+        }
+
+        @Test
+        @DisplayName("folds a null result into an ERROR result with a note")
+        void foldsANullResultIntoAnErrorResult() throws Exception {
+            var resolverId = word();
+
+            var result = DerivationMerge.invoke(nullReturningCall(resolverId), CONTEXT);
+
+            assertAll("The null result of a resolver",
+                    () -> assertEquals(ResolverStatus.ERROR, result.status(), "The null result is an ERROR"),
+                    () -> assertEquals(resolverId, result.resolverId(), "The result keeps the called id"),
+                    () -> assertTrue(result.edges().isEmpty(), "A null result contributes no edge"),
+                    () -> assertEquals(List.of("merge: deriveEdges() returned null"), result.notes(),
+                            "The note states the absent result"));
+        }
+
+        @Test
+        @DisplayName("refuses a result of another resolver id as ERROR and names both ids")
+        void refusesAResultOfAnotherResolverId() throws Exception {
+            var calledId = word();
+            var returnedId = word();
+            var returned = ResolverExecutionResult.ran(returnedId,
+                    List.of(new RawEdge(word(), word(), null)));
+
+            var result = DerivationMerge.invoke(returningCall(calledId, returned), CONTEXT);
+
+            assertAll("The result of another resolver id",
+                    () -> assertEquals(ResolverStatus.ERROR, result.status(), "The mismatch is an ERROR"),
+                    () -> assertEquals(calledId, result.resolverId(), "The result stays under the called id"),
+                    () -> assertTrue(result.edges().isEmpty(), "The mismatched edges are not merged"),
+                    () -> assertTrue(result.notes().getFirst().contains(calledId)
+                                    && result.notes().getFirst().contains(returnedId),
+                            "The note names both resolver ids"));
+        }
+
+        @Test
+        @DisplayName("refuses status and non-run reason pairs that do not cohere")
+        void refusesIncoherentPairs() {
+            assertAll("The coherence of a report",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ResolverExecutionResult("r", ResolverStatus.RAN, NonRunReason.ABSENT, null,
+                                    List.of(), List.of()),
+                            "A RAN result refuses a non-NONE reason"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ResolverExecutionResult("r", ResolverStatus.NOT_RUN, NonRunReason.NONE, null,
+                                    List.of(), List.of()),
+                            "A NOT_RUN result refuses the NONE reason"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ResolverExecutionResult("r", ResolverStatus.NOT_DISPATCHED, NonRunReason.NONE,
+                                    null, List.of(), List.of()),
+                            "A NOT_DISPATCHED result refuses the NONE reason"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ResolverExecutionResult("r", ResolverStatus.ERROR, NonRunReason.ABSENT, null,
+                                    List.of(), List.of()),
+                            "An ERROR result refuses a non-NONE reason"));
+        }
+
+        @Test
+        @DisplayName("removes every Unicode line terminator and every control character")
+        void removesEveryLineTerminatorAndControl() {
+            var text = "a" + (char) 0x85 + "b" + (char) 0x2028 + "c" + (char) 0x2029 + "d"
+                    + (char) 0 + "e" + (char) 7 + "f";
+
+            var sanitized = MergeDiagnostics.sanitize(new ResolverException(text));
+
+            assertAll("The sanitizer of producer text",
+                    () -> assertEquals("ResolverException: a b c d e f", sanitized,
+                            "Every terminator and control becomes one space"),
+                    () -> assertEquals(1L, sanitized.lines().count(), "The sanitized text is one line"));
+        }
+
+        @Test
+        @DisplayName("sanitizes and bounds the producer text a drop note echoes")
+        void sanitizesAndBoundsDropNotes() {
+            var longText = "start\n" + (char) 0x2028 + (char) 0x85 + (char) 0 + "x".repeat(400);
+            var unknown = "ghost\n" + (char) 0x2028 + "y".repeat(400);
+            var malformed = new RawEdge(null, longText, longText);
+            var unresolved = new RawEdge("known", unknown, null);
+
+            var result = merge.merge(Set.of("known"),
+                    List.of(ResolverExecutionResult.ran(word(), List.of(malformed, unresolved))));
+            var notes = result.resolverReports().getFirst().notes();
+
+            assertAll("The echoed producer text of a drop note",
+                    () -> assertEquals(2, notes.size(), "Each dropped candidate yields one note"),
+                    () -> assertTrue(notes.stream().allMatch(note -> note.lines().count() == 1),
+                            "Every drop note is single-line"),
+                    () -> assertTrue(notes.stream().allMatch(note -> note.chars().noneMatch(
+                                    character -> character < 0x20 || character == 0x85 || character == 0x2028
+                                            || character == 0x2029)),
+                            "Every drop note carries no control character"),
+                    () -> assertTrue(notes.stream().filter(note -> note.contains("malformed"))
+                                    .allMatch(note -> note.length() <= 300),
+                            "The malformed-candidate note stays bounded"),
+                    () -> assertTrue(notes.stream().filter(note -> note.contains("unknown module"))
+                                    .allMatch(note -> note.length() <= 500),
+                            "The unknown-module note stays bounded"));
         }
     }
 

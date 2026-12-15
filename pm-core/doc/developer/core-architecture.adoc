@@ -134,6 +134,18 @@ from a `ResolverCall` to a result.
   `NOT_DISPATCHED` report zero edges with their `NonRunReason`, `ERROR` reports the sanitised failure, and none of them
   reads as a clean scan. `dispatchedResolverCount` is what tells a two-module graph with zero edges from a merge in which
   no resolver ran.
+* The status and the non-run reason of a result are coherent; `ResolverExecutionResult` refuses any other pair at
+  construction:
+
+[cols="1,2"]
+|===
+|Status |Non-run reason
+
+|`RAN` |`NONE`
+|`NOT_RUN` |`ABSENT`, `FAILED_TO_START`, `TIMEOUT` or `UNSUPPORTED`
+|`NOT_DISPATCHED` |`DISABLED`
+|`ERROR` |`NONE`
+|===
 * One directed edge is a `MergedDependencyEdge(fromModule, toModule, resolverIds, detailsByResolver)`; its `resolverIds`
   is the sorted union of the contributing resolvers, and `detailsByResolver` keeps each resolver's own detail lines under
   its id. A resolver's `contributedEdgeCount` counts its distinct accepted pairs.
@@ -141,8 +153,13 @@ from a `ResolverCall` to a result.
   discovered set, and every candidate a non-`RAN` result carries, each with a `merge: ` note on the producing report,
   after the producer's own notes. A duplicate resolver id keeps the first registration and names the dropped duplicate on
   the surviving report.
-* `invoke` folds a thrown `ResolverException` into `ERROR` with the simple class name, the message, line breaks collapsed,
-  bounded to 200 characters and never a stack trace. It counts as dispatched, and the siblings still contribute.
+* `invoke` folds a thrown `ResolverException`, a thrown unchecked `RuntimeException`, a `null` result and a result of
+  another resolver id into `ERROR` under the called resolver's id, with the simple class name, the message, every
+  Unicode line terminator and control character collapsed to one space, bounded to 200 characters and never a stack
+  trace; the last-resort `RuntimeException` handler never catches `Throwable` and carries its reason on the
+  `@SuppressWarnings`. It counts as dispatched, and the siblings still contribute.
+* A drop note that echoes producer text (a malformed candidate, a self-edge, an unknown endpoint) sanitises and bounds
+  that text the same way, so every note stays single-line; `MergeDiagnostics.echo` is the one helper both merges use.
 * Every map is a `TreeMap`, the merged edges are sorted by `(from, to)` and the reports by resolver id, so two runs over
   the same input serialise byte-identically while every resolver id is unique. A duplicate id is the one exception: the
   first registration survives, so which of two colliding registrations wins is the caller's order (the same holds for a
@@ -170,9 +187,10 @@ of `core.discovery`.
   discovered module. A blank or root-level prefix, an absolute one (a leading `/` or a drive letter) and any prefix with
   a `..` segment are dropped with a `merge: ` note naming the claim and the reason; a dot-relative `./doc` is normalized
   to `doc`, not dropped.
-* An attributor is registered in `attributorId` order whatever order the caller passes; a failing one is reported as
-  `ERROR` with its sanitised note and its siblings still contribute; a duplicate `attributorId` keeps the first and names
-  the dropped duplicate.
+* An attributor is registered in `attributorId` order whatever order the caller passes; one whose `claimPaths()` throws
+  `AttributorException`, throws an unchecked `RuntimeException` or returns `null` is reported as `ERROR` with its
+  single-line, sanitised and bounded note while its siblings still contribute; the last-resort `RuntimeException` handler
+  never catches `Throwable`; a duplicate `attributorId` keeps the first and names the dropped duplicate.
 * A prefix two attributors claim for different modules is a `PathClaimCollision`: it yields no claim, is recorded with the
   contending modules, and every contender receives a `merge: ` note. Identical claims merge into one claim carrying the
   sorted union of its producers, and `.marshall` and `.marshall/local` are no collision.
@@ -235,13 +253,16 @@ non-boolean `enabled`, an unknown member, an inadmissible property name, an expl
 `DerivationMergeTest` states the ERROR of a throwing resolver beside its contributing sibling, the sanitised and bounded
 note, the non-run and disabled reports with zero edges, the zero-edge scan against a merge in which no resolver ran, the
 drop notes of a malformed candidate, a self-edge and an unknown module, the duplicate resolver id, the shared edge's
-sorted provenance, the ordering of reports and edges, and the byte-identical serialisation of two runs.
+sorted provenance, the ordering of reports and edges, the byte-identical serialisation of two runs, the unchecked
+failure, the null result, the mismatched resolver id, the status-reason coherence, the sanitisation of every Unicode
+line terminator and control character, and the single-line bounded echo of producer text in a drop note.
 
 `PathAttributionMergeTest` states the spelling-only normalizer, the validity filters of a repository-escaping prefix, the
 dot-relative prefix that is normalized, the unknown module and the malformed claim, the collision without a winner, the
 identical claims with their producer union, the differently scoped prefixes, the failing attributor beside its sibling,
-the duplicate attributor id, the zero-attributor table, the segment-boundary longest-prefix lookup and the byte-identical
-serialisation of two runs.
+the duplicate attributor id, the zero-attributor table, the segment-boundary longest-prefix lookup, the byte-identical
+serialisation of two runs, the unchecked failure and the null claim set, and the single-line bounded echo of producer
+text in a drop note.
 
 `BuildSystemEdgeResolversTest` states the resolver ids, the ported Maven, Gradle, npm and pyproject fixture edges, the
 ambiguous-coordinate and ambiguous-name notes, the absent and non-ran discovery-output reasons, the shared edge through
