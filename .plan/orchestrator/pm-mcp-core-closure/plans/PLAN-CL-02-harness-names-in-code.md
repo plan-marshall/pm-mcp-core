@@ -40,6 +40,9 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 4. **The renderer's trace and table conformance, and the reserved `{{` (landing carry of PLAN-V2-52, #851).** The developer guide `core-profile.adoc` and the Verified-by lines of PM-CLIENT-2 and PM-SKILL-2 in `doc/Traceability.adoc` name `HarnessProfileRendererRefusalTest` for the refusals and the log record; `HarnessProfileRendererTest` checks the antigravity and codex columns against the normative table of `02-placeholders.adoc` (as literals of that table, the contract); the implemented rules of `02-placeholders.adoc` are condensed to one statement with a link to the guide (R05); the refusal token of an unclosed placeholder is bounded like the residual-token path before it is stored and logged. `02-placeholders.adoc` gains one sentence: a literal `{{` in a template is reserved and refused, with no escape; one renderer test pins that refusal (G13). The refusal carves out the recognised span forms: the technique markers and the idiom span `{{#idiom:<name>}}…{{/idiom}}` that PLAN-CL-71 adds; if PLAN-CL-71 has landed first, the span is a recognised token and the sentence and test name it as excepted; otherwise PLAN-CL-71 adds the carve-out (grilling pass 3, A-6).
    - Skills: pm-dev-java:java-core, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
+5. The derived-bound documents say what the code derives, and a shape rule is held where it is enforced
+   - Skills: pm-dev-java:java-core, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the staging read `d9f4aa11`); drop what a merge since settled and name the commit.
@@ -48,7 +51,7 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 - D3: the three renamed tests and the `EffectiveRoleFactsTest` texts pass; no `IneligibleHost`, `hostAndNo` or `TheHostValue` is left; the row is `done` and the file gone.
 - D4: Traceability and the guide name the refusal test; all four profile columns are asserted against the table (the opencode drift stays pinned as the known pm-api drift); an unclosed placeholder near the start of a large template yields a bounded token in the refusal and the log record (a test that fails on the unbounded path); `02-placeholders.adoc` states that a literal `{{` is reserved and refused with no escape, and a renderer test refuses a template carrying one, while a technique marker (and, if PLAN-CL-71 has landed, an idiom span) still renders.
 - Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` and the targeted test runs of `pm-core`, `pm-workflow` and `pm-runtime` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
-- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+- **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready; Leftover of the PLAN-CL-71 landing (analysis of the merge 62aaa8838, majors M1 to M3). ADR core-profile/025 no longer says that four times the median 'still admits the whole measured set': at the fixture of PM-WATCH-CLIENT-3 (median 119, maximum 721) the derived maximum is 480 and refuses the measured outliers, so the ADR names that on purpose with the count of measured components over it, and a SurfaceBoundTest case feeds the distribution's own maximum and asserts the refusal it is meant to give (acceptsTheFixtureSetAtTheBound draws lengths only from the derived range and cannot show it). ADR 025 and core-profile.adoc, section The Resident Surface Inventory, say which fields of the distribution SurfaceBound.derive reads (the median, the maximum line count and the control-character count) and which the derivation only records (count, mean, maximum and the largest share), and the SurfaceBound Javadoc 'a bound is never a chosen number' names the constants it does choose (the factor four, the quarter minimum, the rounding to sixteen). A DescriptionShapeRule is carried by the shape bound that is enforced: a ShapeBound or a Derivation built without a rule naming runtimes and models is refused, shown by a test that fails at 62aaa8838 (no type of pm-core main refers to DescriptionShapeRule today), or the Javadoc, the guide and the Traceability row say the record is a standalone carrier and nothing more; which of the two is the operator's decision at the outline.
 
 ## Standing Constraints
 
@@ -101,6 +104,11 @@ In the specification the coding agent a worker runs in is the _harness_; _host_ 
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java`
 - OBSERVED: `doc/specification/harness-profiles/02-placeholders.adoc`
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java` [append]
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java` [append]
+- OBSERVED: `pm-core/doc/adr/core-profile/025-the-resident-surface-inputs-and-the-derived-bounds.adoc`
 
 ## Dependencies and Sequencing
 
