@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
+import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Workstream;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -91,6 +92,9 @@ public class DecompositionSubmits {
 
     /** The refusal of a submit that stages an operator-dropped plan id without an instruction naming it. */
     public static final String OPERATOR_DROPPED = "operator_dropped";
+
+    /** The detail code of the closing submit before the ready condition holds. */
+    public static final String DECOMPOSITION_NOT_READY = "decomposition_not_ready";
 
     private static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
@@ -484,6 +488,24 @@ public class DecompositionSubmits {
         }
         rows.add(insertion, moving);
         return new Accepted(copyOf(draft).rows(rows).updatedAt(at).build());
+    }
+
+    /**
+     * Applies the closing {@code decompose} submit: accepted while {@link DecompositionChecks#ready} holds, refused
+     * {@code decomposition_not_ready} before it.
+     *
+     * @param draft  the draft
+     * @param header the committed epic header, or {@code null}
+     * @param at     the instant of the write
+     * @return the accepted draft or a refusal
+     */
+    public static Result decompose(DecompositionDraft draft, @Nullable EpicHeader header, Instant at) {
+        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(at, "at");
+        if (!DecompositionChecks.ready(draft, header)) {
+            return refused(INVALID_LINK_ARGS, DECOMPOSITION_NOT_READY);
+        }
+        return new Accepted(copyOf(draft).updatedAt(at).build());
     }
 
     private static @Nullable Row rowForWithSynthesis(List<Row> rows, DecompositionDraft draft, Context context,
