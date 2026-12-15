@@ -43,9 +43,11 @@ Every generic catch of production code is put in exactly one class:
 
 A new generic catch is a visible deviation: it must belong to one of the classes above and be added to
 the table of this ADR, which is maintained by review rather than generated. There is no standing scan
-guard: the OpenRewrite `InvalidExceptionUsageRecipe` and Sonar S1181 cover the `Throwable` and `Error`
-catches, but S1181 does not flag a catch of `RuntimeException` and no automated check covers that
-class; review and this ADR's record are its gate (operator-delegated decision of 2026-12-10).
+guard that fails the build: the configured OpenRewrite `InvalidExceptionUsageRecipe` adds review markers
+to catch blocks that use `Exception`, `RuntimeException` or `Throwable` (it does not name `Error`), and
+Sonar S1181 covers `Throwable` and `Error`; these are detection that requires manual review, not a
+build-failing gate, so review and this ADR's record are the gate (operator-delegated decision of
+2026-12-10).
 
 === Kept sites
 
@@ -80,10 +82,11 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 
 == Alternatives Considered
 
-* **A standing scan test that fails on any new generic catch.** Rejected: the OpenRewrite recipe and
-  Sonar S1181 cover the `Throwable`/`Error` catches; for a `RuntimeException` catch neither flags it, so
-  a source scan would be the only automated check, and the operator delegated decision rejected one for
-  little gain (operator-delegated decision, ~75 % confidence); the ADR table and review record it.
+* **A standing scan test that fails on any new generic catch.** Rejected: the OpenRewrite recipe marks
+  `Exception`/`RuntimeException`/`Throwable` catches for manual review and Sonar S1181 covers `Throwable`
+  and `Error`, so a build-failing scan would duplicate the detection for little gain; the operator
+  delegated decision rejected one (operator-delegated decision, ~75 % confidence), and the ADR table and
+  review record the classification.
 * **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these
   guards sit around injected ports, audit sinks, process primitives and assembly seams that may fail any
   runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.
