@@ -32,10 +32,7 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.findings.Finding.CarriedTo;
 import de.planmarshall.core.findings.Finding.CiFailure;
-import de.planmarshall.core.findings.Finding.Evidence;
-import de.planmarshall.core.findings.Finding.IntroducedBy;
 import de.planmarshall.core.findings.Finding.ProviderRef;
 import de.planmarshall.core.findings.Finding.Reading;
 import de.planmarshall.core.findings.Finding.Screen;
@@ -65,8 +62,7 @@ public class FindingCodec {
     private static final JsonFactory JSON = new JsonFactory();
 
     private static final Pattern DATE_TIME = Pattern.compile(
-            "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
-                    + "(\\.[0-9]+)?(Z|[+-]((0[0-9]|1[0-7]):[0-5][0-9]|18:00))$");
+            "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$");
 
     private static final String FIELD_FORMAT_VERSION = "format_version";
     private static final String FIELD_FINDING_ID = "finding_id";
@@ -87,10 +83,10 @@ public class FindingCodec {
     private static final String FIELD_DOMAIN = "domain";
     private static final String FIELD_DISPOSITION = "disposition";
     private static final String FIELD_SUPPRESS_REASON = "suppress_reason";
-    private static final String FIELD_INTRODUCED_BY = "introduced_by";
+    static final String FIELD_INTRODUCED_BY = "introduced_by";
     private static final String FIELD_RESOLUTION = "resolution";
     private static final String FIELD_SCOPE_CLASS = "scope_class";
-    private static final String FIELD_CARRIED_TO = "carried_to";
+    static final String FIELD_CARRIED_TO = "carried_to";
     private static final String FIELD_FILE_PATH = "file_path";
     private static final String FIELD_LINE = "line";
     private static final String FIELD_SUMMARY = "summary";
@@ -101,7 +97,7 @@ public class FindingCodec {
     private static final String FIELD_READING = "reading";
     private static final String FIELD_REVIEWED_COMMIT_SHA = "reviewed_commit_sha";
     private static final String FIELD_EDIT_MARKER = "edit_marker";
-    private static final String FIELD_EVIDENCE = "evidence";
+    static final String FIELD_EVIDENCE = "evidence";
     private static final String FIELD_PROVIDER_REF = "provider_ref";
     private static final String FIELD_DISPOSITION_RATIONALE = "disposition_rationale";
     private static final String FIELD_TRANSMIT_OUTCOME = "transmit_outcome";
@@ -127,14 +123,14 @@ public class FindingCodec {
     private static final String FIELD_PRIVILEGES_REQUIRED = "privileges_required";
     private static final String FIELD_EVIDENCE_LEVEL = "evidence_level";
     private static final String FIELD_CAP_RULE = "cap_rule";
-    private static final String FIELD_REMEDIATION_CLASS = "remediation_class";
-    private static final String FIELD_ROUND = "round";
-    private static final String FIELD_COMMIT_SHA = "commit_sha";
-    private static final String FIELD_TARGET = "target";
-    private static final String FIELD_REF = "ref";
-    private static final String FIELD_CARRIED_AT = "carried_at";
-    private static final String FIELD_CLASS = "class";
-    private static final String FIELD_CLAIM_REFUTED = "claim_refuted";
+    static final String FIELD_REMEDIATION_CLASS = "remediation_class";
+    static final String FIELD_ROUND = "round";
+    static final String FIELD_COMMIT_SHA = "commit_sha";
+    static final String FIELD_TARGET = "target";
+    static final String FIELD_REF = "ref";
+    static final String FIELD_CARRIED_AT = "carried_at";
+    static final String FIELD_CLASS = "class";
+    static final String FIELD_CLAIM_REFUTED = "claim_refuted";
     private static final String FIELD_PR_NUMBER = "pr_number";
     private static final String FIELD_THREAD_ID = "thread_id";
     private static final String FIELD_COMMENT_ID = "comment_id";
@@ -184,10 +180,10 @@ public class FindingCodec {
             writeNullableString(generator, FIELD_DOMAIN, finding.domain());
             writeDisposition(generator, finding.disposition());
             writeNullableWire(generator, FIELD_SUPPRESS_REASON, finding.suppressReason(), SuppressReason::wireName);
-            writeIntroducedBy(generator, finding.introducedBy());
+            FindingNestedCodec.writeIntroducedBy(generator, finding.introducedBy());
             generator.writeStringField(FIELD_RESOLUTION, finding.resolution().wireName());
             writeNullableWire(generator, FIELD_SCOPE_CLASS, finding.scopeClass(), ScopeClass::wireName);
-            writeCarriedTo(generator, finding.carriedTo());
+            FindingNestedCodec.writeCarriedTo(generator, finding.carriedTo());
             writeNullableString(generator, FIELD_FILE_PATH, finding.filePath());
             writeNullableInteger(generator, FIELD_LINE, finding.line());
             generator.writeStringField(FIELD_SUMMARY, finding.summary());
@@ -198,7 +194,7 @@ public class FindingCodec {
             writeReading(generator, finding.reading());
             writeNullableString(generator, FIELD_REVIEWED_COMMIT_SHA, finding.reviewedCommitSha());
             writeNullableInstant(generator, FIELD_EDIT_MARKER, finding.editMarker());
-            writeEvidence(generator, finding.evidence());
+            FindingNestedCodec.writeEvidence(generator, finding.evidence());
             writeProviderRef(generator, finding.providerRef());
             writeNullableString(generator, FIELD_DISPOSITION_RATIONALE, finding.dispositionRationale());
             generator.writeStringField(FIELD_TRANSMIT_OUTCOME, finding.transmitOutcome().wireName());
@@ -239,121 +235,103 @@ public class FindingCodec {
 
     private static Finding readFinding(JsonParser parser) throws IOException {
         @Nullable Integer formatVersion = null;
-        @Nullable String findingId = null;
-        @Nullable FindingSourceKind source = null;
-        @Nullable String provider = null;
-        @Nullable CiFailure ciFailure = null;
-        @Nullable FindingPhase phase = null;
-        @Nullable String queueTaskId = null;
-        @Nullable String batchId = null;
-        @Nullable Screen screen = null;
-        @Nullable List<String> requirementRefs = null;
-        @Nullable Severity severity = null;
-        @Nullable Severity submittedSeverity = null;
-        @Nullable Security security = null;
-        @Nullable Boolean blocking = null;
-        @Nullable FindingStatus status = null;
-        @Nullable String ruleId = null;
-        @Nullable String domain = null;
-        @Nullable Disposition disposition = null;
-        @Nullable SuppressReason suppressReason = null;
-        @Nullable IntroducedBy introducedBy = null;
-        @Nullable Resolution resolution = null;
-        @Nullable ScopeClass scopeClass = null;
-        @Nullable CarriedTo carriedTo = null;
-        @Nullable String filePath = null;
-        @Nullable Integer line = null;
-        @Nullable String summary = null;
-        @Nullable String body = null;
-        @Nullable String author = null;
-        @Nullable String botKind = null;
-        @Nullable String raisedAtHead = null;
-        @Nullable Reading reading = null;
-        @Nullable String reviewedCommitSha = null;
-        @Nullable Instant editMarker = null;
-        @Nullable Evidence evidence = null;
-        @Nullable ProviderRef providerRef = null;
-        @Nullable String dispositionRationale = null;
         @Nullable TransmitOutcome transmitOutcome = null;
-        @Nullable TransmitReason transmitReason = null;
-        @Nullable String transmitDisposition = null;
-        @Nullable Instant respondedAt = null;
         @Nullable ResolveState resolveState = null;
-        @Nullable Instant createdAt = null;
-        @Nullable Instant updatedAt = null;
+        var builder = Finding.builder();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
-            switch (field) {
-                case FIELD_FORMAT_VERSION -> formatVersion = integer(parser, field);
-                case FIELD_FINDING_ID -> findingId = string(parser, field);
-                case FIELD_SOURCE -> source = wireValue(parser, field, FindingSourceKind::fromWireName);
-                case FIELD_PROVIDER -> provider = nullableString(parser, field).orElse(null);
-                case FIELD_CI_FAILURE -> ciFailure = nullable(parser, field, FindingCodec::readCiFailure);
-                case FIELD_PHASE -> phase = nullableWireValue(parser, field, FindingPhase::fromWireName);
-                case FIELD_QUEUE_TASK_ID -> queueTaskId = nullableString(parser, field).orElse(null);
-                case FIELD_BATCH_ID -> batchId = nullableString(parser, field).orElse(null);
-                case FIELD_SCREEN -> screen = nullable(parser, field, FindingCodec::readScreen);
-                case FIELD_REQUIREMENT_REFS -> requirementRefs = readRequirementRefs(parser, field);
-                case FIELD_SEVERITY -> severity = wireValue(parser, field, Severity::fromWireName);
-                case FIELD_SUBMITTED_SEVERITY -> submittedSeverity = nullableWireValue(parser, field,
-                        Severity::fromWireName);
-                case FIELD_SECURITY -> security = nullable(parser, field, FindingCodec::readSecurity);
-                case FIELD_BLOCKING -> blocking = bool(parser, field);
-                case FIELD_STATUS -> status = wireValue(parser, field, FindingStatus::fromWireName);
-                case FIELD_RULE_ID -> ruleId = nullableString(parser, field).orElse(null);
-                case FIELD_DOMAIN -> domain = nullableString(parser, field).orElse(null);
-                case FIELD_DISPOSITION -> disposition = nullableDisposition(parser, field);
-                case FIELD_SUPPRESS_REASON -> suppressReason = nullableWireValue(parser, field,
-                        SuppressReason::fromWireName);
-                case FIELD_INTRODUCED_BY -> introducedBy = nullable(parser, field, FindingCodec::readIntroducedBy);
-                case FIELD_RESOLUTION -> resolution = wireValue(parser, field, Resolution::fromWireName);
-                case FIELD_SCOPE_CLASS -> scopeClass = nullableWireValue(parser, field, ScopeClass::fromWireName);
-                case FIELD_CARRIED_TO -> carriedTo = nullable(parser, field, FindingCodec::readCarriedTo);
-                case FIELD_FILE_PATH -> filePath = nullableString(parser, field).orElse(null);
-                case FIELD_LINE -> line = nullableInteger(parser, field).orElse(null);
-                case FIELD_SUMMARY -> summary = string(parser, field);
-                case FIELD_BODY -> body = nullableString(parser, field).orElse(null);
-                case FIELD_AUTHOR -> author = nullableString(parser, field).orElse(null);
-                case FIELD_BOT_KIND -> botKind = nullableString(parser, field).orElse(null);
-                case FIELD_RAISED_AT_HEAD -> raisedAtHead = nullableString(parser, field).orElse(null);
-                case FIELD_READING -> reading = nullableReading(parser, field);
-                case FIELD_REVIEWED_COMMIT_SHA -> reviewedCommitSha = nullableString(parser, field).orElse(null);
-                case FIELD_EDIT_MARKER -> editMarker = nullableInstant(parser, field).orElse(null);
-                case FIELD_EVIDENCE -> evidence = nullable(parser, field, FindingCodec::readEvidence);
-                case FIELD_PROVIDER_REF -> providerRef = nullable(parser, field, FindingCodec::readProviderRef);
-                case FIELD_DISPOSITION_RATIONALE -> dispositionRationale = nullableString(parser, field).orElse(null);
-                case FIELD_TRANSMIT_OUTCOME -> transmitOutcome = wireValue(parser, field, TransmitOutcome::fromWireName);
-                case FIELD_TRANSMIT_REASON -> transmitReason = nullableWireValue(parser, field,
-                        TransmitReason::fromWireName);
-                case FIELD_TRANSMIT_DISPOSITION -> transmitDisposition = nullableString(parser, field).orElse(null);
-                case FIELD_RESPONDED_AT -> respondedAt = nullableInstant(parser, field).orElse(null);
-                case FIELD_RESOLVE_STATE -> resolveState = wireValue(parser, field, ResolveState::fromWireName);
-                case FIELD_CREATED_AT -> createdAt = instant(parser, field);
-                case FIELD_UPDATED_AT -> updatedAt = nullableInstant(parser, field).orElse(null);
-                default -> throw undeclared(field);
+            if (FIELD_FORMAT_VERSION.equals(field)) {
+                formatVersion = integer(parser, field);
+            } else if (FIELD_TRANSMIT_OUTCOME.equals(field)) {
+                transmitOutcome = wireValue(parser, field, TransmitOutcome::fromWireName);
+            } else if (FIELD_RESOLVE_STATE.equals(field)) {
+                resolveState = wireValue(parser, field, ResolveState::fromWireName);
+            } else if (!readScalarField(builder, parser, field) && !readOtherField(builder, parser, field)) {
+
+                throw undeclared(field);
             }
         }
         requireFields(seen, "finding record", REQUIRED.toArray(String[]::new));
         if (formatVersion != Finding.FORMAT_VERSION) {
             throw refused("'format_version' must be %d, not %s".formatted(Finding.FORMAT_VERSION, formatVersion));
         }
-        if (transmitOutcome == null) {
-            transmitOutcome = TransmitOutcome.PENDING;
-        }
-        if (resolveState == null) {
-            resolveState = ResolveState.NOT_APPLICABLE;
-        }
+        builder.formatVersion(formatVersion)
+                .transmitOutcome(transmitOutcome == null ? TransmitOutcome.PENDING : transmitOutcome)
+                .resolveState(resolveState == null ? ResolveState.NOT_APPLICABLE : resolveState);
         try {
-            return new Finding(formatVersion, findingId, source, provider, ciFailure, phase, queueTaskId, batchId,
-                    screen, requirementRefs, severity, submittedSeverity, security, blocking, status, ruleId, domain,
-                    disposition, suppressReason, introducedBy, resolution, scopeClass, carriedTo, filePath, line, summary,
-                    body, author, botKind, raisedAtHead, reading, reviewedCommitSha, editMarker, evidence, providerRef,
-                    dispositionRationale, transmitOutcome, transmitReason, transmitDisposition, respondedAt,
-                    resolveState, createdAt, updatedAt);
+            return builder.build();
         } catch (IllegalArgumentException | NullPointerException e) {
             throw refused("the finding record breaks a rule: " + e.getMessage(), e);
         }
+    }
+
+    private static boolean readScalarField(Object target, JsonParser parser, String field) throws IOException {
+        var builder = (Finding.FindingBuilder) target;
+        switch (field) {
+            case FIELD_FINDING_ID -> builder.findingId(string(parser, field));
+            case FIELD_SOURCE -> builder.source(wireValue(parser, field, FindingSourceKind::fromWireName));
+            case FIELD_PROVIDER -> builder.provider(nullableString(parser, field).orElse(null));
+            case FIELD_PHASE -> builder.phase(nullableWireValue(parser, field, FindingPhase::fromWireName));
+            case FIELD_QUEUE_TASK_ID -> builder.queueTaskId(nullableString(parser, field).orElse(null));
+            case FIELD_BATCH_ID -> builder.batchId(nullableString(parser, field).orElse(null));
+            case FIELD_SEVERITY -> builder.severity(wireValue(parser, field, Severity::fromWireName));
+            case FIELD_SUBMITTED_SEVERITY -> builder.submittedSeverity(
+                    nullableWireValue(parser, field, Severity::fromWireName));
+            case FIELD_BLOCKING -> builder.blocking(bool(parser, field));
+            case FIELD_STATUS -> builder.status(wireValue(parser, field, FindingStatus::fromWireName));
+            case FIELD_RULE_ID -> builder.ruleId(nullableString(parser, field).orElse(null));
+            case FIELD_DOMAIN -> builder.domain(nullableString(parser, field).orElse(null));
+            case FIELD_DISPOSITION -> builder.disposition(nullableDisposition(parser, field));
+            case FIELD_SUPPRESS_REASON -> builder.suppressReason(
+                    nullableWireValue(parser, field, SuppressReason::fromWireName));
+            case FIELD_RESOLUTION -> builder.resolution(wireValue(parser, field, Resolution::fromWireName));
+            case FIELD_SCOPE_CLASS -> builder.scopeClass(
+                    nullableWireValue(parser, field, ScopeClass::fromWireName));
+            case FIELD_FILE_PATH -> builder.filePath(nullableString(parser, field).orElse(null));
+            case FIELD_LINE -> builder.line(nullableInteger(parser, field).orElse(null));
+            case FIELD_SUMMARY -> builder.summary(string(parser, field));
+            case FIELD_BODY -> builder.body(nullableString(parser, field).orElse(null));
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean readOtherField(Object target, JsonParser parser, String field) throws IOException {
+        var builder = (Finding.FindingBuilder) target;
+        switch (field) {
+            case FIELD_AUTHOR -> builder.author(nullableString(parser, field).orElse(null));
+            case FIELD_BOT_KIND -> builder.botKind(nullableString(parser, field).orElse(null));
+            case FIELD_RAISED_AT_HEAD -> builder.raisedAtHead(nullableString(parser, field).orElse(null));
+            case FIELD_READING -> builder.reading(nullableReading(parser, field));
+            case FIELD_REVIEWED_COMMIT_SHA -> builder.reviewedCommitSha(
+                    nullableString(parser, field).orElse(null));
+            case FIELD_EDIT_MARKER -> builder.editMarker(nullableInstant(parser, field).orElse(null));
+            case FIELD_REQUIREMENT_REFS -> builder.requirementRefs(
+                    readRequirementRefs(parser, field).orElse(null));
+            case FIELD_CI_FAILURE -> builder.ciFailure(nullable(parser, field, FindingCodec::readCiFailure));
+            case FIELD_SCREEN -> builder.screen(nullable(parser, field, FindingCodec::readScreen));
+            case FIELD_SECURITY -> builder.security(nullable(parser, field, FindingCodec::readSecurity));
+            case FIELD_INTRODUCED_BY -> builder.introducedBy(FindingNestedCodec.readIntroducedBy(parser, field));
+            case FIELD_CARRIED_TO -> builder.carriedTo(FindingNestedCodec.readCarriedTo(parser, field));
+            case FIELD_EVIDENCE -> builder.evidence(FindingNestedCodec.readEvidence(parser, field));
+            case FIELD_PROVIDER_REF -> builder.providerRef(nullable(parser, field, FindingCodec::readProviderRef));
+            case FIELD_DISPOSITION_RATIONALE -> builder.dispositionRationale(
+                    nullableString(parser, field).orElse(null));
+            case FIELD_TRANSMIT_REASON -> builder.transmitReason(
+                    nullableWireValue(parser, field, TransmitReason::fromWireName));
+            case FIELD_TRANSMIT_DISPOSITION -> builder.transmitDisposition(
+                    nullableString(parser, field).orElse(null));
+            case FIELD_RESPONDED_AT -> builder.respondedAt(nullableInstant(parser, field).orElse(null));
+            case FIELD_CREATED_AT -> builder.createdAt(instant(parser, field));
+            case FIELD_UPDATED_AT -> builder.updatedAt(nullableInstant(parser, field).orElse(null));
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static CiFailure readCiFailure(JsonParser parser, String name) throws IOException {
@@ -401,12 +379,12 @@ public class FindingCodec {
         requireArray(parser, name);
         var spans = new ArrayList<Screen.Span>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
-            spans.add(readSpan(parser, name));
+            spans.add(readSpan(parser));
         }
         return spans;
     }
 
-    private static Screen.Span readSpan(JsonParser parser, String name) throws IOException {
+    private static Screen.Span readSpan(JsonParser parser) throws IOException {
         requireObject(parser, "span");
         @Nullable Integer start = null;
         @Nullable Integer end = null;
@@ -425,16 +403,16 @@ public class FindingCodec {
         return new Screen.Span(start, end, reason);
     }
 
-    private static List<String> readRequirementRefs(JsonParser parser, String field) throws IOException {
+    private static Optional<List<String>> readRequirementRefs(JsonParser parser, String field) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         requireArray(parser, field);
         var refs = new ArrayList<String>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             refs.add(string(parser, field));
         }
-        return refs;
+        return Optional.of(refs);
     }
 
     private static Security readSecurity(JsonParser parser, String name) throws IOException {
@@ -489,7 +467,7 @@ public class FindingCodec {
         var name = string(parser, field);
         try {
             return Disposition.valueOf(name);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             throw refused("'%s' has the undeclared value '%s'".formatted(field, name));
         }
     }
@@ -502,64 +480,6 @@ public class FindingCodec {
         var value = integer(parser, field);
         return Reading.fromValue(value).orElseThrow(
                 () -> refused("'%s' has the undeclared value %d".formatted(field, value)));
-    }
-
-    private static IntroducedBy readIntroducedBy(JsonParser parser, String name) throws IOException {
-        requireObject(parser, name);
-        @Nullable RemediationClass remediationClass = null;
-        @Nullable Integer round = null;
-        @Nullable String commitSha = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = nextField(parser, seen);
-            switch (field) {
-                case FIELD_REMEDIATION_CLASS -> remediationClass = wireValue(parser, field,
-                        RemediationClass::fromWireName);
-                case FIELD_ROUND -> round = integer(parser, field);
-                case FIELD_COMMIT_SHA -> commitSha = string(parser, field);
-                default -> throw undeclared(field);
-            }
-        }
-        requireFields(seen, name, FIELD_REMEDIATION_CLASS, FIELD_ROUND, FIELD_COMMIT_SHA);
-        return new IntroducedBy(remediationClass, round, commitSha);
-    }
-
-    private static CarriedTo readCarriedTo(JsonParser parser, String name) throws IOException {
-        requireObject(parser, name);
-        CarriedTo.Target target = null;
-        @Nullable String ref = null;
-        @Nullable Instant carriedAt = null;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = nextField(parser, seen);
-            switch (field) {
-                case FIELD_TARGET -> target = wireValue(parser, field, CarriedTo.Target::fromWireName);
-                case FIELD_REF -> ref = string(parser, field);
-                case FIELD_CARRIED_AT -> carriedAt = instant(parser, field);
-                default -> throw undeclared(field);
-            }
-        }
-        requireFields(seen, name, FIELD_TARGET, FIELD_REF, FIELD_CARRIED_AT);
-        return new CarriedTo(target, ref, carriedAt);
-    }
-
-    private static Evidence readEvidence(JsonParser parser, String name) throws IOException {
-        requireObject(parser, name);
-        Evidence.EvidenceClass evidenceClass = null;
-        @Nullable String ref = null;
-        var claimRefuted = false;
-        var seen = new HashSet<String>();
-        while (parser.nextToken() == JsonToken.FIELD_NAME) {
-            var field = nextField(parser, seen);
-            switch (field) {
-                case FIELD_CLASS -> evidenceClass = wireValue(parser, field, Evidence.EvidenceClass::fromWireName);
-                case FIELD_REF -> ref = nullableString(parser, field).orElse(null);
-                case FIELD_CLAIM_REFUTED -> claimRefuted = bool(parser, field);
-                default -> throw undeclared(field);
-            }
-        }
-        requireFields(seen, name, FIELD_CLASS);
-        return new Evidence(evidenceClass, ref, claimRefuted);
     }
 
     private static ProviderRef readProviderRef(JsonParser parser, String name) throws IOException {
@@ -655,49 +575,12 @@ public class FindingCodec {
         }
     }
 
-    private static void writeIntroducedBy(JsonGenerator generator, @Nullable IntroducedBy introducedBy)
-            throws IOException {
-        if (introducedBy == null) {
-            generator.writeNullField(FIELD_INTRODUCED_BY);
-            return;
-        }
-        generator.writeObjectFieldStart(FIELD_INTRODUCED_BY);
-        generator.writeStringField(FIELD_REMEDIATION_CLASS, introducedBy.remediationClass().wireName());
-        generator.writeNumberField(FIELD_ROUND, introducedBy.round());
-        generator.writeStringField(FIELD_COMMIT_SHA, introducedBy.commitSha());
-        generator.writeEndObject();
-    }
-
-    private static void writeCarriedTo(JsonGenerator generator, @Nullable CarriedTo carriedTo) throws IOException {
-        if (carriedTo == null) {
-            generator.writeNullField(FIELD_CARRIED_TO);
-            return;
-        }
-        generator.writeObjectFieldStart(FIELD_CARRIED_TO);
-        generator.writeStringField(FIELD_TARGET, carriedTo.target().wireName());
-        generator.writeStringField(FIELD_REF, carriedTo.ref());
-        writeInstant(generator, FIELD_CARRIED_AT, carriedTo.carriedAt());
-        generator.writeEndObject();
-    }
-
     private static void writeReading(JsonGenerator generator, @Nullable Reading reading) throws IOException {
         if (reading == null) {
             generator.writeNullField(FIELD_READING);
         } else {
             generator.writeNumberField(FIELD_READING, reading.value());
         }
-    }
-
-    private static void writeEvidence(JsonGenerator generator, @Nullable Evidence evidence) throws IOException {
-        if (evidence == null) {
-            generator.writeNullField(FIELD_EVIDENCE);
-            return;
-        }
-        generator.writeObjectFieldStart(FIELD_EVIDENCE);
-        generator.writeStringField(FIELD_CLASS, evidence.evidenceClass().wireName());
-        writeNullableString(generator, FIELD_REF, evidence.ref());
-        generator.writeBooleanField(FIELD_CLAIM_REFUTED, evidence.claimRefuted());
-        generator.writeEndObject();
     }
 
     private static void writeProviderRef(JsonGenerator generator, @Nullable ProviderRef ref) throws IOException {
@@ -714,7 +597,7 @@ public class FindingCodec {
         generator.writeEndObject();
     }
 
-    private static void writeNullableString(JsonGenerator generator, String field, @Nullable String value)
+    static void writeNullableString(JsonGenerator generator, String field, @Nullable String value)
             throws IOException {
         if (value == null) {
             generator.writeNullField(field);
@@ -750,7 +633,7 @@ public class FindingCodec {
         }
     }
 
-    private static void writeInstant(JsonGenerator generator, String field, Instant value) throws IOException {
+    static void writeInstant(JsonGenerator generator, String field, Instant value) throws IOException {
         generator.writeStringField(field, writtenInstant(field, value));
     }
 
@@ -762,7 +645,7 @@ public class FindingCodec {
         return text;
     }
 
-    private static void requireObject(JsonParser parser, String name) {
+    static void requireObject(JsonParser parser, String name) {
         if (parser.currentToken() != JsonToken.START_OBJECT) {
             throw refused("'%s' must be an object".formatted(name));
         }
@@ -774,7 +657,7 @@ public class FindingCodec {
         }
     }
 
-    private static void requireFields(Set<String> seen, String object, String... required) {
+    static void requireFields(Set<String> seen, String object, String... required) {
         for (var field : required) {
             if (!seen.contains(field)) {
                 throw refused("member '%s' of the %s is missing".formatted(field, object));
@@ -782,7 +665,7 @@ public class FindingCodec {
         }
     }
 
-    private static String nextField(JsonParser parser, Set<String> seen) throws IOException {
+    static String nextField(JsonParser parser, Set<String> seen) throws IOException {
         var field = parser.currentName();
         if (!seen.add(field)) {
             throw refused("member '%s' twice".formatted(field));
@@ -791,18 +674,18 @@ public class FindingCodec {
         return field;
     }
 
-    private static String string(JsonParser parser, String field) throws IOException {
+    static String string(JsonParser parser, String field) throws IOException {
         if (parser.currentToken() != JsonToken.VALUE_STRING) {
             throw refused("'%s' must be a string".formatted(field));
         }
         return parser.getText();
     }
 
-    private static Optional<String> nullableString(JsonParser parser, String field) throws IOException {
+    static Optional<String> nullableString(JsonParser parser, String field) throws IOException {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty() : Optional.of(string(parser, field));
     }
 
-    private static Integer integer(JsonParser parser, String field) throws IOException {
+    static Integer integer(JsonParser parser, String field) throws IOException {
         if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT) {
             throw refused("'%s' must be an integer".formatted(field));
         }
@@ -817,7 +700,7 @@ public class FindingCodec {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty() : Optional.of(integer(parser, field));
     }
 
-    private static Boolean bool(JsonParser parser, String field) {
+    static Boolean bool(JsonParser parser, String field) {
         var token = parser.currentToken();
         if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
             throw refused("'%s' must be a boolean".formatted(field));
@@ -825,7 +708,7 @@ public class FindingCodec {
         return token == JsonToken.VALUE_TRUE;
     }
 
-    private static <E> E wireValue(JsonParser parser, String field, Function<String, Optional<E>> lookup)
+    static <E> E wireValue(JsonParser parser, String field, Function<String, Optional<E>> lookup)
             throws IOException {
         var wireName = string(parser, field);
         return lookup.apply(wireName)
@@ -849,7 +732,7 @@ public class FindingCodec {
         return reader.read(parser, name);
     }
 
-    private static Instant instant(JsonParser parser, String field) throws IOException {
+    static Instant instant(JsonParser parser, String field) throws IOException {
         var text = string(parser, field);
         if (!DATE_TIME.matcher(text).matches()) {
             throw refused("'%s' is not in the schema's date-time shape: %s".formatted(field, text));
@@ -865,7 +748,7 @@ public class FindingCodec {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty() : Optional.of(instant(parser, field));
     }
 
-    private static IllegalArgumentException undeclared(String field) {
+    static IllegalArgumentException undeclared(String field) {
         return refused("undeclared member '%s'".formatted(field));
     }
 

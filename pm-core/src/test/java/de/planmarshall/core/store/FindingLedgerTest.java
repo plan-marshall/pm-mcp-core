@@ -96,7 +96,7 @@ class FindingLedgerTest {
 
     @Test
     @DisplayName("an appended record is the current record with the new updated_at and the sidecar covers the ledger")
-    void appendStampsUpdatedAtAndReadsCurrent() throws Exception {
+    void appendStampsUpdatedAtAndReadsCurrent() {
         var finding = CoreGenerators.findings().next().toBuilder().updatedAt(null).build();
 
         var written = append(finding, at(1));
@@ -131,7 +131,7 @@ class FindingLedgerTest {
 
     @Test
     @DisplayName("an unreadable last line falls back to the previous readable record")
-    void unreadableLastLineFallsBack() throws Exception {
+    void unreadableLastLineFallsBack() {
         var finding = CoreGenerators.findings().next();
         var first = append(finding, at(1));
         var second = append(finding.toBuilder().status(FindingStatus.RESOLVED).build(), at(2));

@@ -130,7 +130,7 @@ public class ReviewBotWindowCodec {
         }
         generator.writeObjectFieldStart(FIELD_PROCESSED_REFUSALS);
         var processed = window.processedRefusals().entrySet().stream()
-                .sorted(Comparator.comparing(entry -> entry.getKey()));
+                .sorted(Comparator.comparing(Map.Entry<String, ResetDecision>::getKey));
         for (var entry : (Iterable<Map.Entry<String, ResetDecision>>) processed::iterator) {
             generator.writeFieldName(entry.getKey());
             generator.writeStartObject();

@@ -44,7 +44,7 @@ public class DispositionSeam {
     private static final Pattern JOB_ID = Pattern.compile("^[bcglpv]-[0-9a-f]{16}$");
 
     /** The file:line reference grammar of a suppression evidence ref. */
-    private static final Pattern FILE_LINE = Pattern.compile("^[^\\s]+:[1-9][0-9]*$");
+    private static final Pattern FILE_LINE = Pattern.compile("^[^\\s]+:[1-9]\\d*$");
 
     /** The URL reference grammar of a suppression evidence ref. */
     private static final Pattern URL = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*://[^\\s]+$");

@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The located-finding grounding check at filing (Store Schemas § Located Finding Grounding): a finding a model files
@@ -93,7 +94,7 @@ public class FindingGrounding {
         return new Accepted();
     }
 
-    private static Optional<String> checkLocation(Finding finding, String path, Integer line, String member,
+    private static Optional<String> checkLocation(Finding finding, String path, @Nullable Integer line, String member,
             CommitFileReader reader) {
         var sha = finding.raisedAtHead();
         var content = reader.readAtCommit(Objects.requireNonNull(sha, "raised_at_head"), path);

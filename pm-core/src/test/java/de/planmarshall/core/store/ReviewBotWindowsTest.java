@@ -44,6 +44,8 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * {@code auto_on_push} rule.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Review-bot windows")
 class ReviewBotWindowsTest {
 
@@ -56,7 +58,7 @@ class ReviewBotWindowsTest {
         return new BotRules(TriggerSemantics.COMMENT_TRIGGER, interval, ceiling);
     }
 
-    private static Window window(BotRules rules, Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts) {
+    private static Window window(Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts) {
         return Window.builder().owner("plan-a").claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
                 .answersTriggerId("trigger-1").processedRefusals(Map.of()).build();
     }
@@ -111,7 +113,7 @@ class ReviewBotWindowsTest {
     @DisplayName("a trigger is refused inside a closed window and allowed at reset_at")
     void triggerRefusedInsideWindowAndAllowedAtReset() {
         var resetAt = CLAIMED.plusSeconds(90);
-        var window = window(COMMENT_NO_INTERVAL, CLAIMED, resetAt, Map.of());
+        var window = window(CLAIMED, resetAt, Map.of());
 
         var refused = assertInstanceOf(Refused.class,
                 ReviewBotWindows.decideTrigger(window, ATTEMPT, COMMENT_NO_INTERVAL, CLAIMED.plusSeconds(30)),
@@ -131,7 +133,7 @@ class ReviewBotWindowsTest {
     @DisplayName("the attempt ceiling stops triggers per pull request and keeps other pull requests separate")
     void attemptCeilingPerPullRequest() {
         var limited = rules(null, 2);
-        var window = window(limited, CLAIMED, CLAIMED, Map.of(ATTEMPT, 2));
+        var window = window(CLAIMED, CLAIMED, Map.of(ATTEMPT, 2));
         var otherPr = new AttemptKey("plan-marshall/pm-mcp-core", 52, "coderabbit");
 
         var unproven = assertInstanceOf(Unproven.class,
@@ -155,7 +157,7 @@ class ReviewBotWindowsTest {
         var rules = new BotRules(TriggerSemantics.AUTO_ON_PUSH, 600L, null);
 
         var decision = assertInstanceOf(NeverTriggered.class,
-                ReviewBotWindows.decideTrigger(window(rules, CLAIMED, CLAIMED.plusSeconds(60), Map.of()), ATTEMPT,
+                ReviewBotWindows.decideTrigger(window(CLAIMED, CLAIMED.plusSeconds(60), Map.of()), ATTEMPT,
                         rules, CLAIMED),
                 "auto_on_push is never triggered");
 

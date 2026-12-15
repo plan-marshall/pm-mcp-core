@@ -56,6 +56,8 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * strict codec.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Review-bot window store")
 class ReviewBotWindowStoreTest {
 

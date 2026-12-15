@@ -57,8 +57,12 @@ public class ReviewBotWindows {
     /** The reason of a bot that reached its attempt ceiling; the bot resolves unproven. */
     public static final String UNPROVEN = "unproven";
 
+    private static final String WIRE_AUTO_ON_PUSH = "auto_on_push";
+
     /** The reason of a bot registered {@code auto_on_push}: it is never triggered. */
-    public static final String AUTO_ON_PUSH = "auto_on_push";
+    public static final String AUTO_ON_PUSH = WIRE_AUTO_ON_PUSH;
+
+    private static final String RESET_AT = "resetAt";
 
     private static final Pattern BOT_KIND = Pattern.compile("^[a-z0-9][a-z0-9-]{0,31}$");
     private static final Pattern ORG = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
@@ -70,7 +74,7 @@ public class ReviewBotWindows {
         /** The server posts the trigger token as the operator via the App. */
         COMMENT_TRIGGER("comment_trigger"),
         /** The bot reviews every push on its own; the server never posts a trigger for it. */
-        AUTO_ON_PUSH("auto_on_push");
+        AUTO_ON_PUSH(WIRE_AUTO_ON_PUSH);
 
         private final String wireName;
 
@@ -156,7 +160,7 @@ public class ReviewBotWindows {
          * @param wireName a key of the store
          * @return the key; empty when the string is not {@code <org>/<bot_kind>}
          */
-        public static Optional<WindowKey> parse(String wireName) {
+        public static Optional<WindowKey> parse(@Nullable String wireName) {
             if (wireName == null) {
                 return Optional.empty();
             }
@@ -205,7 +209,7 @@ public class ReviewBotWindows {
          * @param wireName a key of the store
          * @return the key; empty when the string is not {@code <repository>#<pr_number>#<bot_kind>}
          */
-        public static Optional<AttemptKey> parse(String wireName) {
+        public static Optional<AttemptKey> parse(@Nullable String wireName) {
             if (wireName == null) {
                 return Optional.empty();
             }
@@ -215,7 +219,7 @@ public class ReviewBotWindows {
             }
             try {
                 return Optional.of(new AttemptKey(parts[0], Integer.parseInt(parts[1]), parts[2]));
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException _) {
                 return Optional.empty();
             }
         }
@@ -248,7 +252,7 @@ public class ReviewBotWindows {
          * @return a detected and parsed ETA
          */
         public static Eta parsed(Instant resetAt) {
-            return new Eta(true, Objects.requireNonNull(resetAt, "resetAt"));
+            return new Eta(true, Objects.requireNonNull(resetAt, RESET_AT));
         }
 
         /** @return an ETA was detected but could not be parsed */
@@ -287,7 +291,7 @@ public class ReviewBotWindows {
                 throw new IllegalArgumentException("owner must not be blank");
             }
             Objects.requireNonNull(claimedAt, "claimedAt");
-            Objects.requireNonNull(resetAt, "resetAt");
+            Objects.requireNonNull(resetAt, RESET_AT);
             attempts = Map.copyOf(Objects.requireNonNull(attempts, "attempts"));
             processedRefusals = Map.copyOf(Objects.requireNonNull(processedRefusals, "processedRefusals"));
             if (answersTriggerId != null && answersTriggerId.isBlank()) {
@@ -318,7 +322,7 @@ public class ReviewBotWindows {
          * @throws NullPointerException if the reset instant is {@code null}
          */
         public ResetDecision {
-            Objects.requireNonNull(resetAt, "resetAt");
+            Objects.requireNonNull(resetAt, RESET_AT);
             if (marker != null && !ETA_UNPARSED.equals(marker)) {
                 throw new IllegalArgumentException("marker must be eta_unparsed or null: " + marker);
             }
@@ -429,7 +433,7 @@ public class ReviewBotWindows {
      */
     public static long remainingSeconds(Instant now, Instant resetAt) {
         Objects.requireNonNull(now, "now");
-        Objects.requireNonNull(resetAt, "resetAt");
+        Objects.requireNonNull(resetAt, RESET_AT);
         var millis = Duration.between(now, resetAt).toMillis();
         return millis <= 0 ? 0 : (millis + 999) / 1000;
     }

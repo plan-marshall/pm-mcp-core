@@ -90,9 +90,9 @@ public final class FindingLedger {
     public Finding append(ScopeTransaction transaction, Finding finding, Instant updatedAt) {
         Objects.requireNonNull(finding, "finding");
         Objects.requireNonNull(updatedAt, "updatedAt");
-        var record = finding.toBuilder().updatedAt(updatedAt).build();
-        appendDocument(transaction, FindingCodec.write(record));
-        return record;
+        var updatedRecord = finding.toBuilder().updatedAt(updatedAt).build();
+        appendDocument(transaction, FindingCodec.write(updatedRecord));
+        return updatedRecord;
     }
 
     /**

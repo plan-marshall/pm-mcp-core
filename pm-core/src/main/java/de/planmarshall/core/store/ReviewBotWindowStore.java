@@ -187,13 +187,13 @@ public final class ReviewBotWindowStore {
                 }
                 return decision;
             }
-            if (decision instanceof ReviewBotWindows.Allowed allowed) {
+            if (decision instanceof ReviewBotWindows.Allowed(int attempt)) {
                 var waitedFrom = window == null ? null : window.waitStartedAt();
                 var slice = waitedFrom == null ? Optional.<PauseSlices.WaitSlice>empty()
                         : Optional.of(ReviewBotWindows.waitSlice(waitedFrom, now));
                 var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
                         : window.attempts());
-                attempts.put(attemptKey, allowed.attempt());
+                attempts.put(attemptKey, attempt);
                 var updated = window == null
                         ? new Window(owner, now, now, attempts, null, null, Map.of())
                         : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,

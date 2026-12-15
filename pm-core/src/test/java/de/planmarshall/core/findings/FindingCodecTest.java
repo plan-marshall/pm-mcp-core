@@ -44,6 +44,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * and the member list is the schema's properties in schema order.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
 @DisplayName("Finding codec")
 class FindingCodecTest {
 
@@ -116,7 +118,7 @@ class FindingCodecTest {
 
     @Test
     @DisplayName("a written document is valid and writes every member in schema order")
-    void writtenDocumentValidatesAndKeepsOrder() throws Exception {
+    void writtenDocumentValidatesAndKeepsOrder() {
         var finding = CoreGenerators.findings().next();
         var document = new String(FindingCodec.write(finding), UTF_8);
 
