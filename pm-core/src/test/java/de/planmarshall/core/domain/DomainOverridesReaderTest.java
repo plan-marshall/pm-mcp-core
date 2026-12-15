@@ -202,6 +202,67 @@ class DomainOverridesReaderTest {
     }
 
     @Nested
+    @DisplayName("bounded read")
+    class BoundedRead {
+
+        @Test
+        @DisplayName("requests at most the bound plus one byte from the stream")
+        void requestsAtMostBoundPlusOneByte() {
+            var stream = new GuardedInputStream(DescriptorReader.MAX_BYTES + 2);
+
+            var refusal = assertThrows(Refusal.class, () -> DomainOverridesReader.readBounded(stream),
+                    "An oversized stream is refused");
+
+            assertAll("The bounded read",
+                    () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "The oversized stream is unreadable"),
+                    () -> assertTrue(refusal.detail().contains("override file"),
+                            "The refusal names the override file"));
+        }
+
+        /**
+         * A stream that fails the test when more than {@code MAX_BYTES + 1} bytes are requested of it, so the bound
+         * is pinned on the read request and not only on the array length check after a full read.
+         */
+        private static final class GuardedInputStream extends java.io.InputStream {
+
+            private static final int LIMIT = DescriptorReader.MAX_BYTES + 1;
+
+            private final int total;
+            private int position;
+            private int requested;
+
+            private GuardedInputStream(int total) {
+                this.total = total;
+            }
+
+            @Override
+            public int read() {
+                if (++requested > LIMIT) {
+                    throw new AssertionError("more than bound plus one byte was requested");
+                }
+                return position < total ? 'a' : -1;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) {
+                requested += length;
+                if (requested > LIMIT) {
+                    throw new AssertionError("more than bound plus one byte was requested");
+                }
+                if (position >= total) {
+                    return -1;
+                }
+                var count = Math.min(length, total - position);
+                for (int index = 0; index < count; index++) {
+                    buffer[offset + index] = 'a';
+                }
+                position += count;
+                return count;
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("refuses")
     class Refuses {
 

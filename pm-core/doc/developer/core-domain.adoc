@@ -15,7 +15,9 @@ link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#build
 |Decisions |link:../adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
-link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]
+link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005],
+link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]
 |===
 
 == Purpose
@@ -234,16 +236,23 @@ single-domain answer.
 set — in domain-id order, so the union is ordered like a pure detection — and keep a `recorded` row beside their legs; a
 recorded domain lifts the `floor_only` mark, because the set no longer rests on the floor alone.
 `DomainNarrowing.narrow(detected, detector, deliverablePaths)` is the one
-narrowing of Phase 3: it removes a domain the deliverables' own detection does not offer where the detection offered it
-without evidence, or as a member of an over-provisioned set — the zero-match offer of every offerable domain and the
-union of the tied top candidates. A recorded domain, the floor and a domain with evidence outside an over-provisioned set
-always survive; the result's provenance is the deliverables' detection beside the recorded rows, and it carries
-`over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables' footprint
-that matches nothing leaves the set marked, never looking like a selection.
+narrowing of Phase 3: it removes a domain the deliverables do not need where the detection offered it without evidence,
+or as a member of an over-provisioned set — the zero-match offer of every offerable domain and the union of the tied
+top candidates. A domain is kept when it is the always-on floor or recorded, when the deliverables' own detection
+offers it, when at least one deliverable path matches its detection globs whether or not the detector offers it at the
+top score (a domain with at least one deliverable path that matches it is a domain a deliverable needs; the
+specification is silent on a domain below the top score), or when the detection carried evidence for it and was not
+over-provisioned. The provenance rows of a retained domain are the deliverable evidence of that domain beside the
+plan's recorded rows. The result carries `over_provisioned_resolve` exactly where the deliverables' footprint supports
+no selection — so a deliverables' footprint that matches nothing leaves the set marked, never looking like a selection.
 
 `DomainOverridesReader.read(projectRoot, catalogue)` reads `.marshall/config/domains.json` through the package's bounded
 tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),
-`always_on`, `file_globs` and `disabled_profiles`, per domain id. An absent file is `DomainOverrides.none()`; a malformed
+`always_on`, `file_globs` and `disabled_profiles`, per domain id. The detector applies the disabled flag (a disabled
+domain, and a domain any link of whose additive chain is disabled, is never offered), the `always_on` floor overriding
+the descriptor's flag, and the replacement `file_globs` overriding the descriptor's `provides_file_globs`;
+`isEnabled` is the setup state machine's forced activation and `disabled_profiles` the profile resolution's. An absent
+file is `DomainOverrides.none()`; a malformed
 document, another format version, a member outside the schema, a detection glob that parses to nothing and a domain id no
 catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason — never read as "no overrides". The file
 is bounded before it is read: a document above 64 KiB is refused as oversized, an entry that is no regular file is
@@ -337,7 +346,9 @@ the package.
   controls, the narrative leg beside the glob leg, and the refused narrative inputs.
 * `DomainNarrowingTest` — the tie's union of the tied top candidates with the over-provisioning reason beside a single
   top candidate without it, the widen-only union with its `recorded` rows, and the narrowing that removes an unneeded
-  over-provisioned domain while keeping the recorded domain and the floor.
+  over-provisioned domain while keeping the recorded domain, the floor, a domain below the top score that the
+  deliverables' paths match with its deliverable-evidence row, and a domain with evidence outside the deliverables
+  when the detection is not over-provisioned, each beside its matched control.
 * `BuildSystemEdgeResolversTest` — the Maven, Gradle, npm and pyproject resolvers over their ported fixtures and expected
   edges, the absent and non-ran discovery-output reasons, the ambiguous-identity notes, the shared-edge provenance through
   `DerivationMerge`, and the import-and-string fixture that yields no edge from any of the four.

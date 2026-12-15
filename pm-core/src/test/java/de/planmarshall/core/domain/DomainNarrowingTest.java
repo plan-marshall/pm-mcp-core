@@ -268,6 +268,64 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("keeps a domain the mixed deliverable paths match below the top score")
+        void keepsDomainWithDeliverableEvidenceBelowTopScore() {
+            var detector = detector(twoDomains());
+            var detected = detector.detect(List.of(), List.of());
+            var deliverablePaths = new java.util.ArrayList<String>();
+            for (int index = 0; index < 10; index++) {
+                deliverablePaths.add("src/main/java/A" + index + ".py");
+            }
+            for (int index = 0; index < 2; index++) {
+                deliverablePaths.add("doc/guide" + index + ".adoc");
+            }
+            var narrowed = DomainNarrowing.narrow(detected, detector, deliverablePaths);
+
+            assertAll("The mixed deliverable paths",
+                    () -> assertTrue(detected.overProvisioned(), "The detection is over-provisioned"),
+                    () -> assertEquals(List.of(DOCUMENTATION, PYTHON), narrowed.domains(),
+                            "Both domains with deliverable evidence survive"),
+                    () -> assertEquals(List.of(new DomainMatch(PYTHON, Source.GLOB, 10)),
+                            narrowed.matchesOf(PYTHON), "The top domain carries its deliverable evidence"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The below-top domain carries its deliverable evidence"));
+        }
+
+        @Test
+        @DisplayName("removes the below-top domain when only one domain has deliverable evidence")
+        void removesBelowTopDomainWithoutDeliverableEvidence() {
+            var detector = detector(twoDomains());
+            var detected = detector.detect(List.of(), List.of());
+            var deliverablePaths = new java.util.ArrayList<String>();
+            for (int index = 0; index < 10; index++) {
+                deliverablePaths.add("src/main/java/A" + index + ".py");
+            }
+            var narrowed = DomainNarrowing.narrow(detected, detector, deliverablePaths);
+
+            assertAll("The one-domain matched control",
+                    () -> assertEquals(List.of(PYTHON), narrowed.domains(),
+                            "The domain without deliverable evidence is removed"),
+                    () -> assertTrue(narrowed.matchesOf(DOCUMENTATION).isEmpty(),
+                            "The removed domain leaves no row behind"));
+        }
+
+        @Test
+        @DisplayName("keeps a domain with evidence outside the deliverables when the detection is not over-provisioned")
+        void keepsDomainWithEvidenceOutsideDeliverables() {
+            var detector = detector(twoDomains());
+            var detected = detector.detect(List.of("src/plan/one.adoc", "src/plan/two.adoc"), List.of());
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("src/main/java/Gate.py"));
+
+            assertAll("The non-over-provisioned detection",
+                    () -> assertFalse(detected.overProvisioned(), "The detection is not over-provisioned"),
+                    () -> assertEquals(List.of(DOCUMENTATION), detected.domains(),
+                            "The detection offers the evidenced domain"),
+                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
+                            "The evidenced domain survives deliverables that do not match it"));
+        }
+
+        @Test
         @DisplayName("refuses no arguments silently")
         void refusesAbsentArguments() {
             var detector = detector(twoDomains());

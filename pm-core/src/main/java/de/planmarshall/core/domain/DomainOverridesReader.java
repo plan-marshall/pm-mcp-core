@@ -126,6 +126,22 @@ public final class DomainOverridesReader {
 
     private static byte[] read(Path document) {
         try (InputStream stream = Files.newInputStream(document)) {
+            return readBounded(stream);
+        } catch (IOException e) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+        }
+    }
+
+    /**
+     * Reads at most one byte beyond the reader's bound from the stream, so an oversized document is refused without
+     * reading it whole.
+     *
+     * @param stream the document stream
+     * @return the content when it fits the bound
+     * @throws DomainOverrides.Refusal if the stream cannot be read or exceeds the bound
+     */
+    static byte[] readBounded(InputStream stream) {
+        try {
             var content = stream.readNBytes(DescriptorReader.MAX_BYTES + 1);
             if (content.length > DescriptorReader.MAX_BYTES) {
                 throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH,
