@@ -370,7 +370,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                      .setDirectory(bare.toFile()).call()) {
             var result = git.captureSnapshot(bare);
 
-            assertAll("the bare root",
+            assertAll(result.detail(),
                     () -> assertEquals(GitOutcome.FAILED, result.outcome(), "a bare root yields no snapshot"),
                     () -> assertTrue(result.detail().contains("no worktree"),
                             "the detail names the missing worktree"));
