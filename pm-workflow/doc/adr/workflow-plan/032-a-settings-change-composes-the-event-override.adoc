@@ -33,10 +33,14 @@ and the version. A settings writer that rebuilt that request would duplicate the
   and audits the change in the caller's transaction.
 * *The composition is a seam.* The caller passes an `InstanceComposition` that composes the event `override` over the
   changed values with the plan's position and answers the version or the refusal. *(Amended 2026-12-15 by PLAN-CL-92
-  deliverable 6: the production implementation `PlanSettingsChange.EngineComposition` replaces the plan-level axes and
-  posture and the overrides text of the caller's `CompositionRequest` with those of the written document, sets the event
-  `override`, and calls the real `PlanInstanceComposer` with the plan's position and the version in force the request
-  carries. The composer keeps its own request shape and this class holds no composition machinery.)*
+  deliverable 6, on the operator's selection of option A: the engine `InstanceComposition` port's `compose(event,
+  position, versionInForce)` carries no changed values, so the request shape forces a second entry point; the
+  values-carrying settings seam `PlanSettingsChange.InstanceComposition` stays and its production implementation
+  `PlanSettingsChange.EngineComposition` replaces the plan-level axes, the posture (with the posture of the levels below
+  the plan when the document sets none) and the overrides text of the caller's `CompositionRequest` with those of the
+  written document, requires the event `override` and the version in force, and calls the real `PlanInstanceComposer`
+  with the validated project, the plan's position and that version in force. The composer keeps its own request shape
+  and this class holds no composition machinery.)*
 * *The store keeps the revision rule.* `PlanOverridesStore.write` still refuses a change against an older revision with
   `SettingsConflict` carrying the current revision and document; this class never merges or overwrites unseen.
 
@@ -44,9 +48,10 @@ and the version. A settings writer that rebuilt that request would duplicate the
 
 * *Compose after the write.* Refused: a refused version would leave the document changed and the plan on a value its
   process cannot hold.
-* *A second composition entry point for settings.* Refused: two callers of the composer with two request shapes would
-  drift; the seam keeps one, and `EngineComposition` builds the same `CompositionRequest` and calls the same
-  `PlanInstanceComposer`.
+* *Extending the engine `InstanceComposition` port with a values-carrying method.* Refused by the operator's decision
+  of 2026-12-15 (option A): the port keeps its shape for the engine, and `PlanSettingsChange.EngineComposition` builds
+  the same `CompositionRequest` and calls the same `PlanInstanceComposer`; no second composer or composition algorithm
+  is added.
 * *Validate the model without the harness.* Refused: a model is checked against one harness's catalogue entry. A role
   that names only a model defers its harness to the next level, and this class validates the model only when the same
   plan override also names a harness; a model-only role is validated where the effective assignment is assembled.

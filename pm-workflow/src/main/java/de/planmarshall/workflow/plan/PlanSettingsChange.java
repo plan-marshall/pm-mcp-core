@@ -223,12 +223,14 @@ public class PlanSettingsChange {
 
     /**
      * The production seam: composes the event {@code override} through the real {@link PlanInstanceComposer} over the
-     * caller's request, with the plan's position and the version in force the request carries.
+     * caller's request, with the plan's position, the validated project and the version in force the request carries.
      * <p>
      * The request supplies everything a composition reads except the new values of the plan: the template, the
      * sub-units, the base facts, the config hash, the waivers, the position, the version in force and the step lists.
-     * This seam replaces the plan-level axes and posture with those of the written document, carries the document's text
-     * as the facts' overrides, sets the event {@code override}, and maps the composer's refusal or composed version to
+     * The request must name the event {@code override} and carry the version in force. This seam replaces the
+     * plan-level axes with those of the written document and the posture with the written document's posture or, when
+     * that is absent, the posture of the levels below the plan given at construction, carries the document's text as
+     * the facts' overrides, composes with the validated project, and maps the composer's refusal or composed version to
      * this class's answer. It reads no store and writes nothing; the caller stages the document in its transaction.
      *
      * @since 0.1
@@ -239,15 +241,31 @@ public class PlanSettingsChange {
 
         private final CompositionRequest request;
 
+        private final LandingVariantValidation.Project project;
+
+        private final PlanInstanceHeader.@Nullable Posture basePosture;
+
         /**
-         * @param composer the real composer of the plan instance
-         * @param request  the request of the version in force, with the plan's position and the version in force
-         * @throws NullPointerException     if an argument is {@code null}
-         * @throws IllegalArgumentException if the request carries no version in force
+         * @param composer      the real composer of the plan instance
+         * @param request       the override request of the version in force, with the plan's position and version in
+         *                      force
+         * @param project       the project the landing variant is validated against
+         * @param basePosture   the posture the levels below the plan resolve, or {@code null} when none sets one; read
+         *                      when the written document sets no posture
+         * @throws NullPointerException     if the composer, request or project is {@code null}
+         * @throws IllegalArgumentException if the request names another event than {@code override} or carries no
+         *                                  version in force
          */
-        public EngineComposition(PlanInstanceComposer composer, CompositionRequest request) {
+        public EngineComposition(PlanInstanceComposer composer, CompositionRequest request,
+                LandingVariantValidation.Project project,
+                PlanInstanceHeader.@Nullable Posture basePosture) {
             this.composer = Objects.requireNonNull(composer, "composer");
             this.request = Objects.requireNonNull(request, "request");
+            this.project = Objects.requireNonNull(project, "project");
+            this.basePosture = basePosture;
+            if (request.event() != CompositionEvent.OVERRIDE) {
+                throw new IllegalArgumentException("the settings composition composes the event override");
+            }
             if (request.previous() == null) {
                 throw new IllegalArgumentException("the override composition needs the version in force");
             }
@@ -256,11 +274,12 @@ public class PlanSettingsChange {
         @Override
         public Composed compose(PlanOverrides values) {
             Objects.requireNonNull(values, "values");
-            var requestWithValues = new CompositionRequest(request.planId(), CompositionEvent.OVERRIDE,
-                    request.template(), request.templates(), request.subUnits(), factsWith(request.facts(), values),
-                    request.configHash(), request.providersDigest(), request.waivers(), request.position(),
-                    request.previous(), request.verificationSteps(), request.finalizeSteps());
-            return switch (composer.compose(requestWithValues)) {
+            var requestWithValues = new CompositionRequest(request.planId(), request.event(),
+                    request.template(), request.templates(), request.subUnits(),
+                    factsWith(request.facts(), values, basePosture), request.configHash(), request.providersDigest(),
+                    request.waivers(), request.position(), request.previous(), request.verificationSteps(),
+                    request.finalizeSteps());
+            return switch (composer.compose(requestWithValues, project)) {
                 case CompositionResult.Composed composed ->
                     new Composed.Version(composed.instance().version());
                 case CompositionResult.Refused refused -> refusal(refused);
@@ -276,7 +295,8 @@ public class PlanSettingsChange {
             };
         }
 
-        private static PlanFacts factsWith(PlanFacts base, PlanOverrides written) {
+        private static PlanFacts factsWith(PlanFacts base, PlanOverrides written,
+                PlanInstanceHeader.@Nullable Posture basePosture) {
             var axes = new EnumMap<PlanFacts.Axis, Map<PlanFacts.Level, String>>(PlanFacts.Axis.class);
             for (var entry : base.axes().entrySet()) {
                 var levels = new EnumMap<PlanFacts.Level, String>(PlanFacts.Level.class);
@@ -290,7 +310,7 @@ public class PlanSettingsChange {
                 axes.computeIfAbsent(axisOf(entry.getKey()), ignored -> new EnumMap<>(PlanFacts.Level.class))
                         .put(PlanFacts.Level.PLAN, entry.getValue());
             }
-            var posture = written.posture() == null ? base.posture()
+            var posture = written.posture() == null ? basePosture
                     : PlanInstanceHeader.Posture.fromWireName(written.posture().wireName()).orElseThrow();
             var overrides = new String(PlanOverridesCodec.write(written), StandardCharsets.UTF_8);
             return new PlanFacts(base.lane(), posture, base.postRun(), base.realizedFootprint(), base.configuration(),

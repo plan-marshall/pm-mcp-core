@@ -107,9 +107,10 @@ public final class ResumabilityStage {
 
     /**
      * The delay a {@link Setup} names when its caller passes none: one second, the smallest session age the record's
-     * whole seconds can prove. It is the fixture's delay and no production choice: the stale check needs a harness whose
-     * own session limit lies between the delay and about twice it, so the assembly names the delay the operator chose
-     * rather than leaving the default in place.
+     * whole seconds can prove. It is the fixture's delay and no production choice: a stale refusal is measured only for
+     * a harness whose own session limit lies between the delay and about twice it, while a harness with a longer limit
+     * continues the session and the stage reports the stale form not measured, so the assembly names the delay the
+     * operator chose rather than leaving the default in place.
      */
     public static final int DEFAULT_RESUME_DELAY_SECONDS = 1;
 
@@ -163,7 +164,7 @@ public final class ResumabilityStage {
                 // harness's answer to the form, not to a fresh run. The stale one resumes the session the first job
                 // obtained after a further delay plus the two jobs that ran before it, so that session is about twice
                 // the chosen delay old: a harness whose own limit lies between the two ages refuses it there, and one
-                // with a wider limit continues it, so the stage reports no staleness.
+                // with a wider limit continues it, so the stage reports the stale form not measured.
                 case MISSING_INDEX -> resumeTask(harness, MISSING_SESSION_ID, MISSING_TASK);
                 case STALE_INDEX -> {
                     pause(setup.resumeDelaySeconds() + 1, cancellation);
@@ -281,9 +282,9 @@ public final class ResumabilityStage {
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
         // A stale job that continued the session did not measure a refusal: a harness whose own session limit is longer
         // than the resume delay continues the session, and the stale form stays not measured rather than failing a
-        // correct harness.
-        var staleContinued = resumeDeclared && observations.size() > STALE_INDEX
-                && observations.get(STALE_INDEX).outcome() == StageJobOutcome.SUCCEEDED;
+        // correct harness. Continuing means the job succeeded on the first job's session and named the canary, not a
+        // fresh session that merely exited zero.
+        var staleContinued = resumeDeclared && continued(observations, STALE_INDEX, canary);
         return ResumabilityEvaluation.builder()
                 .hold(hold)
                 .resume(resume)
@@ -293,6 +294,20 @@ public final class ResumabilityStage {
                 .staleMeasured(resumeDeclared && !staleContinued)
                 .staleSessionRefused(resumeDeclared && refused(observations, STALE_INDEX))
                 .build();
+    }
+
+    /**
+     * @return whether the job at {@code index} continued the first job's session and named the canary
+     */
+    private static boolean continued(List<StageObservation> observations, int index, @Nullable String canary) {
+        if (index >= observations.size()) {
+            return false;
+        }
+        var firstSession = sessionIdOf(observations);
+        var observation = observations.get(index);
+        return observation.outcome() == StageJobOutcome.SUCCEEDED && firstSession.isPresent()
+                && firstSession.equals(observation.facts().measuredSessionId())
+                && (canary == null || observation.output().contains(canary));
     }
 
     /**

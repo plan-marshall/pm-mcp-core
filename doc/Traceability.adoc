@@ -1756,8 +1756,9 @@ document's revision, the per-role values resolved field by field over the plan's
 a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
 model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
 event `override` under the position rule before the write through the production `EngineComposition` seam over the real
-`PlanInstanceComposer`, refused `position_not_contained` without writing, written at the operator's revision with
-`SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
+`PlanInstanceComposer` with the validated project, the values-carrying settings seam kept as the second entry point on
+the operator's decision of 2026-12-15 (option A), refused `position_not_contained` without writing, written at the
+operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java[PlanOverridesStore]

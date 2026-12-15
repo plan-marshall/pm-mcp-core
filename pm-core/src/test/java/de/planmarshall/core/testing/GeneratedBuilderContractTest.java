@@ -68,9 +68,10 @@ import org.junit.jupiter.api.TestFactory;
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
  * placeholders, distinct per component for numbers, characters, strings, time values, UUIDs, BigDecimal and enum
  * constants; a container carries one element built from its declared element type and the component's index, and a
- * boolean component alternates by its position. A record with a boolean component runs its equality twice, the second
- * pass keeping the other placeholders and setting every boolean component to {@code true}, so a dropped boolean setter
- * differs from the default at every position; a dropped setter of any kind is therefore
+ * boolean component alternates by its position. A record with a boolean component whose constructor accepts the
+ * placeholders runs its equality twice, the second pass keeping the other placeholders and setting every boolean
+ * component to {@code true}, so a dropped boolean setter differs from the default at every position; a dropped setter
+ * of any kind is therefore
  * visible wherever its placeholder differs from the type's default, and a crossed one wherever the two values differ. A
  * crossed setter of two same-parity booleans — equal in both passes — and a crossed setter of a container whose element
  * type has no placeholder or of a one-element array stay indistinguishable and are named as such. A nested record

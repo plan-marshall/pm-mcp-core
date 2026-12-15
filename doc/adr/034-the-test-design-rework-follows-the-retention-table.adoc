@@ -62,13 +62,13 @@ preceded by its retention row. Three choices are the operator's (2026-12-10):
   the records with a builder by reflection and proves builder-equals-canonical-constructor carries the equality
   assertion of every class it covers. Its placeholders are distinct per component for numbers, characters, strings, time
   values, UUIDs, BigDecimal and enum constants, so a dropped setter is visible for every kind and a crossed one for
-  those kinds. *(Amended 2026-12-15 by PLAN-CL-92 deliverable 4: a record with a boolean component runs its equality
-  twice, the second pass keeping the other placeholders and setting every boolean component to `true`, so a dropped
-  boolean setter is visible at every position; a crossed setter of two same-parity booleans — equal in both passes —
-  and an empty container or a one-element array stay not distinct.)* A record of four or more components outside the
-  check must be a named exception (`WITHOUT_LOMBOK_BUILDER`), so the check cannot shrink silently. A class that also
-  asserts a refusal or a compact-constructor validation the check cannot reproduce stays, and its retention row says
-  why.
+  those kinds. *(Amended 2026-12-15 by PLAN-CL-92 deliverable 4: a record with a boolean component whose constructor
+  accepts the placeholders runs its equality twice, the second pass keeping the other placeholders and setting every
+  boolean component to `true`, so a dropped boolean setter is visible at every position; a crossed setter of two
+  same-parity booleans — equal in both passes — and an empty container or a one-element array stay not distinct.)* A
+  record of four or more components outside the check must be a named exception (`WITHOUT_LOMBOK_BUILDER`), so the
+  check cannot shrink silently. A class that also asserts a refusal or a compact-constructor validation the check
+  cannot reproduce stays, and its retention row says why.
 
 For the remaining findings, `JobEnrolmentFixture` is sized per stage (S4), the `QuestionLogFixture` and
 `ProjectResolverFixture` subclasses become `@Nested` classes of one test class each (S4/F5), `ParsedBuildPortedTest`
