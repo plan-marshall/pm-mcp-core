@@ -218,16 +218,18 @@ class EvidenceDirectoryTest {
         var excerptsSymlinkDirectory = new EvidenceDirectory(excerptsPlanDir,
                 LockKey.evidenceFailures(base, PROJECT, excerptsPlanId), new RecordingLockManager());
 
+        var symlinkEnvelopes = List.of(draft("FL-1", CoreGenerators.lowerCaseWords(4, 10).next()));
+        var excerptBody = CoreGenerators.lowerCaseWords(2, 6).next();
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> directory.append(audit,
-                                List.of(draft("FL-1", CoreGenerators.lowerCaseWords(4, 10).next()))),
+                        () -> directory.append(audit, symlinkEnvelopes),
                         "symlinked evidence refuses append"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> directory.writeExcerpt("linked.log", "safe text", text -> false),
+                        () -> directory.writeExcerpt("linked.log", excerptBody, text -> false),
                         "symlinked evidence refuses excerpt write"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> excerptsSymlinkDirectory.writeExcerpt("linked.log", "safe text", text -> false),
+                        () -> excerptsSymlinkDirectory.writeExcerpt("linked.log", excerptBody, text -> false),
                         "symlinked excerpts refuses excerpt write"),
                 () -> assertFalse(Files.exists(linkedTarget.resolve(EvidenceDirectory.EXCERPTS_DIRECTORY)
                         .resolve("linked.log")), "target directory receives no leaked excerpt"));
