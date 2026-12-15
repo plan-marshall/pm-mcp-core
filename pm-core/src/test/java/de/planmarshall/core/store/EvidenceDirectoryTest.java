@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -147,7 +148,8 @@ class EvidenceDirectoryTest {
         replay(lockCheckingManager, tx);
         var freshDirectory = new EvidenceDirectory(freshPlanDir, freshLock, lockCheckingManager);
 
-        var written = freshDirectory.append(audit, List.of(draft("FL-1", "first error")));
+        var written = freshDirectory.append(audit,
+                List.of(draft("FL-1", CoreGenerators.lowerCaseWords(4, 10).next())));
 
         assertEquals(List.of("FL-1"), written.stream().map(FailureEnvelope::failureId).toList(),
                 "fresh evidence directory appends cleanly pre-lock");
@@ -163,6 +165,7 @@ class EvidenceDirectoryTest {
         var original = Files.getPosixFilePermissions(dir);
         Files.setPosixFilePermissions(dir, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
         try {
+            assumeFalse(Files.isExecutable(dir), "runs with directory search bypass");
             assertThrows(UncheckedIOException.class, directory::readFailures,
                     "unsearchable evidence directory must propagate read failure");
         } finally {

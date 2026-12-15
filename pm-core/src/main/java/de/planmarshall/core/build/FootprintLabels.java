@@ -273,7 +273,7 @@ public class FootprintLabels {
             case GRADLE -> gradleLastSegment(module);
             case JEST, PYTEST -> firstTestSegment(module.labelSource());
         };
-        return candidate.filter(FootprintLabels::isMatchableLabel);
+        return candidate.map(String::strip).filter(FootprintLabels::isMatchableLabel);
     }
 
     private static Optional<String> gradleLastSegment(ModuleInput module) {
@@ -311,7 +311,7 @@ public class FootprintLabels {
             String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
             return module.buildFamily().name() + ":" + normalizeGradlePath(raw).orElse(raw);
         }
-        return module.buildFamily().name() + ":" + module.modulePath().strip();
+        return module.buildFamily().name() + ":" + module.modulePath();
     }
 
     private static Optional<String> normalizeGradlePath(String raw) {
@@ -340,7 +340,7 @@ public class FootprintLabels {
     }
 
     private static boolean isValidModulePath(String path, BuildFamily family) {
-        if (".".equals(path.strip())) {
+        if (".".equals(path)) {
             return true;
         }
         return family == BuildFamily.GRADLE ? isValidGradleToken(path) : isValidNonGradlePath(path);

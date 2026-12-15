@@ -146,7 +146,8 @@ public record CoverageLineRecords(Map<String, FileLines> files, Set<String> ambi
         Objects.requireNonNull(files, "files");
         Objects.requireNonNull(ambiguousFiles, "ambiguousFiles");
         var normalized = new TreeMap<String, FileLines>();
-        files.forEach((key, value) -> normalized.put(normalizePath(key), Objects.requireNonNull(value, "fileLines")));
+        files.forEach((key, value) -> normalized.merge(normalizePath(key), Objects.requireNonNull(value, "fileLines"),
+                CoverageLineRecords::mergeFileLines));
         files = Collections.unmodifiableMap(normalized);
         var normalizedAmbiguous = new TreeSet<String>();
         ambiguousFiles.forEach(path -> normalizedAmbiguous.add(normalizePath(path)));
@@ -185,7 +186,7 @@ public record CoverageLineRecords(Map<String, FileLines> files, Set<String> ambi
     private static String relativizeKey(String normalizedKey, String rootPrefix) {
         if (normalizedKey.startsWith(rootPrefix)) {
             String stripped = normalizedKey.substring(rootPrefix.length());
-            if (!stripped.isBlank()) {
+            if (!stripped.isEmpty()) {
                 return normalizePath(stripped);
             }
         }
@@ -207,11 +208,11 @@ public record CoverageLineRecords(Map<String, FileLines> files, Set<String> ambi
 
     static String normalizePath(String path) {
         Objects.requireNonNull(path, "path");
-        String result = path.replace('\\', '/').strip();
+        String result = path.replace('\\', '/');
         while (result.startsWith("./")) {
             result = result.substring(2);
         }
-        if (result.isBlank()) {
+        if (result.isEmpty()) {
             throw new IllegalArgumentException("Coverage line-record path must not be blank");
         }
         return result;

@@ -155,10 +155,10 @@ class FootprintLabelsTest {
 
         assertAll(caseName,
                 () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(input)),
-                        "resolve fails closed as Unknown for " + caseName),
+                        "resolve fails closed as Unknown"),
                 () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
                         FootprintLabels.evaluate(measured, List.of(input)).verdict(),
-                        "evaluate fails closed as UNKNOWN for " + caseName));
+                        "evaluate fails closed as UNKNOWN"));
     }
 
     @Test
@@ -220,13 +220,22 @@ class FootprintLabelsTest {
     void acceptsDiscoveryRootSentinelAcrossFamilies(String caseName, String expectedLabel, ModuleInput input) {
         var verdict = FootprintLabels.evaluate(ExaminedPopulation.of(List.of(expectedLabel)), List.of(input)).verdict();
 
-        assertEquals(PopulationCheck.Verdict.PASS, verdict, caseName + " resolves root sentinel via family label");
+        assertEquals(PopulationCheck.Verdict.PASS, verdict, "root sentinel resolves via family label");
     }
 
     @Test
     @DisplayName("rejects literal '.' as derived label even when module path is '.'")
     void rejectsLiteralDotAsDerivedLabel() {
-        assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(ModuleInput.maven(".", "."))),
-                "literal '.' as derived label still fails closed as Unknown");
+        assertAll(
+                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(ModuleInput.maven(".", "."))),
+                        "literal '.' as derived label still fails closed as Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(ModuleInput.maven(". ", "Root"))),
+                        "whitespace-padded root token '. ' is rejected as Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(
+                                ModuleInput.maven("mod/a", " A "),
+                                ModuleInput.maven(" mod/a ", "A"))),
+                        "distinct unstripped colliding paths yield Unknown"));
     }
 }

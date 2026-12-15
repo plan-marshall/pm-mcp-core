@@ -255,6 +255,15 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                         "spaced directory progress line extracts first segment"));
     }
 
+    @Test
+    @DisplayName("handles long malformed PASSED line linearly without regex backtracking")
+    void longMalformedPassedLineFailsSoftQuickly() {
+        var build = PyprojectOutputParser.parse("pkg/test_ok.py PASSED" + " ".repeat(20_000) + "[not-digits%]\n");
+
+        assertEquals(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                "long malformed PASSED line yields Unknown");
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return PyprojectOutputParser.parse(logText);

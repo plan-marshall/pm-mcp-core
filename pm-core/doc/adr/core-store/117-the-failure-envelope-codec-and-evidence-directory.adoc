@@ -26,9 +26,12 @@ excerpt artifacts, but no Java record, codec, leaf lock key, or store directory 
 * `EvidenceDirectory` manages `plans/<plan_id>/evidence/`: appending `failures.jsonl` through `JsonlStoreFile` guarded
   by `LockKey.evidenceFailures` (`LockLevel.LEAF`) with monotonic store-assigned `FL-<n>` ids (`EpicLedgerIds`), and
   atomically writing ANSI-stripped, secret-redacted, UTF-8 byte-bounded excerpt files under `evidence/excerpts/` only
-  after the caller's ingestion refusal predicate approves the sanitized text (failing closed without writing when refused).
-* `failure-envelope.schema.json` moves from `CODECLESS` to `CODEC_BACKED` in `UnreadSchemaFilesTest`, backed by
-  `FailureEnvelopeSchemaParityTest`.
+  after the caller's ingestion refusal predicate approves the sanitized text (failing closed without writing when refused;
+  callers such as `TailParser` and `PLAN-AR-11` runtime assembly are responsible for supplying an `ExcerptValidator`
+  backed predicate rather than a permissive stub).
+* `failure-envelope.schema.json` moves from `CODECLESS` to `CODEC_BACKED` in `UnreadSchemaFilesTest`, validated by
+  `FailureEnvelopeSchemaParityTest` for declared schema fields while `FailureEnvelope` and `FailureEnvelopeCodec`
+  enforce the closed `BUILD_KINDS` subset for `class == build`.
 
 == Alternatives Considered
 
@@ -39,7 +42,8 @@ excerpt artifacts, but no Java record, codec, leaf lock key, or store directory 
 == Consequences
 
 * Failure envelopes from `build` (and future `PLAN-CL-41` producers across `ci`, `review`, `analysis`, `merge_conflict`,
-  `qgate`) share one strict schema-verified JSONL persistence seam.
+  `qgate`) share one JSONL persistence seam whose declared structure matches `failure-envelope.schema.json` and whose
+  codec/record layer enforces the closed build-kind vocabulary.
 
 == Source
 

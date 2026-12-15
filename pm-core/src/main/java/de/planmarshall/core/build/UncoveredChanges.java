@@ -142,7 +142,7 @@ List<FileRanges> files) {
         public FileRanges {
             Objects.requireNonNull(file, "file");
             Objects.requireNonNull(ranges, "ranges");
-            if (file.isBlank()) {
+            if (file.isEmpty()) {
                 throw new IllegalArgumentException("file must not be blank");
             }
             if (ranges.isEmpty()) {

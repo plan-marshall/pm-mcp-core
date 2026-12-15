@@ -282,4 +282,23 @@ class UncoveredChangesTest {
                 () -> assertTrue(json.contains("\"uncovered_changes\""),
                         "GateFactsWriter writes uncovered_changes member"));
     }
+
+    @Test
+    @DisplayName("merges aliased CoverageLineRecords keys and preserves trailing-whitespace filenames")
+    void mergesAliasedCoverageKeysAndPreservesFilenameWhitespace() {
+        var mergedRecords = new CoverageLineRecords(Map.of(
+                "./src/app.js", new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(1)), new TreeSet<>(Set.of(2))),
+                "src/app.js", new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(3)), new TreeSet<>(Set.of(1))),
+                "src/space.js ", new CoverageLineRecords.FileLines(new TreeSet<>(), new TreeSet<>(Set.of(4)))), Set.of());
+        var joinedMerged = UncoveredChanges.join(mergedRecords,
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(1, 2, 3), "src/space.js ", Set.of(4))), false);
+
+        assertAll(
+                () -> assertEquals(Status.DERIVED, joinedMerged.status(), "merged aliased keys resolve cleanly"),
+                () -> assertEquals(List.of(
+                                new FileRanges("src/app.js", List.of(new LineRange(2, 2))),
+                                new FileRanges("src/space.js ", List.of(new LineRange(4, 4)))),
+                        joinedMerged.files(),
+                        "covered wins and trailing space survives"));
+    }
 }

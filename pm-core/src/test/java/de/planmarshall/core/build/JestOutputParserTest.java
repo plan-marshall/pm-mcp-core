@@ -250,6 +250,12 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                             Expected substring: "Your test suite must contain at least one test"
 
                         Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("src"))),
+                Arguments.of("test title containing suite-load-error phrase still counts as executed test", """
+                        FAIL src/title.test.js
+                          ● Suite › must contain at least one test
+
+                        Tests:       1 failed, 1 total
                         """, ExaminedPopulation.of(List.of("src"))));
     }
 
@@ -259,7 +265,7 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
     void failHeaderWithoutExecutedTestsIsNotExamined(String caseName, String logText, ExaminedPopulation expected) {
         var build = JestOutputParser.parse(logText);
 
-        assertEquals(expected, build.examinedPopulation(), caseName);
+        assertEquals(expected, build.examinedPopulation(), "examined population matches expected modules");
     }
 
     @Test

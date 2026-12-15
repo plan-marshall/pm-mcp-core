@@ -67,6 +67,8 @@ public class JestOutputParser {
 
     private static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
 
+    private static final String SUITE_FAILED_TO_RUN_LINE = TEST_MARKER + " " + SUITE_FAILED_TO_RUN;
+
     private static final String EMPTY_SUITE_MARKER = "must contain at least one test";
 
     private static final String PASS_PREFIX = "PASS";
@@ -168,11 +170,14 @@ public class JestOutputParser {
         }
 
         private void observeBodyLine(String stripped, List<String> modules) {
-            if (module != null && !sawExecutedTest
-                    && (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER))) {
+            if (module != null && stripped.startsWith(TEST_MARKER)) {
+                if (!sawExecutedTest && SUITE_FAILED_TO_RUN_LINE.equals(stripped)) {
+                    rejected = true;
+                } else {
+                    sawExecutedTest = true;
+                }
+            } else if (module != null && !sawExecutedTest && isSuiteLoadErrorLine(stripped)) {
                 rejected = true;
-            } else if (module != null && stripped.startsWith(TEST_MARKER)) {
-                sawExecutedTest = true;
             } else if (stripped.startsWith(TESTS_PREFIX)) {
                 endSuite(modules);
                 if (hasExecutedFailedTests(stripped)) {
@@ -198,6 +203,10 @@ public class JestOutputParser {
             module = null;
             sawExecutedTest = false;
             rejected = false;
+        }
+
+        private static boolean isSuiteLoadErrorLine(String stripped) {
+            return SUITE_FAILED_TO_RUN.equals(stripped) || stripped.contains(EMPTY_SUITE_MARKER);
         }
 
         private static boolean hasExecutedFailedTests(String line) {

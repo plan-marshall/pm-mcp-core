@@ -213,7 +213,7 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
         var build = MavenOutputParser.parse(logText);
 
         assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
-                caseName + " yields Unknown");
+                "non-executing Maven run yields Unknown");
     }
 
     @Override

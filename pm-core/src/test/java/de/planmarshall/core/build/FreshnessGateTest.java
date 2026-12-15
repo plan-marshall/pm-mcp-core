@@ -87,6 +87,10 @@ class FreshnessGateTest {
         return builder.toString();
     }
 
+    private static Instant randomInstant() {
+        return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    }
+
     private static ChangeLedgerRecord buildRow(String notation, Outcome outcome, String worktreeSha, String head,
             List<String> dirtyPaths) {
         return ChangeLedgerRecord.builder()
@@ -97,7 +101,7 @@ class FreshnessGateTest {
                 .outcome(outcome)
                 .head(head)
                 .dirtyPaths(dirtyPaths)
-                .recordedAt(Instant.parse("2026-12-14T10:00:00Z"))
+                .recordedAt(randomInstant())
                 .build();
     }
 
@@ -265,7 +269,7 @@ class FreshnessGateTest {
                     .outcome(Outcome.SUCCEEDED)
                     .expect(ChangeLedgerRecord.Expect.RED)
                     .head(sha1())
-                    .recordedAt(Instant.parse("2026-12-14T10:00:00Z"))
+                    .recordedAt(randomInstant())
                     .build();
 
             var unreadable = FreshnessGate.evaluate(baseInput(List.of(), sha256()).ledgerReadable(false).build());
@@ -287,7 +291,7 @@ class FreshnessGateTest {
                     .gateKind(QUALITY_GATE)
                     .outcome(Outcome.SUCCEEDED)
                     .head(sha1())
-                    .recordedAt(Instant.parse("2026-12-14T10:00:00Z"))
+                    .recordedAt(randomInstant())
                     .build();
             var unavailableRow = FreshnessGate.evaluate(baseInput(List.of(unavailableRowRecord), sha256()).build());
 

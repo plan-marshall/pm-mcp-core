@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The failure envelope keeps parity with {@code failure-envelope.schema.json}: every member the codec writes matches
@@ -54,20 +55,21 @@ class FailureEnvelopeSchemaParityTest {
     }
 
     private static FailureEnvelope sampleFull() {
+        var token = CoreGenerators.lowerCaseWords(6, 12).next().replace(' ', '-');
         return FailureEnvelope.builder()
                 .failureId("FL-1")
                 .gatherJobId(jobId())
-                .gatherStateId("build-verify")
+                .gatherStateId("state-" + token)
                 .failureClass(FailureClass.BUILD)
                 .kind("compile")
-                .source("maven")
-                .file("src/Main.java")
-                .line(42)
-                .message("cannot find symbol: class Foo")
+                .source("src-" + token)
+                .file("src/" + token + ".java")
+                .line(Generators.integers(1, 5000).next())
+                .message(CoreGenerators.lowerCaseWords(4, 10).next())
                 .fingerprint(fingerprint())
-                .excerptUri("pm://plan/p-1/builds/b-1/log")
+                .excerptUri("pm://plan/" + token + "/builds/" + jobId() + "/log")
                 .baseline(true)
-                .gate("verify")
+                .gate("gate-" + token)
                 .waivable(false)
                 .recordedAt(recordedAt())
                 .build();

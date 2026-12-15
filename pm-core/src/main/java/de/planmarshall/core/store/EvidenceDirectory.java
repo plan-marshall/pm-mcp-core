@@ -141,7 +141,7 @@ public final class EvidenceDirectory {
 
     /**
      * Acquires the ledger leaf lock, repairs any torn tail, allocates monotonic {@code FL-<n>} identities, and appends
-     * all envelopes in one atomic append write.
+     * all envelopes under the failures leaf lock ({@link JsonlStoreFile}).
      *
      * @param auditSink sink receiving any torn-tail repair event
      * @param envelopes failure envelopes whose {@code failureId} will be assigned sequentially by the store
@@ -283,9 +283,6 @@ public final class EvidenceDirectory {
                     channel.write(buffer);
                 }
                 channel.force(true);
-            }
-            if (attributes.length == 0 && temp.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                Files.setPosixFilePermissions(temp, OWNER_READ_WRITE);
             }
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
