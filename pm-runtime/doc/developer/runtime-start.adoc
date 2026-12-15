@@ -572,10 +572,56 @@ any more.
 `terminateRemaining()`:: Cancels every job still running with the cause `DRAIN`, which the runner carries out with the
 termination protocol and settles `killed` (row 4), and waits for each settlement at most the grace period and 10 seconds
 (`TERMINATION_WAIT`). It answers the jobs it terminated.
+`readmit()`:: Readmits jobs after a withdrawn operator drain: the runner clears admission under its admission lock
+and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal.
 `close()`:: Settles every job still `queued` as `killed` by row 4, without a signal; a queued job holds no slot.
 
 Because the stop and every admission decision take one lock, a job admitted before the stop is among the running jobs
 the drain waits for, and a job created after it is among the queued jobs `close()` settles.
+
+[#_the_operator_s_control_of_the_runtime]
+== The Operator's Control of the Runtime
+
+_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7],
+link:{req}/10-distribution.adoc#PM-DIST-1[PM-DIST-1],
+link:{req}/10-distribution.adoc#PM-DIST-4[PM-DIST-4],
+link:{req}/08-security.adoc#PM-SEC-3[PM-SEC-3],
+link:{req}/08-security.adoc#PM-SEC-7[PM-SEC-7]
+
+The package gives the runtime the operator's lifecycle acts and the status report "not responding", without the
+routes, operator verbs and event transport, which stay in the assembly and the clients (link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime
+Lifecycle § Drain, Stop & Upgrade]):
+
+[horizontal]
+`RuntimeLifecycle`:: The pure record of the runtime's lifecycle state (`running`, `draining` or `stopping`) and the
+installed version (`installedVersion` reads `state/runtime.json` through `RuntimeRecord`). `draining` carries who
+asked it (`operator`, `signal`, `service_manager`), whether it can be withdrawn, what follows (`exit`, `restart`) and
+the deadline, which is the start instant plus the drain timeout. The state `upgrading` and the version-state members
+of `pm-api` stay absent until the runtime update exists; the assembly's status reads the record.
+`RuntimeDrain.Ask` and `RuntimeDrain.Withdrawal`:: The ask (`when` `drain`/`now`, `then` `exit`/`restart`, who asked)
+and the withdrawal answer (`not_withdrawable` for a signal, service-manager or already-stopping drain). A stop with
+`now` cuts the wait to zero (`cutNow()` during a running drain); `withdraw()` reads the participants' `readmit()`,
+returns the runtime to `running`, keeps the files and the lock and records one withdrawal. A drained runtime keeps
+its one-shot outcome; a withdrawn one resets the run so a later drain may start.
+`RuntimeRestart`:: Finishes `then: restart` after the drain. Under the service manager it starts no successor and
+answers exit code `75` (`EX_TEMPFAIL`), on which the unit written by `ServiceUnitFile` and installed by
+`ServiceUnitInstaller` restarts it; outside one it starts the detached successor exactly once through `OnDemandStart`
+and exits cleanly. A repeated ask returns the first decision and starts no second successor.
+`RuntimeControl`:: The logic the three operator acts call (`stop`, `withdraw`, `restart`). It checks the caller
+through the `OperatorChannelCheck` port the assembly implements, appends the `operator` audit record with the channel
+(`runtime_stop_requested` with `when` and `then`, or `runtime_stop_withdrawn`), starts the drain with the ask and
+announces the matching event (`runtime.draining`, `runtime.drain_withdrawn`, `runtime.stopping`) once. An
+unprivileged caller receives `not_privileged`, nothing is appended, no event is announced and no state changes.
+`RuntimeResponsiveness`:: `statusOf(RuntimeSelfWatch)` builds the runtime's own status answer: `not responding` with
+the late heartbeat and the age of its last stamp or touch when one is late, `running` with fresh heartbeats.
+`classify(record, processLive, call)` is the pure classifier over values: `not running` without a live recorded
+runtime (it starts nothing), `not responding` with the recorded pid when a live process did not answer,
+`not responding` with the late heartbeat's age when the answer carries it, and `running` otherwise. The status call,
+its timeout and the reading of `runtime.json` by the client are owed to `plan-marshall/pm-mcp-clients`.
+
+`RuntimeDrainTest`, `RuntimeLifecycleTest`, `RuntimeRestartTest`, `RuntimeControlTest` and
+`RuntimeResponsivenessTest` guard the behaviour; link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR
+runtime-start/029] records the drain and participant decisions.
 
 [#_the_previous_unit_of_a_failed_load]
 == The Previous Unit of a Failed Load
@@ -749,13 +795,22 @@ hands an `audit_chain_broken` record (`category: security`, `outcome: failed`, d
 `link_broken` only and `os_principal`, never the diagnostic) to its `AuditSink` and goes on (<<_the_audit_chain_seam>>).
 
 |`RuntimeDrain`
-|`drain()` runs once; every further call waits for the first and gets its `Outcome` (exit code `0`, the participants that
-got quiet, what was terminated, the failures). `isDraining()` is `true` from the first call on and serves
-`facts.runtime: draining`. The timeout runs on the `Clock` it is given.
+|`drain(Ask)` runs with the operator's ask (`when`: `drain`/`now`, `then`: `exit`/`restart`, `askedBy`:
+`operator`/`signal`/`service_manager`); every further call waits for the first and gets its `Outcome` (exit code `0`,
+the participants that got quiet, what was terminated, the failures, whether it was withdrawn). `isDraining()` is
+`true` from the first call on and serves `facts.runtime: draining`; `cutNow()` cuts a running wait to zero and
+`withdraw()` readmits the participants, returns to `running` and records one withdrawal (or refuses
+`not_withdrawable`). `begin(Ask)` runs the drain on a virtual thread. The timeout runs on the `Clock` it is given and
+`lifecycle(version)` maps the phase to `RuntimeLifecycle`.
 
 |`DrainParticipant`
 |The seam of the drain: `stopAdmitting()`, `endIdle()`, `awaitQuiet(deadline)`, `terminateRemaining()` and `close()`,
-called in that order on every participant.
+called in that order on every participant; a withdrawal calls `readmit()` instead of the remaining phases.
+
+|`RuntimeLifecycle`, `RuntimeRestart`, `RuntimeControl`, `RuntimeResponsiveness`
+|The lifecycle record with the installed version, the finish of a `then: restart` drain (detached successor once, or
+exit `75` under the service manager), the privileged/audited/announced operator acts, and the "not responding"
+status answer and its pure classifier (<<_the_operator_s_control_of_the_runtime>>).
 
 |`DrainTimeout`
 |Reads `drain_timeout_seconds` of `<PM_MCP_BASE>/machine-config.json` with `jackson-core`: `600` when the file or the key
@@ -1090,8 +1145,11 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}
   Sequence] (step 4.1), link:{spec}/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas § Security & Transition
   Audit Log] (hash chain, stall records), link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime
   Model § Per-Project Recovery] (step 3), link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc[Runtime Model §
-  Drain, Stop & Upgrade] (the jobs participant), link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime
-  Model § Drain, Stop & Upgrade] (the service unit of a failed upgrade), link:{spec}/store-schemas/10-job-and-lesson-records.adoc#job-record[Store
+  Drain, Stop & Upgrade] (the jobs participant, lifecycle state, stop, withdraw, restart and operator acts),
+  link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Model § Runtime Self-Watch]
+  (the status report "not responding"),
+  link:{spec}/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime Model § Drain, Stop
+  & Upgrade] (the service unit of a failed upgrade), link:{spec}/store-schemas/10-job-and-lesson-records.adoc#job-record[Store
   Schemas § Job Record]
 * Stores: link:../../../pm-core/doc/developer/core-store.adoc[`core.store`] (delete mode, pending entry record, job
   records)
@@ -1102,7 +1160,8 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}
   link:../adr/runtime-start/012-store-move-resumed-machine-wide-after-the-bind.adoc[ADR 012],
   link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013],
   link:../adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR 014],
-  link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015]
+  link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
+  link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR 029]
 * Audit trail: link:runtime-audit.adoc[`runtime.audit`]
 * Credential store move: link:runtime-credentials.adoc[`runtime.credentials`],
   link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#credential-store-choice[Credentials & Enrolment §
