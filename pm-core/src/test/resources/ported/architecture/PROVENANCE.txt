@@ -1,0 +1,33 @@
+Fixture provenance
+==================
+
+The expected values in this directory are derived by hand from the originals of the sibling checkout
+`plan-marshall` and their pytest suites, and are committed as plain files so no test runs Python or
+reads the sibling checkout (PLAN-AR-06 Standing Constraints).
+
+Source repository: plan-marshall
+Pinned commit:      0a88a2efc6a860a9198dec9277a5aad6711fb24f
+
+Original modules
+----------------
+marketplace/bundles/plan-marshall/skills/build-maven/scripts/extension.py
+marketplace/bundles/plan-marshall/skills/build-npm/scripts/extension.py
+marketplace/bundles/plan-marshall/skills/build-pyproject/scripts/extension.py
+marketplace/bundles/plan-marshall/skills/script-shared/scripts/extension/_name_edge_join.py
+marketplace/bundles/pm-plugin-development/skills/plan-marshall-plugin/extension.py
+marketplace/bundles/pm-documents/skills/plan-marshall-plugin/extension.py
+marketplace/bundles/pm-documents/skills/plan-marshall-plugin/scripts/doc_references.py
+
+Original suites
+---------------
+test/plan-marshall/build-maven/test_maven_derivation_resolver.py
+test/plan-marshall/build-npm/test_npm_derivation_resolver.py
+test/plan-marshall/build-pyproject/test_pyproject_derivation_resolver.py
+test/pm-plugin-development/plan-marshall-plugin/test_markdown_derivation_resolver.py
+test/pm-documents/plan-marshall-plugin/test_documentation_extension.py
+test/pm-documents/plan-marshall-plugin/test_doc_references.py
+
+Files
+-----
+build-system-cases.txt   the resolver ids, the fixture edge sets and the ambiguous-coordinate note of
+                         the Maven, Gradle, npm and pyproject joins

@@ -183,13 +183,34 @@ public final class GradleDiscoveryOutputParser {
     }
 
     private static Optional<String> projectPath(String line) {
-        if (line.startsWith(ROOT_PROJECT) && line.endsWith(QUOTE)) {
-            return Optional.of(ROOT_PATH);
+        if (line.startsWith(ROOT_PROJECT)) {
+            return quotedName(line, ROOT_PROJECT).map(ignored -> ROOT_PATH);
         }
-        if (line.startsWith(PROJECT) && line.endsWith(QUOTE)) {
-            return Optional.of(line.substring(PROJECT.length(), line.length() - 1));
+        if (line.startsWith(PROJECT)) {
+            return quotedName(line, PROJECT);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Reads the quoted project name of a heading line; a heading may carry a description after the closing quote
+     * ({@code Root project 'x' - <description>}). The line is a project heading only when the closing quote is
+     * followed by the end of the line or by a spaced dash and a non-empty description.
+     */
+    private static Optional<String> quotedName(String line, String prefix) {
+        var rest = line.substring(prefix.length());
+        var end = rest.indexOf(QUOTE);
+        if (end <= 0) {
+            return Optional.empty();
+        }
+        var suffix = rest.substring(end + 1);
+        if (!suffix.isEmpty() && !suffix.startsWith(CONFIGURATION_SEPARATOR)) {
+            return Optional.empty();
+        }
+        if (suffix.endsWith(CONFIGURATION_SEPARATOR)) {
+            return Optional.empty();
+        }
+        return Optional.of(rest.substring(0, end));
     }
 
     /** @return the project path a task line names, {@code :app} for {@code > Task :app:dependencies} */

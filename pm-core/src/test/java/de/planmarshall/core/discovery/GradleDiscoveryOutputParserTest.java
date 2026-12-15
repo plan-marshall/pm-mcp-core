@@ -36,14 +36,20 @@ class GradleDiscoveryOutputParserTest {
 
     private static final String FIXTURE = "/discovery-jobs/gradle-build-output.txt";
 
+    private static final String DESCRIBED_ROOT_FIXTURE = "/discovery-jobs/gradle-described-root-output.txt";
+
     private static String fixture() {
-        try (InputStream stream = GradleDiscoveryOutputParserTest.class.getResourceAsStream(FIXTURE)) {
+        return fixture(FIXTURE);
+    }
+
+    private static String fixture(String path) {
+        try (InputStream stream = GradleDiscoveryOutputParserTest.class.getResourceAsStream(path)) {
             if (stream == null) {
-                throw new IllegalStateException("the fixture is absent: " + FIXTURE);
+                throw new IllegalStateException("the fixture is absent: " + path);
             }
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("the fixture cannot be read: " + FIXTURE, e);
+            throw new IllegalStateException("the fixture cannot be read: " + path, e);
         }
     }
 
@@ -80,6 +86,20 @@ class GradleDiscoveryOutputParserTest {
                             "The bare project reference is normalized once"),
                     () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
                             ":lib depends on no project of the build"));
+        }
+
+        @Test
+        @DisplayName("reads a described root heading and keeps its dependencies on the root project")
+        void readsADescribedRootHeading() {
+            var outputs = GradleDiscoveryOutputParser.parse(fixture(DESCRIBED_ROOT_FIXTURE));
+
+            assertAll("The described root heading",
+                    () -> assertEquals(List.of(":lib"), project(outputs, ":").moduleDependencies(),
+                            "The root report owns its dependency"),
+                    () -> assertEquals(List.of(":lib"), project(outputs, ":app").moduleDependencies(),
+                            "The app report keeps its own dependency"),
+                    () -> assertTrue(project(outputs, ":lib").moduleDependencies().isEmpty(),
+                            "The lib report gains no root dependency"));
         }
 
         @Test
