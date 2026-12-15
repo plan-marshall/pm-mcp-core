@@ -199,7 +199,7 @@ class RecutEvaluationTest {
     }
 
     private RecutEvaluation evaluation(ReportSink reports) {
-        return new RecutEvaluation(ledgerDirectory, scope, locks, auditSink, reports, projectId, CLOCK);
+        return new RecutEvaluation(ledgerDirectory, scope, locks, reports, projectId, CLOCK);
     }
 
     @ParameterizedTest
@@ -305,7 +305,7 @@ class RecutEvaluationTest {
         var reports = reportOnce();
         var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
                 Map.of(), List.of());
-        var crashing = new RecutEvaluation(ledgerDirectory, scope, locks, auditSink, reports, projectId,
+        var crashing = new RecutEvaluation(ledgerDirectory, scope, locks, reports, projectId,
                 CLOCK, (index, planId) -> {
                     if (index == 0) {
                         throw new RowWriteCrash(index, planId);
@@ -351,7 +351,7 @@ class RecutEvaluationTest {
 
     @Test
     @DisplayName("decomposition pending holds for a draft awaiting review or a pending recut proposal only")
-    void decompositionPending() throws Exception {
+    void decompositionPending() {
         var draft = proposal(List.of(), Map.of(), List.of());
         assertAll("the pending predicate",
                 () -> assertTrue(RecutEvaluation.decompositionPending(draft, false),

@@ -105,7 +105,9 @@ public class DecompositionSubmits {
     private static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
     private static final Pattern SECTION_ANCHOR = Pattern.compile(EpicSpec.ANCHOR_PATTERN);
-    private static final int MAX_INSTRUCTION = 4000;
+    private static final String DRAFT = "draft";
+    private static final String CONTEXT = "context";
+    private static final String SOURCE_CLAIMS = "source_claims";
     private static final int MIN_DONE_WHEN = 10;
     private static final int MAX_DONE_WHEN = 300;
     private static final int MIN_DROP_REASON = 10;
@@ -178,7 +180,7 @@ public class DecompositionSubmits {
 
         /** @throws NullPointerException if the draft is {@code null} */
         public Accepted {
-            Objects.requireNonNull(draft, "draft");
+            Objects.requireNonNull(draft, DRAFT);
         }
     }
 
@@ -211,7 +213,7 @@ public class DecompositionSubmits {
      * @return the accepted draft or a refusal
      */
     public static Result intent(DecompositionDraft draft, @Nullable EpicIntent intent, Instant at) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(at, "at");
         if (intent != null) {
             var refusal = hidden(intent);
@@ -232,9 +234,9 @@ public class DecompositionSubmits {
      * @param at           the instant of the write
      * @return the accepted draft or a refusal
      */
-    public static Result workstream(DecompositionDraft draft, String workstreamId, String title, int order,
+    public static Result workstream(DecompositionDraft draft, @Nullable String workstreamId, String title, int order,
             Instant at) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(at, "at");
         if (workstreamId == null || !WORKSTREAM_ID.matcher(workstreamId).matches()) {
             return refused(INVALID_LINK_ARGS, INVALID_WORKSTREAM);
@@ -274,8 +276,9 @@ public class DecompositionSubmits {
      * @param at     the instant of the write
      * @return the accepted draft or a refusal
      */
-    public static Result specSection(DecompositionDraft draft, String anchor, String text, Instant at) {
-        Objects.requireNonNull(draft, "draft");
+    public static Result specSection(DecompositionDraft draft, @Nullable String anchor, @Nullable String text,
+            Instant at) {
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(at, "at");
         if (anchor == null || !SECTION_ANCHOR.matcher(anchor).matches()) {
             return refused(INVALID_LINK_ARGS, "invalid_section_anchor");
@@ -315,10 +318,11 @@ public class DecompositionSubmits {
      * @param at      the instant of the write
      * @return the accepted draft or a refusal
      */
+    @SuppressWarnings("java:S3776") // the submit validation runs in the specification's fixed order
     public static Result stage(DecompositionDraft draft, Stage stage, Context context, Instant at) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(stage, "stage");
-        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(context, CONTEXT);
         Objects.requireNonNull(at, "at");
         for (var refusal : new Refused[]{hidden("plan_slug", stage.planId()),
                 hidden("spec_section", stage.specSection()),
@@ -410,8 +414,7 @@ public class DecompositionSubmits {
         } catch (IllegalArgumentException | NullPointerException _) {
             return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
         }
-        var replaces = existingRow != null ? existingRow.replaces()
-                : committedRow != null ? committedRow.planId() : null;
+        var replaces = replacesFor(existingRow, committedRow);
         var row = Row.builder()
                 .planId(stage.planId())
                 .replaces(replaces)
@@ -426,9 +429,14 @@ public class DecompositionSubmits {
         var populationRows = population(draft, context);
         var check = EpicStagingCheck.check(candidate, EpicPopulation.of(context.epicId(), populationRows),
                 context.view());
-        if (check instanceof EpicStagingCheck.Outcome.Refused refusal) {
-            return new Refused(refusal.refusal(), "plans=" + refusal.plans() + " paths=" + refusal.paths(),
-                    null, null);
+        switch (check) {
+            case EpicStagingCheck.Outcome.Refused refusal -> {
+                return new Refused(refusal.refusal(), "plans=" + refusal.plans() + " paths=" + refusal.paths(),
+                        null, null);
+            }
+            case EpicStagingCheck.Outcome.Admitted _ -> {
+                // admitted: the row is persisted into the draft
+            }
         }
         var rows = new ArrayList<>(draft.rows());
         if (existingIndex >= 0) {
@@ -451,9 +459,10 @@ public class DecompositionSubmits {
      * @param at      the instant of the write
      * @return the accepted proposal or a refusal
      */
-    public static Result drop(DecompositionDraft draft, String planId, String reason, Context context, Instant at) {
-        Objects.requireNonNull(draft, "draft");
-        Objects.requireNonNull(context, "context");
+    public static Result drop(DecompositionDraft draft, @Nullable String planId, @Nullable String reason,
+            Context context, Instant at) {
+        Objects.requireNonNull(draft, DRAFT);
+        Objects.requireNonNull(context, CONTEXT);
         Objects.requireNonNull(at, "at");
         if (draft.run() != Run.RECUT) {
             return refused(INVALID_LINK_ARGS, "not_a_recut");
@@ -461,12 +470,12 @@ public class DecompositionSubmits {
         if (planId == null || !PLAN_ID.matcher(planId).matches()) {
             return refused(INVALID_LINK_ARGS, INVALID_PLAN_ID);
         }
+        if (reason == null) {
+            return refused(INVALID_LINK_ARGS, "invalid_drop_reason");
+        }
         var hiddenReason = hidden("reason", reason);
         if (hiddenReason != null) {
             return hiddenReason;
-        }
-        if (reason == null) {
-            return refused(INVALID_LINK_ARGS, "invalid_drop_reason");
         }
         var reasonLength = reason.codePointCount(0, reason.length());
         if (reasonLength < MIN_DROP_REASON || reasonLength > MAX_DROP_REASON) {
@@ -499,10 +508,10 @@ public class DecompositionSubmits {
      * @param at      the instant of the write
      * @return the accepted proposal or a refusal
      */
-    public static Result reorder(DecompositionDraft draft, String planId, @Nullable String after, Context context,
-            Instant at) {
-        Objects.requireNonNull(draft, "draft");
-        Objects.requireNonNull(context, "context");
+    public static Result reorder(DecompositionDraft draft, @Nullable String planId, @Nullable String after,
+            Context context, Instant at) {
+        Objects.requireNonNull(draft, DRAFT);
+        Objects.requireNonNull(context, CONTEXT);
         Objects.requireNonNull(at, "at");
         if (draft.run() != Run.RECUT) {
             return refused(INVALID_LINK_ARGS, "not_a_recut");
@@ -544,7 +553,7 @@ public class DecompositionSubmits {
      * @return the accepted draft or a refusal
      */
     public static Result decompose(DecompositionDraft draft, @Nullable EpicHeader header, Instant at) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(at, "at");
         if (!DecompositionChecks.ready(draft, header)) {
             return refused(INVALID_LINK_ARGS, DECOMPOSITION_NOT_READY);
@@ -609,6 +618,13 @@ public class DecompositionSubmits {
             }
         }
         return -1;
+    }
+
+    private static @Nullable String replacesFor(@Nullable Row existingRow, @Nullable EpicQueueRow committedRow) {
+        if (existingRow != null) {
+            return existingRow.replaces();
+        }
+        return committedRow == null ? null : committedRow.planId();
     }
 
     private static boolean changed(Row existing, Stage stage) {
@@ -689,6 +705,7 @@ public class DecompositionSubmits {
         return new Refused(code, reason, null, null);
     }
 
+    @SuppressWarnings("java:S3776") // the intent's free texts are checked field by field in schema order
     private static @Nullable Refused hidden(EpicIntent intent) {
         var refusal = hidden("destination", intent.destination());
         if (refusal != null) {
@@ -713,12 +730,12 @@ public class DecompositionSubmits {
             }
         }
         for (var claim : intent.sourceClaims()) {
-            refusal = hidden("source_claims", claim.claim());
+            refusal = hidden(SOURCE_CLAIMS, claim.claim());
             if (refusal == null) {
-                refusal = hidden("source_claims", claim.landedIn());
+                refusal = hidden(SOURCE_CLAIMS, claim.landedIn());
             }
             if (refusal == null) {
-                refusal = hidden("source_claims", claim.reason());
+                refusal = hidden(SOURCE_CLAIMS, claim.reason());
             }
             if (refusal != null) {
                 return refusal;

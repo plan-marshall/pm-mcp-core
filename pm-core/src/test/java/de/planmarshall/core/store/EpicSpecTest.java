@@ -49,7 +49,7 @@ class EpicSpecTest {
 
     @Test
     @DisplayName("sections round-trip through spec.md by anchor")
-    void roundTripsByAnchor() throws Exception {
+    void roundTripsByAnchor() {
         var first = "plan-" + Generators.integers(1_000, 999_999).next();
         var second = "slice-" + Generators.integers(1_000, 999_999).next();
         var sections = new LinkedHashMap<String, String>();
@@ -114,8 +114,13 @@ class EpicSpecTest {
     @Test
     @DisplayName("the claims of a parsed section are the top-level bullets")
     void parsedClaims() {
-        var claims = EpicSpec.claims("### Claim Labels\n\n- OBSERVED: a claim\n  - verdict: corroborated\n"
-                + "- HYPOTHESIS: another\n");
+        var claims = EpicSpec.claims("""
+                ### Claim Labels
+
+                - OBSERVED: a claim
+                  - verdict: corroborated
+                - HYPOTHESIS: another
+                """);
 
         assertEquals(List.of("OBSERVED: a claim", "HYPOTHESIS: another"), claims,
                 "the top-level bullets are the claims");

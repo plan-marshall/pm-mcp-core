@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -162,7 +163,7 @@ public final class DecompositionDraftStore {
         }
     }
 
-    private static void check(String field, String value) {
+    private static void check(String field, @Nullable String value) {
         if (value == null) {
             return;
         }

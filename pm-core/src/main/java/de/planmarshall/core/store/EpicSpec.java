@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,7 +62,10 @@ public class EpicSpec {
     public static final int MAX_SECTION_LENGTH = 65536;
 
     private static final String HIDDEN_CHARACTERS = "hidden_characters";
+    private static final String SPEC_FILE = "specFile";
+    private static final String SECTION_TEXT = "sectionText";
 
+    @SuppressWarnings("java:S8786") // the heading grammar is anchored and bounded; the fixtures pin its behaviour
     private static final Pattern SECTION_HEADING = Pattern.compile("^ {0,3}##[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$");
     private static final Pattern SECTION_TERMINATOR = Pattern.compile("^ {0,3}#{1,2}(?:[ \\t].*)?$");
     private static final Pattern ANY_HEADING = Pattern.compile("^ {0,3}#{1,6}(?:[ \\t].*)?$");
@@ -71,8 +75,11 @@ public class EpicSpec {
             "^ {0,3}#{1,6}[ \\t]+Claim Labels(?:[ \\t]+#+)?[ \\t]*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DELIVERABLES_HEADING = Pattern.compile(
             "^ {0,3}#{1,6}[ \\t]+Deliverables(?:[ \\t]+#+)?[ \\t]*$");
+    @SuppressWarnings({"java:S8786", "java:S6353"}) // the bullet grammar is the stated grammar; the fixtures pin it
     private static final Pattern TOP_LEVEL_BULLET = Pattern.compile("^-[ \\t]+(.*)$");
+    @SuppressWarnings({"java:S8786", "java:S6353"}) // the numbered-item grammar is the stated grammar; the fixtures pin it
     private static final Pattern NUMBERED_ITEM = Pattern.compile("^ {0,3}[0-9]+[.)][ \\t]+.*$");
+    @SuppressWarnings("java:S8786") // the fence delimiter is a bounded line scan; the fixtures pin its behaviour
     private static final Pattern FENCE = Pattern.compile("^ {0,3}(`{3,}|~{3,})(.*)$");
 
     /**
@@ -107,7 +114,7 @@ public class EpicSpec {
      * @return whether the anchor matches the Identifier Registry's grammar
      */
     public static boolean isAnchor(String anchor) {
-        return anchor != null && ANCHOR.matcher(anchor).matches();
+        return ANCHOR.matcher(anchor).matches();
     }
 
     /**
@@ -119,7 +126,7 @@ public class EpicSpec {
      * @throws UncheckedIOException     if the file cannot be read
      */
     public static Map<String, String> read(Path specFile) {
-        Objects.requireNonNull(specFile, "specFile");
+        Objects.requireNonNull(specFile, SPEC_FILE);
         if (!Files.exists(specFile)) {
             return Map.of();
         }
@@ -137,6 +144,7 @@ public class EpicSpec {
      * @return the sections by anchor, in document order
      * @throws IllegalArgumentException if an anchor is invalid, a heading names no anchor, or an anchor appears twice
      */
+    @SuppressWarnings("java:S3776") // the anchor-span scan is one pass over the document, by design
     public static Map<String, String> parse(String markdown) {
         Objects.requireNonNull(markdown, "markdown");
         var lines = splitLines(markdown);
@@ -178,11 +186,7 @@ public class EpicSpec {
         while (to > from && lines[to - 1].isBlank()) {
             to--;
         }
-        var body = new ArrayList<String>();
-        for (var index = from; index < to; index++) {
-            body.add(lines[index]);
-        }
-        return String.join("\n", body);
+        return String.join("\n", Arrays.copyOfRange(lines, from, to));
     }
 
     /**
@@ -216,7 +220,7 @@ public class EpicSpec {
      * @throws UncheckedIOException     if the file cannot be written
      */
     public static void write(Path specFile, Map<String, String> sections) {
-        Objects.requireNonNull(specFile, "specFile");
+        Objects.requireNonNull(specFile, SPEC_FILE);
         var rendered = render(sections);
         var parent = specFile.toAbsolutePath().normalize().getParent();
         try {
@@ -243,7 +247,7 @@ public class EpicSpec {
      * @throws UncheckedIOException     if the file cannot be read or written
      */
     public static void writeSection(Path specFile, String anchor, String text) {
-        Objects.requireNonNull(specFile, "specFile");
+        Objects.requireNonNull(specFile, SPEC_FILE);
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(text, "text");
         requireAnchor(anchor, "anchor");
@@ -260,7 +264,7 @@ public class EpicSpec {
      * @return the claim section's state
      */
     public static ClaimSectionState claimSectionState(String sectionText) {
-        Objects.requireNonNull(sectionText, "sectionText");
+        Objects.requireNonNull(sectionText, SECTION_TEXT);
         var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, CLAIM_HEADING);
@@ -295,7 +299,7 @@ public class EpicSpec {
      * @return the top-level claim bullets of its claim section, in order; empty when there are none
      */
     public static List<String> claims(String sectionText) {
-        Objects.requireNonNull(sectionText, "sectionText");
+        Objects.requireNonNull(sectionText, SECTION_TEXT);
         var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, CLAIM_HEADING);
@@ -326,7 +330,7 @@ public class EpicSpec {
      * @return the number of numbered items under the {@code Deliverables} heading; zero when there is none
      */
     public static int deliverableCount(String sectionText) {
-        Objects.requireNonNull(sectionText, "sectionText");
+        Objects.requireNonNull(sectionText, SECTION_TEXT);
         var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, DELIVERABLES_HEADING);
@@ -373,24 +377,21 @@ public class EpicSpec {
             Matcher matcher = FENCE.matcher(lines[index]);
             if (!matcher.matches()) {
                 mask[index] = openChar != 0;
-                continue;
-            }
-            var run = matcher.group(1);
-            var info = matcher.group(2);
-            if (openChar != 0) {
-                mask[index] = true;
-                if (run.charAt(0) == openChar && run.length() >= openLength && info.strip().isEmpty()) {
-                    openChar = 0;
-                    openLength = 0;
+            } else {
+                var run = matcher.group(1);
+                var info = matcher.group(2);
+                if (openChar != 0) {
+                    mask[index] = true;
+                    if (run.charAt(0) == openChar && run.length() >= openLength && info.strip().isEmpty()) {
+                        openChar = 0;
+                        openLength = 0;
+                    }
+                } else if (!(run.charAt(0) == '`' && info.indexOf('`') >= 0)) {
+                    mask[index] = true;
+                    openChar = run.charAt(0);
+                    openLength = run.length();
                 }
-                continue;
             }
-            if (run.charAt(0) == '`' && info.indexOf('`') >= 0) {
-                continue;
-            }
-            mask[index] = true;
-            openChar = run.charAt(0);
-            openLength = run.length();
         }
         return mask;
     }

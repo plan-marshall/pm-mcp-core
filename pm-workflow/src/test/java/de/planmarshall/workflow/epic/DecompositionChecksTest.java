@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -131,6 +133,7 @@ class DecompositionChecksTest {
     }
 
     private DecompositionChecks.Context context(DecompositionDraft draft, EpicHeader header, EpicQueueRow... committed) {
+        Objects.requireNonNull(draft, "draft");
         return new DecompositionChecks.Context(epicId, header, List.of(committed), view);
     }
 
@@ -203,7 +206,7 @@ class DecompositionChecksTest {
 
         var finding = finding(checks, DecompositionChecks.PREREQUISITE_CYCLE);
         assertAll("the cycle finding",
-                () -> assertTrue(finding.planId() != null, "the finding names a row"),
+                () -> assertNotNull(finding.planId(), "the finding names a row"),
                 () -> assertFalse(checks.passes(), "the checks do not pass"));
     }
 

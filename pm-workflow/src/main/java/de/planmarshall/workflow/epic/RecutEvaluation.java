@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
-import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -144,10 +143,11 @@ public final class RecutEvaluation {
         }
     }
 
+    private static final String RESCOPE = "rescope";
+
     private final Path specFile;
     private final EpicQueueStore queue;
     private final EpicHeaderStore headers;
-    private final DecompositionDraftStore drafts;
     private final ReportSink reports;
     private final String projectId;
     private final String epicId;
@@ -160,28 +160,26 @@ public final class RecutEvaluation {
      * @param ledgerDirectory the epic's ledger directory
      * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
      * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the scope transaction hands its audit records
      * @param reports         where the {@code epic.recut_applied} report is handed over
      * @param projectId       the project of the epic
      * @param clock           the clock of the row writes
      */
     public RecutEvaluation(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
-            AuditSink auditSink, ReportSink reports, String projectId, Clock clock) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, reports, projectId, clock, null);
+            ReportSink reports, String projectId, Clock clock) {
+        this(ledgerDirectory, epicScope, lockManager, reports, projectId, clock, null);
     }
 
     /**
      * @param ledgerDirectory the epic's ledger directory
      * @param epicScope       the epic's machine scope
      * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the scope transaction hands its audit records
      * @param reports         where the report is handed over
      * @param projectId       the project of the epic
      * @param clock           the clock of the row writes
      * @param hook            a hook called after each re-order row write, or {@code null}
      */
     public RecutEvaluation(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
-            AuditSink auditSink, ReportSink reports, String projectId, Clock clock,
+            ReportSink reports, String projectId, Clock clock,
             @Nullable RowWriteHook hook) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
         Objects.requireNonNull(epicScope, "epicScope");
@@ -189,7 +187,6 @@ public final class RecutEvaluation {
         this.epicLock = epicScope.lockKey();
         this.queue = new EpicQueueStore(ledgerDirectory, epicLock, lockManager);
         this.headers = new EpicHeaderStore(ledgerDirectory, epicLock, lockManager);
-        this.drafts = new DecompositionDraftStore(epicScope, lockManager, auditSink, clock);
         this.specFile = ledgerDirectory.resolve("spec.md");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
@@ -205,6 +202,7 @@ public final class RecutEvaluation {
      * @param view     the workspace the amended surfaces resolve against
      * @return the outcome
      */
+    @SuppressWarnings("java:S3776") // the classification order is the specification's read top to bottom
     public Outcome evaluate(DecompositionDraft proposal, WorkspaceView view) {
         Objects.requireNonNull(proposal, "proposal");
         Objects.requireNonNull(view, "view");
@@ -239,11 +237,11 @@ public final class RecutEvaluation {
                     return new Review("non_staged");
                 }
                 if (!row.specSection().equals(committed.specSection())) {
-                    return new Review("rescope");
+                    return new Review(RESCOPE);
                 }
                 var proposedSection = proposal.sections().get(row.specSection());
                 if (proposedSection != null && !proposedSection.equals(currentSections.get(row.specSection()))) {
-                    return new Review("rescope");
+                    return new Review(RESCOPE);
                 }
                 if (!Objects.equals(row.workstreamId(), committed.workstreamId())
                         || !row.doneWhen().equals(committed.doneWhen())) {
@@ -252,7 +250,7 @@ public final class RecutEvaluation {
             }
             for (var section : proposal.sections().entrySet()) {
                 if (!Objects.equals(section.getValue(), currentSections.get(section.getKey()))) {
-                    return new Review("rescope");
+                    return new Review(RESCOPE);
                 }
             }
             var header = headers.read().orElse(null);
@@ -331,6 +329,7 @@ public final class RecutEvaluation {
         return amended;
     }
 
+    @SuppressWarnings("java:S3776") // the order is built from the proposal and the committed rows in one pass
     private int reorder(DecompositionDraft proposal, List<EpicQueueRow> committedRows, Instant now) {
         var staged = stagedByPosition(committedRows);
         if (staged.isEmpty()) {

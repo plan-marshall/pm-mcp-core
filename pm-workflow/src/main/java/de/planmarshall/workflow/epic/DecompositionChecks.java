@@ -80,6 +80,8 @@ public class DecompositionChecks {
     /** The finding of an intent source claim placed in no row, no non-goal and not dropped with a reason. */
     public static final String UNPLACED_SOURCE_CLAIM = "unplaced_source_claim";
 
+    private static final String DRAFT = "draft";
+
     /**
      * The inputs of the checks.
      *
@@ -151,7 +153,7 @@ public class DecompositionChecks {
      * @return the findings and the ready condition
      */
     public static Checks check(DecompositionDraft draft, Context context) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(context, "context");
         var findings = new ArrayList<Finding>();
         checkWorkstreams(draft, context, findings);
@@ -170,7 +172,7 @@ public class DecompositionChecks {
      * @return the failing checks, empty when the proposal may be applied
      */
     public static List<Finding> recutFindings(DecompositionDraft draft, Context context) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         Objects.requireNonNull(context, "context");
         var findings = new ArrayList<Finding>();
         checkPrerequisites(draft, context, findings);
@@ -187,7 +189,7 @@ public class DecompositionChecks {
      *         row's section parses
      */
     public static boolean ready(DecompositionDraft draft, @Nullable EpicHeader header) {
-        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(draft, DRAFT);
         var hasIntent = draft.intent() != null || (header != null && header.intent() != null);
         if (!hasIntent || draft.rows().isEmpty()) {
             return false;
@@ -220,6 +222,7 @@ public class DecompositionChecks {
         }
     }
 
+    @SuppressWarnings("java:S6916") // the deliverable bound is a second condition on the parsed arm
     private static void checkSections(DecompositionDraft draft, List<Finding> findings) {
         for (var row : draft.rows()) {
             var section = draft.sections().get(row.specSection());
@@ -303,9 +306,12 @@ public class DecompositionChecks {
             var candidate = toQueueRow(row, draft.updatedAt());
             var outcome = EpicStagingCheck.check(candidate, EpicPopulation.of(context.epicId(), population),
                     context.view());
-            if (outcome instanceof EpicStagingCheck.Outcome.Refused refusal) {
-                findings.add(new Finding(row.planId(), refusal.refusal(),
-                        "plans=" + refusal.plans() + " paths=" + refusal.paths()));
+            switch (outcome) {
+                case EpicStagingCheck.Outcome.Refused refusal -> findings.add(new Finding(row.planId(),
+                        refusal.refusal(), "plans=" + refusal.plans() + " paths=" + refusal.paths()));
+                case EpicStagingCheck.Outcome.Admitted _ -> {
+                    // admitted: no finding
+                }
             }
         }
     }
@@ -347,8 +353,7 @@ public class DecompositionChecks {
 
     private static void checkSourceClaims(DecompositionDraft draft, @Nullable EpicHeader header,
             List<Finding> findings) {
-        var intent = draft.intent() != null ? draft.intent()
-                : header != null ? header.intent() : null;
+        var intent = intentOf(draft, header);
         if (intent == null) {
             return;
         }
@@ -362,6 +367,13 @@ public class DecompositionChecks {
             }
             findings.add(new Finding(claim.landedIn(), UNPLACED_SOURCE_CLAIM, claim.claim()));
         }
+    }
+
+    private static @Nullable EpicIntent intentOf(DecompositionDraft draft, @Nullable EpicHeader header) {
+        if (draft.intent() != null) {
+            return draft.intent();
+        }
+        return header == null ? null : header.intent();
     }
 
     private static boolean placed(EpicIntent.SourceClaim claim, EpicIntent intent, Set<String> rowIds) {
