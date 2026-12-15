@@ -94,23 +94,12 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-10[PM-WF-1
 Hazard:: An abandoned or interrupted start leaves a pending entry, a claim, a source, or screened text behind, so a
 later start resumes stale state or a lesson stays claimed by a plan that never existed.
 Guard:: Scenario per way an entry ends (the scope created, the entry abandoned, the project released) and per crash
-point: the entry's directory (`pending/<entry_id>/` with its record, sources, decisions, and chat) is deleted by that
-end, for a created scope in the fixed write order after the new plan scope, the
-epic queue row, and the lesson claim; no lesson claim, queue-row change, or capture ref exists before the plan scope
-is written, and the capture ref of a `local_changes` plan is set right after it; the startup recovery completes the
-queue row and the lesson claim (<<PM-WATCH-STORE-44>>; a missing capture ref is re-created at `snapshot_sha`), and a
-crash before the plan scope leaves only the pending record; a crash between the plan's commit and the entry's deletion
-leaves the entry, which the operator ends by abandoning it — the recovery of that window is owed to the assembly's
-`start.create-scope`, which must make the new scope carry the entry id (the new scope does not carry it today, so no
-store-level recovery derives it; ADR `core-store/086`); the plan-id derivation of the assembly owes the entry-form
-refusal as it owes the `baseline-` one (owner-register E31; this repository refuses the form where a lock key is built,
-ADR `core-store/092`); a record whose digest mismatches pauses only its own entry; an
-entry is never removed by time (an aged entry fixture is still offered in both clients after any number of runtime
-restarts and periodic sweeps). Present in `pm-mcp-core`: two concurrent entries never share a directory
-(`PendingEntryStoreTest`); the directory form, the record deleted last, the per-entry digest verification, the creation
-of the entry's four stores in one transaction and the sweep of the residue a cut-off removal left
-(`PendingEntryStoreTest`, `PendingEntryCreationTest`, `PendingEntryRecordsSweepTest`, `PeriodicSweepKilledRuntimeIT`);
-the ends' routes and the client-side hold stay for the start.
+point, through the assembly's `start.create-scope` and the clients: each end deletes the entry's directory
+(`pending/<entry_id>/` with its record, sources, decisions, and chat), for a created scope in the fixed write order after
+the new plan scope, the epic queue row, and the lesson claim; a crash between the plan's commit and the entry's
+deletion is recovered because the new scope carries the entry id (ADR `core-store/086`); the assembly's plan-id
+derivation refuses the entry form as it refuses the `baseline-` one (ADR `core-store/092`); an entry is never removed by
+time (an aged entry fixture is still offered in both clients after any number of runtime restarts and periodic sweeps).
 Source:: design review.
 
 == Workflow State Store (`mcp/status.json`)
@@ -123,7 +112,6 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-1
 Hazard:: "True when written, false when read": persisted artifacts snapshotted a moving fact (PR body claims,
 landings, retrospectives) and went stale.
 Guard:: Every persisted derived fact carries the `head_sha` it describes; readers re-derive when `HEAD` differs.
-Disposition:: Kept as it is: its guard is the whole store's, and PLAN-PV-04 persists no derived fact.
 
 Source:: plan-marshall review-apparatus epic § Archetype ("true when written, false when read").
 
@@ -139,7 +127,6 @@ remediation writes the field in its own transaction; `execute.route-build-cause`
 by it and set it to `null` in the routing transaction; a crash after the entry and before the router leaves the field
 set and the router routes exactly once after recovery. Matched control: with no remediation in flight the field is
 `null`.
-Disposition:: Kept for `remediation-units`: `remediation_cause` is no member of the CI-wait record that PLAN-PV-04's operations feed.
 
 Source:: design review.
 
@@ -152,8 +139,6 @@ Hazard:: A plan handed back without a push credential while a push remote exists
 Guard:: `MergeOutcomeMappingTest` row: a push remote present and no push credential (the hand-back's local form) maps
 to `merge_outcome: local_only` and `merge_state: not_applicable`. Matched control: with the credential present the row
 of the observed pull-request state applies.
-Remaining: `MergeOutcomeMappingTest` does not exist in this repository and no other test states the mapping, so the
-`local_only` row is unverified; the guard is kept as the remainder.
 Source:: design review.
 
 [#PM-WATCH-STORE-51]
@@ -167,7 +152,6 @@ Guard:: Per counted kind: allocate three identifiers, remove or purge the record
 new identifier is the fourth, and `counters` in `mcp/status.json` reads `4`; the allocation and the counter update
 are one transaction (a crash between them leaves neither); a counter is never derived from the records present.
 Matched control: a scope without a record of a kind allocates `1`.
-Disposition:: Kept for the store's package: the identifier counters are no part of the CI-wait record.
 
 Source:: design review.
 
@@ -179,14 +163,11 @@ Hazard:: `PlanHistory.nextSeq()` (`pm-core/src/main/java/de/planmarshall/core/st
 decodes the whole of `mcp/history.jsonl` on every history-bearing advance, to number the next line; the cost is one
 linear read per advance of a file that grows by a line per state entered and left, per sub-workflow called and
 returned, and per instance version taking force.
-Measure:: When a plan's `mcp/history.jsonl` exceeds the 10 000 lines, or the history read of one advance exceeds the
-budget of the scale test that measures an advance over a long plan history.
-Remedy:: A bounded backwards read in `PlanHistory`, keeping the semantics the full read gives for free: a torn tail and
-a refused line are still handled by the full read. It is new `core.store` code; `core/queue/ActivityJournal` has no seek
-primitive to promote (it reads the whole journal; its compaction removes only `text` entries and cannot bound a journal
-of more than 5000 other entries, lines 195 to 215).
-Guard:: The measure above is the trigger; the plan that implements the bounded read adds the
-test that proves it against a torn tail and a refused line.
+Guard:: When a plan's `mcp/history.jsonl` exceeds the 10 000 lines, or the history read of one advance exceeds the
+budget of the scale test that measures an advance over a long plan history, `PlanHistory` numbers the next line by a
+bounded backwards read, new `core.store` code (`core/queue/ActivityJournal` has no seek primitive to promote: it reads
+the whole journal, and its compaction removes only `text` entries), keeping the semantics of the full read; a test
+proves the bounded read against a torn tail and a refused line.
 Source:: `store-schemas/02-workflow-state-store.adoc#plan-history`; link:../../pm-workflow/doc/adr/workflow-plan/027-the-plan-history-is-read-whole-until-it-is-long.adoc[ADR workflow-plan 027].
 
 == Findings Ledger Record (`findings.jsonl`)
@@ -267,15 +248,9 @@ Anchor:: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic
 link:../specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-link[Model Work § Plan-Scope Outbox Link]
 Hazard:: The plan's outbox link re-opens a per-sender sequence at allocation, so a second message from the same sender
 silently replaces the first live one.
-Guard:: Two `outbox:send` calls from the same plan, also after a runtime restart and after a git merge of the ledger, yield
-two distinct `message_id` values and two `message` events; the same test covers the outbox link's own write. A message
-event with an existing id is refused: the fold answers `unreadable` with the duplicate's line and the message folds to
-`unknown`, so a `processed` event never closes two messages (`MessageLogTest`, PLAN-CL-91). Covered: the
-inbox's allocation by `MessageLogTest` and `EpicInboxTest`, the duplicate id by `MessageLogTest` (PLAN-CL-91), and the
-outbox link's two distinct ids, also over a restarted instance, by `OutboxSendTest` (PLAN-CL-81); `PlanMailboxTest`
-covers the mailbox's locks, its `consumed` event and its tail repair, not a double append. What remains is the **git merge
-of the ledger** (no test builds a merged ledger) and a mailbox double append that compares ids; the item stays for those
-clauses.
+Guard:: Two `outbox:send` calls from the same plan after a git merge of the ledger yield two distinct `message_id`
+values and two `message` events; a plan-mailbox append whose `message_id` the mailbox already holds is refused, compared
+by id. Matched control: two appends with distinct ids are both kept.
 Source:: plan-marshall process-compliance PLAN-10 § Claim Labels (second same-sender inbox write replaced the first).
 
 [#PM-WATCH-STORE-30]
@@ -285,15 +260,10 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distribu
 link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree] (Epic Ledger Resolution Seam)
 Hazard:: The epic store moved without a redirect; plans whose request had captured the old path lost their
 epic attribution.
-Guard:: A test archives, and one aborts, an epic (its ledger moves to
-`.marshall/archived-epics/<epic_id>-<YY-MM-DD>/`) while a plan whose `origin.epic_id` names it is in flight:
-the plan keeps `origin.epic_id`, its `epic_linkage` resolves through the one epic-ledger resolver, which finds the
-header by `epic_id` in the active and the archived epic root (never by a path in the request or the dated
-suffix), and reads `detached` (the epic terminal), or `indeterminate` when the header is absent or unreadable, never
-`not_orchestrated`. The resolver's half is covered by `EpicLinkageTest` (a terminal header in the archived root resolves
-`detached`, an unreadable header `indeterminate`) and `EpicEnumerationTest` (two archived snapshots of one epic); the
-archive and abort acts themselves, the machine-side end of a released epic and the assembly's reads are outside this
-plan.
+Guard:: A test archives, and one aborts, an epic through its acts (its ledger moves to
+`.marshall/archived-epics/<epic_id>-<YY-MM-DD>/`) while a plan whose `origin.epic_id` names it is in flight: the plan
+keeps `origin.epic_id`, and the assembly's reads resolve its `epic_linkage` through the one epic-ledger resolver to
+`detached`, never `not_orchestrated`; the machine-side end of a released epic leaves the same linkage.
 Source:: plan-marshall orchestrator-refactor PLAN-03 D6.
 
 [#PM-WATCH-STORE-53]
@@ -620,11 +590,9 @@ an ended job held, and no default evidence releases it. A model slot has no time
 not recorded `killed` at the restart, and the owning scope may still be live. A build slot expires at
 `acquired_at + t + 5`, the budget of its job plus the termination grace, and the sweep applies no evidence for that
 expiry, so the machine runs with one slot fewer until the slot is released by hand or by a later reaping.
-Guard:: Recovery test: a job record with an end fate and its model slot still held, the runtime stopped between the two
-writes; the next start releases the slot with the audit record `slot_released` naming the fate as its evidence, and the
-next queued worker is admitted (`LeaseRecoveryStepTest`; the killed-runtime IT builds the step with `modelSlots=null` and
-covers the build slot only). The build slot is the same on the evidence of its own end fate (`LeaseRecoveryStepTest`,
-`RecoveryStepsKilledRuntimeIT`). Matched controls: the slot of
+Guard:: Killed-runtime test over the model slot: a job record with an end fate and its model slot still held, the
+runtime killed between the two writes; the next start releases the slot with the audit record `slot_released` naming the
+fate as its evidence, and the next queued worker is admitted. Matched controls: the slot of
 a running worker whose job has no fate is kept, a slot whose job record is absent or unreadable is kept and reported, and
 a slot of another project or of a live holder is not judged.
 Source:: design review (liveness guarantee).
@@ -740,12 +708,10 @@ Anchor:: link:../specification/store-schemas/13-leases-integrity-testing.adoc#lo
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
 Hazard:: A refresh that runs inside a scope transaction is not order-checked, because the lock manager asserts the
 order within one transaction and the store opens its own.
-Guard:: The store holds the derived-facts lock for the re-read and the write only, takes no other lock and calls no
-foreign code under it, and the derivation runs outside it, so it cannot take part in a lock cycle; proved by
-`DerivedFactStoreConcurrencyTest`, `DerivedFactStoreLockTest` and `LockOrderTest`. The order of a caller's transaction
-relative to the store's is a convention of the callers that no test of the store can enforce, which is why the item
-stays (R05: kept with a reason).
-Source:: design review; restored and narrowed by PLAN-V2-111 after the analysis of the `derived-facts-store` landing.
+Guard:: Every caller that refreshes the derived facts inside a scope transaction takes the derived-facts lock in its place
+in the total order: a test per such caller runs the refresh inside the scope transaction under the lock manager's order
+check and records no `lock_order_violation`.
+Source:: design review; PLAN-V2-111 (analysis of the `derived-facts-store` landing).
 
 [#PM-WATCH-STORE-61]
 === PM-WATCH-STORE-61: A long lock wait is reported, never silent
@@ -810,13 +776,8 @@ Guard:: Scenario over a plan whose findings store holds one `github_pr` comment 
 writes a lesson with `derived_from_untrusted: true`; a body revision by the lesson review that reads no untrusted text
 keeps it `true`; choosing it at a start passes level 1 and the screener, and with a screener verdict `suspicious` the
 start waits in `source-lesson.flagged`. Matched controls: a lesson of a plan whose facts held no untrusted text is
-`false` and stored without screening. The citation rule is covered in `pm-core` by `LessonStoreUntrustedCitationTest`:
-a cited lesson that is unreadable, tampered, deleted out of band or untracked marks the revision, an absent one does
-not, and a clean and a marked citation are each other's matched control (`resolutionArms`, with
-`resolutionArmsCoverEveryVariant` and `untrustedSwitchHasNoDefaultArm`); the nested
-`CitationStatesThroughRevise` drives the same states through `revise`. A merge of a flagged and an unflagged lesson
-is not guarded here: no code writes the merge yet, and it belongs to the work package
-link:../plans/lesson-lifecycle.adoc[`lesson-lifecycle`].
+`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true`
+(link:../plans/lesson-lifecycle.adoc[`lesson-lifecycle`]).
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized
 web page and reused in every later session).
 
@@ -866,20 +827,18 @@ Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried it
 `pm-mcp-core-m2-m4-v2` decisions of 2026-11-08 (`runtime-schema-validation`).
 
 [#PM-WATCH-STORE-64]
-=== PM-WATCH-STORE-64: An operator-file write carries no audit record yet
+=== PM-WATCH-STORE-64: An operator-file write is audited with its channel and device
 
 Anchor:: link:../specification/store-schemas/12-machine-stores.adoc[Store Schemas § Operator Files and Their Revision]
 ("Every write is audited with its channel and device"),
 link:../specification/store-schemas/12-machine-stores.adoc#audit-log[Store Schemas § Security & Transition Audit Log]
 Hazard:: The specification states that every write of an operator file is audited with its channel and device, and the
 explorer store's write (`ExplorerStore.setFavourites`, `recordActivity`, in the machine's own transaction) appends no
-audit record. The store has no channel or device — that fact belongs to the local-API request that precedes the write —
-and no runtime seam passes one to a store write today, so the sentence is stronger than the code and no test covers the
-gap. The same holds for the other operator files' writes until a seam exists.
-Guard:: Owed: the runtime's local-API layer (or the store seam it calls) appends the `operator` audit record of an
-operator-file write with the request's channel and device, and a test asserts one record per write; until then the
-specification's sentence carries this watch item as its limit, and the plan that wires the seam adds the record, the
-channel and device of the request, and the test that one write appends one record.
+audit record. The store has no channel or device — that fact belongs to the local-API request that precedes the write
+— so a write that receives neither from the request cannot be audited; the same holds for the other operator files'
+writes.
+Guard:: The runtime's local-API layer (or the store seam it calls) appends the `operator` audit record of every
+operator-file write with the request's channel and device; a test asserts that one write appends one record.
 Source:: work package `PLAN-V2-265` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 2 (the archived `PLAN-V2-161`
 item 53(e)).
 
@@ -901,3 +860,51 @@ its fixture document where the schema is a type and its codec). Matched pair: a 
 fails the test; the same edit with the bump, or with the pin naming an ADR, passes. A non-vacuity check asserts that
 the pinned population equals the kinds the module's readers serve, so a new kind without a pin fails.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
+
+== Review-Bot Registry Record and Catalogue Level Files
+
+[#PM-WATCH-STORE-66]
+=== PM-WATCH-STORE-66: A catalogue file edited outside the operator's acts is not applied
+
+Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A machine or project catalogue file that holds a member deciding what runs on the host or where data goes (a
+build template, a wrapper, a server template's argument vector, a provider origin) is edited outside the operator's
+acts, for example by a shell of the operator's user, and applied: a build runs a changed argument vector or a token
+reaches a new origin. Applying the valid part of a file whose sidecar fails, or checking the sidecar only once, leaves
+the edit in force.
+Guard:: Fixture: a sealed file edited without its sidecar; the next computation of the effective catalogue leaves the
+whole file unused and the lower level's records in force, reports `catalogue_tampered`, and writes one `security`
+audit record; the act that writes the file again restores it. Matched controls: a file that holds only review-bot trust
+members carries no sidecar and is applied; a file written by the act verifies.
+Source:: design review.
+
+[#PM-WATCH-STORE-67]
+=== PM-WATCH-STORE-67: An operator-added review-bot record stays inside its bounds
+
+Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas § Review-Bot Registry Record] (Bounds),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A review-bot record a level adds carries a free-text `trigger_token`, so the server posts any text as the
+operator on a pull request; an `attempt_ceiling` or `rate_interval_seconds` without a maximum lets one record trigger a
+bot without end or park a review for days.
+Guard:: Table test of the mention form for `trigger_token` and each value of `trigger_verbs`: a newline, a second
+mention, a link, and a 65-character value are refused, `@coderabbitai full review` is accepted. `attempt_ceiling` `12`
+and `rate_interval_seconds` `86400` are accepted, `13` and `86401` refuse the record with `catalogue_record_invalid`,
+and the record of the level below stays in force.
+Source:: design review.
+
+== Machine Configuration Store (`<PM_MCP_BASE>/machine-config.json`)
+
+[#PM-WATCH-STORE-68]
+=== PM-WATCH-STORE-68: Every key the machine configuration names is in its closed schema
+
+Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration Store]
+Hazard:: The section names keys of `machine-config.json` that its closed schema (`machine-config.schema.json`,
+`additionalProperties: false`) does not hold: the machine's ecosystems (`ecosystems`) and the transcription methods
+(`transcribe`). The onboarding's write of either key is refused, or a codec that drops what the schema does not list
+loses the value, so the kit's ecosystem filter and the speech command run on a default the operator never chose.
+Guard:: The schema and `MachineConfigurationCodec` carry every key the section names; a round-trip test writes and reads
+`ecosystems` (holding `general`) and `transcribe` with its methods, the local model and the provider, through the
+codec and the schema, and the `ecosystems` read back always holds `general`. Matched control: a key the section does not
+name is still refused.
+Source:: design review.

@@ -50,6 +50,8 @@ _See Requirements:_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5: Quantitative Triggers & Project Release]_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1: Two-Boundary Security Model & Untrusted Content Containment]_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+* _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty]_
+* _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CRED-5[PM-CRED-5: Outbound Domain Scoping & Output Secret Redaction]_
 
 == Status: IN PROGRESS
 
@@ -61,7 +63,7 @@ Implemented in (link:../../../plan-marshall-documentation/doc/specification/modu
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-mcp-server[`pm-mcp-server`] (`plan-marshall-mcp`): the default phase units the binary ships, as its content
 * the CI contract of the provider module `pm-provider-ci` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-ci[Module Structure § `pm-provider-ci`]): part 06: merge and merge queue
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: parts 04 and 05: the findings and code-analysis contracts
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-github[`pm-provider-github`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-gitlab[`pm-provider-gitlab`]: part 05: review-bot findings
+* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-github[`pm-provider-github`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-gitlab[`pm-provider-gitlab`], link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-forgejo[`pm-provider-forgejo`]: part 05: review-bot findings
 * link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-sonar[`pm-provider-sonar`]: part 04: the Sonar provider
 
 == Parts

@@ -22,6 +22,7 @@ link:../ImplementationWatch.adoc[Implementation Watch].
 
 Anchor:: link:../specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#no-dead-end-states[Workflow DSL § No Dead-End Non-Terminal States],
 link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules],
+link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]
 Hazard:: Three prose rules (scripts-only store access, an epic read carve-out, the plan write boundary)
 jointly forbade every available action; six independent runs violated one of them.
@@ -39,11 +40,7 @@ Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verifi
 link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_build_time_startup_static_invariant_verification_finalizepipelinevalidator[Phase Workflows § Build-Time & Startup Static Invariant Verification]
 Hazard:: A registered consumer key had no reachable producer, so the consuming section never rendered. The ordering
 invariant checks one artifact only.
-Guard:: A step that reads `metrics` at an order below `record-metrics` (998)
-without recording the fact `measured_until` is refused by rule 5, and a reader ordered after it passes without the
-label (`FinalizePipelineValidatorTest` of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_rules[Finalize Pipeline Developer Guide § The Rules]).
-A build-time test that every `reads` token except ambient ones (such as `worktree`) has a producing step
+Guard:: A build-time test that every `reads` token except ambient ones (such as `worktree`) has a producing step
 of lower order; the validator checks only that no step reads an artifact at or after the order of a step that
 destroys it, and the step descriptor declares no artifact it produces.
 Source:: plan-marshall lesson 2026-09-23-05-008.
@@ -51,16 +48,11 @@ Source:: plan-marshall lesson 2026-09-23-05-008.
 [#PM-WATCH-DSL-4]
 === PM-WATCH-DSL-4: A retry names the event that can change its outcome
 
-Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]
+Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules],
+link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee]
 Hazard:: Non-convergent loops (seven cases) retried without any event capable of changing the outcome, or the retry
 was never wired while the configuration looked wired.
-Guard:: Rule 11b refuses a cycle without an awaited event, judged per traversed link: a
-cycle through a resting state whose `noop` link runs a primitive that declares no awaited event is refused, while a
-`submit` link or a primitive that declares one satisfies it (`WorkflowValidatorTest` with
-`cycle-noop-without-event.pmwf` and `question-link-no-awaited-event.pmwf`, and `AdditionalRulesTest`, of
-`pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_11_cycles[Workflow Verification Developer Guide § Rule 11: Cycles]).
-A static check of every `retry` link, wherever it leads, that its primitive declares the event it awaits
+Guard:: A static check of every `retry` link, wherever it leads, that its primitive declares the event it awaits
 (the verifier judges a link only on a cycle of the unit's own graph, and does not enter the callee of a `call` on
 the cycle); a scenario test asserts that a retry with no satisfying event is refused.
 Source:: plan-marshall review-apparatus PLAN-PR-043 and PLAN-PR-045.
@@ -69,6 +61,7 @@ Source:: plan-marshall review-apparatus PLAN-PR-043 and PLAN-PR-045.
 === PM-WATCH-DSL-5: Reachability holds under every configuration
 
 Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules],
+link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-3[PM-TEST-3]
 Hazard:: An escalation class was unreachable at the default configuration.
 Guard:: Static reachability is evaluated under the default configuration and every enumerated configuration variant;
@@ -87,12 +80,7 @@ Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verifi
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-10[PM-WF-10]
 Hazard:: A gate refused a plan for an artifact its own lane could not produce: `pr_title` was written only in the
 deep-lane refine step, and the light lane skipped refine.
-Guard:: Rule 8: a unit with a path from the start state to a state that requires an artifact and no
-producer on it is refused, and the matched control with the producer on the path passes (`WorkflowValidatorTest`
-with `gate-producer-missing.pmwf` of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_8_gate_producers[Workflow Verification Developer Guide § Rule 8: Gate Producers]).
-A test unit with two paths to the Phase 3 arrival gate, one without a `pr_title` producer, fails rule 8
-(the fixture has a single path); a recipe's workflow passes because its own phases render the recipe's
+Guard:: A test unit with two paths to the Phase 3 arrival gate, one without a `pr_title` producer, fails rule 8; a recipe's workflow passes because its own phases render the recipe's
 `pr_title_template` before it calls the phase, and the light lane, which skips Phase 2 by design, passes because
 its collapsed envelope's `submit:outline` must carry `pr_title`, both over the shipped default units of
 `pm-mcp-server`; a test unit whose light path lacks that producer fails rule 8. Rule 8 counts as a producer the
@@ -110,10 +98,7 @@ Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verifi
 link:../specification/workflow-dsl/05-primitives.adoc#primitive-outcome-classes[§ Outcome Classes & Step Records],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]
 Hazard:: A step whose sub-operations failed completed `done`.
-Guard:: A unit that completes a step `done` on an outcome of class `FAILURE` is refused
-(`WorkflowValidatorTest` with `step-completion-outcome-class.pmwf`, and `AdditionalRulesTest`, of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_9_step_completion[Workflow Verification Developer Guide § Rule 9: Step Completion]).
-A composite step with 3 failing sub-operations records `failed`.
+Guard:: A composite step with 3 failing sub-operations records `failed`.
 Fixture:: the retrospective fragment pipeline emitted three script-failure markers (stale `--output-file`, doubled
 plan dir, missing fragments file) while the step completed `done` (work-log 2026-09-21T01:17–01:20Z,
 `plan-07-opencode-repairs-007`).
@@ -127,12 +112,7 @@ link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_
 Hazard:: A `completes <step> as waived` clause on a routine or `SUCCESS` outcome lets a unit settle the wait-region
 steps without a waiver, and Phase-Exit Completeness accepts it; an operator skip verb completes a step with no gate
 evaluated.
-Guard:: A unit placing `as waived` on any transition other than the `waived` outcome of a call to a
-remediation unit is refused by rule 9 at the completion, with the `waived` outcome of such a call as
-the matched control (`WorkflowValidatorTest` with `step-completion-waived-guard.pmwf`, and `AdditionalRulesTest`, of
-`pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_9_step_completion[Workflow Verification Developer Guide § Rule 9: Step Completion]).
-The five shipped `waived` transitions of `finalize.remediate-ci`, `finalize.remediate-analysis`,
+Guard:: The five shipped `waived` transitions of `finalize.remediate-ci`, `finalize.remediate-analysis`,
 `finalize.remediate-review`, `finalize.remediate-security-audit`, and `finalize.remediate-self-review`, with their
 completions of `default:ci-verify`, `default:analysis-roundtrip`, `default:automatic-review`,
 `default:finalize-step-security-audit`, and `default:pre-submission-self-review`, pass the static check of rule 9 (over
@@ -148,13 +128,7 @@ Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verifi
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-3[PM-TEST-3]
 Hazard:: A cycle of `auto` states (or a `retry` whose primitive awaits nothing) spins inside one transaction or
 burns a budget without any observable change, for example a failed fetch re-fired through the shared failure state.
-Guard:: Over units written for the tests: Rule 9 refuses an outcome of a dispatch hub with a pass that settles no
-step or more than one, and a cycle that waits in a `job` state passes (`WorkflowValidatorTest` with
-`cycle-measure-step-list-settle.pmwf` and its matched controls, and `AdditionalRulesTest`, of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_11_cycles[Workflow Verification Developer Guide § Rule 11: Cycles],
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_9_step_completion[§ Rule 9: Step Completion]); a cycle
-without a measure (Rule 11a) is PM-WATCH-DSL-29's, a `noop` link whose primitive awaits nothing (Rule 11b)
-PM-WATCH-DSL-4's. The matched controls over the shipped default units of `pm-mcp-server`: the `remediation-ci` cycle
+Guard:: Over the shipped default units of `pm-mcp-server`: the `remediation-ci` cycle
 `budget-check` -> `decide` -> `waiver-wait` -> `budget-check` passes (awaited `OPERATOR_WAIVER`), the retry pairs
 `finalize.archive-plan` -> `finalize.archive-unobserved` and `finalize.adopt-pr` -> `finalize.adopt-blocked` and the
 `remediation-merge` loop through `remediation-merge.rerun` pass because each retry waits in its `composite_job` for
@@ -172,10 +146,8 @@ Hazard:: A unit whose `decide` is entered with every budget spent offers no reme
 without its budget check loops without bound; a unit that skips part of the template or takes a remedy past
 `decide` decides by its wiring instead of by the bound remedies; a land call site forced to route `fix_requested`
 it can never reach invites a fake route.
-Guard:: A weakened unit for each of `INV-REM-1` to `INV-REM-7`, written for the test, is
-refused (`CompiledInvariantsTest` of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_compiled_invariants[Workflow Verification Developer Guide § Compiled Invariants]).
-`DefaultUnitInvariantTest` in `pm-mcp-server` runs the same checks over the shipped default units; a
+Guard:: `DefaultUnitInvariantTest` in `pm-mcp-server` runs the checks of `INV-REM-1` to `INV-REM-7` over the shipped default
+units; a
 runtime test asserts that a decision task is created only when `remediation.offer-actions` computes more than one
 remedy and that a single remedy is taken without a task; Rule 6 demands a route for every outcome of the exit
 contract at every call site, `fix_requested` included, and a `land` plan's instance (calls bound `actions=[retry]`)
@@ -190,20 +162,14 @@ Anchor:: link:../specification/workflow-dsl/02-units-jobs-decisions.adoc#waivers
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-3[PM-WF-3]
 Hazard:: A paused scope still renders a link or takes a transition, or the pause restores the file or computes a
 difference over a store that cannot be trusted; accepting the edit clears the pause without re-verifying the store.
-Guard:: Scenario: a digest mismatch of `status.json` raises `integrity_breach`; the representation carries the
-condition and no link, every `pm_do` is refused with `integrity_held`, and no transition of the scope is taken
-while it is set; both clients show the hold `integrity_hold` with the tampered file and its recorded and current
+Guard:: Scenario: a digest mismatch of `status.json` raises `integrity_breach`, and no transition of the scope is
+taken while it is set; both clients show the hold `integrity_hold` with the tampered file and its recorded and current
 size and digest, and nothing is restored and no difference is computed; a change of the project's git metadata
 while the hold is set adds its cause to the same condition, shown with each changed part and the act `rebaseline`;
 each act clears its own cause only (accepting the edit re-baselines, and the engine re-verifies), and the current
 state is re-rendered only once no cause remains; the cancel ends the plan in `plan.aborted` with the
 outcome `aborted` (an epic `cancelled`); matched control: a non-integrity condition on the same state is remedied
 by the server within its budget while the scope's task entities keep their links.
-Covered:: The refusal of every task link and the withheld offer of the scope's tasks, after the generation fence,
-by `TaskProtocolIntegrityHoldTest` and `StoredScopeIntegrityHoldTest` of `pm-workflow`; matched control: a scope with
-another condition or none is answered as before. Kept because the rest of the guard is owed: no code raises or clears
-`integrity_breach` yet (its raisers are the plan of the integrity causes), the acts of its causes, the restore and the
-re-verification of the store, and the clients' rendering of the hold are outside this repository or not built.
 Source:: design review.
 
 [#PM-WATCH-DSL-20]
@@ -257,17 +223,11 @@ Anchor:: link:../specification/workflow-dsl/09-plan-instance.adoc#_versions_comp
 Hazard:: A fallback or outline version that takes effect only from the next transition lets the chain that follows its
 composition still run steps the new version pruned (a post-run-only fallback still entering a finalize step below
 order `900`).
-Guard:: Scenario per server event (`outline`, `plan`, `realized`, `fallback`, `empty_harvest`, `replan`): the
-transition that enters the composing target state records the new `instance_version`, and every state that chains on
-reads it (`finalize.next-step` after `plan.return` and after `finalize.hand-back` selects only post-run steps, one
-fixture per route); an operator or configuration event composed mid-chain takes effect only from the next transition;
-the history keeps the version in force per firing. The `realized` version evaluates `no_code_delta` and
-`no_production_delta` against the realized footprint (the diff against the plan's base), keeps the steps when the
-footprint cannot be read, and is composed again when a loop-back added tasks; a `replan` version prunes nothing that
-reads the plan's change.
-Guarded: `InstanceVersionEngineTest` (the version is recorded in the entering transaction, the chain selects from it,
-its `instance` history line is written, and an operator event takes force from the next transition). Open: the
-`finalize.next-step` half, which needs a fixture plan whose composed version prunes a finalize step below order `900`.
+Guard:: Scenario per route: `finalize.next-step` after `plan.return` and after `finalize.hand-back` selects only
+post-run steps, over a fixture plan whose composed version prunes a finalize step below order `900`. The `realized`
+version evaluates `no_code_delta` and `no_production_delta` against the realized footprint (the diff against the plan's
+base), keeps the steps when the footprint cannot be read, and is composed again when a loop-back added tasks; a
+`replan` version prunes nothing that reads the plan's change.
 Source:: design review.
 
 [#PM-WATCH-DSL-22]
@@ -291,16 +251,7 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-3[PM-TES
 Hazard:: A cycle of `auto` and `call` transitions chains inside one `pm_do` transaction; without a measure that
 shrinks on every pass it spins, and a validator that admits only the dispatch hub rejects the shipped git sync loop,
 the setup re-probe, and the epic archive.
-Guard:: Over units written for the tests: a cycle measured by `ATTEMPT_CAP`,
-`ARCHIVE_STEPS` (on an archive path that commits and lands), or `STEP_LIST` passes Rule 11a, and a cycle without a
-measure fails it naming the cycle; an `ATTEMPT_CAP` whose exhaustion transition stays on the cycle fails Rule 9, and
-an `ATTEMPT_CAP` primitive whose exhaustion outcome is not of class `FAILURE` is refused at its registration
-(`WorkflowValidatorTest` with `cycle-measure-missing.pmwf`, `cycle-measure-attempt-cap.pmwf` and the
-`cycle-measure-archive-*.pmwf` fixtures, and `AdditionalRulesTest`, of `pm-workflow`; `PrimitiveRegistryTest` of
-`pm-core`;
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_11_cycles[Workflow Verification Developer Guide § Rule 11: Cycles],
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_9_step_completion[§ Rule 9: Step Completion]).
-Over the shipped default units of `pm-mcp-server`, the three shipped measured cycles pass (the git sync
+Guard:: Over the shipped default units of `pm-mcp-server`, the three shipped measured cycles pass (the git sync
 loop under the sync attempt cap of `git.sync-required` with `attempts_exhausted`, the setup re-probe under the
 re-probe cap of `setup.verify-credentials` with `reprobe_exhausted`, the epic archive under the archive steps of
 `epic.next-work`), and the same cycles with the measure removed fail Rule 11a naming the cycle. Scenario: the second invalidation in one setup run enters `setup.needs-repair`.
@@ -342,16 +293,7 @@ Anchor:: link:../specification/workflow-dsl/02-units-jobs-decisions.adoc#model-j
 link:../specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]
 Hazard:: A question state made only at runtime escapes the static rules (unique ids, outcome coverage, reachability),
 and an `asked` outcome routed like a completion settles a finalize step without its judgment.
-Guard:: Verifier: an engine-made id `<state>.asked` colliding with a declared state is
-refused (Rule 3, `state-id-duplicate.pmwf`); an `ask` on a vote task (`role each`) and on an entity kind without an
-entity unit is refused (Rule 1, `role-each-ask.pmwf`, `ask-without-entity-unit.pmwf`); a declared `asked`
-transition, and with it any `completes … as` clause on it, is refused (Rule 2, `model-job-asked-declared.pmwf`)
-(`WorkflowValidatorTest` of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_1_bindings[Workflow Verification Developer Guide § Rule 1: Bindings],
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_2_outcome_coverage[§ Rule 2: Outcome Coverage],
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_3_the_state_graph[§ Rule 3: The State Graph]).
-Loader test: a state that declares `ask` yields `<state>.asked` in the AST, subject to Rules 2 and 3 (the
-loader does not add the state yet); an `ask` on a state of a `zero_tool` role is refused (Rule 13, at composition).
+Guard:: Loader test: a state that declares `ask` yields `<state>.asked` in the AST, subject to Rules 2 and 3; an `ask` on a state of a `zero_tool` role is refused (Rule 13, at composition).
 Matched control: `answered`, the one resolution outcome of the class `ask`, re-enters the asking state.
 Source:: design review.
 
@@ -381,38 +323,10 @@ the input of its own, so a call site written against the default unit binds a va
 silently changes what the default does. The input is part of the interface a caller relies on, and the copy is resolved
 over the default without a warning.
 
-Guard:: `INV-GEN-1` compares the inputs of a project unit with those of its default unit (name, type, optional form,
-default and fallback, in declaration order) and names the differing input; a widened enum domain, a widened int range
-and a missing input are refused (`CompiledInvariantsTest`, the cases `INTERFACE_INPUT_WIDENED`,
-`INTERFACE_INPUT_RANGE` and `INTERFACE_INPUT_MISSING`, of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_inv_gen_1_over_type_and_interface[Workflow Verification
-Developer Guide § INV-GEN-1 over Type and Interface]). Open: a project unit that changes an input's default or
-fallback, its optional form, or the order of the inputs fails naming the input; matched control: a copy that only
-rewords an input's description passes. The type is compared by its closed identity, so a copy that swaps `text` for
-`commit_message` is refused too (link:../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-43[PM-WATCH-DSL-43]).
+Guard:: `INV-GEN-1` refuses a project unit that changes an input's default or fallback, its optional form, or the order
+of the inputs, naming the input; matched control: a copy that only rewords an input's description passes.
 
 Source:: design review (PLAN-V2-04).
-
-[#PM-WATCH-DSL-43]
-=== PM-WATCH-DSL-43: A project copy weakens a type
-
-Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants] (`INV-GEN-1`),
-link:../specification/workflow-dsl/01-grammar.adoc#unit-frontmatter[Workflow DSL § Unit Frontmatter]
-Hazard:: A copy declares `text[1..2000]` where its default unit declares `commit_message[1..2000]`, or `path` where the
-default declares `list<path>`. The validator is chosen by the type, so the copy drops the Conventional Commit and trailer
-check — or admits one path where the unit stages a set — while its bounds, its optional form and its order look identical.
-A comparison of the ranges alone passes the copy.
-Guard:: `INV-GEN-1` compares an input's type by its closed identity, the `InputType` member with its bounds, and names
-the input (`CompiledInvariantsTest` of `pm-workflow`, the refusing case `INTERFACE_INPUT_WIDENED` for an enumerated input,
-and
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_inv_gen_1_over_type_and_interface[Workflow Verification
-Developer Guide § INV-GEN-1 over Type and Interface]). A copy that swaps a `commit_message` for a `text` (or a
-`list<path>` for a `path`) is refused by `INV-GEN-1`, which compares each input's type with the default unit's type. The
-bind's `InputValidator` checks the value against the copy's own declared type, so it does not detect the swap. Pinned: a
-refusing `CompiledInvariantsTest` case per weakened text and path type (`CompiledInvariantsTest § Interface comparison`,
-mutations `INTERFACE_COMMIT_MESSAGE_WEAKENED` and `INTERFACE_PATH_LIST_WEAKENED`), and an `InputValidatorTest` case per
-type that shows the swapped type admits the value the default refuses.
-Source:: design review (PLAN-V2-15).
 
 [#PM-WATCH-DSL-44]
 === PM-WATCH-DSL-44: A reason becomes a route
@@ -424,12 +338,8 @@ Hazard:: A unit branches on the cause of a failure instead of its outcome: a tra
 reason, a guard reads `result.reason`, or a unit branches on a fact that copies the reason. The reason is then a hidden
 outcome that Rule 2 does not cover, so a new reason a primitive adds silently changes where a unit goes, and a reason
 that maps to a condition is no longer raised as one.
-Guard:: The refusing fixtures of the verifier: `reason-routed-as-outcome.pmwf` is refused by Rule 2 with a message that
-names the reason and its outcome, and `reason-guard-on-primitive-state.pmwf` keeps the refusal of Rule 6 for a result
-guard outside a call; matched control: `reason-bearing-outcome.pmwf` routes the outcome with three reasons by one
-transition and passes (`WorkflowValidatorTest`, group `Reasons`, of `pm-workflow`). `ReasonConditionTest` of
-`pm-workflow` proves that a reason mapped to a condition raises it instead of the transition and that a reason mapped to
-none takes the transition of its outcome. Open: a fact a unit branches on that copies a reason is not detected.
+Guard:: A unit that branches on a fact which copies a reason is refused, naming the fact and the reason; matched control:
+a unit that routes the outcome by one transition passes.
 Source:: design review (PLAN-V2-19).
 
 [#PM-WATCH-DSL-49]
@@ -442,12 +352,11 @@ Hazard:: A primitive that declares an awaited event but has no bound of its own,
 enforces, holds its scope in a bounded-wait position for ever: the scope is neither `stalled` (it awaits an event) nor
 in `needs_operator`, so the plan waits without a signal. Rule 11b accepts the cycle, because it asks only that an event
 is awaited, not that it ever arrives.
-Guard:: Owed to the assembly `plan-marshall-mcp`: a registry test that runs `AwaitingBoundsCheck` over the registry it
-builds the server from, with the group of every registered primitive and the rows of its table, so that every registered
+Guard:: In the assembly `plan-marshall-mcp`, a registry test runs `AwaitingBoundsCheck` over the registry it builds the
+server from, with the group of every registered primitive and the rows of its table, so that every registered
 primitive whose `awaitedEvent()` is not `NONE` has a row, every `stall-watched` row names its hold, and no row is
-unbounded. The type, the table and the check are `pm-core`'s and are tested there
-(link:../../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` developer guide]); the population
-the guard sweeps is the assembly's.
+unbounded (the type, the table and the check:
+link:../../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` developer guide]).
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-DSL-50]
@@ -459,9 +368,8 @@ Hazard:: The specification's `INV-FIN-5` row says every path to the merge passes
 `FinalizeInvariants.preMergeBarrier` keys on the transition outcome `merged` alone. A path that reaches the merge through
 the observed `pr_merged` outcome of the dispatch, the queue wait or the gate entry is not checked for the barrier, so a
 unit can route an observed merge past the gate and the invariant passes it.
-Guard:: Owed: a compiled-invariant case that mutates a `pr_merged` transition into the merge without the gate and requires
-`INV-FIN-5` at its line, beside the `merged` case that exists. The mutation of `done -> finalize.merge-gate` to
-`finalize.merge` is refused today; the `pr_merged` half is not pinned.
+Guard:: A compiled-invariant case that mutates a `pr_merged` transition into the merge without the gate and requires
+`INV-FIN-5` at its line.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
 
 [#PM-WATCH-DSL-51]
@@ -474,11 +382,10 @@ the pre-merge barrier's `pass_hand_back` into the ready form of `finalize.hand-b
 `FinalizeInvariants.cleanupFallbackAndLanding` checks only the `merged` and `pr_merged` transitions, the `stepped_out`
 hand-back route, the delivery-terminal entry and that `emit-landing` is completed by a transition. Neither route is
 named in a verify class, so a unit can drop the cleanup
-on either and the invariant passes. The `INV-FIN-6` row was narrowed to what the check enforces by `PLAN-V2-262`; this
-item keeps the two routes the specification still describes. Four further statements of the pre-narrowing row are not
-enforced by the check and are kept here as owed: the removal of the worktree in the clearing transaction, `finalize.hand-back`
-as the only fallback state, `emit-landing` never pruned for an epic plan, and `finalize.archive-plan` as the last state.
-Guard:: Owed: one mutation row per route, each failing when the enforcement is removed. Until the check enforces them,
+on either and the invariant passes. Four further cleanup statements are not enforced by the check either: the removal
+of the worktree in the clearing transaction, `finalize.hand-back` as the only fallback state, `emit-landing` never
+pruned for an epic plan, and `finalize.archive-plan` as the last state.
+Guard:: One mutation row per route, each failing when the enforcement is removed. Until the check enforces them,
 `CompiledInvariantsTest` and the specification's row state only the routes and the completion the check reads.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 4(d).
 
@@ -491,16 +398,15 @@ Hazard:: `INV-PLAN-1` reads as a guard that every path into Phase 5 passes the p
 clause is inert: `CompiledInvariants.requireDominatorsOf` derives its dominators over the reference from
 `reference.startingStates()` into the execute targets, and the specification's own land lane reaches `execute.land`
 from `init` with no plan-phase state on the path, so the derived candidate list is empty and no project copy is
-refused. The operator selected the entry-start guard for this invariant on 2026-12-01, and the cut was recorded
-only in the landing messages of `PLAN-V2-243` and `PLAN-V2-264`.
+refused.
 Guard:: The cut is recorded in
 link:../../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR
-workflow-verify 047], with the operator's selection of 2026-12-01. `INV-PLAN-1` keeps the checks it can make:
+workflow-verify 047]. `INV-PLAN-1` keeps the checks it can make:
 `plan.qgate` is present and a `blocking` verdict calls `remediation.qgate-findings` (`PlanInvariants`,
 `CompiledInvariantsTest`). The land lane is the specification's route and is not guarded by this invariant; a change
 that wants it guarded states that in the specification and gives the invariant the lane it reads.
 Source:: work package `PLAN-V2-265` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 1(a); the archived `PLAN-V2-161`
-item 12(a); the operator's selection of 2026-12-01.
+item 12(a).
 
 == Reusable Compound Sub-Workflows & Call-Stack Execution
 
@@ -521,20 +427,10 @@ Source:: plan-marshall process-compliance inbox module-budget-campaign-completio
 
 Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (stages 3, 4)
 Hazard:: A commit trailer from a non-authoritative channel could override the configured resolver.
-Guard:: The trailer is the server's alone. The input side is guarded: `commit_message` refuses any `Co-Authored-By:` line
-in any case and at any position, through `ConventionalCommitValidator` (`InputValidatorTest`,
-link:../../pm-workflow/doc/developer/workflow-input.adoc[Workflow Input Developer Guide]). The native half of the commit
-side is guarded in `pm-provider-git`: `CommitMessagesTest` refuses a trailer line in any case and position, naming the
-line, whichever channel supplied the message, and leaves exactly one trailer in the result; `CommitTrailerTest` and
-`CommitTrailerUnicodeTest` cover the three trailer sources per half, `invalid_ignored`, the surrogates and the Unicode
-line separators;
-`GitStageAndCommitPrimitiveMessageTest` commits on the native variant with exactly one trailer, the operator's
-`commit_identity` as author and the resolved agent identity (or the compiled fallback identity) as committer, read back
-from the history, and refuses a message with a trailer line as `failed` with the reason `message_refused`
-(link:../../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc[Commit Primitives Developer Guide]).
-Kept, because the CLI-variant half is unbuilt: the CLI variant of the git contract is not in this repository, so the
-fixture that commits through the native and the CLI variant and asserts identical metadata, never the operator's git
-`user.*` configuration, is still owed.
+Guard:: The trailer is the server's alone. A fixture commits through the native and the CLI variant of the git contract
+(the CLI variant is the assembly's) and asserts identical metadata — exactly one trailer, the operator's
+`commit_identity` as author, the resolved agent identity (or the compiled fallback identity) as committer — never the
+operator's git `user.*` configuration.
 Source:: plan-marshall truthful-signals PLAN-TRUTH-154 D9.
 
 [#PM-WATCH-DSL-10]
@@ -560,9 +456,7 @@ link:../specification/workflow-dsl/04-ast-node-model.adoc#condition-overlays[Wor
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-1[PM-WF-1]
 Hazard:: A step-out that carries no `{by, cause}` record leaves the caller's fallback without the gap it must name; a
 step-out offered to a model inside a plan, or on an `auto` or job state, lets the model leave a bounded wait.
-Guard:: Engine: a step-out pops exactly one frame which the calling unit routes, and a
-spent condition budget unwinds every frame in one transaction to the fallback state with no caller's `stepped_out`
-transition taken (`SubWorkflowExecutionTest` in `pm-workflow`). Scenario tests assert that the server step-out of
+Guard:: Scenario tests assert that the server step-out of
 `git.commit_and_push` (`cause: attempts_exhausted`) called by `remediation-ci.commit-fix` returns
 `stepped_out {by: server, cause: attempts_exhausted}` to that call site, which routes it to
 `remediation-ci.budget-check`, and that the unwind of a spent condition budget records the server step-out
@@ -581,15 +475,7 @@ link:../specification/workflow-dsl/05-primitives.adoc#outcomes-and-reasons[Workf
 Hazard:: Two `done` transitions of one call site guarded by overlapping or incomplete result guards leave a result
 that matches none (a dead end) or both (a nondeterministic route), for example a commit call routing `result.pushed`
 without the negated branch.
-Guard:: Rule 6 over result guards: a call site with `guard result.pushed` and no
-`guard not result.pushed` branch is refused; a result guard on an outcome other than `done`, on a state that is no
-call, or on a call whose callee declares no `result` schema is refused; the complementary pair on a call of
-`git.commit_and_push` passes (`WorkflowValidatorTest` with `result-guard-single-done.pmwf`,
-`result-guard-not-done.pmwf`, `result-guard-outside-call.pmwf` and `result-guard-callee-without-schema.pmwf`, and
-`AdditionalRulesTest`, of `pm-workflow`,
-link:../../pm-workflow/doc/developer/workflow-verify.adoc#_rule_6_the_sub_workflow_call_contract[Workflow Verification Developer Guide § Rule 6: The Sub-Workflow Call Contract]).
-A test that a call site with two guards that can both hold fails (the verifier refuses every guarded
-pair that is not complementary, but no test plants one); a guard naming a field outside the sub-workflow's `result`
+Guard:: A test plants a call site with two guards that can both hold, and it fails; a guard naming a field outside the sub-workflow's `result`
 declaration fails naming the field (a named seam: the schema registry holds schema names only); the shipped call
 sites of `git.commit_and_push` (`result.pushed`, `result.commit`) pass; a property test over generated result
 records asserts exactly one matching transition.
@@ -706,44 +592,12 @@ Hazard:: A bound text or path concatenated into a shell command or into the argu
 with `:` is read by git as pathspec magic (`:(exclude)x` names everything but `x`), a path or a message that starts with
 `-` is read as an option (`-rf`), a message with a newline becomes a second command, and no quoting rule survives a value
 that comes from outside the unit.
-Guard:: Every value of a typed input and every derived path reaches the tool over a channel that takes data: the
-commit message through the JGit API or `git commit -F -` over stdin, the paths in the CLI variant on stdin with literal
-pathspecs (`--literal-pathspecs add --pathspec-from-file=- --pathspec-file-nul`), in the native variant as exact paths.
-`PathRules` refuses a leading `:` and `-` and every control character before the value is bound
-(link:../../pm-workflow/doc/developer/workflow-input.adoc[Workflow Input Developer Guide]).
-Tests: `PathRulesTest` refuses a leading `:` and `-` and a control character before a value is bound. The glob half is
-settled: `PathRules` and the provider admit `*`, `?` and `[`, and `JGitOperationsPathTest` (the literal-name premise, the
-commit of `pages/[id].tsx`) shows the native variant stages such a name literally
-(link:../../pm-workflow/doc/adr/workflow-input/006-path-and-commit-body-rules-stated.adoc[ADR workflow-input/006]). The
-native half is built: `JGitOperations.commit` reads no character of a path as a glob and refuses a pathspec magic (a path
-that begins with `:`) and a path that is no literal file path of the root (empty, absolute, outside the root, not in
-normal form, a backslash, a control character, a directory; link:../../pm-providers/pm-provider-git/doc/adr/provider-git/004-a-directory-is-refused-and-emptiness-is-typed.adoc[ADR
-provider-git 004], amendment), and `JGitOperationsPathTest` commits files named `app/[<name>]/page.tsx`, `<name>*.txt` and
-`<name>?.md` as exactly those files beside the files their glob reading would match (the matched control: those stay
-uncommitted), and a file named `-rf<name>` as that file. A derived name that begins with `:` is outside the staging set
-of `StagingSets`, so the footprint check names it as a violation before the commit is called; the commit's own refusal
-stays for a bound path that reaches it (`commit paths`, `StagingSetsTest`, link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/008-the-staging-set-and-the-commit-share-the-path-rule.adoc[ADR provider-git-primitive 008]).
-Owed: the CLI half, the same fixture staged through `--literal-pathspecs add --pathspec-from-file=- --pathspec-file-nul`,
-belongs to the assembly that ships the CLI variant. A refusal of the glob characters `*`, `?` and `[` in either variant
-or in `PathRules` fails the fixture.
-Source:: design review (PLAN-V2-15).
-
-[#PM-WATCH-DSL-42]
-=== PM-WATCH-DSL-42: A stale slot is reused
-
-Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 3),
-link:../specification/workflow-dsl/01-grammar.adoc#_formal_ebnf_grammar_for_the_workflow_dsl[Workflow DSL § Formal EBNF Grammar] (`fills_clause`),
-link:../specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store] (`slots`)
-Hazard:: A slot filled once is bound twice — by a retry of the same call, by a loop-back, or by a second call state of the
-unit — so a message the operator wrote for an earlier attempt or a path that no longer exists is committed again; or a
-slot survives its call and a later state of the unit binds a value nobody filled for it.
-Guard:: The bind consumes the slot in the transaction of the call that read it, and a call of a state whose slot is not
-filled is refused with `input_unbound`; a slot key names the declaring unit, so no unit inherits another's value
-(`InputBindingTest` of `pm-workflow`, link:../../pm-workflow/doc/developer/workflow-engine.adoc#_the_input_bind[Workflow
-Engine Developer Guide § The Input Bind at a Call]). Tests: two calls of one state, the second refused with
-`input_unbound`; a resumed call after a restart between the fill and the call binds the value once
-(`shouldBindASlotFilledBeforeARestart`); the status holds no slot after the call; `WorkflowStatusCodecTest` refuses a slot
-whose provenance lies outside the closed set.
+Guard:: Every value of a typed input and every derived path reaches the tool over a channel that takes data: in the CLI
+variant, which the assembly ships, the commit message through `git commit -F -` over stdin and the paths on stdin with
+literal pathspecs (`--literal-pathspecs add --pathspec-from-file=- --pathspec-file-nul`). The fixture of the native
+variant — files named `app/[<name>]/page.tsx`, `<name>*.txt`, `<name>?.md` and `-rf<name>` committed as exactly those
+files beside the files their glob reading would match, which stay uncommitted — runs through the CLI variant. A refusal
+of the glob characters `*`, `?` and `[` in either variant or in `PathRules` fails the fixture.
 Source:: design review (PLAN-V2-15).
 
 [#PM-WATCH-DSL-45]
@@ -758,21 +612,6 @@ budget steps out with `cause: oracle_failed`, and a push that fails after its se
 `cause: push_failed`; an entering outcome that carries no reason is the cause itself.
 Source:: design review.
 
-[#PM-WATCH-DSL-46]
-=== PM-WATCH-DSL-46: A trailer written by another class
-
-Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract] (Stage 3),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
-Hazard:: A second class of the commit primitives writes a `Co-Authored-By:` line — a helper that renders a message, a
-primitive that formats its own fallback — so a commit carries a trailer the resolver never resolved, or two of them,
-and the refusal of `CommitMessages.withTrailer` no longer bounds what reaches the commit.
-Guard:: `CoAuthoredBySourceScanTest` of `pm-provider-git` scans `src/main/java` of the module and finds the trailer key,
-in any case, only in `CommitMessages.java`; its matched control asserts that the scan sees the one string literal of the
-key there, so an empty scan cannot pass
-(link:../../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_commit_message_and_the_trailer[Commit
-Primitives Developer Guide § The Commit Message and the Trailer]).
-Source:: design review (PLAN-V2-20).
-
 [#PM-WATCH-DSL-47]
 === PM-WATCH-DSL-47: The clean-tree message binding is the assembly's
 
@@ -784,11 +623,9 @@ Hazard:: The clean-tree route of `none_assert_clean` is safe only while the asse
 call; the primitive's parameters are the binder's, and a binder that supplies a message on the clean-tree route, or none
 on a dirty one, turns the route into an empty commit or a spurious `commit_failed`. Nothing in this repository observes
 the binder.
-Guard:: The primitive's own branch is tested (`GitStageAndCommitPrimitiveTest`: a clean tree is `nothing_to_commit`
-before the message is read, and a non-empty set without one is `failed` with the detail
-`no commit message is resolved`). The binding half is owed to the assembly: a call of
-`git.stage-and-commit` from a clean checkout with no resolved message, and one from a dirty checkout with one, are that
-package's tests.
+Guard:: In the assembly, a call of `git.stage-and-commit` from a clean checkout with no resolved message ends
+`nothing_to_commit`, and one from a dirty checkout with a resolved message commits; the binder supplies `message = null`
+on the clean-tree route and nowhere else.
 Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried item 90c; `PLAN-V2-172` deliverable 3.
 
 [#PM-WATCH-DSL-48]
@@ -802,10 +639,8 @@ that lists a submodule by its directory (`sub/`) makes the staging set report th
 reports — the trailing segment is empty. Both spellings are already outside (the worktree holds `sub` as a directory,
 which the file-system rule refuses), so the incorrect spelling changes the reported path, not whether the commit is
 blocked; the assembly's porcelain read is what must be checked.
-Guard:: The staging set and the commit are proved to answer the same for a modified submodule and for a tracked
-directory a file replaced, on real repositories (`JGitOperationsPathTest`,
-`modifiedSubmoduleIsRefusedByBoth` and `trackedDirectoryReplacedByAFileIsRefusedByBoth`). The site's own porcelain read
-is not in this repository: the assembly tests it, and `CommitPathRefusals` refuses both shapes whatever the site lists.
+Guard:: The assembly tests its site's porcelain read: a modified submodule is listed by its name (`sub`) and an embedded
+repository as `newdir/`, as git lists them, so the staging set reports the violation under git's own name.
 Source:: landing of `PLAN-V2-169` (`git-commit-primitives-closeout`), carried items 90a and 90d; `PLAN-V2-172`
 deliverable 1.
 
@@ -816,15 +651,12 @@ Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_
 link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants],
 owner-register E32 of `plan-marshall-mcp`
 Hazard:: `finalize.land-main` reads the bound `message` (`slot.landing_message`) and the optional `body`, never a
-pull-request title (PLAN-V2-207,
-link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR
-provider-git-primitive 013]). The assembly `plan-marshall-mcp` still binds `prTitle` for the landing until it is changed:
-an assembly built against the `SNAPSHOT` that carries #688 with `prTitle` does not compile, and until the binding lands a
-`landing.main` run falls to `needs_interactive`, because no subject is bound.
-Guard:: Owed to the assembly, owner-register E32: bind `message = slot.landing_message` (and the optional `body`) for
-`finalize.land-main` and stop passing `prTitle` before or with the `SNAPSHOT` that carries #688; the assembly's call-site
-test then compiles and a `landing.main` run resolves a subject. This repository's half is pinned by
-`GitResolveMessagePrimitiveCallSiteTest` (the bound subject and body, the absent subject to `needs_interactive`).
+pull-request title
+(link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR
+provider-git-primitive 013]). An assembly that binds `prTitle` for the landing does not compile against the provider,
+and a `landing.main` run without a bound subject falls to `needs_interactive`.
+Guard:: The assembly binds `message = slot.landing_message` (and the optional `body`) for `finalize.land-main` and passes
+no `prTitle`; its call-site test compiles and a `landing.main` run resolves a subject.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverable 8(a); `PLAN-V2-207` (pull request
 #688); owner-register E32.
 
@@ -838,8 +670,6 @@ Hazard:: The server measures labels with a width table; the browser draws them w
 differ (another font family, a fallback font on a machine without Arial or Liberation Sans, bold text measured as
 regular), a label runs over its box or is clipped, and the server's tests cannot see it.
 Guard:: A browser test of the web app draws the fixture layout with the shipped diagram font and checks that the drawn
-width of every label lies within its box. The server half — a generator test of the width table against a wide
-character, a narrow one, a bold one, a wide East Asian one and one outside the table — is covered by `TextWidthTest` of
-`pm-workflow`.
+width of every label lies within its box.
 Source:: obsidianmd/pele (commit `4eff76f`), `src/text/measurer.ts`, `src/text/metrics.ts` (advance widths of Arial
 compiled into the renderer, measured without a DOM).
