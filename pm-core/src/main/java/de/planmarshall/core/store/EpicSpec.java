@@ -195,6 +195,22 @@ public class EpicSpec {
      * @param sections the sections by anchor
      * @return the document text
      */
+    /**
+     * @param sectionText a staged plan section's text
+     * @return whether the text holds no unfenced level-one/two heading and closes every code fence
+     */
+    public static boolean hasValidBoundary(String sectionText) {
+        Objects.requireNonNull(sectionText, SECTION_TEXT);
+        var lines = splitLines(sectionText);
+        var scan = scanFences(lines);
+        for (var index = 0; index < lines.length; index++) {
+            if (!scan.mask()[index] && SECTION_TERMINATOR.matcher(lines[index]).matches()) {
+                return false;
+            }
+        }
+        return scan.closed();
+    }
+
     public static String render(Map<String, String> sections) {
         Objects.requireNonNull(sections, "sections");
         var text = new StringBuilder("# Epic Specification\n");
@@ -203,6 +219,9 @@ public class EpicSpec {
             var section = Objects.requireNonNull(entry.getValue(), "sections[]");
             requireAnchor(anchor, "sections[]");
             requireNoHiddenCharacters("sections." + anchor, section);
+            if (!hasValidBoundary(section)) {
+                throw new IllegalArgumentException("section '%s' breaks the section boundary".formatted(anchor));
+            }
             text.append("\n## ").append(anchor).append("\n\n").append(section);
             if (!section.endsWith("\n")) {
                 text.append('\n');
@@ -369,7 +388,14 @@ public class EpicSpec {
         return lines.length;
     }
 
+    private record FenceScan(boolean[] mask, boolean closed) {
+    }
+
     private static boolean[] fencedMask(String[] lines) {
+        return scanFences(lines).mask();
+    }
+
+    private static FenceScan scanFences(String[] lines) {
         var mask = new boolean[lines.length];
         char openChar = 0;
         int openLength = 0;
@@ -393,7 +419,7 @@ public class EpicSpec {
                 }
             }
         }
-        return mask;
+        return new FenceScan(mask, openChar == 0);
     }
 
     private static void requireAnchor(String anchor, String member) {

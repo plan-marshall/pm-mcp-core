@@ -101,6 +101,11 @@ List<String> dropped, List<String> operatorDropped, Instant updatedAt) {
         workstreams = List.copyOf(Objects.requireNonNull(workstreams, "workstreams"));
         dropped = planIds(dropped, "dropped");
         operatorDropped = planIds(operatorDropped, "operator_dropped");
+        for (var row : rows) {
+            if (dropped.contains(row.planId()) || operatorDropped.contains(row.planId())) {
+                throw new IllegalArgumentException("rows holds a dropped plan id: " + row.planId());
+            }
+        }
         Objects.requireNonNull(updatedAt, "updatedAt");
     }
 

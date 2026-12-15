@@ -12,7 +12,9 @@ package de.planmarshall.workflow.epic;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -180,6 +182,7 @@ public final class DecompositionCommit {
                         + checks.findings());
             }
             validateRows(draft);
+            validateSections(draft);
             var now = clock.instant();
             var written = writeHeader(draft);
             after(Step.HEADER);
@@ -223,11 +226,46 @@ public final class DecompositionCommit {
                 throw new IllegalStateException(EpicActGuard.ACT_NOT_AVAILABLE);
             }
             var intent = draft.intent() != null ? draft.intent() : current.intent();
-            var workstreams = draft.workstreams().isEmpty() ? current.workstreams() : draft.workstreams();
+            var workstreams = mergedWorkstreams(current.workstreams(), draft.workstreams());
             var lifecycle = current.lifecycle() == EpicHeader.Lifecycle.DECOMPOSING && !draft.rows().isEmpty()
                     ? EpicHeader.Lifecycle.ACTIVE : current.lifecycle();
             return current.withDecomposition(intent, workstreams, lifecycle);
         });
+    }
+
+    private static List<EpicHeader.Workstream> mergedWorkstreams(List<EpicHeader.Workstream> committed,
+            List<EpicHeader.Workstream> proposed) {
+        var merged = new LinkedHashMap<String, EpicHeader.Workstream>();
+        for (var workstream : committed) {
+            merged.put(workstream.workstreamId(), workstream);
+        }
+        for (var workstream : proposed) {
+            merged.put(workstream.workstreamId(), workstream);
+        }
+        return List.copyOf(merged.values());
+    }
+
+    private void validateSections(DecompositionDraft draft) {
+        var currentSections = EpicSpec.read(specFile);
+        var draftAnchors = new HashSet<String>();
+        for (var row : draft.rows()) {
+            draftAnchors.add(row.specSection());
+        }
+        for (var section : draft.sections().entrySet()) {
+            if (Objects.equals(section.getValue(), currentSections.get(section.getKey()))) {
+                continue;
+            }
+            if (!draftAnchors.contains(section.getKey())) {
+                throw new IllegalStateException("A changed section belongs to no staged row: " + section.getKey());
+            }
+            for (var row : queue.list().rows()) {
+                if (row.specSection().equals(section.getKey())
+                        && row.status() != EpicQueueRow.Status.STAGED) {
+                    throw new IllegalStateException(
+                            "A section of a non-staged row cannot change: " + section.getKey());
+                }
+            }
+        }
     }
 
     private void writeRows(DecompositionDraft draft, Instant now) {

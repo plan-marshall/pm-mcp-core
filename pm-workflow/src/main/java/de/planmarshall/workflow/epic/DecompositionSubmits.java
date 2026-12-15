@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import de.planmarshall.core.store.DecompositionDraft;
@@ -59,6 +60,9 @@ public class DecompositionSubmits {
 
     /** The detail code of a section with more than six deliverables. */
     public static final String SECTION_TOO_LARGE = "section_too_large";
+
+    /** The detail code of a section whose text breaks the section boundary. */
+    public static final String SECTION_BOUNDARY_INVALID = "section_boundary_invalid";
 
     /** The detail code of a stage submit with a plan id outside its grammar. */
     public static final String INVALID_PLAN_ID = "invalid_plan_id";
@@ -217,8 +221,8 @@ public class DecompositionSubmits {
         Objects.requireNonNull(at, "at");
         if (intent != null) {
             var refusal = hidden(intent);
-            if (refusal != null) {
-                return refusal;
+            if (refusal.isPresent()) {
+                return refusal.get();
             }
         }
         return new Accepted(copyOf(draft).intent(intent).updatedAt(at).build());
@@ -242,8 +246,8 @@ public class DecompositionSubmits {
             return refused(INVALID_LINK_ARGS, INVALID_WORKSTREAM);
         }
         var hiddenTitle = hidden("title", title);
-        if (hiddenTitle != null) {
-            return hiddenTitle;
+        if (hiddenTitle.isPresent()) {
+            return hiddenTitle.get();
         }
         Workstream workstream;
         try {
@@ -288,8 +292,11 @@ public class DecompositionSubmits {
             return refused(INVALID_LINK_ARGS, "section_size_invalid");
         }
         var hiddenText = hidden("text", text);
-        if (hiddenText != null) {
-            return hiddenText;
+        if (hiddenText.isPresent()) {
+            return hiddenText.get();
+        }
+        if (!EpicSpec.hasValidBoundary(text)) {
+            return refused(INVALID_LINK_ARGS, SECTION_BOUNDARY_INVALID);
         }
         if (EpicSpec.claimSectionState(text) == EpicSpec.ClaimSectionState.UNREADABLE) {
             return refused(INVALID_LINK_ARGS, CLAIM_SECTION_UNREADABLE);
@@ -324,15 +331,15 @@ public class DecompositionSubmits {
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(context, CONTEXT);
         Objects.requireNonNull(at, "at");
-        for (var refusal : new Refused[]{hidden("plan_slug", stage.planId()),
+        for (var refusal : List.of(hidden("plan_slug", stage.planId()),
                 hidden("spec_section", stage.specSection()),
                 hidden("done_when", stage.doneWhen()),
                 hidden("workstream_id", stage.workstreamId()),
                 hiddenAll("surface_paths", stage.surfacePaths()),
                 hiddenAll("surface_modules", stage.surfaceModules()),
-                hiddenAll("prerequisites", stage.prerequisites())}) {
-            if (refusal != null) {
-                return refusal;
+                hiddenAll("prerequisites", stage.prerequisites()))) {
+            if (refusal.isPresent()) {
+                return refusal.get();
             }
         }
         if (!PLAN_ID.matcher(stage.planId()).matches()) {
@@ -394,7 +401,7 @@ public class DecompositionSubmits {
                 return refused(INVALID_LINK_ARGS, DUPLICATE_PLAN_ID);
             }
         }
-        var committedRow = committedRow(context, stage.planId());
+        var committedRow = committedRow(context, stage.planId()).orElse(null);
         if (committedRow != null && committedRow.status() != EpicQueueRow.Status.STAGED) {
             return refused(INVALID_LINK_ARGS, "plan_not_staged");
         }
@@ -414,7 +421,7 @@ public class DecompositionSubmits {
         } catch (IllegalArgumentException | NullPointerException _) {
             return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
         }
-        var replaces = replacesFor(existingRow, committedRow);
+        var replaces = replacesFor(existingRow, committedRow).orElse(null);
         var row = Row.builder()
                 .planId(stage.planId())
                 .replaces(replaces)
@@ -445,7 +452,10 @@ public class DecompositionSubmits {
         }
         var operatorDropped = new ArrayList<>(draft.operatorDropped());
         operatorDropped.remove(stage.planId());
-        return new Accepted(copyOf(draft).rows(rows).operatorDropped(operatorDropped).updatedAt(at).build());
+        var dropped = new ArrayList<>(draft.dropped());
+        dropped.remove(stage.planId());
+        return new Accepted(copyOf(draft).rows(rows).operatorDropped(operatorDropped).dropped(dropped)
+                .updatedAt(at).build());
     }
 
     /**
@@ -473,14 +483,14 @@ public class DecompositionSubmits {
             return refused(INVALID_LINK_ARGS, "invalid_drop_reason");
         }
         var hiddenReason = hidden("reason", reason);
-        if (hiddenReason != null) {
-            return hiddenReason;
+        if (hiddenReason.isPresent()) {
+            return hiddenReason.get();
         }
         var reasonLength = reason.codePointCount(0, reason.length());
         if (reasonLength < MIN_DROP_REASON || reasonLength > MAX_DROP_REASON) {
             return refused(INVALID_LINK_ARGS, "invalid_drop_reason");
         }
-        var committed = committedRow(context, planId);
+        var committed = committedRow(context, planId).orElse(null);
         if (committed != null && committed.status() != EpicQueueRow.Status.STAGED) {
             return refused(INVALID_LINK_ARGS, "plan_not_staged");
         }
@@ -488,7 +498,7 @@ public class DecompositionSubmits {
             return refused(INVALID_LINK_ARGS, "unknown_plan");
         }
         var dropped = new ArrayList<>(draft.dropped());
-        if (!dropped.contains(planId)) {
+        if (committed != null && !dropped.contains(planId)) {
             dropped.add(planId);
         }
         var rows = new ArrayList<>(draft.rows());
@@ -521,25 +531,47 @@ public class DecompositionSubmits {
         if (after != null && (!PLAN_ID.matcher(after).matches() || after.equals(planId))) {
             return refused(INVALID_LINK_ARGS, "invalid_after");
         }
-        var rows = new ArrayList<>(draft.rows());
-        var moving = rowFor(draft, context, planId, at);
-        if (moving == null) {
+        var rows = effectiveOrder(draft, context);
+        var moving = rowFor(draft, context, planId);
+        if (moving.isEmpty()) {
             return refused(INVALID_LINK_ARGS, "unknown_plan");
         }
-        if (after != null && rowForWithSynthesis(rows, draft, context, after, at) == null) {
+        if (after != null && rowFor(draft, context, after).isEmpty()) {
             return refused(INVALID_LINK_ARGS, "invalid_after");
         }
         removeIfPresent(rows, planId);
         int insertion = 0;
         if (after != null) {
-            var afterRow = rowForWithSynthesis(rows, draft, context, after, at);
-            insertion = indexOfRow(rows, afterRow.planId()) + 1;
-            if (insertion <= 0) {
-                insertion = rows.size();
+            if (indexOfRow(rows, after) < 0) {
+                rows.add(rowFor(draft, context, after).orElseThrow());
+            }
+            insertion = indexOfRow(rows, after) + 1;
+        }
+        rows.add(insertion, moving.get());
+        var rowIds = new HashSet<String>();
+        for (var row : rows) {
+            rowIds.add(row.planId());
+        }
+        var dropped = new ArrayList<>(draft.dropped());
+        dropped.removeIf(rowIds::contains);
+        return new Accepted(copyOf(draft).rows(rows).dropped(dropped).updatedAt(at).build());
+    }
+
+    private static List<Row> effectiveOrder(DecompositionDraft draft, Context context) {
+        var rows = new ArrayList<>(draft.rows());
+        var present = new HashSet<String>();
+        for (var row : rows) {
+            present.add(row.planId());
+        }
+        for (var committed : context.committedRows()) {
+            if (committed.status() == EpicQueueRow.Status.STAGED
+                    && !draft.dropped().contains(committed.planId())
+                    && !draft.operatorDropped().contains(committed.planId())
+                    && present.add(committed.planId())) {
+                rows.add(rowOf(committed));
             }
         }
-        rows.add(insertion, moving);
-        return new Accepted(copyOf(draft).rows(rows).updatedAt(at).build());
+        return rows;
     }
 
     /**
@@ -560,29 +592,19 @@ public class DecompositionSubmits {
         return new Accepted(copyOf(draft).updatedAt(at).build());
     }
 
-    private static @Nullable Row rowForWithSynthesis(List<Row> rows, DecompositionDraft draft, Context context,
-            String planId, Instant at) {
-        var existing = rowFor(draft, context, planId, at);
-        if (existing == null) {
-            return null;
-        }
-        if (indexOfRow(rows, planId) < 0) {
-            rows.add(existing);
-        }
-        return existing;
-    }
-
-    private static @Nullable Row rowFor(DecompositionDraft draft, Context context, String planId, Instant at) {
+    private static Optional<Row> rowFor(DecompositionDraft draft, Context context, String planId) {
         var index = indexOfRow(draft, planId);
         if (index >= 0) {
             var existing = draft.rows().get(index);
-            return existing.replaces() == null && committedRow(context, planId) != null
-                    ? copyRow(existing).replaces(planId).build() : existing;
+            return Optional.of(existing.replaces() == null && committedRow(context, planId).isPresent()
+                    ? copyRow(existing).replaces(planId).build() : existing);
         }
-        var committed = committedRow(context, planId);
-        if (committed == null || committed.status() != EpicQueueRow.Status.STAGED) {
-            return null;
-        }
+        return committedRow(context, planId)
+                .filter(committed -> committed.status() == EpicQueueRow.Status.STAGED)
+                .map(DecompositionSubmits::rowOf);
+    }
+
+    private static Row rowOf(EpicQueueRow committed) {
         return Row.builder()
                 .planId(committed.planId())
                 .replaces(committed.planId())
@@ -619,11 +641,11 @@ public class DecompositionSubmits {
         return -1;
     }
 
-    private static @Nullable String replacesFor(@Nullable Row existingRow, @Nullable EpicQueueRow committedRow) {
+    private static Optional<String> replacesFor(@Nullable Row existingRow, @Nullable EpicQueueRow committedRow) {
         if (existingRow != null) {
-            return existingRow.replaces();
+            return Optional.ofNullable(existingRow.replaces());
         }
-        return committedRow == null ? null : committedRow.planId();
+        return committedRow == null ? Optional.empty() : Optional.of(committedRow.planId());
     }
 
     private static boolean changed(Row existing, Stage stage) {
@@ -643,13 +665,13 @@ public class DecompositionSubmits {
                 .matcher(instruction).find();
     }
 
-    private static @Nullable EpicQueueRow committedRow(Context context, String planId) {
+    private static Optional<EpicQueueRow> committedRow(Context context, String planId) {
         for (var row : context.committedRows()) {
             if (row.planId().equals(planId)) {
-                return row;
+                return Optional.of(row);
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private static List<EpicQueueRow> population(DecompositionDraft draft, Context context) {
@@ -705,61 +727,60 @@ public class DecompositionSubmits {
     }
 
     @SuppressWarnings("java:S3776") // the intent's free texts are checked field by field in schema order
-    private static @Nullable Refused hidden(EpicIntent intent) {
+    private static Optional<Refused> hidden(EpicIntent intent) {
         var refusal = hidden("destination", intent.destination());
-        if (refusal != null) {
+        if (refusal.isPresent()) {
             return refusal;
         }
         for (var value : intent.doneWhen()) {
             refusal = hidden("done_when", value);
-            if (refusal != null) {
+            if (refusal.isPresent()) {
                 return refusal;
             }
         }
         for (var value : intent.nonGoals()) {
             refusal = hidden("non_goals", value);
-            if (refusal != null) {
+            if (refusal.isPresent()) {
                 return refusal;
             }
         }
         for (var value : intent.notYetSpecified()) {
             refusal = hidden("not_yet_specified", value);
-            if (refusal != null) {
+            if (refusal.isPresent()) {
                 return refusal;
             }
         }
         for (var claim : intent.sourceClaims()) {
             refusal = hidden(SOURCE_CLAIMS, claim.claim());
-            if (refusal == null) {
+            if (refusal.isEmpty()) {
                 refusal = hidden(SOURCE_CLAIMS, claim.landedIn());
             }
-            if (refusal == null) {
+            if (refusal.isEmpty()) {
                 refusal = hidden(SOURCE_CLAIMS, claim.reason());
             }
-            if (refusal != null) {
+            if (refusal.isPresent()) {
                 return refusal;
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static @Nullable Refused hiddenAll(String field, List<String> values) {
+    private static Optional<Refused> hiddenAll(String field, List<String> values) {
         for (var value : values) {
             var refusal = hidden(field, value);
-            if (refusal != null) {
+            if (refusal.isPresent()) {
                 return refusal;
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static @Nullable Refused hidden(String field, @Nullable String value) {
+    private static Optional<Refused> hidden(String field, @Nullable String value) {
         if (value == null) {
-            return null;
+            return Optional.empty();
         }
         return HiddenCharacters.first(value)
                 .map(occurrence -> new Refused(INVALID_LINK_ARGS, HIDDEN_CHARACTERS, field,
-                        occurrence.position()))
-                .orElse(null);
+                        occurrence.position()));
     }
 }

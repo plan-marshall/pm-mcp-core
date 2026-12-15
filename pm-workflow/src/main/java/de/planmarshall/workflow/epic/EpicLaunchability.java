@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicSpec;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -42,29 +43,6 @@ public class EpicLaunchability {
     /** The detail naming a row whose plan already exists. */
     public static final String PLAN_EXISTS = "plan_exists";
 
-    /** The parse state of a row's staged claim section. */
-    public enum ClaimSectionState {
-        /** The section parsed. */
-        PARSED("parsed"),
-        /** The section exists but does not parse. */
-        UNREADABLE("unreadable"),
-        /** The claim section exists and holds no content. */
-        EMPTY("empty"),
-        /** No parse state is recorded. */
-        ABSENT("absent");
-
-        private final String wireName;
-
-        ClaimSectionState(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the name of the state */
-        public String wireName() {
-            return wireName;
-        }
-    }
-
     /**
      * The landing facts of one prerequisite plan.
      *
@@ -84,7 +62,7 @@ public class EpicLaunchability {
      * @param existingPlanIds the plan ids whose plan already exists
      */
     @Builder
-    public record Facts(Map<String, LandingState> landings, Map<String, ClaimSectionState> claimSections,
+    public record Facts(Map<String, LandingState> landings, Map<String, EpicSpec.ClaimSectionState> claimSections,
     Set<String> lockedPlanIds, Set<String> existingPlanIds) {
 
         /** Normalizes absent collections to empty ones. */
@@ -188,7 +166,7 @@ public class EpicLaunchability {
         if (row.held() != null) {
             return new Waiting(WaitReason.HELD, null, row.held().reason());
         }
-        if (facts.claimSections().get(row.planId()) == ClaimSectionState.UNREADABLE) {
+        if (facts.claimSections().get(row.planId()) == EpicSpec.ClaimSectionState.UNREADABLE) {
             return new Waiting(WaitReason.HELD, null, CLAIM_SECTION_UNREADABLE);
         }
         return null;

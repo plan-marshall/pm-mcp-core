@@ -215,6 +215,12 @@ public final class RecutEvaluation {
         if (proposal.rows().isEmpty()) {
             return new Review("empty");
         }
+        if (proposal.intent() != null) {
+            return new Review("intent");
+        }
+        if (!proposal.workstreams().isEmpty()) {
+            return new Review("workstream");
+        }
         var amended = 0;
         var reordered = 0;
         try (var transaction = lockManager.openTransaction()) {
@@ -348,7 +354,8 @@ public final class RecutEvaluation {
             }
         }
         var currentOrder = staged.stream().map(EpicQueueRow::planId).toList();
-        if (currentOrder.equals(proposedOrder)) {
+        var distinctPositions = staged.stream().map(EpicQueueRow::position).distinct().count();
+        if (currentOrder.equals(proposedOrder) && distinctPositions == staged.size()) {
             return 0;
         }
         var occupied = new HashSet<Integer>();

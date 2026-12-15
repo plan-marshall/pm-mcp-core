@@ -92,6 +92,13 @@ class RecutEvaluationTest {
     private static final String FILE_D = "pm-core/src/main/java/de/planmarshall/core/store/EpicSpec.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
     private static final String RESCOPED = "### Claim Labels\n\n- OBSERVED: the claim is rescoped";
+    private static final String DESTINATION = Generators.letterStrings(20, 60).next();
+    private static final String NON_GOAL = Generators.letterStrings(5, 30).next();
+    private static final List<String> DONE_WHEN = List.of(Generators.letterStrings(10, 40).next(),
+            Generators.letterStrings(10, 40).next(), Generators.letterStrings(10, 40).next());
+    private static final String SOURCE_CLAIM_TEXT = Generators.letterStrings(10, 50).next();
+    private static final String ROW_DONE_WHEN = Generators.letterStrings(10, 50).next();
+    private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
 
     @TempDir
     Path base;
@@ -144,17 +151,15 @@ class RecutEvaluationTest {
         var header = EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION).epicId(epicId).title("Epic " + epicId).createdAt(AT)
                 .sources(List.of()).intent(intent()).workstreams(List.of(
-                new Workstream("ws-one", "The first workstream", 1)))
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)))
                 .parallelizationScope(4).autoStart(true).overlapMaxFiles(0).lifecycle(Lifecycle.ACTIVE)
                 .terminalReason(null).archivedAt(null).completionReview(null).build();
         new EpicHeaderStore(ledgerDirectory, epicLock, locks).create(header);
     }
 
     private static EpicIntent intent() {
-        return new EpicIntent("The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(),
-                List.of(new SourceClaim("The source claim text", "No chat integration", null)));
+        return new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(),
+                List.of(new SourceClaim(SOURCE_CLAIM_TEXT, NON_GOAL, null)));
     }
 
     private EpicQueueRow committedRow(String planId, int position, List<String> prerequisites, String path) {
@@ -162,7 +167,7 @@ class RecutEvaluationTest {
                 .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(planId).ordinal("PLAN-" + planId)
                 .position(position).workstreamId("ws-one").status(Status.STAGED).prerequisites(prerequisites)
                 .declaredSurface(new DeclaredSurface(List.of(path), List.of())).specSection(planId)
-                .doneWhen("The committed row round-trips through the ledger").stagedAt(AT).updatedAt(AT).build();
+                .doneWhen(ROW_DONE_WHEN).stagedAt(AT).updatedAt(AT).build();
     }
 
     private Row row(EpicQueueRow committedRow) {
@@ -262,11 +267,20 @@ class RecutEvaluationTest {
                         current.overlapMaxFiles()));
         var added = Row.builder().planId("plan-new-" + suffix).replaces(null).workstreamId("ws-one")
                 .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_D), List.of()))
-                .specSection("plan-new-" + suffix).doneWhen("The added row waits for the review")
+                .specSection("plan-new-" + suffix).doneWhen(Generators.letterStrings(10, 50).next())
                 .editedByOperator(false).build();
         var adds = proposal(List.of(added), Map.of("plan-new-" + suffix, PARSED), List.of());
         var drops = proposal(List.of(), Map.of(), List.of(planA));
         var rescoped = proposal(List.of(row(committed(planA))), Map.of(planA, RESCOPED), List.of());
+        var withIntent = DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .run(Run.RECUT).instruction(null).intent(intent()).rows(List.of(row(committed(planA))))
+                .sections(Map.of()).workstreams(List.of()).dropped(List.of()).operatorDropped(List.of())
+                .updatedAt(AT).build();
+        var withWorkstream = DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .run(Run.RECUT).instruction(null).intent(null).rows(List.of(row(committed(planA))))
+                .sections(Map.of()).workstreams(List.of(
+                new Workstream("ws-new", Generators.letterStrings(5, 30).next(), 2)))
+                .dropped(List.of()).operatorDropped(List.of()).updatedAt(AT).build();
 
         var reports = reportNone();
         var evaluation = evaluation(reports);
@@ -277,6 +291,10 @@ class RecutEvaluationTest {
                         "dropping a plan waits for the review"),
                 () -> assertInstanceOf(Review.class, evaluation.evaluate(rescoped, view),
                         "re-scoping a plan waits for the review"),
+                () -> assertInstanceOf(Review.class, evaluation.evaluate(withIntent, view),
+                        "changing the intent waits for the review"),
+                () -> assertInstanceOf(Review.class, evaluation.evaluate(withWorkstream, view),
+                        "adding a workstream waits for the review"),
                 () -> assertEquals(FILE_A, committed(planA).declaredSurface().paths().getFirst(),
                         "the ledger is untouched by the review outcomes"));
         verify(reports);
@@ -328,6 +346,34 @@ class RecutEvaluationTest {
                 () -> assertEquals(0, committed(planB).position(), "planB takes the first position"),
                 () -> assertEquals(1, committed(planA).position(), "planA takes the second position"),
                 () -> assertEquals(2, committed(planC).position(), "planC takes the third position"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a lexical-tie crash duplicate position is repaired on resume")
+    void reorderCrashDuplicatePositionRepairedOnResume() {
+        queue.replace(committed(planB).withPosition(0, AT));
+        queue.replace(committed(planA).withPosition(1, AT));
+        var reports = reportOnce();
+        var proposal = proposal(List.of(row(committed(planA)), row(committed(planB))), Map.of(), List.of());
+        var crashing = new RecutEvaluation(ledgerDirectory, scope, locks, reports, projectId, CLOCK,
+                (index, planId) -> {
+                    if (index == 0) {
+                        throw new RowWriteCrash(index, planId);
+                    }
+                });
+
+        assertThrows(RowWriteCrash.class, () -> crashing.evaluate(proposal, view), "the reorder crashes midway");
+
+        assertFalse(queue.list().duplicatePositions().isEmpty(), "the crash leaves a duplicate position");
+
+        var resumed = evaluation(reports).evaluate(proposal, view);
+
+        assertInstanceOf(Applied.class, resumed, "the resumed reorder repairs the position");
+        assertAll("the repaired order",
+                () -> assertTrue(queue.list().duplicatePositions().isEmpty(), "no duplicate position remains"),
+                () -> assertEquals(0, committed(planA).position(), "planA takes the first position"),
+                () -> assertEquals(1, committed(planB).position(), "planB takes the second position"));
         verify(reports);
     }
 

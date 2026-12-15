@@ -1587,7 +1587,7 @@ link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness
 link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
 
 Implementation (of the decomposition review's server checks and the ready condition that refuses the closing submit
-before the operator agrees, PLAN-CL-10): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java[DecompositionChecks],
+before the ready condition holds, PLAN-CL-10): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java[DecompositionChecks],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionSubmits.java[DecompositionSubmits]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionChecksTest.java[DecompositionChecksTest],

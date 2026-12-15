@@ -32,12 +32,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -57,6 +62,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionChecks} checks a decomposition draft the way the ledger would: the surface disjointness, the
@@ -74,6 +80,13 @@ class DecompositionChecksTest {
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
+    private static final String DESTINATION = Generators.letterStrings(20, 60).next();
+    private static final String NON_GOAL = Generators.letterStrings(5, 30).next();
+    private static final List<String> DONE_WHEN = List.of(Generators.letterStrings(10, 40).next(),
+            Generators.letterStrings(10, 40).next(), Generators.letterStrings(10, 40).next());
+    private static final String SOURCE_CLAIM_TEXT = Generators.letterStrings(10, 50).next();
+    private static final String ROW_DONE_WHEN = Generators.letterStrings(10, 50).next();
+    private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
 
     @TempDir
     Path base;
@@ -95,11 +108,8 @@ class DecompositionChecksTest {
     }
 
     private static EpicIntent intent(String... landed) {
-        var claims = Arrays.stream(landed).map(in -> new SourceClaim("The source claim text", in,
-                "dropped".equals(in) ? null : null)).toList();
-        return new EpicIntent("The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(), claims);
+        var claims = Arrays.stream(landed).map(in -> new SourceClaim(SOURCE_CLAIM_TEXT, in, null)).toList();
+        return new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(), claims);
     }
 
     private Row row(String planId, String workstreamId, List<String> prerequisites, String specSection,
@@ -110,7 +120,7 @@ class DecompositionChecksTest {
                 .specSection(specSection).doneWhen(doneWhen).editedByOperator(false).build();
     }
 
-    private DecompositionDraft draft(EpicIntent intent, List<Row> rows, Map<String, String> sections,
+    private DecompositionDraft draft(@Nullable EpicIntent intent, List<Row> rows, Map<String, String> sections,
             List<Workstream> workstreams) {
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
@@ -127,14 +137,32 @@ class DecompositionChecksTest {
     }
 
     private DecompositionDraft validDraft() {
-        return draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
+        return draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
+                Map.of(planA, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
     }
 
-    private DecompositionChecks.Context context(DecompositionDraft draft, EpicHeader header, EpicQueueRow... committed) {
+    private DecompositionChecks.Context context(DecompositionDraft draft, @Nullable EpicHeader header,
+            EpicQueueRow... committed) {
         Objects.requireNonNull(draft, "draft");
         return new DecompositionChecks.Context(epicId, header, List.of(committed), view);
+    }
+
+    private EpicQueueRow committed(String planId, EpicQueueRow.Status status, String path) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(planId)
+                .ordinal("PLAN-" + planId)
+                .position(1)
+                .workstreamId("ws-one")
+                .status(status)
+                .prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(path), List.of()))
+                .specSection(planId)
+                .doneWhen("The committed row round-trips through the ledger")
+                .stagedAt(AT)
+                .updatedAt(AT)
+                .build();
     }
 
     private EpicHeader header(EpicIntent intent) {
@@ -178,11 +206,11 @@ class DecompositionChecksTest {
     @Test
     @DisplayName("a surface overlap fails alone with its row and cause")
     void surfaceOverlapFails() {
-        var draft = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A),
+        var draft = draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A),
                         row(planB, "ws-one", List.of(), planB, "The second row check passes", FILE_A)),
                 Map.of(planA, PARSED, planB, PARSED),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
         var checks = DecompositionChecks.check(draft, context(draft, null));
 
@@ -196,11 +224,11 @@ class DecompositionChecksTest {
     @Test
     @DisplayName("a prerequisite cycle fails with its row and cause")
     void prerequisiteCycleFails() {
-        var draft = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(planB), planA, "The row check passes clearly", FILE_A),
+        var draft = draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-one", List.of(planB), planA, ROW_DONE_WHEN, FILE_A),
                         row(planB, "ws-one", List.of(planA), planB, "The second row check passes", FILE_B)),
                 Map.of(planA, PARSED, planB, PARSED),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
         var checks = DecompositionChecks.check(draft, context(draft, null));
 
@@ -213,9 +241,9 @@ class DecompositionChecksTest {
     @Test
     @DisplayName("a missing workstream fails with its row and cause")
     void missingWorkstreamFails() {
-        var draft = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-missing", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
+        var draft = draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-missing", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
+                Map.of(planA, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
         var checks = DecompositionChecks.check(draft, context(draft, null));
 
@@ -225,86 +253,97 @@ class DecompositionChecksTest {
                 () -> assertFalse(checks.passes(), "the checks do not pass"));
     }
 
-    @Test
+    @ParameterizedTest(name = "{2}")
+    @MethodSource("sectionStateCases")
     @DisplayName("each section parse state is its own finding with the row")
-    void sectionStatesFail() {
-        var unreadable = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, "### Claim Labels\n\nprose where a list belongs"),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var absent = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(), List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var empty = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, "### Claim Labels\n\n   \n"),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
+    void sectionStatesFail(@Nullable String section, String cause, String message) {
+        var sections = section == null ? Map.<String, String>of() : Map.of(planA, section);
+        var draft = draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
+                sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
+
+        assertEquals(planA, finding(DecompositionChecks.check(draft, context(draft, null)), cause).planId(),
+                message);
+    }
+
+    static Stream<Arguments> sectionStateCases() {
         var seven = "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, 7)
                 .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList())
                 + "\n\n" + PARSED;
-        var tooLarge = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, seven), List.of(new Workstream("ws-one", "The first workstream", 1)));
-
-        assertAll("the section findings",
-                () -> assertEquals(planA, finding(DecompositionChecks.check(unreadable,
-                                context(unreadable, null)), DecompositionChecks.CLAIM_SECTION_UNREADABLE).planId(),
+        return Stream.of(
+                Arguments.of("### Claim Labels\n\nprose where a list belongs", DecompositionChecks.CLAIM_SECTION_UNREADABLE,
                         "the unreadable finding names the row"),
-                () -> assertEquals(planA, finding(DecompositionChecks.check(absent,
-                                context(absent, null)), DecompositionChecks.SECTION_ABSENT).planId(),
+                Arguments.of(null, DecompositionChecks.SECTION_ABSENT,
                         "the absent finding names the row"),
-                () -> assertEquals(planA, finding(DecompositionChecks.check(empty,
-                                context(empty, null)), DecompositionChecks.SECTION_EMPTY).planId(),
+                Arguments.of("### Claim Labels\n\n   \n", DecompositionChecks.SECTION_EMPTY,
                         "the empty finding names the row"),
-                () -> assertEquals(planA, finding(DecompositionChecks.check(tooLarge,
-                                context(tooLarge, null)), DecompositionChecks.SECTION_TOO_LARGE).planId(),
+                Arguments.of(seven, DecompositionChecks.SECTION_TOO_LARGE,
                         "the too-large finding names the row"));
     }
 
+    private enum PlacementKind {
+        ORPHAN, ROW, NON_GOAL, DROPPED_WITHOUT_REASON, DROPPED_WITH_REASON
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(PlacementKind.class)
+    @DisplayName("a source claim is placed only in a staged row, a non-goal, or dropped with a reason")
+    void sourceClaimPlacement(PlacementKind kind) {
+        var hasRow = kind != PlacementKind.ORPHAN;
+        var landedIn = switch (kind) {
+            case ORPHAN -> "plan-without-row";
+            case ROW -> planA;
+            case NON_GOAL -> NON_GOAL;
+            case DROPPED_WITHOUT_REASON, DROPPED_WITH_REASON -> "dropped";
+        };
+        var reason = kind == PlacementKind.DROPPED_WITH_REASON ? "Carried by another epic" : null;
+        var offered = kind == PlacementKind.ROW || kind == PlacementKind.NON_GOAL
+                || kind == PlacementKind.DROPPED_WITH_REASON;
+        var message = switch (kind) {
+            case ORPHAN -> "an unplaced claim refuses agree";
+            case ROW -> "a claim landed in a row is placed";
+            case NON_GOAL -> "a claim landed in a non-goal is placed";
+            case DROPPED_WITHOUT_REASON -> "a dropped claim without a reason is unplaced";
+            case DROPPED_WITH_REASON -> "a dropped claim with a reason is placed";
+        };
+        var intent = new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(),
+                List.of(new SourceClaim(SOURCE_CLAIM_TEXT, landedIn, reason)));
+        var rows = hasRow ? List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)) : List.<Row>of();
+        var sections = hasRow ? Map.of(planA, PARSED) : Map.<String, String>of();
+        var draft = draft(intent, rows, sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
+        var checks = DecompositionChecks.check(draft, context(draft, null));
+
+        if (offered) {
+            assertTrue(checks.agreeOffered(), message);
+            return;
+        }
+        assertAll("the unplaced claim",
+                () -> assertFalse(checks.agreeOffered(), "the unplaced claim refuses agree"),
+                () -> assertEquals(DecompositionChecks.UNPLACED_SOURCE_CLAIM,
+                        finding(checks, DecompositionChecks.UNPLACED_SOURCE_CLAIM).cause(), message));
+    }
+
     @Test
-    @DisplayName("an unplaced source claim refuses agree and returns after the operator drops its row")
-    void unplacedSourceClaimAndDrop() {
-        var orphan = draft(intent("plan-without-row"), List.of(), Map.of(),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
+    @DisplayName("a dropped row and a committed running row place their source claims")
+    void droppedRowAndCommittedClaimPlacement() {
         var placedInRow = validDraft();
-        var placedInNonGoal = draft(intent("No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var droppedWithoutReason = draft(intent("dropped"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var droppedWithReason = draft(new EpicIntent("The epic states where it ends clearly",
-                        List.of("The first check passes", "The second check passes", "The third check passes"),
-                        List.of("No chat integration"), List.of(),
-                        List.of(new SourceClaim("The source claim text", "dropped", "Carried by another epic"))),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
-                Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
-
-        assertAll("the source claim placement",
-                () -> assertFalse(DecompositionChecks.check(orphan, context(orphan, null)).agreeOffered(),
-                        "an unplaced claim refuses agree"),
-                () -> assertEquals(DecompositionChecks.UNPLACED_SOURCE_CLAIM,
-                        finding(DecompositionChecks.check(orphan, context(orphan, null)),
-                                DecompositionChecks.UNPLACED_SOURCE_CLAIM).cause(),
-                        "the finding names the unplaced source claim"),
-                () -> assertTrue(DecompositionChecks.check(placedInRow,
-                        context(placedInRow, null)).agreeOffered(), "a claim landed in a row is placed"),
-                () -> assertTrue(DecompositionChecks.check(placedInNonGoal,
-                        context(placedInNonGoal, null)).agreeOffered(), "a claim landed in a non-goal is placed"),
-                () -> assertEquals(DecompositionChecks.UNPLACED_SOURCE_CLAIM,
-                        finding(DecompositionChecks.check(droppedWithoutReason,
-                                context(droppedWithoutReason, null)), DecompositionChecks.UNPLACED_SOURCE_CLAIM).cause(),
-                        "a dropped claim without a reason is unplaced"),
-                () -> assertTrue(DecompositionChecks.check(droppedWithReason,
-                        context(droppedWithReason, null)).agreeOffered(), "a dropped claim with a reason is placed"));
-
         var droppedDraft = DecompositionDraft.builder()
                 .formatVersion(placedInRow.formatVersion()).run(placedInRow.run())
                 .instruction(placedInRow.instruction()).intent(placedInRow.intent())
                 .rows(List.of()).sections(placedInRow.sections()).workstreams(placedInRow.workstreams())
                 .dropped(List.of()).operatorDropped(List.of(planA)).updatedAt(AT).build();
-        assertFalse(DecompositionChecks.check(droppedDraft, context(droppedDraft, null)).agreeOffered(),
-                "dropping the named row returns its claim to be placed");
+        var committedClaim = draft(new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(),
+                        List.of(new SourceClaim(SOURCE_CLAIM_TEXT, planB, null))),
+                List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
+                Map.of(planA, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
+        var committedContext = new DecompositionChecks.Context(epicId, null,
+                List.of(committed(planB, EpicQueueRow.Status.RUNNING, FILE_B)), view);
+
+        assertAll("the retained placements",
+                () -> assertFalse(DecompositionChecks.check(droppedDraft, context(droppedDraft, null)).agreeOffered(),
+                        "dropping the named row returns its claim to be placed"),
+                () -> assertTrue(DecompositionChecks.check(committedClaim, committedContext).agreeOffered(),
+                        "a claim landed in a committed running row stays placed"));
     }
 
     @Test
@@ -322,7 +361,7 @@ class DecompositionChecksTest {
                 Clock.fixed(AT, ZoneOffset.UTC));
         store.write(draft);
         var broken = draft(intent("plan-without-row"), List.of(), Map.of(),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
         DecompositionChecks.check(broken, context(broken, null));
 
@@ -334,12 +373,12 @@ class DecompositionChecksTest {
     void readyConditionAndClosingSubmit() {
         var valid = validDraft();
         var noIntent = draft(null, valid.rows(), valid.sections(), valid.workstreams());
-        var noRows = draft(intent(planA, "No chat integration"), List.of(), valid.sections(), valid.workstreams());
-        var unreadable = draft(intent(planA, "No chat integration"),
-                List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
+        var noRows = draft(intent(planA, NON_GOAL), List.of(), valid.sections(), valid.workstreams());
+        var unreadable = draft(intent(planA, NON_GOAL),
+                List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
                 Map.of(planA, "### Claim Labels\n\nprose where a list belongs"),
-                List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var committedIntent = header(intent(planA, "No chat integration"));
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
+        var committedIntent = header(intent(planA, NON_GOAL));
         var noIntentInDraftWithHeader = draft(null, valid.rows(), valid.sections(), valid.workstreams());
 
         assertAll("the ready condition",

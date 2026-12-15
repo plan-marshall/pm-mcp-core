@@ -22,6 +22,7 @@ import java.util.Objects;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
@@ -136,9 +137,8 @@ public class EpicRowSourceRead {
                 return new Refused(ROW_NOT_LAUNCHABLE, holdReason(row, waiting));
             }
         }
-        var parseState = facts.claimSections().getOrDefault(planId,
-                EpicLaunchability.ClaimSectionState.ABSENT);
-        if (parseState != EpicLaunchability.ClaimSectionState.PARSED) {
+        var parseState = facts.claimSections().getOrDefault(planId, EpicSpec.ClaimSectionState.ABSENT);
+        if (parseState != EpicSpec.ClaimSectionState.PARSED) {
             var reason = row.held() == null ? SPEC_UNREADABLE : row.held().reason();
             return new Refused(SPEC_UNREADABLE, reason);
         }

@@ -39,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -49,16 +51,17 @@ import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader.Workstream;
-import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Context;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Stage;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionSubmits} validates every submit of the decompose entity and returns the changed draft, or a named
@@ -74,6 +77,8 @@ class DecompositionSubmitsTest {
     private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
     private static final String FILE = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String OTHER_FILE = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
+    private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
+    private static final String ROW_DONE_WHEN = Generators.letterStrings(10, 50).next();
 
     @TempDir
     Path base;
@@ -108,7 +113,7 @@ class DecompositionSubmitsTest {
                 .intent(null)
                 .rows(List.of())
                 .sections(Map.of(planA, section(planA)))
-                .workstreams(List.of(new Workstream("ws-one", "The first workstream", 1)))
+                .workstreams(List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)))
                 .dropped(List.of())
                 .operatorDropped(List.of())
                 .updatedAt(AT)
@@ -130,7 +135,7 @@ class DecompositionSubmitsTest {
                 .prerequisites(prerequisites)
                 .declaredSurface(new DeclaredSurface(List.of(paths), List.of()))
                 .specSection("section-" + planId)
-                .doneWhen("The committed row round-trips through its store")
+                .doneWhen(ROW_DONE_WHEN)
                 .stagedAt(AT)
                 .updatedAt(AT)
                 .build();
@@ -154,9 +159,7 @@ class DecompositionSubmitsTest {
     @DisplayName("the intent submit persists the intent into the draft")
     void intentSubmit() {
         var draft = draft(Run.FIRST);
-        var intent = new EpicIntent("The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(), List.of());
+        var intent = CoreGenerators.epicIntents().next();
 
         var result = DecompositionSubmits.intent(draft, intent, AT);
 
@@ -168,7 +171,7 @@ class DecompositionSubmitsTest {
     void workstreamSubmit() {
         var draft = draft(Run.FIRST);
         var refused = refused(DecompositionSubmits.workstream(draft, "ws-two", "ab", 2, AT));
-        var accepted = accepted(DecompositionSubmits.workstream(draft, "ws-two", "The second workstream", 2, AT));
+        var accepted = accepted(DecompositionSubmits.workstream(draft, "ws-two", WORKSTREAM_TITLE, 2, AT));
 
         assertAll("the workstream submit",
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused.code(),
@@ -193,7 +196,12 @@ class DecompositionSubmitsTest {
         var valid = "### Deliverables\n\n1. **The deliverable one.**\n\n### Claim Labels\n\n- OBSERVED: a claim\n";
         var accepted = accepted(DecompositionSubmits.specSection(draft, planA, valid, AT));
 
+        var boundary = refused(DecompositionSubmits.specSection(draft, planA,
+                "### Claim Labels\n\n- OBSERVED: a claim\n\n## injected\n", AT));
+
         assertAll("the spec_section submit",
+                () -> assertEquals(DecompositionSubmits.SECTION_BOUNDARY_INVALID, boundary.reason(),
+                        "an unfenced heading is refused at the boundary"),
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, unreadable.code(),
                         "the unreadable refusal is invalid_link_args"),
                 () -> assertEquals(DecompositionSubmits.CLAIM_SECTION_UNREADABLE, unreadable.reason(),
@@ -221,34 +229,54 @@ class DecompositionSubmitsTest {
                 () -> assertEquals("ws-one", row.workstreamId(), "the workstream is the submitted one"));
     }
 
-    @Test
+    private enum StageRefusalKind {
+        BAD_PLAN_ID, MISSING_SECTION, SHORT_DONE_WHEN, UNKNOWN_PREREQUISITE, UNDECLARED_SURFACE, OVERLAP
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(StageRefusalKind.class)
     @DisplayName("each stage field is refused with its reason and accepted in the matched control")
-    void stageRefusals() {
+    void stageRefusals(StageRefusalKind kind) {
         var draft = draft(Run.FIRST);
         var context = context(draft, committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+        var submitted = switch (kind) {
+            case BAD_PLAN_ID -> stage("Bad_Id", planA, ROW_DONE_WHEN, FILE);
+            case MISSING_SECTION -> stage(planB, "missing-anchor", ROW_DONE_WHEN, FILE);
+            case SHORT_DONE_WHEN -> stage(planA, planA, "too short", FILE);
+            case UNKNOWN_PREREQUISITE -> Stage.builder().planId(planA).specSection(planA)
+                    .surfacePaths(List.of(FILE)).surfaceModules(List.of())
+                    .prerequisites(List.of("plan-unknown-" + suffix)).workstreamId("ws-one")
+                    .doneWhen(ROW_DONE_WHEN).build();
+            case UNDECLARED_SURFACE -> stage(planA, planA, ROW_DONE_WHEN, "pm-core/does/not/exist.txt");
+            case OVERLAP -> stage(planA, planA, ROW_DONE_WHEN, OTHER_FILE);
+        };
+        var expectedCode = switch (kind) {
+            case UNDECLARED_SURFACE -> DecompositionSubmits.SURFACE_UNDECLARED;
+            case OVERLAP -> DecompositionSubmits.SURFACE_OVERLAP;
+            default -> DecompositionSubmits.INVALID_LINK_ARGS;
+        };
+        @Nullable String expectedReason = switch (kind) {
+            case BAD_PLAN_ID -> DecompositionSubmits.INVALID_PLAN_ID;
+            case MISSING_SECTION -> DecompositionSubmits.SPEC_SECTION_MISSING;
+            case SHORT_DONE_WHEN -> DecompositionSubmits.INVALID_DONE_WHEN;
+            case UNKNOWN_PREREQUISITE -> DecompositionSubmits.INVALID_PREREQUISITE;
+            default -> null;
+        };
+        var message = switch (kind) {
+            case BAD_PLAN_ID -> "a bad plan id is refused";
+            case MISSING_SECTION -> "a missing spec section is refused";
+            case SHORT_DONE_WHEN -> "a short done_when is refused";
+            case UNKNOWN_PREREQUISITE -> "an unknown prerequisite is refused";
+            case UNDECLARED_SURFACE -> "an undeclared surface is refused";
+            case OVERLAP -> "an unordered overlap is refused";
+        };
 
-        assertAll("the stage refusals",
-                () -> assertEquals(DecompositionSubmits.INVALID_PLAN_ID, refused(DecompositionSubmits.stage(draft,
-                        stage("Bad_Id", planA, "The row stage round-trips through the draft", FILE), context, AT))
-                        .reason(), "a bad plan id is refused"),
-                () -> assertEquals(DecompositionSubmits.SPEC_SECTION_MISSING, refused(DecompositionSubmits.stage(
-                        draft, stage(planB, "missing-anchor", "The row stage round-trips through the draft", FILE),
-                        context, AT)).reason(), "a missing spec section is refused"),
-                () -> assertEquals(DecompositionSubmits.INVALID_DONE_WHEN, refused(DecompositionSubmits.stage(draft,
-                                stage(planA, planA, "too short", FILE), context, AT)).reason(),
-                        "a short done_when is refused"),
-                () -> assertEquals(DecompositionSubmits.INVALID_PREREQUISITE, refused(DecompositionSubmits.stage(
-                        draft, Stage.builder().planId(planA).specSection(planA).surfacePaths(List.of(FILE))
-                                .surfaceModules(List.of()).prerequisites(List.of("plan-unknown-" + suffix))
-                                .workstreamId("ws-one").doneWhen("The row stage round-trips through the draft")
-                                .build(), context, AT)).reason(), "an unknown prerequisite is refused"),
-                () -> assertEquals(DecompositionSubmits.SURFACE_UNDECLARED, refused(DecompositionSubmits.stage(
-                                draft, stage(planA, planA, "The row stage round-trips through the draft",
-                                "pm-core/does/not/exist.txt"), context, AT)).code(),
-                        "an undeclared surface is refused"),
-                () -> assertEquals(DecompositionSubmits.SURFACE_OVERLAP, refused(DecompositionSubmits.stage(draft,
-                        stage(planA, planA, "The row stage round-trips through the draft", OTHER_FILE), context, AT))
-                        .code(), "an unordered overlap is refused"));
+        var refusal = refused(DecompositionSubmits.stage(draft, submitted, context, AT));
+
+        assertEquals(expectedCode, refusal.code(), message);
+        if (expectedReason != null) {
+            assertEquals(expectedReason, refusal.reason(), message);
+        }
     }
 
     @Test
@@ -291,11 +319,30 @@ class DecompositionSubmitsTest {
         var dropped = accepted(DecompositionSubmits.drop(draft, planA,
                 "The plan is no longer needed after the re-cut", context, AT));
         var reordered = accepted(DecompositionSubmits.reorder(draft, planB, null, context, AT));
+        var context3 = context(draft, committed(planA, Status.STAGED, List.of(), FILE),
+                committed(planB, Status.STAGED, List.of(), OTHER_FILE),
+                committed(planC, Status.STAGED, List.of(), OTHER_FILE));
+        var movedWithinCommitted = accepted(DecompositionSubmits.reorder(draft, planC, planB, context3, AT));
+        var fresh = draft(Run.RECUT);
+        var withSection = accepted(DecompositionSubmits.specSection(fresh, planB,
+                "### Claim Labels\n\n- OBSERVED: the proposal section", AT));
+        var staged = accepted(DecompositionSubmits.stage(withSection,
+                stage(planB, planB, "The proposal-only row stage round-trips", OTHER_FILE),
+                context(fresh), AT));
+        var droppedProposalRow = accepted(DecompositionSubmits.drop(staged, planB,
+                "The uncommitted proposal row is withdrawn", context(fresh), AT));
+        var restaged = accepted(DecompositionSubmits.stage(dropped,
+                stage(planA, planA, "The dropped plan is staged again", FILE), context, AT));
 
         assertAll("the recut submits",
                 () -> assertEquals(List.of(planA), dropped.dropped(), "the dropped plan id is recorded"),
+                () -> assertTrue(droppedProposalRow.dropped().isEmpty(), "a proposal-only drop records no retirement"),
+                () -> assertTrue(restaged.dropped().isEmpty(), "restaging a dropped plan clears the drop"),
                 () -> assertTrue(reordered.rows().size() >= 1, "the reorder records the staged row"),
                 () -> assertEquals(planB, reordered.rows().getFirst().planId(), "the reordered row is first"),
+                () -> assertEquals(List.of(planA, planB, planC),
+                        movedWithinCommitted.rows().stream().map(Row::planId).toList(),
+                        "moving a row after the second keeps the first row first"),
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.drop(draft,
                         planA, "short", context, AT)).code(), "a short drop reason is refused"),
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.reorder(
@@ -319,10 +366,8 @@ class DecompositionSubmitsTest {
         var draft = draft(Run.FIRST);
         var context = context(draft, committed(planB, Status.STAGED, List.of(), OTHER_FILE));
 
-        var intent = accepted(DecompositionSubmits.intent(draft, new EpicIntent(
-                "The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(), List.of()), AT));
+        var intent = accepted(DecompositionSubmits.intent(draft,
+                CoreGenerators.epicIntents().next(), AT));
         var staged = accepted(DecompositionSubmits.stage(intent,
                 stage(planA, planA, "The row stage round-trips through the draft", FILE), context, AT));
         var withSection = accepted(DecompositionSubmits.specSection(staged, planA,
@@ -353,10 +398,11 @@ class DecompositionSubmitsTest {
     private DecompositionDraft operatorDraft(String instruction) {
         var edited = Row.builder().planId(planA).replaces(null).workstreamId("ws-one")
                 .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE), List.of()))
-                .specSection(planA).doneWhen("The operator edited criterion text").editedByOperator(true).build();
+                .specSection(planA).doneWhen(ROW_DONE_WHEN).editedByOperator(true).build();
         var other = Row.builder().planId(planB).replaces(null).workstreamId("ws-one")
                 .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(OTHER_FILE), List.of()))
-                .specSection(planB).doneWhen("The second row criterion text").editedByOperator(false).build();
+                .specSection(planB).doneWhen(Generators.letterStrings(10, 50).next())
+                .editedByOperator(false).build();
         var sections = new LinkedHashMap<String, String>();
         sections.put(planA, section(planA));
         sections.put(planB, section(planB));
@@ -368,7 +414,7 @@ class DecompositionSubmitsTest {
                 .intent(null)
                 .rows(List.of(edited, other))
                 .sections(sections)
-                .workstreams(List.of(new Workstream("ws-one", "The first workstream", 1)))
+                .workstreams(List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)))
                 .dropped(List.of())
                 .operatorDropped(List.of(planC))
                 .updatedAt(AT)

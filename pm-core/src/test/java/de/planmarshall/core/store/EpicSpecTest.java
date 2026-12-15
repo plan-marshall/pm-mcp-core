@@ -24,9 +24,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.EpicSpec.ClaimSectionState;
 
@@ -87,28 +91,27 @@ class EpicSpecTest {
         assertTrue(refusal.getMessage().contains("Bad Anchor"), "the refusal names the anchor");
     }
 
-    @Test
+    @ParameterizedTest(name = "{2}")
+    @MethodSource("claimSectionCases")
     @DisplayName("each claim section parses to its own state")
-    void claimSectionStates() {
-        assertAll("the four states",
-                () -> assertEquals(ClaimSectionState.ABSENT,
-                        EpicSpec.claimSectionState("### Deliverables\n\n1. the first deliverable\n"),
+    void claimSectionStates(String text, ClaimSectionState expected, String message) {
+        assertEquals(expected, EpicSpec.claimSectionState(text), message);
+    }
+
+    static Stream<Arguments> claimSectionCases() {
+        return Stream.of(
+                Arguments.of("### Deliverables\n\n1. the first deliverable\n", ClaimSectionState.ABSENT,
                         "no claim section is absent"),
-                () -> assertEquals(ClaimSectionState.EMPTY,
-                        EpicSpec.claimSectionState("### Claim Labels\n\n   \n"),
+                Arguments.of("### Claim Labels\n\n   \n", ClaimSectionState.EMPTY,
                         "a blank claim section is empty"),
-                () -> assertEquals(ClaimSectionState.UNREADABLE,
-                        EpicSpec.claimSectionState("### Claim Labels\n\nprose where a list belongs\n"),
+                Arguments.of("### Claim Labels\n\nprose where a list belongs\n", ClaimSectionState.UNREADABLE,
                         "prose where a list belongs is unreadable"),
-                () -> assertEquals(ClaimSectionState.UNREADABLE,
-                        EpicSpec.claimSectionState("### Claim Labels\n\n| label | text |\n| --- | --- |\n"),
-                        "a table is unreadable"),
-                () -> assertEquals(ClaimSectionState.UNREADABLE,
-                        EpicSpec.claimSectionState("### claim labels\n\n- OBSERVED: the case differs\n"),
+                Arguments.of("### Claim Labels\n\n| label | text |\n| --- | --- |\n",
+                        ClaimSectionState.UNREADABLE, "a table is unreadable"),
+                Arguments.of("### claim labels\n\n- OBSERVED: the case differs\n", ClaimSectionState.UNREADABLE,
                         "a case-only heading variant is unreadable"),
-                () -> assertEquals(ClaimSectionState.PARSED,
-                        EpicSpec.claimSectionState("### Claim Labels\n\n- OBSERVED: a claim\n- HYPOTHESIS: another\n"),
-                        "a bullet list is parsed"));
+                Arguments.of("### Claim Labels\n\n- OBSERVED: a claim\n- HYPOTHESIS: another\n",
+                        ClaimSectionState.PARSED, "a bullet list is parsed"));
     }
 
     @Test
@@ -126,20 +129,31 @@ class EpicSpecTest {
                 "the top-level bullets are the claims");
     }
 
-    @Test
-    @DisplayName("the deliverable count reads the numbered deliverables")
-    void deliverableCount() {
-        var six = "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, 6)
+    private static String numberedDeliverables(int count) {
+        return "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, count)
                 .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList()) + "\n";
-        var seven = six + "7. **The deliverable seven.**\n";
+    }
 
-        assertAll("the deliverable count",
-                () -> assertEquals(0, EpicSpec.deliverableCount("### Claim Labels\n\n- OBSERVED: no list\n"),
+    @ParameterizedTest(name = "{2}")
+    @MethodSource("deliverableCountCases")
+    @DisplayName("the deliverable count reads the numbered deliverables")
+    void deliverableCount(String section, int expected, String message) {
+        assertEquals(expected, EpicSpec.deliverableCount(section), message);
+    }
+
+    static Stream<Arguments> deliverableCountCases() {
+        return Stream.of(
+                Arguments.of("### Claim Labels\n\n- OBSERVED: no list\n", 0,
                         "a section without deliverables counts zero"),
-                () -> assertEquals(6, EpicSpec.deliverableCount(six), "six deliverables are counted"),
-                () -> assertEquals(7, EpicSpec.deliverableCount(seven), "seven deliverables are counted"),
-                () -> assertTrue(EpicSpec.deliverableCount(seven) > EpicSpec.MAX_DELIVERABLES,
-                        "seven exceeds the limit of six"));
+                Arguments.of(numberedDeliverables(6), 6, "six deliverables are counted"),
+                Arguments.of(numberedDeliverables(7), 7, "seven deliverables are counted"));
+    }
+
+    @Test
+    @DisplayName("seven deliverables exceed the limit of six")
+    void sevenDeliverablesExceedTheLimit() {
+        assertTrue(EpicSpec.deliverableCount(numberedDeliverables(7)) > EpicSpec.MAX_DELIVERABLES,
+                "seven exceeds the limit of six");
     }
 
     @Test
@@ -160,6 +174,20 @@ class EpicSpecTest {
     @DisplayName("an absent spec file reads as no sections")
     void absentSpecReadsEmpty() {
         assertEquals(Map.of(), EpicSpec.read(base.resolve("absent.md")), "an absent file has no sections");
+    }
+
+    @Test
+    @DisplayName("a section body may not open a heading of its own or leave a fence open")
+    void sectionBoundaryInvariant() {
+        assertAll("the section boundary",
+                () -> assertFalse(EpicSpec.hasValidBoundary(
+                                "### Claim Labels\n\n- OBSERVED: a claim\n\n## injected\n"),
+                        "an unfenced level-two heading breaks the boundary"),
+                () -> assertFalse(EpicSpec.hasValidBoundary("### Claim Labels\n\n- OBSERVED: a claim\n\n```\n"),
+                        "an unterminated code fence breaks the boundary"),
+                () -> assertTrue(EpicSpec.hasValidBoundary(
+                                "### Claim Labels\n\n- OBSERVED: a claim\n\n```\n## quoted heading\n```\n"),
+                        "a heading inside a closed code fence is allowed"));
     }
 
     @Test

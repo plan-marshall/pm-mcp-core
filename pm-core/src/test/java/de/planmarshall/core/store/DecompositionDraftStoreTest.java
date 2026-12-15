@@ -51,7 +51,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Decomposition draft store")
 class DecompositionDraftStoreTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
+    private static final Instant BASE_TIME = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    private static final Clock CLOCK = Clock.fixed(BASE_TIME, ZoneOffset.UTC);
 
     @TempDir
     Path base;
@@ -90,13 +91,13 @@ class DecompositionDraftStoreTest {
                                 List.of("pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java"),
                                 List.of()))
                         .specSection("plan-" + suffix)
-                        .doneWhen("The row round-trips through its codec")
+                        .doneWhen(Generators.letterStrings(10, 60).next())
                         .build()))
                 .sections(Map.of("plan-" + suffix, "### Claim Labels\n\n- OBSERVED: the row is read"))
-                .workstreams(List.of(new Workstream("ws-" + suffix, "The first workstream", 1)))
+                .workstreams(List.of(new Workstream("ws-" + suffix, Generators.letterStrings(5, 30).next(), 1)))
                 .dropped(List.of())
                 .operatorDropped(List.of())
-                .updatedAt(Instant.EPOCH)
+                .updatedAt(BASE_TIME)
                 .build();
     }
 
@@ -128,10 +129,12 @@ class DecompositionDraftStoreTest {
         var draft = draft();
         store.write(draft);
         var again = DecompositionDraft.builder()
-                .formatVersion(draft.formatVersion()).run(Run.AGAIN).instruction("Make it shorter")
+                .formatVersion(draft.formatVersion()).run(Run.AGAIN)
+                .instruction(Generators.letterStrings(5, 30).next())
                 .intent(draft.intent()).rows(draft.rows()).sections(draft.sections())
                 .workstreams(draft.workstreams()).dropped(draft.dropped())
-                .operatorDropped(draft.operatorDropped()).updatedAt(Instant.ofEpochSecond(42)).build();
+                .operatorDropped(draft.operatorDropped())
+                .updatedAt(draft.updatedAt().plusSeconds(Generators.longs(1, 1_000).next())).build();
 
         store.write(again);
 

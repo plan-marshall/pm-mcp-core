@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -76,6 +77,9 @@ public class DecompositionChecks {
 
     /** The finding of a staged row with more than six deliverables. */
     public static final String SECTION_TOO_LARGE = "section_too_large";
+
+    /** The finding of a staged row whose text breaks the section boundary. */
+    public static final String SECTION_BOUNDARY_INVALID = "section_boundary_invalid";
 
     /** The finding of an intent source claim placed in no row, no non-goal and not dropped with a reason. */
     public static final String UNPLACED_SOURCE_CLAIM = "unplaced_source_claim";
@@ -160,7 +164,7 @@ public class DecompositionChecks {
         checkSections(draft, findings);
         checkPrerequisites(draft, context, findings);
         checkSurfaces(draft, context, findings);
-        checkSourceClaims(draft, context.header(), findings);
+        checkSourceClaims(draft, context, findings);
         return new Checks(findings, ready(draft, context.header()));
     }
 
@@ -196,7 +200,8 @@ public class DecompositionChecks {
         }
         for (var row : draft.rows()) {
             var section = draft.sections().get(row.specSection());
-            if (section == null || EpicSpec.claimSectionState(section) != EpicSpec.ClaimSectionState.PARSED
+            if (section == null || !EpicSpec.hasValidBoundary(section)
+                    || EpicSpec.claimSectionState(section) != EpicSpec.ClaimSectionState.PARSED
                     || EpicSpec.deliverableCount(section) > EpicSpec.MAX_DELIVERABLES) {
                 return false;
             }
@@ -228,6 +233,10 @@ public class DecompositionChecks {
             var section = draft.sections().get(row.specSection());
             if (section == null) {
                 findings.add(new Finding(row.planId(), SECTION_ABSENT, row.specSection()));
+                continue;
+            }
+            if (!EpicSpec.hasValidBoundary(section)) {
+                findings.add(new Finding(row.planId(), SECTION_BOUNDARY_INVALID, row.specSection()));
                 continue;
             }
             switch (EpicSpec.claimSectionState(section)) {
@@ -263,17 +272,18 @@ public class DecompositionChecks {
         var visited = new HashSet<String>();
         for (var planId : new TreeSet<>(graph.keySet())) {
             var cycle = findCycle(planId, graph, visiting, visited);
-            if (cycle != null) {
-                findings.add(new Finding(cycle.getFirst(), PREREQUISITE_CYCLE, String.join(" -> ", cycle)));
+            if (cycle.isPresent()) {
+                findings.add(new Finding(cycle.get().getFirst(), PREREQUISITE_CYCLE,
+                        String.join(" -> ", cycle.get())));
                 return;
             }
         }
     }
 
-    private static @Nullable List<String> findCycle(String planId, Map<String, List<String>> graph,
+    private static Optional<List<String>> findCycle(String planId, Map<String, List<String>> graph,
             LinkedHashSet<String> visiting, Set<String> visited) {
         if (visited.contains(planId)) {
-            return null;
+            return Optional.empty();
         }
         if (!visiting.add(planId)) {
             var cycle = new ArrayList<String>();
@@ -287,17 +297,17 @@ public class DecompositionChecks {
                 }
             }
             cycle.add(planId);
-            return cycle;
+            return Optional.of(cycle);
         }
         for (var prerequisite : graph.getOrDefault(planId, List.of())) {
             var cycle = findCycle(prerequisite, graph, visiting, visited);
-            if (cycle != null) {
+            if (cycle.isPresent()) {
                 return cycle;
             }
         }
         visiting.remove(planId);
         visited.add(planId);
-        return null;
+        return Optional.empty();
     }
 
     private static void checkSurfaces(DecompositionDraft draft, Context context, List<Finding> findings) {
@@ -308,7 +318,7 @@ public class DecompositionChecks {
                     context.view());
             switch (outcome) {
                 case EpicStagingCheck.Outcome.Refused(var refusal, var plans, var paths) ->
-                        findings.add(new Finding(row.planId(), refusal, "plans=" + plans + " paths=" + paths));
+                    findings.add(new Finding(row.planId(), refusal, "plans=" + plans + " paths=" + paths));
                 case EpicStagingCheck.Outcome.Admitted _ -> {
                     // admitted: no finding
                 }
@@ -351,29 +361,33 @@ public class DecompositionChecks {
                 .build();
     }
 
-    private static void checkSourceClaims(DecompositionDraft draft, @Nullable EpicHeader header,
-            List<Finding> findings) {
-        var intent = intentOf(draft, header);
-        if (intent == null) {
+    private static void checkSourceClaims(DecompositionDraft draft, Context context, List<Finding> findings) {
+        var intent = intentOf(draft, context.header());
+        if (intent.isEmpty()) {
             return;
         }
         var rowIds = new HashSet<String>();
         for (var row : draft.rows()) {
             rowIds.add(row.planId());
         }
-        for (var claim : intent.sourceClaims()) {
-            if (placed(claim, intent, rowIds)) {
+        for (var row : context.committedRows()) {
+            if (!draft.dropped().contains(row.planId()) && !draft.operatorDropped().contains(row.planId())) {
+                rowIds.add(row.planId());
+            }
+        }
+        for (var claim : intent.get().sourceClaims()) {
+            if (placed(claim, intent.get(), rowIds)) {
                 continue;
             }
             findings.add(new Finding(claim.landedIn(), UNPLACED_SOURCE_CLAIM, claim.claim()));
         }
     }
 
-    private static @Nullable EpicIntent intentOf(DecompositionDraft draft, @Nullable EpicHeader header) {
+    private static Optional<EpicIntent> intentOf(DecompositionDraft draft, @Nullable EpicHeader header) {
         if (draft.intent() != null) {
-            return draft.intent();
+            return Optional.of(draft.intent());
         }
-        return header == null ? null : header.intent();
+        return header == null ? Optional.empty() : Optional.ofNullable(header.intent());
     }
 
     private static boolean placed(EpicIntent.SourceClaim claim, EpicIntent intent, Set<String> rowIds) {

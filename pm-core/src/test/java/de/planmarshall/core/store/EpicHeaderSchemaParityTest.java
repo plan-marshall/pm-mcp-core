@@ -386,6 +386,7 @@ class EpicHeaderSchemaParityTest {
         var reasonCeiling = SchemaParity.bound(reasonLength, "maxLength");
         var validDoneWhen = items(3, 10);
         var validNonGoals = items(1, 5);
+        // "dropped" is the landed_in wire value that records a claim placed nowhere.
         var validClaim = new EpicIntent.SourceClaim("c".repeat(claimFloor), "dropped", "r");
         var atCeiling = new EpicIntent.SourceClaim("c".repeat(claimCeiling), "dropped", "r".repeat(reasonCeiling));
 

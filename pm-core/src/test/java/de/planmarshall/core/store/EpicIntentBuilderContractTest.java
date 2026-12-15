@@ -35,6 +35,7 @@ class EpicIntentBuilderContractTest {
         var doneWhen = List.of(Generators.letterStrings(10, 30).next(), Generators.letterStrings(10, 30).next(),
                 Generators.letterStrings(10, 30).next());
         var nonGoals = List.of(Generators.letterStrings(10, 30).next());
+        // "dropped" is the landed_in wire value that records a claim placed nowhere.
         var sourceClaims = List.of(new SourceClaim(Generators.letterStrings(5, 100).next(), "dropped",
                 Generators.letterStrings(10, 50).next()));
         var canonical = new EpicIntent(Generators.letterStrings(20, 40).next(), doneWhen, nonGoals, List.of(),

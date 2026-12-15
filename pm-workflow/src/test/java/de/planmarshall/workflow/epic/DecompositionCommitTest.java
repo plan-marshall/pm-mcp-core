@@ -38,6 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -64,6 +66,7 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionCommit} writes the agreed intent and decomposition to the ledger in one header write, then the
@@ -85,6 +88,14 @@ class DecompositionCommitTest {
     private static final String FILE_E = "pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java";
     private static final String FILE_F = "pm-core/src/main/java/de/planmarshall/core/store/StrictJson.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
+    private static final String RESCOPED = "### Claim Labels\n\n- OBSERVED: the claim is rescoped";
+    private static final String DESTINATION = Generators.letterStrings(20, 60).next();
+    private static final String NON_GOAL = Generators.letterStrings(5, 30).next();
+    private static final List<String> DONE_WHEN = List.of(Generators.letterStrings(10, 40).next(),
+            Generators.letterStrings(10, 40).next(), Generators.letterStrings(10, 40).next());
+    private static final String SOURCE_CLAIM_TEXT = Generators.letterStrings(10, 50).next();
+    private static final String ROW_DONE_WHEN = Generators.letterStrings(10, 50).next();
+    private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
 
     @TempDir
     Path base;
@@ -125,7 +136,7 @@ class DecompositionCommitTest {
         headers.create(header(Lifecycle.DECOMPOSING, null));
     }
 
-    private EpicHeader header(Lifecycle lifecycle, EpicIntent intent) {
+    private EpicHeader header(Lifecycle lifecycle, @Nullable EpicIntent intent) {
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
                 .epicId(epicId)
@@ -145,30 +156,28 @@ class DecompositionCommitTest {
     }
 
     private static EpicIntent intent() {
-        return new EpicIntent("The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(),
-                List.of(new SourceClaim("The source claim text", "No chat integration", null)));
+        return new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(),
+                List.of(new SourceClaim(SOURCE_CLAIM_TEXT, NON_GOAL, null)));
     }
 
     private String planId(String marker) {
         return marker + "-" + suffix;
     }
 
-    private Row row(String planId, String replaces, String path) {
+    private Row row(String planId, @Nullable String replaces, String path) {
         return Row.builder().planId(planId).replaces(replaces).workstreamId("ws-one")
                 .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(path), List.of()))
-                .specSection(planId).doneWhen("The row agreement round-trips to the ledger").editedByOperator(false)
+                .specSection(planId).doneWhen(ROW_DONE_WHEN).editedByOperator(false)
                 .build();
     }
 
-    private DecompositionDraft draft(EpicIntent intent, List<Row> rows, Map<String, String> sections,
+    private DecompositionDraft draft(@Nullable EpicIntent intent, List<Row> rows, Map<String, String> sections,
             List<Workstream> workstreams, List<String> dropped) {
         return draft(Run.FIRST, intent, rows, sections, workstreams, dropped);
     }
 
-    private DecompositionDraft draft(Run run, EpicIntent intent, List<Row> rows, Map<String, String> sections,
-            List<Workstream> workstreams, List<String> dropped) {
+    private DecompositionDraft draft(Run run, @Nullable EpicIntent intent, List<Row> rows,
+            Map<String, String> sections, List<Workstream> workstreams, List<String> dropped) {
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
                 .run(run)
@@ -188,7 +197,7 @@ class DecompositionCommitTest {
         sections.put(planA, PARSED);
         sections.put(planB, PARSED);
         return draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_B)), sections,
-                List.of(new Workstream("ws-one", "The first workstream", 1)), List.of());
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
     }
 
     private EpicQueueRow committedRow(String planId, int position, Status status, String path) {
@@ -202,13 +211,13 @@ class DecompositionCommitTest {
                 .prerequisites(List.of())
                 .declaredSurface(new DeclaredSurface(List.of(path), List.of()))
                 .specSection(planId)
-                .doneWhen("The committed row round-trips through the ledger")
+                .doneWhen(ROW_DONE_WHEN)
                 .stagedAt(AT)
                 .updatedAt(AT)
                 .build();
     }
 
-    private DecompositionCommit commit(Step crashAt) {
+    private DecompositionCommit commit(@Nullable Step crashAt) {
         return crashAt == null
                 ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK)
                 : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK,
@@ -277,7 +286,7 @@ class DecompositionCommitTest {
         var beforeRunning = Files.readAllBytes(ledgerDirectory.resolve("queue").resolve(running + ".json"));
         var beforePaused = Files.readAllBytes(ledgerDirectory.resolve("queue").resolve(paused + ".json"));
         var headerBefore = headers.update(current -> current.withDecomposition(intent(), List.of(
-                new Workstream("ws-one", "The first workstream", 1)), Lifecycle.ACTIVE));
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
         var newPlan = planId("plan-new");
         var sections = new LinkedHashMap<String, String>();
         sections.put(staged, PARSED);
@@ -285,7 +294,7 @@ class DecompositionCommitTest {
         sections.put(newPlan, PARSED);
         var amended = Row.builder().planId(staged).replaces(staged).workstreamId("ws-one")
                 .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_F), List.of()))
-                .specSection(staged).doneWhen("The amended row round-trips to the ledger")
+                .specSection(staged).doneWhen(ROW_DONE_WHEN)
                 .editedByOperator(false).build();
         var added = row(newPlan, null, FILE_E);
         var draft = draft(Run.AGAIN, null, List.of(amended, added), sections,
@@ -314,89 +323,134 @@ class DecompositionCommitTest {
     }
 
     @Test
+    @DisplayName("workstreams accepted by validation are preserved alongside new ones")
+    void workstreamsArePreservedOnCommit() {
+        headers.update(current -> current.withDecomposition(intent(),
+                List.of(new Workstream("ws-old", Generators.letterStrings(5, 30).next(), 1)), Lifecycle.ACTIVE));
+        var planA = planId("plan-a");
+        var oldRow = Row.builder().planId(planA).replaces(null).workstreamId("ws-old")
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_A), List.of()))
+                .specSection(planA).doneWhen(ROW_DONE_WHEN).editedByOperator(false)
+                .build();
+        var draft = draft(null, List.of(oldRow), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-new", Generators.letterStrings(5, 30).next(), 2)), List.of());
+        drafts.write(draft);
+
+        commit(null).commit(draft, view);
+
+        var header = headers.read().orElseThrow();
+        assertAll("the merged workstreams",
+                () -> assertEquals(List.of("ws-old", "ws-new"), header.workstreams().stream()
+                        .map(Workstream::workstreamId).toList(), "the old workstream is preserved"),
+                () -> assertEquals("ws-old", queue.read(planA).orElseThrow().workstreamId(),
+                        "the row keeps its workstream"));
+    }
+
+    @Test
+    @DisplayName("a changed section of a non-staged row is refused before any write")
+    void changedSectionOfNonStagedRowRefused() throws Exception {
+        var running = planId("plan-running");
+        var staged = planId("plan-staged");
+        queue.create(position -> committedRow(running, position, Status.RUNNING, FILE_A));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(running, PARSED));
+        headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var beforeSpec = Files.readAllBytes(ledgerDirectory.resolve("spec.md"));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(staged, PARSED);
+        sections.put(running, RESCOPED);
+        var draft = draft(intent(), List.of(row(staged, null, FILE_B)), sections,
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+
+        assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+                "a changed running section is refused");
+
+        assertArrayEquals(beforeSpec, Files.readAllBytes(ledgerDirectory.resolve("spec.md")),
+                "the running section is left untouched");
+    }
+
+    @Test
     @DisplayName("a change to a non-staged row is refused and leaves the ledger unchanged")
     void nonStagedRowChangeRefused() throws Exception {
         var running = planId("plan-running");
         queue.create(position -> committedRow(running, position, Status.RUNNING, FILE_A));
         var before = ledgerSnapshot();
         var draft = draft(intent(), List.of(row(running, running, FILE_B)),
-                Map.of(running, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)), List.of());
+                Map.of(running, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
 
         assertThrows(RuntimeException.class, () -> commit(null).commit(draft, view),
                 "a change to a running row is refused");
 
         assertEquals(before.keySet(), ledgerSnapshot().keySet(), "the ledger files are unchanged");
         for (var path : before.keySet()) {
-            assertArrayEquals(before.get(path), ledgerSnapshot().get(path),
-                    "the ledger bytes are unchanged: " + path);
+            assertArrayEquals(before.get(path), ledgerSnapshot().get(path), "the ledger bytes are unchanged");
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = Step.class, names = "DRAFT_DELETE", mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("a crash between each pair of writes resumes to the same ledger")
-    void crashResumesToSameLedger() throws Exception {
+    void crashResumesToSameLedger(Step crashAt) throws Exception {
         var planA = planId("plan-a");
         var planB = planId("plan-b");
         var staged = planId("plan-staged");
         var dropped = planId("plan-dropped");
-        for (var crashAt : List.of(Step.HEADER, Step.QUEUE_ROWS, Step.DROPPED_ROWS, Step.SECTIONS)) {
-            var caseBase = base.resolve("case-" + crashAt.name());
-            var cleanLedger = caseBase.resolve("clean-ledger");
-            var crashLedger = caseBase.resolve("crash-ledger");
-            var cleanScope = JournalScope.epic(caseBase.resolve("clean-store"), projectId, epicId);
-            var crashScope = JournalScope.epic(caseBase.resolve("crash-store"), projectId, epicId);
-            for (var directory : List.of(cleanLedger, crashLedger, cleanScope.pathBase(), crashScope.pathBase())) {
-                Files.createDirectories(directory);
-            }
-            LockManager cleanLocks = createMock(LockManager.class);
-            expect(cleanLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
-            replay(cleanLocks);
-            LockManager crashLocks = createMock(LockManager.class);
-            expect(crashLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
-            replay(crashLocks);
-            AuditSink cleanSink = createNiceMock(AuditSink.class);
-            replay(cleanSink);
-            AuditSink crashSink = createNiceMock(AuditSink.class);
-            replay(crashSink);
-            var cleanLock = cleanScope.lockKey();
-            var crashLock = crashScope.lockKey();
-            var baseHeader = header(Lifecycle.DECOMPOSING, null);
-            new EpicHeaderStore(cleanLedger, cleanLock, cleanLocks).create(baseHeader);
-            new EpicHeaderStore(crashLedger, crashLock, crashLocks).create(baseHeader);
-            new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
-                    committedRow(staged, position, Status.STAGED, FILE_A));
-            new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
-                    committedRow(staged, position, Status.STAGED, FILE_A));
-            new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
-                    committedRow(dropped, position, Status.STAGED, FILE_B));
-            new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
-                    committedRow(dropped, position, Status.STAGED, FILE_B));
-            EpicSpec.write(cleanLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
-            EpicSpec.write(crashLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
-            var sections = new LinkedHashMap<String, String>();
-            sections.put(planA, PARSED);
-            sections.put(planB, PARSED);
-            sections.put(staged, PARSED);
-            sections.put(dropped, PARSED);
-            var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
-                    sections, List.of(new Workstream("ws-one", "The first workstream", 1)), List.of(dropped));
-            new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
-            new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
-            new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK).commit(draft, view);
-            var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK,
-                    step -> {
-                        if (step == crashAt) {
-                            throw new CommitCrash(step);
-                        }
-                    });
-            assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
-            new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK).commit(draft, view);
-
-            assertAll("the resumed ledger at " + crashAt,
-                    () -> assertSameLedger(cleanLedger, crashLedger),
-                    () -> assertTrue(new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK)
-                            .read().isEmpty(), "the draft is gone after the resume"));
+        var caseBase = base.resolve("case-" + crashAt.name());
+        var cleanLedger = caseBase.resolve("clean-ledger");
+        var crashLedger = caseBase.resolve("crash-ledger");
+        var cleanScope = JournalScope.epic(caseBase.resolve("clean-store"), projectId, epicId);
+        var crashScope = JournalScope.epic(caseBase.resolve("crash-store"), projectId, epicId);
+        for (var directory : List.of(cleanLedger, crashLedger, cleanScope.pathBase(), crashScope.pathBase())) {
+            Files.createDirectories(directory);
         }
+        LockManager cleanLocks = createMock(LockManager.class);
+        expect(cleanLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(cleanLocks);
+        LockManager crashLocks = createMock(LockManager.class);
+        expect(crashLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(crashLocks);
+        AuditSink cleanSink = createNiceMock(AuditSink.class);
+        replay(cleanSink);
+        AuditSink crashSink = createNiceMock(AuditSink.class);
+        replay(crashSink);
+        var cleanLock = cleanScope.lockKey();
+        var crashLock = crashScope.lockKey();
+        var baseHeader = header(Lifecycle.DECOMPOSING, null);
+        new EpicHeaderStore(cleanLedger, cleanLock, cleanLocks).create(baseHeader);
+        new EpicHeaderStore(crashLedger, crashLock, crashLocks).create(baseHeader);
+        new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
+                committedRow(staged, position, Status.STAGED, FILE_A));
+        new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
+                committedRow(staged, position, Status.STAGED, FILE_A));
+        new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
+                committedRow(dropped, position, Status.STAGED, FILE_B));
+        new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
+                committedRow(dropped, position, Status.STAGED, FILE_B));
+        EpicSpec.write(cleanLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
+        EpicSpec.write(crashLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(planA, PARSED);
+        sections.put(planB, PARSED);
+        sections.put(staged, PARSED);
+        sections.put(dropped, PARSED);
+        var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
+                sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
+        new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
+        new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
+        new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK).commit(draft, view);
+        var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK,
+                step -> {
+                    if (step == crashAt) {
+                        throw new CommitCrash(step);
+                    }
+                });
+        assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
+        new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK).commit(draft, view);
+
+        assertAll("the resumed ledger at " + crashAt,
+                () -> assertSameLedger(cleanLedger, crashLedger),
+                () -> assertTrue(new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK)
+                        .read().isEmpty(), "the draft is gone after the resume"));
     }
 
     @Test
@@ -408,7 +462,7 @@ class DecompositionCommitTest {
         sections.put(planA, PARSED);
         sections.put(planB, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_A)), sections,
-                List.of(new Workstream("ws-one", "The first workstream", 1)), List.of());
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
         drafts.write(draft);
         var before = ledgerSnapshot();
 
@@ -420,8 +474,7 @@ class DecompositionCommitTest {
                         "the refusal names the failing check"),
                 () -> assertEquals(before.keySet(), ledgerSnapshot().keySet(), "no ledger file is created"));
         for (var path : before.keySet()) {
-            assertArrayEquals(before.get(path), ledgerSnapshot().get(path),
-                    "the ledger bytes are unchanged: " + path);
+            assertArrayEquals(before.get(path), ledgerSnapshot().get(path), "the ledger bytes are unchanged");
         }
     }
 
@@ -439,7 +492,7 @@ class DecompositionCommitTest {
         assertEquals(cleanFiles, crashedFiles, "the same ledger files exist");
         for (var relative : cleanFiles) {
             assertArrayEquals(Files.readAllBytes(clean.resolve(relative)),
-                    Files.readAllBytes(crashed.resolve(relative)), "same ledger bytes: " + relative);
+                    Files.readAllBytes(crashed.resolve(relative)), "the ledgers hold the same bytes");
         }
     }
 
