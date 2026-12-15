@@ -30,6 +30,9 @@ import org.jspecify.annotations.Nullable;
  * incomplete.
  *
  * @param outcome              whether the job ran
+ * @param reported             whether the job's output reported this module; a module the job's output did not report
+ *                             is {@code reported: false} with no facts, so a resolver reads it as an absent entry
+ *                             ({@code NOT_RUN}/{@code ABSENT}) and never as a clean scan with zero edges
  * @param activeProfiles       the module's active build profiles (Maven: the {@code help:all-profiles} entries with
  *                             {@code Active: true})
  * @param optionalProfiles     the module's inactive build profiles
@@ -43,8 +46,8 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @Builder
-public record DiscoveryJobOutput(Outcome outcome, List<String> activeProfiles, List<String> optionalProfiles,
-List<String> plugins, List<String> sourceSets, List<String> moduleDependencies,
+public record DiscoveryJobOutput(Outcome outcome, boolean reported, List<String> activeProfiles,
+List<String> optionalProfiles, List<String> plugins, List<String> sourceSets, List<String> moduleDependencies,
 List<ExternalDependency> externalDependencies, List<String> diagnostics) {
 
     /** Whether a discovery job ran, and the reason it did not. */
@@ -119,10 +122,14 @@ List<ExternalDependency> externalDependencies, List<String> diagnostics) {
         moduleDependencies = copy(moduleDependencies);
         externalDependencies = copy(externalDependencies);
         diagnostics = copy(diagnostics);
-        if (outcome != Outcome.RAN && (!activeProfiles.isEmpty() || !optionalProfiles.isEmpty()
+        var hasFacts = !activeProfiles.isEmpty() || !optionalProfiles.isEmpty()
                 || !plugins.isEmpty() || !sourceSets.isEmpty() || !moduleDependencies.isEmpty()
-                || !externalDependencies.isEmpty() || !diagnostics.isEmpty())) {
-            throw new IllegalArgumentException("A job that did not run states no facts: " + outcome.wireName());
+                || !externalDependencies.isEmpty() || !diagnostics.isEmpty();
+        if (outcome != Outcome.RAN && reported) {
+            throw new IllegalArgumentException("A job that did not run reports no module: " + outcome.wireName());
+        }
+        if (!reported && hasFacts) {
+            throw new IllegalArgumentException("An output that did not report the module states no facts");
         }
     }
 

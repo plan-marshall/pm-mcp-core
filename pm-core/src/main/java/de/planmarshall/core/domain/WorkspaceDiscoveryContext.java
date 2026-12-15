@@ -29,9 +29,10 @@ import lombok.Builder;
  * only name, and the facts for the module identity, the declared dependencies and the discovery job output.
  * <p>
  * {@code jobFacts} maps a module id to that module's discovery job facts, keyed by the recorded key
- * {@code <build system>.<template>} (for example {@code maven.modules}) or by the bare template name (for example
- * {@code modules}); {@link #discoveryOutput(String, String)} accepts both spellings. {@code edgeResolverJobs} carries
- * one recorded output per enrolled {@code edge_resolver} script, in the order the caller recorded them.
+ * {@code <build system>.<template>} (for example {@code maven.modules}); {@link #discoveryOutput(String, String)}
+ * reads that one qualified key, so a Maven output is never read as Gradle's. A builder that omits {@code jobFacts} or
+ * {@code edgeResolverJobs} answers empty collections, never a {@code NullPointerException}. {@code edgeResolverJobs}
+ * carries one recorded output per enrolled {@code edge_resolver} script, in the order the caller recorded them.
  *
  * @param repositoryRoot   the absolute root of the workspace the resolvers read
  * @param modules          the discovered facts of the workspace's modules, in discovery order
@@ -62,7 +63,8 @@ Map<String, Map<String, DiscoveryJobOutput>> jobFacts, List<EdgeResolverJobOutpu
         Objects.requireNonNull(repositoryRoot, "repositoryRoot");
         modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
         var confirmed = new TreeMap<String, Map<String, DiscoveryJobOutput>>();
-        Objects.requireNonNull(jobFacts, "jobFacts").forEach((moduleId, facts) -> {
+        var declaredFacts = jobFacts == null ? Map.<String, Map<String, DiscoveryJobOutput>>of() : jobFacts;
+        declaredFacts.forEach((moduleId, facts) -> {
             var perModule = new TreeMap<String, DiscoveryJobOutput>();
             Objects.requireNonNull(facts, "jobFacts of " + moduleId).forEach((key, output) -> perModule
                     .put(Objects.requireNonNull(key, "job-fact key"),
@@ -70,7 +72,7 @@ Map<String, Map<String, DiscoveryJobOutput>> jobFacts, List<EdgeResolverJobOutpu
             confirmed.put(Objects.requireNonNull(moduleId, "moduleId"), Collections.unmodifiableMap(perModule));
         });
         jobFacts = Collections.unmodifiableMap(confirmed);
-        edgeResolverJobs = List.copyOf(Objects.requireNonNull(edgeResolverJobs, "edgeResolverJobs"));
+        edgeResolverJobs = edgeResolverJobs == null ? List.of() : List.copyOf(edgeResolverJobs);
     }
 
     /**
@@ -85,10 +87,6 @@ Map<String, Map<String, DiscoveryJobOutput>> jobFacts, List<EdgeResolverJobOutpu
         if (perModule == null) {
             return Optional.empty();
         }
-        var output = perModule.get(buildSystem + ".modules");
-        if (output == null) {
-            output = perModule.get("modules");
-        }
-        return Optional.ofNullable(output);
+        return Optional.ofNullable(perModule.get(buildSystem + ".modules"));
     }
 }

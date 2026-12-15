@@ -237,7 +237,7 @@ public final class DiscoveryJobFacts {
             }
             return new JsonObject(members);
         }
-        var output = outputOf(module, facts, job.modules()).orElse(null);
+        var output = outputOf(module, facts, job.modules()).filter(DiscoveryJobOutput::reported).orElse(null);
         members.put("reported", new JsonValue.JsonBoolean(output != null));
         if (output == null) {
             return new JsonObject(members);

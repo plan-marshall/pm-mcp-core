@@ -1,0 +1,68 @@
+= ADR core-domain/007: Resolver Reads Are Bounded, Notes Are Sanitised and an Unreported Module Is Unknown
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+The Axis-C cross-reference resolvers read corpus documents and anchor targets whole (`Files.readString`), so a large
+markdown file is read in one allocation and an unreadable anchor target becomes an empty anchor set, reported as an
+anchor that does not resolve. Every text a resolver echoes from a script or a link enters its notes and its diagnostic
+message unsanitised, where a line break can turn producer text into a line that looks like a merge note, a
+bidirectional override can reorder a rendered line and control characters can break the log surface. The GitHub
+heading slug stripped underscores that GitHub keeps. A root module (`.`) matched every path, so a reference into an
+undiscovered marketplace bundle was attributed to the root module instead of being dropped by the merge as unknown. A
+discovery job that ran for a build system but did not report one of its modules was read as a clean scan with zero
+edges, and the context read a bare `modules` key as a fallback for any build system.
+
+== Decision
+
+* `BoundedDocumentRead` is the one confined, size-bounded document read of `core.domain`: a document must canonicalize
+  inside the repository root through `PathConfinement`, is at most `MAX_BYTES = 1048576` bytes (1 MiB) of strict UTF-8,
+  and is read with `readNBytes(MAX_BYTES + 1)` so one byte over the limit is refused without reading it whole. Its
+  sealed result is `Document(text)`, `Oversized(limitBytes)` or `Unreadable(reason)`. The cross-reference resolvers
+  skip an oversized document with one bounded note naming it and report an unreadable anchor target as unreadable,
+  not as a missing anchor.
+* `DiagnosticText` is the one sanitiser of every outside text in a note or a diagnostic message (script status,
+  undeclared member names, script id, link token, I/O message and edge detail): it collapses the control characters
+  `Cc`, the line separators `U+0085`, `U+2028`, `U+2029` and the format characters `Cf` (bidirectional overrides
+  among them) to one space, trims, and bounds to 200 characters without cutting a surrogate pair. `MergeDiagnostics`
+  delegates to it, so the architecture package imports the domain package.
+* `DiscoveryJobOutput` carries `boolean reported`: a module the job's output did not report is `reported: false` with
+  no facts, and `BuildSystemEdgeResolvers` treats it as an absent entry (`NOT_RUN`/`ABSENT`). `WorkspaceDiscoveryContext`
+  reads only the qualified `<build system>.<template>` key and answers empty collections where a builder omits
+  `jobFacts` or `edgeResolverJobs`.
+* `CrossRefDocuments.headingForms` keeps underscores in the GitHub slug and also emits the underscore-free form, so
+  a heading `manage_status` is reached by both `#manage_status` and `#managestatus`. An undiscovered marketplace bundle
+  is not captured by a root module; a `NUL` link target drops that one reference with a note and keeps the other edges.
+
+== Alternatives Considered
+
+* *Import `core.discovery`'s package-private bounded read.* `core.domain` may not import `core.discovery` (module
+  direction rule), and `core.discovery` already imports `core.domain`; copying the read into the domain package is the
+  one place both the discovery and the resolver contracts agree.
+* *Keep `Files.readString` and check the file length only afterwards.* A large file is already read whole before the
+  check, and a file one byte over the limit fails on decoding instead of being reported oversized.
+* *A second sanitiser beside `MergeDiagnostics.sanitizeText`.* The merge and the resolvers would drift; moving the
+  rule to `DiagnosticText` keeps one rule and lets the architecture package import the domain package.
+* *Leave the bare `modules` key as a compatibility fallback.* It lets a Maven output be read as Gradle's, and the
+  stored fact always uses the qualified key.
+
+== Consequences
+
+* A resolver never allocates a document over 1 MiB and never turns a read error into an empty anchor set.
+* Producer text and link tokens are bounded and single-line before they enter a note or a diagnostic message.
+* A module reported false by its discovery job is `NOT_RUN`/`ABSENT`, never a measured empty edge set.
+* The underscore heading form is an additional anchor form; the underscore-free form remains accepted.
+
+== Source
+
+PLAN-AR-03 deliverable 5 (`doc/plans/domain-extensions-and-architecture.adoc`), leftover of PLAN-AR-06 L1 and L3; Domain
+Extensions § Four-Axis Domain Architecture and § Provenance-Preserving Merge Algorithms; Core Domain Developer Guide
+(`pm-core/doc/developer/core-domain.adoc`).

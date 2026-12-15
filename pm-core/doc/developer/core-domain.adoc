@@ -17,7 +17,8 @@ link:../adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-u
 link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
 link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005],
-link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]
+link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
+link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007]
 |===
 
 == Purpose
@@ -207,6 +208,33 @@ The values of the two axes are records of this package:
 `DeclarativeDomainAxisD` answers the descriptor's `domain_id` as its `attributorId()` and turns each `claim_paths` entry
 into a `PathOwnershipClaim` in declaration order, with no note of its own: the closed schema validated the claims, so the
 adapter has nothing to suppress.
+
+== Bounded Reads, Sanitised Notes and Discovery Output
+
+`BoundedDocumentRead` is the one confined, size-bounded read of the cross-reference resolvers (ADR core-domain/007):
+it confines a document to the repository root through `PathConfinement`, accepts at most 1 MiB of strict UTF-8 and
+reads with `readNBytes(MAX_BYTES + 1)` so a document one byte over the limit is refused without being read whole. Its
+sealed result is `Document(text)`, `Oversized(limitBytes)` or `Unreadable(reason)`. The resolvers skip an oversized
+document with one bounded note naming it, and report an unreadable or non-UTF-8 anchor target as an unreadable anchor
+target rather than as an anchor that does not resolve.
+
+`DiagnosticText` is the one sanitiser of every text a resolver takes from outside before it enters a note or a
+diagnostic message: a script status, an undeclared member name, a script id, a link token, an I/O exception message
+and an edge detail. It collapses the control characters `Cc`, the line separators `U+0085`, `U+2028` and `U+2029` and
+the format characters `Cf` (including the bidirectional overrides) to one space, trims, and bounds the result to 200
+characters without cutting a surrogate pair. `MergeDiagnostics` delegates to it, so the architecture package imports
+the domain package; the merge keeps its own call. A `NUL` link target drops that one reference with a note and the
+other edges of the corpus remain.
+
+`CrossRefDocuments.headingForms` keeps underscores in the GitHub slug and also accepts the underscore-free form,
+so a heading `manage_status` is reached by `#manage_status` and by `#managestatus`. `moduleOf` does not let a root
+module (`.`) capture a reference into an undiscovered marketplace bundle: the bundle id is returned instead, so the
+merge drops it as an unknown module.
+
+`DiscoveryJobOutput` carries `reported`; a module a job's output did not report is `reported: false` with no facts.
+`WorkspaceDiscoveryContext.discoveryOutput` reads only the qualified `<build system>.<template>` key, and
+`BuildSystemEdgeResolvers` treats a module with `reported: false` as an absent entry (`NOT_RUN`/`ABSENT`), never as a
+clean scan with zero edges. A builder that omits `jobFacts` or `edgeResolverJobs` answers empty collections.
 
 == The Domain Detection
 
@@ -418,6 +446,9 @@ outside to `plan-marshall-mcp`.
 * link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]: the
   documentation verbs live in `de.planmarshall.core.domain.documentation`, report the five-member `DocumentFinding` and
   end in the sealed `DocumentVerbOutcome` with `Findings`, `FailedUnparsed` and `CapabilityMissing`.
+* link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007]: the resolver reads
+  are confined and bounded to 1 MiB through `BoundedDocumentRead`, every outside text passes `DiagnosticText` before a
+  note or diagnostic message, and `DiscoveryJobOutput.reported` makes an unreported module an absent entry.
 * link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]: the
   eight Axis-C resolvers are pure over the widened `WorkspaceDiscoveryContext`, the sealed `EdgeDerivationAxis` lists
   them, and no resolver parses a build file or starts a job.

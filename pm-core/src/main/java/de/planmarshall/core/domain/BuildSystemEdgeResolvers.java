@@ -60,6 +60,10 @@ final class BuildSystemEdgeResolvers {
                 return ResolverSupport.notRun(resolverId, reason, "the " + buildSystem + " discovery job of "
                         + module.moduleId() + " ended " + output.get().outcome().wireName());
             }
+            if (!output.get().reported()) {
+                return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
+                        "no " + buildSystem + " discovery output for module " + module.moduleId());
+            }
             outputs.put(module.moduleId(), output.get());
             modulesById.put(module.moduleId(), module);
         }
