@@ -276,11 +276,12 @@ public interface GitOperations {
      * to any parent under the prefixes is pruned), and each remaining commit keeps only the intersection of its
      * per-parent changed paths under the prefixes — the paths in which it differs from each of its parents (or from the
      * empty tree for a root commit) — and is listed only when that intersection is non-empty (so {@code changedPaths}
-     * is never empty). One exception to the command line follows from that rule: a clean merge of disjoint prefix
-     * changes from two parents (e.g. local parent changes {@code Y}, base parent changes {@code X}, and the clean merge
-     * holds both) is {@code TREESAME} to neither parent so {@code git log} lists it, whereas {@code logRange} omits it
-     * because the intersection of its per-parent diffs is empty (the merge author decided no prefix change of their
-     * own, and the ahead authoring commit is still listed with {@code Y}).
+     * is never empty). One exception to the command line follows from that rule: any merge that is {@code TREESAME}
+     * to no parent under the prefixes — whether a clean merge of disjoint prefix changes (e.g. local parent changes
+     * {@code Y}, base parent changes {@code X}, clean merge holds both) or a merge that picks one parent's version of
+     * one path and another parent's version of another — is listed by {@code git log}, whereas {@code logRange} omits
+     * it because the intersection of its per-parent diffs under the prefixes is empty (the merge introduced no path
+     * differing from every parent, and the ahead authoring commits are listed on their own).
      *
      * @param input the input
      * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},

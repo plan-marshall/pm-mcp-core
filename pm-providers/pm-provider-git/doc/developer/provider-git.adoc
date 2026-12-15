@@ -305,9 +305,10 @@ absent upstream means. The prefixes are literal paths or segment-bounded directo
 spelling with a trailing separator names the same prefix, which is why the guard's `.marshall/epics/**` is passed as
 `.marshall/epics/`. The canonical merge rule is stated in `GitOperations.logRange`: each remaining commit keeps the
 intersection of its per-parent diffs under the prefixes (the paths in which it differs from each parent) and is listed
-only when that intersection is non-empty. The one case where this differs from `git log <head> ^<base> -- <prefixes>`
-is a clean merge of disjoint prefix changes, which the command line lists (because the merge is `TREESAME` to neither
-parent) whereas `logRange` omits it while still listing the ahead authoring commit
+only when that intersection is non-empty. The one case where this differs from `git log <head> ^<base> -- <prefixes>` is any merge that is `TREESAME` to no
+parent under the prefixes while its per-parent changed-path intersection is empty (for instance a clean merge of
+disjoint prefix changes, or a merge taking one parent's version of one path and another parent's version of another),
+which the command line lists whereas `logRange` omits it while still listing the ahead authoring commits
 (link:../adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015],
 link:../adr/provider-git/023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR 023]).
 `captureSnapshot`:: A commit whose parent is `HEAD` and whose tree is the worktree's staged, unstaged and untracked (not

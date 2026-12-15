@@ -18,7 +18,6 @@ import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -337,13 +336,11 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                         PREFIX + "p2.md", p2Content,
                         PREFIX + "p3.md", p3Content));
 
-        var result = range(octopus, p1, List.of(PREFIX), 10);
-        // Hand-derived expectation:
-        // diff(octopus, p1) = {epic.md, p2.md, p3.md}
-        // diff(octopus, p2) = {epic.md, p1.md, p3.md}
-        // diff(octopus, p3) = {epic.md, p1.md, p2.md}
-        // intersection across all three parents = {epic.md}.
-        // Ahead of base p1, octopus carries [epic.md], while p2 and p3 carry [p2.md] and [p3.md].
+        var result = range(octopus, p1, List.of(PREFIX), Generators.integers(5, 20).next());
+        // Hand-derived expectation: against p1, octopus differs on epic.md, p2.md, and p3.md; against p2 it differs
+        // on epic.md, p1.md, and p3.md; against p3 it differs on epic.md, p1.md, and p2.md. The intersection across
+        // all three parents is only epic.md. Ahead of base p1, octopus carries [epic.md], while p2 and p3 carry
+        // [p2.md] and [p3.md].
 
         assertAll(result.detail(),
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "three-parent merge range is read"),
@@ -366,9 +363,9 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                 SECOND_PREFIX + "guide.adoc", text(),
                 "other/ignored.txt", text()));
 
-        var result = range(touching, base, List.of(PREFIX, SECOND_PREFIX), 10);
+        var result = range(touching, base, List.of(PREFIX, SECOND_PREFIX), Generators.integers(5, 20).next());
         // Hand-derived expectation: touching changes epic.md (under PREFIX), guide.adoc (under SECOND_PREFIX),
-        // and other/ignored.txt (outside both prefixes). Result is [touching] with sorted [PREFIX + "epic.md",
+        // and other/ignored.txt (outside both prefixes). Result lists [touching] with sorted [PREFIX + "epic.md",
         // SECOND_PREFIX + "guide.adoc"].
 
         assertAll(result.detail(),
@@ -388,7 +385,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                 List.of(),
                 Map.of(PREFIX + "root.md", text(), "outside.txt", text()));
 
-        var result = range(rootCommit, unrelatedBase, List.of(PREFIX), 10);
+        var result = range(rootCommit, unrelatedBase, List.of(PREFIX), Generators.integers(5, 20).next());
         // Hand-derived expectation: rootCommit has 0 parents, so changedPaths diffs rootCommit's tree against
         // EmptyTreeIterator under PREFIX, keeping [PREFIX + "root.md"] and excluding "outside.txt".
 
@@ -477,7 +474,8 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                 var commitBuilder = new CommitBuilder();
                 commitBuilder.setTreeId(treeId);
                 commitBuilder.setParentIds(parentIds.stream().map(ObjectId::fromString).toArray(ObjectId[]::new));
-                var ident = new PersonIdent(author.name(), author.email(), Instant.now(), ZoneOffset.UTC);
+                var ident = new PersonIdent(author.name(), author.email(),
+                        Generators.localDateTimes().next().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
                 commitBuilder.setAuthor(ident);
                 commitBuilder.setCommitter(ident);
                 commitBuilder.setMessage(text());

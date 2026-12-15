@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import org.easymock.EasyMock;
@@ -316,7 +317,7 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("releasing a live checked-out branch reservation reports not found and keeps it checked out")
-    void liveCheckedOutBranchIsUnaffectedByReservationRelease() throws Exception {
+    void liveCheckedOutBranchIsUnaffectedByReservationRelease() {
         var held = names.next();
         add(names.next(), held);
         var commonDir = git.open(repo).value().commonDir();
@@ -372,9 +373,13 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     }
 
     /** Computes {@code worktree-branch-<sha1(refs/heads/<branch>)>.lock} in {@code commonDir} (LinkedWorktrees). */
-    private static Path reservationFile(Path commonDir, String branchName) throws Exception {
-        byte[] digest = MessageDigest.getInstance("SHA-1")
-                .digest(("refs/heads/" + branchName).getBytes(StandardCharsets.UTF_8));
-        return commonDir.resolve("worktree-branch-" + HexFormat.of().formatHex(digest) + ".lock");
+    private static Path reservationFile(Path commonDir, String branchName) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1")
+                    .digest(("refs/heads/" + branchName).getBytes(StandardCharsets.UTF_8));
+            return commonDir.resolve("worktree-branch-" + HexFormat.of().formatHex(digest) + ".lock");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 algorithm unavailable", e);
+        }
     }
 }

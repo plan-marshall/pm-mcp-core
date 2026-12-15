@@ -44,10 +44,12 @@ empty tree for a root commit) — dropping any commit whose intersection is empt
   listed with exactly those paths in which it differs from each parent, never paths merely carried unchanged from one
   parent.
 
-*One exception to `git log <head> ^<base> -- <prefixes>`*: in the clean disjoint merge above, `M` is `TREESAME` to
-neither `A` nor `B` under the prefixes, so `git log M ^B -- <prefixes>` lists `M`, whereas `git.log-range` omits `M`
-because its author decided no prefix change of their own; the assembly's differential test records this case as an
-expected exception rather than a defect.
+*One exception to `git log <head> ^<base> -- <prefixes>`*: any merge that is `TREESAME` to no parent under the
+prefixes while the intersection of its per-parent diffs under the prefixes is empty — such as the clean disjoint merge
+above, or a merge resolving two paths by keeping one parent's version of one and another parent's version of the other
+— is listed by `git log <head> ^<base> -- <prefixes>`, whereas `git.log-range` omits it because it introduced no path
+differing from every parent; the assembly's differential test owed in `plan-marshall-mcp` is expected to record this
+empty-intersection case as an expected exception rather than a defect.
 
 == Alternatives Considered
 
@@ -64,9 +66,10 @@ expected exception rather than a defect.
 == Consequences
 
 `git.log-range` matches `git log <head> ^<base> -- <prefixes>` for substantive commits in simple and complex histories,
-except for the single clean-disjoint-merge case documented above, and clean merges of upstream epic changes never
-trigger false stranded-change blocks. `JGitOperationsRangeLogTest` documents and pins the hand-expected list for each
-merge case, including the clean disjoint merge, a three-parent merge, multiple prefixes, and a root commit.
+except when a merge's per-parent changed-path intersection under the prefixes is empty while it is `TREESAME` to no
+parent, as documented above; clean merges of upstream epic changes never trigger false stranded-change blocks.
+`JGitOperationsRangeLogTest` documents and pins the hand-expected list for each merge case, including the clean
+disjoint merge, a three-parent merge, multiple prefixes, and a root commit.
 
 == Source
 
