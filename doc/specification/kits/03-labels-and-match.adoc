@@ -1,0 +1,146 @@
+= Kits Specification: Labels, Vocabulary & the Match Rule
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../kits.adoc[Kits] » Labels, Vocabulary & the Match Rule
+
+[#kit-labels]
+== Labels: Four Axes, One Question Each
+
+Two separate keys: the labels say _when_ an item applies, `provides` says _which job_ it does. A label answers one question, and the axes are cut so that no value answers two: `java` names a toolchain family, `svelte` a library of another one, and `ui` a part of a system that a Java project and a JavaScript project both have.
+
+image::../../../../plan-marshall-documentation/doc/resources/kits-axes.svg[The four axes of a task: ecosystem and technology from the module's facts and the affected files, concern implied by the technologies and added by the outline role, activity from the task's profile or the review state; every technology belongs to one ecosystem and may imply concerns; the machine's ecosystems bound everything, align=center]
+
+[cols="2,3,5,3,3,5",options="header"]
+|===
+|Axis |Question |Seed values |On an item |Extended by |A task's value from
+
+|`ecosystem`
+|Which toolchain family do the files belong to?
+|`java`, `javascript`, `python`, `docs`, `marshall-plugin`; `general` for what needs no toolchain (<<kit-ecosystem>>)
+|exactly one, or none for an item only roles and states name
+|a release: an ecosystem needs a build system of its own
+|the build systems of the deliverable's module, and the ecosystems of the technologies its affected files show
+
+|`technology`
+|Which library, framework, tool, or format?
+|`java`: `quarkus`, `junit`, `lombok`, `java-cui`; `javascript`: `svelte`, `sveltekit`, `react`, `jest`, `css`, `javascript-cui`; `python`: `pytest`; `docs`: `asciidoc`, `markdown`, `plantuml`, `requirements`; `general`: `oci`
+|zero or more, of its ecosystem
+|a release, and the operator with a detection rule
+|the technologies detected on the module, narrowed by the affected files; one the deliverable introduces, added by the role `outline`
+
+|`concern`
+|Which part of a system?
+|`ui`, `api`, `data`, `integration`, `infrastructure`
+|zero or more
+|a release
+|implied by the task's technologies, and added by the role `outline`
+
+|`activity`
+|What kind of work?
+|`implementation`, `module-testing`, `integration-testing`, `documentation`, `review`
+|zero or more
+|a release: an activity is a task profile or the kind of a review state
+|the task's profile; for a review, the review state
+|===
+
+[#kit-label-vocabulary]
+=== The Label Vocabulary
+
+The vocabulary is one machine store beside the registry (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]):
+
+* *Closed*: labels come from the vocabulary, never free strings, so that `adoc` and `asciidoc` cannot both exist and fail to match. A label may carry aliases the labeller and the import read (`adoc` for `asciidoc`), never a second label.
+* *One name, one axis*: a name is the label of one axis only, so that a label never needs its axis to be read: the ecosystem is `docs`, the activity `documentation`, and the CUI libraries are `java-cui` and `javascript-cui`.
+* *Membership inside an axis*: every technology belongs to exactly one ecosystem, `general` included, and may name a parent technology of the same ecosystem (`sveltekit` → `svelte`). Ecosystems, concerns, and activities are flat; `module-testing` and `integration-testing` have no common parent, and an item for both names both. No label is the parent of a label of another axis.
+* *Implication in one direction*: a technology may imply concerns (`svelte` ⇒ `ui`, `css` ⇒ `ui`, `jpa` ⇒ `data`, `oci` ⇒ `infrastructure`). Nothing implies an ecosystem or a technology, so no label pulls another ecosystem into a task.
+* *Detection rules*: every technology carries a rule in the predicate grammar of a domain's applicability rules (build system, dependency coordinate, file existence, module path glob; link:../domain-extensions/01-four-axis-architecture.adoc[Domain Extensions Specification, Four-Axis Architecture]), and may carry file globs (`*.svelte`, `*.adoc`). The rules run with the module discovery, and the module record carries the module's ecosystems and technologies. A technology without a rule could never be derived and is refused.
+* *One technology per file*: a file a deliverable changes is attributed to at most one technology by its globs. Where two claim it, the more specific claim wins, as the path claims of Axis D decide: a `SKILL.md` under `skills/` is `marshall-plugin`, not `markdown`; an SVG under a web module's `src/assets/` is the web module's, not a diagram of `docs`. A file's technology brings its ecosystem into the task, so a `README.md` changed beside `pom.xml` makes the task one of `java` and `docs`.
+* *Only `technology` is open*: an ecosystem needs a build system, a concern is part of the selection model, and an activity is a task profile or a review state, so those three change only with a release. The operator adds a technology under one of the machine's ecosystems, `general` included, with its detection rule; the labeller only proposes one.
+* *Seed*: the compiled domains are the seed. `java`, `javascript`, and `python` are ecosystems; `documentation` is the ecosystem `docs` with the technologies `asciidoc` and `markdown`; `requirements` is the technology `requirements` of `docs`; `plan-marshall-plugin-dev` is the ecosystem `marshall-plugin`; `java-cui` and `javascript-cui` are technologies of their ecosystem, detected by the domains' rules; `oci-containers` is the technology `oci` of `general`, implying `infrastructure`; `general-dev` holds items of `general`. Of the profiles, `implementation`, `module_testing`, `integration_testing`, and `documentation` are the activities of their names; `core` is no activity; `quality` and `security` are no task profiles, so their skills carry `review`, and `security` skills `implementation` as well.
+* *Design work*: no activity `design` exists while no task profile does: a skill for UI design carries the concern `ui` and the activities it serves (`implementation`, `review`).
+
+[#kit-ecosystem]
+=== What Makes an Ecosystem
+
+An ecosystem is a family of files with a toolchain of its own that builds, renders, or checks them, and a build system that the module discovery records. `general` holds what needs no toolchain: practices and conventions that hold in every ecosystem. Documentation has the build system `documentation` and is the ecosystem `docs`; `marshall-plugin` has its own build system; containers have a toolchain but no module is a container module, so `oci` is a technology of `general`.
+
+[#kit-docs]
+=== Documentation
+
+`docs` fits the ecosystem test with these rules and stated limits:
+
+* *Documents inside other modules*: a `doc/` tree of a Maven module or a `README.md` beside `pom.xml` brings `docs` into the task through its file's technology (_One technology per file_); editing `pm-core/doc/developer/core-store.adoc` is a task of `java` and `docs`.
+* *Documentation in code* (Javadoc, JSDoc, docstrings) stays in its code ecosystem as the activity `documentation` there: a file of a document format is `docs`, documentation inside a source file belongs to the source's ecosystem.
+* *A format is not a purpose*: a Markdown file of another purpose that no more specific claim takes gets the `docs` items until the operator adds a technology with a narrower glob; a changelog stays a `docs` file and gets the writing items.
+* *Chosen by default*: `docs` is chosen on every machine and can be switched off; switched off, a changed `*.adoc` or `*.md` brings no `docs` items, and the outline shows that.
+* *No testing activities*: a `docs` task's activities are `documentation` and `review`; running the documentation build is verification, which takes no activity. No shipped `docs` item carries a testing activity, which the build checks.
+* *Requirements and specifications* are the technology `requirements` of `docs`, detected by the project's requirements setup.
+
+[#kit-layers]
+=== General Practices and Reference Material
+
+* *Layers*: how general an item is follows from its labels: the layer `general` (the ecosystem `general`, no technology), the layer of an ecosystem (an ecosystem, no technology), and the layer of a technology. "General testing practices" is `general` × `module-testing`, `integration-testing`; the JUnit standards are `java` × `junit` × `module-testing`; both reach a Java module test. A specific item names the `provides` it refines (`refines: practice:testing`) and states only what it adds or where it departs, so the two are no rivals for one job. The task's kit delivers the layers general first and specific last, and the launch prompt states that the more specific item governs where two differ. The build checks the shipped `refines`; the labeller reports the contradictions of an intake item.
+* *Reference material*: most items are rules a worker follows, delivered whole. An item may declare `use: reference` for material that is looked up, not followed: a format specification, an API reference, a catalogue of patterns. The task's kit names it with its section index only, the worker reads the sections it needs through `pm_skill(uri, section)`, the item is not required for `skills_not_loaded`, and only its index counts against the task's bound. Its labels select it like any other item.
+
+[#kit-ecosystems-first]
+=== Ecosystems First
+
+The machine's ecosystems are the first filter. The operator chooses them at the machine's onboarding, proposed from the toolchains found on the machine under the consent `scan_toolchains` (a JDK with Maven or Gradle for `java`, Node.js with npm for `javascript`, Python for `python`), and changes them in the machine's settings (link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-11[UC-ONB-11]). `general` is always chosen; `docs` is chosen by default and can be switched off.
+
+* *Nothing of another ecosystem is presented*: the registry, the intake, the project's whitelist, the epic's selection, the labeller's `enum`, the proposals of every onboarding, and `kit explain` show only items, technologies, and shipped skills of the machine's ecosystems. The shipped skills of the other ecosystems stay in the binary, never listed, proposed, or delivered.
+* *An item from outside*: an item placed in an ecosystem the machine lacks is refused at its confirmation; the operator adds the ecosystem first, which only a shipped ecosystem allows.
+* *A project's ecosystems* are those its modules' build systems and files show, within the machine's. A module of another ecosystem is named at the project's onboarding with a choice: add the ecosystem to the machine, or leave the module without ecosystem items, so that its tasks get items of `general` only and the outline shows that for a deliverable in it. Nothing is decided silently.
+* *An epic* may narrow the project's ecosystems and technologies further, an epic of the web client to `javascript` alone.
+
+[#kit-match-rule]
+=== The Match Rule
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26]_
+
+A task carries a closed label set: its ecosystems, its technologies with their parents, its concerns with those its technologies imply, and its activity. An item matches the task when, on every axis, the item has no label of that axis or shares one with the task; an item of the ecosystem `general` passes the ecosystem axis for every task. An unlabelled item matches no task and is delivered only to the roles and states that name it. An item of `general` without another label is in every task's kit; the intake and the build show such an item as universal, because it costs on every task. An MCP tool inherits its server's labels and may narrow them.
+
+Items of the example: `testing-practices` (`general` × `module-testing`, `integration-testing`), `java-core` (`java`), `junit-standards` (`java` × `junit` × `module-testing`, refines `practice:testing`), `java-security` (`java` × `implementation`, `review`), `svelte-standards` (`javascript` × `svelte` × `implementation`, `review`), `accessibility` (`general` × `ui` × `implementation`, `review`), `browser` tools (`general` × `ui` × `integration-testing`), `asciidoc-standards` (`docs` × `asciidoc`), `markdown-standards` (`docs` × `markdown`), `doc-writing` (`docs` × `documentation`).
+
+[cols="3,4,4",options="header"]
+|===
+|Task |Closed labels |Kit
+
+|implementation in the module `web` (npm; `svelte` and `sveltekit` detected; `src/routes/+page.svelte` changed)
+|`javascript` · `sveltekit`, `svelte` · `ui` · `implementation`
+|`svelte-standards`, `accessibility`; not `browser`, not `testing-practices`
+
+|integration test of the same page (`tests/page.spec.ts` changed, no `*.svelte`; the role `outline` adds `ui`)
+|`javascript` · none · `ui` · `integration-testing`
+|`testing-practices`, `browser`; not `svelte-standards`
+
+|module test in the module `service` (Maven; `quarkus` and `junit` detected; `*.java` changed)
+|`java` · `quarkus`, `junit` · none · `module-testing`
+|`testing-practices`, then `java-core`, `junit-standards`; nothing with `ui`
+
+|review of that change
+|`java` · `quarkus`, `junit` · none · `review`
+|`java-core`, `java-security`; not `junit-standards`, not `testing-practices`
+
+|implementation in `service` that also changes its `README.md`
+|`java`, `docs` · `quarkus`, `markdown` · none · `implementation`
+|`java-core`, `java-security`, `markdown-standards`; not `doc-writing`
+
+|user guide in `doc/` (build system `documentation`; `*.adoc` changed)
+|`docs` · `asciidoc` · none · `documentation`
+|`asciidoc-standards`, `doc-writing`; nothing of `java` or `javascript`
+|===
+
+[#kit-provides]
+== `provides`: One Job, One Item
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26]_
+
+Every item may name the job it does as one key of the closed form `<kind>:<subject>` (`standards:java-testing`, `standards:asciidoc`, `browser:page-control`, `tracker:issues`; link:../identifiers/02-registry-stores-to-web.adoc#id-kit-provides[Identifier Registry, `provides`]). Within the enabled set of every level (the registry's active items, the shipped ones among them, a project's whitelist, an epic's selection), each `provides` value is held by at most one item:
+
+* switching on an item whose `provides` another enabled item holds is refused with `provides_conflict`, naming the other, until the operator chooses one of them or marks the new item as _replacing_ the other for that level, a shipped skill included, so that a team's Java standards replace the shipped ones instead of sitting beside them;
+* the check runs when an item is switched on and when a vocabulary or an item changes, never at run time;
+* items without `provides` are never in conflict by this rule; the labeller names likely overlaps by description, which the operator resolves or dismisses at the intake.
+
+A `refines` names the `provides` of an item of the layer above (<<kit-layers>>); an item that refines another is no overlap.

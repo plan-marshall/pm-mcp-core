@@ -27,7 +27,8 @@ the worktree's staged, unstaged and untracked (not ignored) state.
 
 The tree is built in an in-core `DirCache`: the repository's stage-0 entries are copied, every path the status reports as
 added, changed, modified, removed, missing, untracked or conflicting is read again from the worktree (a regular file as a
-blob with its executable bit, a symbolic link as its target, a gitlink left as the index has it, an absent path removed),
+blob with its executable bit, a symbolic link as its target, a gitlink left as the index has it, an absent path or a
+real directory replacing a tracked non-gitlink file removed),
 and untracked (not ignored) files are added. The index is read with `readDirCache`, never locked, so the index file,
 `HEAD` and every ref stay byte-equal; the snapshot's own objects are written, because they are what the capture pins. A
 clean tree still answers a commit — the caller decides `no_local_changes` — and an unborn `HEAD` is the closed outcome

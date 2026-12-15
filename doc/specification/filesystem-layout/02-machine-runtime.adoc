@@ -56,7 +56,8 @@ The runtime (`pm-mcpd`) persists machine-wide configuration and the machine's ot
 │   ├── verification/<harness_id>.json   # Verification record the profile is bound to by its digest, with its .hmac sidecar
 │   └── candidates/                      # Output of a profile verification, not in force until installed
 │
-├── skills/                              # Machine skill directory: operator extension skills (mode 0700)
+├── kit/                                 # The kit: registry.json, vocabulary.json, intake/<intake_id>/ (mode 0700)
+├── skills/                              # Machine skill directory: the registry's copies of extension skills (mode 0700)
 │   └── <name>/                          # One skill: SKILL.md and its supporting files, served as skill://pm/ext/<name>/
 │
 ├── workflows/                           # Machine level of workflow units, placed by the operator (never committed)
@@ -242,7 +243,7 @@ The runtime creates every file under `<PM_MCP_BASE>` with mode `0600` and every 
 
 |`<PM_MCP_BASE>/skills/` with its files
 |`0700` (`drwx------`), files `0600`
-|Machine skill directory (`PM-EXT-6`, `PM-SKILL-5`): extension skills the operator writes as files and the runtime validates on every read (a refused skill is absent from the catalogue); never written by the runtime, never in a job's Landlock read or write set, and never git-tracked.
+|Machine skill directory (`PM-EXT-6`, `PM-SKILL-5`): the registry's copies of the extension skills, written only by the runtime at the kit's intake and update, validated on every read against the registry's digests (a refused skill is absent from the catalogue); never in a job's Landlock read or write set, and never git-tracked. The kit directory `kit/` holds the registry, the vocabulary, and the intake area (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]).
 
 |`<PM_MCP_BASE>/logs/audit.jsonl`
 |`0600` (`-rw-------`)

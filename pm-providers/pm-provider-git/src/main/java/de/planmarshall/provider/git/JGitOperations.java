@@ -55,11 +55,21 @@ import org.jspecify.annotations.Nullable;
  * {@code open}, {@code log}, {@code fetch}, {@code push}, {@code init}, {@code initCache}, {@code fetchCommit} and
  * {@code readFile} are served by {@link JGitRepositoryOperations}; the working trees, the commit with an explicit path
  * set, the worktree digest, the project reads and the capture operations stay local and obtain their repository
- * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's {@link RefusingFS}, so
- * no operation of this module starts a process.
+ * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's
+ * {@link de.cuioss.git.document.core.RefusingFS}, so no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
- * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place.
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: the local operations that can
+ * reach {@link de.cuioss.git.document.core.RefusingFS} ({@code worktreeSha}, {@code status}, {@code commit},
+ * {@code captureSnapshot}) and the
+ * delegated library operations ({@code init}, {@code open}, {@code log}, {@code worktreeAdd}, {@code worktreeList},
+ * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
+ * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught
+ * locally as {@link CapabilityRefusedException} or returned by the library under the reason tokens {@code RefusingFS}
+ * emits at the resolved library version), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
+ * {@code mergePreview}, {@code diff}, {@code logRange}, {@code captureRefWrite}) start no process and cannot raise a
+ * capability refusal; a {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit} names no
+ * remote-refused class, so read the detail.
  *
  * @since 0.1
  */
@@ -82,8 +92,12 @@ public final class JGitOperations implements GitOperations {
      * @param remotePolicy the remotes the transport may contact
      */
     public JGitOperations(RemotePolicy remotePolicy) {
-        this.repositories = new JGitRepositoryOperations(remotePolicy);
-        this.worktrees = new JGitWorktreeOperations();
+        this(new JGitRepositoryOperations(remotePolicy), new JGitWorktreeOperations());
+    }
+
+    JGitOperations(RepositoryOperations repositories, WorktreeOperations worktrees) {
+        this.repositories = Objects.requireNonNull(repositories, "repositories");
+        this.worktrees = Objects.requireNonNull(worktrees, "worktrees");
     }
 
     /**
@@ -124,6 +138,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
         } catch (NoWorkTreeException _) {
             return GitCoreMapping.unavailable(step + ": no worktree");
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitCoreMapping.unavailable(step + ": " + e.getClass().getName());
         }
@@ -171,7 +187,14 @@ public final class JGitOperations implements GitOperations {
 
     @Override
     public GitResult<Path> worktreeRemove(Path root, Path worktree) {
-        return worktrees.worktreeRemove(root, worktree);
+        var removed = worktrees.worktreeRemove(root, worktree);
+        return removed.isOk() ? removed : withoutValue(removed);
+    }
+
+    @Override
+    public GitResult<String> releaseBranchReservation(Path root, String branch) {
+        var released = worktrees.releaseBranchReservation(root, branch);
+        return released.isOk() ? released : withoutValue(released);
     }
 
     @Override
@@ -654,6 +677,8 @@ public final class JGitOperations implements GitOperations {
             return CaptureSnapshots.snapshot(repository);
         } catch (RepositoryNotFoundException _) {
             return CommitPathRefusals.refusedRepository(root);
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return failure(e);
         }
@@ -680,7 +705,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         if (!fetched.isOk()) {
-            return transportFailure(fetched);
+            return withoutValue(fetched);
         }
         return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
@@ -697,22 +722,24 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value())))
-                : transportFailure(pushed);
+                : withoutValue(pushed);
     }
 
     @Override
     public GitResult<Path> initCache(Path cache) {
-        return repositories.initCache(cache);
+        var initialized = repositories.initCache(cache);
+        return initialized.isOk() ? initialized : withoutValue(initialized);
     }
 
     @Override
     public GitResult<String> fetchCommit(FetchCommitInput input) {
-        return repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
+        var fetched = repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
                 .cache(input.cache())
                 .url(input.url())
                 .commit(input.commit())
                 .policy(input.policy())
                 .build());
+        return fetched.isOk() ? fetched : withoutValue(fetched);
     }
 
     @Override
@@ -720,7 +747,7 @@ public final class JGitOperations implements GitOperations {
         GitResult<byte[]> read = repositories.readFile(new RepositoryOperations.ReadFileInput(
                 input.cache(), input.commit(), input.path()));
         if (read.outcome() != GitOutcome.NOT_A_REPOSITORY) {
-            return read;
+            return read.isOk() ? read : withoutValue(read);
         }
         return readFileOfWorkingRepository(input);
     }
@@ -820,29 +847,21 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail.
+     * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail
+     * while prefixing capability refusals identified by the reason tokens {@code RefusingFS} emits at the resolved
+     * library version.
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
-     * @return the same outcome and detail
+     * @return the same outcome and detail, or {@code capability refused:} when {@code REFUSED_BY_POLICY} names a
+     *         capability reason
      */
     private static <V> GitResult<V> withoutValue(GitResult<?> failed) {
-        return GitResult.of(Objects.requireNonNull(failed.outcome()), detailOf(failed));
-    }
-
-    /**
-     * Re-types a transport failure for a caller whose value type differs: a `REFUSED_BY_POLICY` of the transport is the
-     * remote the policy does not admit, which the contract used to call `REMOTE_ORIGIN_MISMATCH` and which keeps its
-     * naming prefix; every other outcome is carried unchanged.
-     *
-     * @param failed a non-success of the library
-     * @param <V>    the value type of the caller
-     * @return the same outcome and detail, the refused remote under its naming prefix
-     */
-    private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
-        return Objects.requireNonNull(failed.outcome()) == GitOutcome.REFUSED_BY_POLICY
-                ? GitCoreMapping.remoteRefused(detailOf(failed))
-                : withoutValue(failed);
+        var outcome = Objects.requireNonNull(failed.outcome());
+        var detail = detailOf(failed);
+        return outcome == GitOutcome.REFUSED_BY_POLICY
+                ? GitCoreMapping.refusedByPolicy(detail)
+                : GitResult.of(outcome, detail);
     }
 
     private static String detailOf(GitResult<?> failed) {

@@ -70,6 +70,19 @@ applicability semantics are implemented by that package
 
 `when.build_system` holds when its value is a member of the module's build systems (the build systems discovery attributes to the module); the value `none` holds for a module to which discovery attributes no build system. The module record carries them as a `build_systems` array, and an empty array means none (operator decision 2026-10-29, `fact-module-discovery.schema.json`; link:../../../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001]). A descriptor carries no build system of its own. The `when.build_system` values are the module `build_systems` facts that `plan-marshall`'s discovery emits (`maven`, `gradle`, `npm`, `documentation` from `pm-documents`, `marshall-plugin` from `pm-plugin-development`), and the domain verb IDs are those `pm-dev-java-cui` declares in `provides_domain_verb()` (`marker-detect` → `search-markers`, `rewrite-log-parse` → `parse-rewrite-log`). `PM-MCP` names the Python build system `pyproject` throughout, where `plan-marshall`'s discovery records `python`.
 
+[#kit-labels-of-shipped-skills]
+=== Kit Labels of the Shipped Skills and Technologies
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+The domain descriptors are the seed of the kit's label vocabulary and the one place of the shipped skills' labels (link:../kits/01-items-and-registry.adoc#kit-shipped-labels[Kits Specification, Labels of the Shipped Skills]):
+
+* *Ecosystems and technologies*: a descriptor declares `kit.ecosystem` (one of the compiled ecosystems) and, for a descriptor that is a technology (`java-cui` with `additive_to: java`, `oci-containers`, `requirements`), `kit.technology` with its parent technology and implied concerns. Its applicability rules are the technology's detection rule, its `provides_file_globs` the technology's globs; the descriptors of `documentation` and `requirements` declare the ecosystem `docs`, `plan-marshall-plugin-dev` the ecosystem `marshall-plugin`, `oci-containers` the technology `oci` of `general`, and `general-dev` the ecosystem `general`.
+* *Labels from the placement*: every skill a descriptor lists has the descriptor's ecosystem, and its technology where the descriptor is one; the profile it is listed under is its activity (`implementation`, `module_testing`, `integration_testing`, and `documentation` as the activities of their names, `quality` as `review`, `security` as `implementation` and `review`, `core` none); an optional skill promoted by an applicability rule carries the technology that rule detects.
+* *Per-skill record*: `kit.skills.<name>` holds what the placement cannot say: `concerns`, a narrower `technology`, `use: reference`, `refines`, and `provides`, which every shipped skill declares.
+* *Build check*: the checks of the MCP Tools Specification run over all descriptors in one build test, with the fixture projects whose kit per task profile is recorded beside the test; a finding fails the build.
+
+The module discovery evaluates the technologies' detection rules with the domains' applicability rules, and the module record carries the module's `ecosystems` and `technologies` beside its `build_systems` (link:03-module-discovery.adoc[Module Discovery]).
+
 [#documentation-domain-verbs]
 === Documentation Domain Verbs
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1: Four-Axis Domain Descriptors (Axes A–D)]_

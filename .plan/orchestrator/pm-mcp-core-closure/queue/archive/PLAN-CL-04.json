@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-04",
+  "slug": "conformance-sweep-and-closing-minors",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-04-conformance-sweep-and-closing-minors",
+  "pr": "#944",
+  "landing": "landings/PLAN-CL-04.md",
+  "seq": 4
+}
