@@ -1,6 +1,8 @@
-# Ported expected values of the build-system resolvers (PLAN-AR-06 D1).
+# Expected values of the build-system resolvers (PLAN-AR-06 D1).
 # Source repository: plan-marshall; pinned commit: 0a88a2efc6a860a9198dec9277a5aad6711fb24f.
-# Derived by hand from the original resolvers and their pytest suites; no test runs Python.
+# The maven, npm and pyproject expectations are ported from the original resolvers and their pytest suites.
+# The gradle expectations are derived by hand: plan-marshall has no gradle resolver counterpart to port.
+# No test runs Python.
 maven.id=maven
 gradle.id=gradle
 npm.id=npm

@@ -58,7 +58,7 @@ gradle-described-root-output.txt
 --------------------------------
 Recorded, not generated in a test (PLAN-AR-06 deliverable 1: the described-root heading fixture).
 
-Tool: Gradle 8.14.3 (Gradle 9.9.4 prints the root heading without the description), run on JDK 21 with
+Tool: Gradle 8.14.3, in the legacy heading form that Gradle 9.9.4 no longer prints, run on JDK 21 with
 `--no-daemon --console=plain --offline`.
 Commands, one per project of the three-project fixture (`described-fixture` with `:app` and `:lib`):
   gradle --no-daemon --console=plain --offline -p <project directory> properties dependencies tasks

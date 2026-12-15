@@ -1,0 +1,17 @@
+= Clean Formatter Fixture
+
+A paragraph with text.
+
+* first item
+* second item
+
+[source,ruby]
+----
+def tabbed
+	puts "literal tab kept"
+end
+----
+
+|===
+|A |B
+|===

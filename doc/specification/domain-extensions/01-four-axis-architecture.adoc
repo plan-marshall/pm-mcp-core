@@ -112,27 +112,20 @@ The module discovery evaluates the technologies' detection rules with the domain
 === Documentation Domain Verbs
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1: Four-Axis Domain Descriptors (Axes A–D)]_
 
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-37[PM-WATCH-EXT-37]_
-
-The `documentation` domain declares three compiled domain verbs for AsciiDoc and one model review. Each verb is a primitive with a closed outcome and findings in the provider-neutral finding record of `pm-core` (`file`, `line`, `severity`, `rule`, `message`); a skill never carries a script for any of them (`PM-SKILL-1`, `PM-EXEC-3`). A verb behind an unavailable host tool reports that and never a synthetic pass.
-
-[cols="1,2,3"]
-|===
-|Verb |Implementation |Contract
-
-|`asciidoc.validate`
-|A confined job (`PM-EXEC-4`) of the enrolled host tool `asciidoctor`: its script and its Ruby interpreter are enrolled with absolute path and SHA-256 digest, and the job starts the script through the enrolled interpreter, never through its shebang (`PM-EXEC-1`, `PM-EXEC-3`). Argument vector per file: `asciidoctor -v --failure-level=WARN -o /dev/null <file>`; the job writes nothing.
-|Every `stderr` line of the form `asciidoctor: WARNING: <file>: line <n>: <message>` or `asciidoctor: ERROR: <file>: line <n>: <message>` becomes a finding with that file, line, severity (`warning`, `error`), rule `asciidoctor`, and message; a diagnostic of the same form without `line <n>` becomes a finding without a line. A non-zero exit without a parsable line is `failed_unparsed`. When `asciidoctor` or its interpreter is not enrolled, the verb ends `capability_missing` with a `detail` naming the enrolment command (`pm-operator project add` with the host tool `asciidoctor` and its Ruby interpreter); the compiled verbs below still run.
-
-|`asciidoc.verify-links`
-|Compiled line-based checker in `pm-core`; no job.
-|Reports what `asciidoctor` does not: an `xref:` or `+<<id>>+` whose target document does not exist or whose anchor is not defined there (explicit `[#id]`, `[[id]]`, and the section ids `asciidoctor` derives with its default prefix and separator `_`), a `link:` or `image::` or `include::` target that does not exist inside the project root, and an attribute reference `+{name}+` that the document neither defines (`:name:`) nor receives as a built-in attribute. External `http`/`https` targets are not fetched.
-
-|`asciidoc.format`
-|Compiled house rules applied by a job that writes the plan worktree (`PM-EXEC-4`); with `check` it writes nothing and reports.
-|The compiled house rules, a closed list: no trailing whitespace; exactly one newline at the end of a file; a blank line between a paragraph and a following list, table, or delimited block; no tab indentation outside literal blocks. Every changed line is reported as a finding with rule `format.<rule>`.
-
-|Tone and content
-|A task of a documentation review role (role configuration, `PM-WORK-1`), with the documentation vocabulary skills of the domain; an optional compiled pre-screen may mark lines for the task.
-|The review's findings arrive through the task's `submit` link like every review task; the compiled verbs never judge tone or content.
-|===
+The `documentation` domain declares three compiled AsciiDoc verbs (`asciidoc.validate`, `asciidoc.verify-links` and
+`asciidoc.format`) and one model review (`Tone and content`). Each verb is a primitive with a closed outcome and
+findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill never carries a script for any of them
+(`PM-SKILL-1`, `PM-EXEC-3`). `asciidoc.verify-links` is a compiled line-based checker in `pm-core` that reports a
+missing cross-reference target or anchor, a `link:`/`image::`/`include::` target missing inside the project root, and
+an undefined attribute without fetching external URLs; `asciidoc.format` applies the closed house-rule list and
+reports every changed line as `format.<rule>`, writing nothing in `check`; `asciidoc.validate` is a confined job of
+the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through the interpreter and never its shebang,
+whose `stderr` diagnostics become findings with rule `asciidoctor`, whose non-zero exit without a parsable line is
+`failed_unparsed` and whose missing enrolment is `capability_missing` with a detail naming `pm-operator project add`
+while the two compiled verbs still run. A verb behind an unavailable host tool reports that and never a synthetic
+pass. The tone and content review is a task of a documentation review role whose findings arrive through the task's
+`submit` link; the compiled verbs never judge tone or content. The implementation, the finding shape and the test
+coverage are stated once in the
+link:../../../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs] and
+link:../../../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006].

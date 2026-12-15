@@ -51,8 +51,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * of {@link DiscoveryJobOutput} beside the {@code reported} flag: a module of the job's build system that the output does
  * not report is recorded as {@code ran} with {@code reported: false} and no dependency, so that a resolver reads the
  * module's edges as unknown and never as an empty set. A job that could not run (no enrolled wrapper, refused, failed to
- * start, timed out) is recorded with its outcome and no dependency, so that the resolvers of PLAN-AR-06 report
- * {@code NOT_RUN} for the module and PLAN-AR-02's widening flag is derived from it. A job that never started has no
+ * start, timed out) is recorded with its outcome and no dependency, so that the Axis-C resolvers report
+ * {@code NOT_RUN} for the module and the widening flag is derived from it. A job that never started has no
  * allocated job id, so it is recorded under the reserved {@link #RESERVED_JOB_ID}.
  * <p>
  * The merge is pure: the module records come from the crawl's {@link ModuleDiscoverySnapshot}, and the job facts of the
@@ -237,7 +237,7 @@ public final class DiscoveryJobFacts {
             }
             return new JsonObject(members);
         }
-        var output = outputOf(module, facts, job.modules()).orElse(null);
+        var output = outputOf(module, facts, job.modules()).filter(DiscoveryJobOutput::reported).orElse(null);
         members.put("reported", new JsonValue.JsonBoolean(output != null));
         if (output == null) {
             return new JsonObject(members);

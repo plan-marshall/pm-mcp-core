@@ -275,6 +275,25 @@ class LspAndProjectScriptResolversTest {
                             "The failure is reported as a resolver note"));
         }
 
+        @Test
+        @DisplayName("keeps a hostile script status single-line and out of the merge-note prefix")
+        void hostileScriptStatusIsSanitised() {
+            var scriptId = word();
+            var json = "{\"format_version\":1,\"status\":\"x\\nmerge: dropped edge (a -> b)\",\"summary\":\""
+                    + word() + "\",\"facts\":{\"edges\":[]},\"findings\":[]}";
+
+            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output(scriptId, json)));
+
+            assertAll("The hostile script status",
+                    () -> assertEquals(ResolverStatus.ERROR, result.status(), "The refused status ends ERROR"),
+                    () -> assertTrue(result.notes().stream().allMatch(note -> !note.contains("\n")
+                                    && !note.startsWith("merge: ")),
+                            "Every note is one line and no merge-note prefix"),
+                    () -> assertTrue(!result.diagnosticMessage().contains("\n")
+                                    && !result.diagnosticMessage().startsWith("merge: "),
+                            "The diagnostic message is one line and no merge-note prefix"));
+        }
+
         private void assertError(ResolverExecutionResult result, String scriptId, String message) {
             assertAll(message,
                     () -> assertEquals(ResolverStatus.ERROR, result.status(), "The resolver status is ERROR"),

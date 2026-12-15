@@ -1,0 +1,51 @@
+= ADR core-architecture/004: The Merges Catch an Unchecked Failure as a Named Last-Resort Handler
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+Domain Extensions § Edge Derivation Merge rule 5 and § Path Attribution Merge rule 3 require that a failing producer never
+aborts the merge and that its siblings still contribute. The contract declares the checked `ResolverException` and
+`AttributorException`, but a producer can also throw an unchecked `RuntimeException` from a bug or a library call. The
+merges must isolate that failure too, without turning the isolation into a catch of `Throwable` that would swallow an
+`Error` such as an `OutOfMemoryError` or an assertion failure.
+
+== Decision
+
+`DerivationMerge.invoke` calls `ResolverCall.deriveEdges` inside a try/catch that catches `ResolverException` first and
+then `RuntimeException`, and `PathAttributionMerge.register` does the same around `AttributorCall.claimPaths`. Each catch
+returns an `ERROR` result or report with zero edges/claims and one `merge: ` note in the shape
+`<called value>() failed: <simple class name>[: <sanitised message>]`, with the note single-line, bounded to 200
+characters and never carrying a stack trace. The `RuntimeException` catch carries the
+`@SuppressWarnings({"java:S112", "java:S2583"})` annotation with its reason, because the specification names this
+last-resort handler and the null return check; no catch names `Throwable`, so an `Error` propagates. The failure counts
+as dispatched and the siblings still contribute.
+
+== Alternatives Considered
+
+* *Catch `Throwable`.* Not taken: it would contain an `Error` (out of memory, a broken JVM state, a test assertion) that
+  the merge cannot safely continue from, and the specification limits the handler to unchecked `RuntimeException`.
+* *Let an unchecked failure propagate.* Not taken: it aborts the merge and loses every sibling's contribution, the
+  failure isolation the specification requires.
+* *Wrap every resolver in a checked-only contract.* Not taken: `ResolverException` cannot prevent an unchecked failure
+  from a bug or a library, so the isolation must exist at the merge boundary.
+
+== Consequences
+
+* A throwing producer is reported by its own report and its siblings still contribute.
+* An `Error` is never silently contained by the merge.
+* The `java:S112`/`java:S2583` suppressions are documented at the catch and justified by the specification.
+
+== Source
+
+PLAN-AR-06 deliverable 4 (merge hardening and diagnostics), placed as PLAN-AR-03 deliverable 6(c); Domain Extensions §
+Edge Derivation Merge rule 5 and § Path Attribution Merge rule 3
+(`doc/specification/domain-extensions/02-merge-algorithms.adoc`); Core Architecture Developer Guide
+(`pm-core/doc/developer/core-architecture.adoc`).

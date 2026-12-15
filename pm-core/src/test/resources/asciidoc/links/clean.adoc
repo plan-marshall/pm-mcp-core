@@ -1,0 +1,12 @@
+= Clean Fixture
+:project: pm-mcp-core
+
+[#local-anchor]
+== Local Section
+
+See xref:target.adoc#_section_one[the section], xref:target.adoc#explicit[the explicit anchor]
+and xref:target.adoc#block-id[the block anchor]. Also <<local-anchor>>.
+Also link:target.adoc[the target] and image::image.png[the image].
+include::included.adoc[]
+
+The project {project} uses the built-in attribute {docname}.

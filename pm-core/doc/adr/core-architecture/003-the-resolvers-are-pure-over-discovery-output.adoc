@@ -23,10 +23,10 @@ module facts: the parsed discovery job output and the recorded outputs of the en
 
 `WorkspaceDiscoveryContext` is widened to `(repositoryRoot, modules, jobFacts, edgeResolverJobs)`. `jobFacts` maps a
 module id to its per-module discovery job facts, keyed by the recorded `<build system>.<template>` (for example
-`maven.modules`) or the bare template name (`modules`); `edgeResolverJobs` carries the recorded outputs of the enrolled
-`edge_resolver` project scripts, each an `EdgeResolverJobOutput(scriptId, output)` whose `output` is the parsed
-`JsonValue` document or `null` when the job produced none. The two-argument constructor of PLAN-AR-01 stays for a
-context without job facts or script outputs.
+`maven.modules`), and the context reads only that qualified key; `edgeResolverJobs` carries the recorded outputs of the
+enrolled `edge_resolver` project scripts, each an `EdgeResolverJobOutput(scriptId, output)` whose `output` is the parsed
+`JsonValue` document or `null` when the job produced none. A builder that omits `jobFacts` or `edgeResolverJobs` answers
+empty collections, and the two-argument constructor stays for a context without job facts or script outputs.
 
 The eight resolvers are the permitted classes of the sealed `EdgeDerivationAxis`: `MavenEdgeResolver`,
 `GradleEdgeResolver`, `NpmEdgeResolver`, `PyprojectEdgeResolver`, `MarkdownCrossRefResolver`,
@@ -39,7 +39,9 @@ the context and is invoked by its resolver id, never by a file pattern:
   descriptor, and scopes the key by that build root so separate Gradle builds stay distinct. The discovery job facts must
   key a nested build's output by the same build root for the join to match; composing those facts is discovery's
   responsibility and lies outside this plan. An absent entry is `NOT_RUN`/`ABSENT`; `failed_to_start` and `refused`
-  map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an ambiguous coordinate yields no edge and a note.
+  map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an unreported `RAN` output (`DiscoveryJobOutput.reported() == false`)
+  is treated as an absent entry (`NOT_RUN`/`ABSENT`), never a clean scan; an ambiguous coordinate yields no edge and a
+  note.
 * `npm` and `pyproject` join the descriptors' `declaredDependencies` against the modules' published names, scoped to
   their build system; an import or a string that looks like a dependency yields no edge.
 * `markdown` and `documentation` read their document corpora under the repository root and the materialized
@@ -53,9 +55,11 @@ the context and is invoked by its resolver id, never by a file pattern:
   with no documents. No document outside the repository root is read.
 * `lsp` answers `NOT_RUN`/`ABSENT` with an explicit reason until the language-server milestone.
 * `project-script` folds the recorded `edge_resolver` outputs (`facts.edges` of `{from, to, detail}`, detail at most 200
-  characters, empty `findings`, no other facts key); it starts no job. A failed or contract-violating script is reported
-  as an error with zero edges from that script while a healthy script beside it keeps its edges; an empty `facts.edges`
-  is a clean scan; a project without a script is `NOT_RUN`/`ABSENT`.
+  characters, empty `findings`, no other facts key); it starts no job. A failed or contract-violating script is refused
+  with zero edges from that script; the resolver reports `ERROR` only when no script succeeds, while a healthy script
+  beside a failed one keeps its edges under status `RAN` and the failure is recorded as a resolver note (pinned by
+  `LspAndProjectScriptResolversTest`); an empty `facts.edges` is a clean scan; a project without a script is
+  `NOT_RUN`/`ABSENT`.
 
 The dispatch that composes the context, applies the machine-local `ResolverEnablement` binding, starts the
 `edge_resolver` scripts and registers the resolvers is owed to `plan-marshall/plan-marshall-mcp`.
@@ -78,8 +82,9 @@ The dispatch that composes the context, applies the machine-local `ResolverEnabl
 
 * `EdgeDerivationAxis` permits exactly the eight classes, and every resolver carries one of the specification's eight
   ids.
-* A resolver that the discovery job output leaves without a prerequisite answers `NOT_RUN` with an explicit reason, and
-  an output that violates the edge-resolver contract is an error rather than an empty scan.
+* A resolver that the discovery job output leaves without a prerequisite answers `NOT_RUN` with an explicit reason; an
+  output that violates the edge-resolver contract is refused as a failure note, and only when no script succeeds does
+  the resolver report `ERROR` rather than `RAN` with its healthy siblings' edges.
 * The context's job facts and recorded outputs are plain values of `core.domain`; the assembly builds them from the
   module discovery fact and the job records.
 * A new resolver changes the sealed interface's permits clause and the context's body in the same change.

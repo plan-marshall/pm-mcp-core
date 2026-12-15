@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -440,6 +441,8 @@ class PathAttributionMergeTest {
             var table = merge.buildTable(Set.of(module),
                     List.of(call(attributorId, claimsOf(malformed, unknown))));
             var notes = report(table, attributorId).notes();
+            var malformedNotes = notes.stream().filter(note -> note.contains("malformed")).toList();
+            var unknownModuleNotes = notes.stream().filter(note -> note.contains("unknown module")).toList();
 
             assertAll("The echoed producer text of a drop note",
                     () -> assertEquals(2, notes.size(), "Each dropped claim yields one note"),
@@ -449,11 +452,11 @@ class PathAttributionMergeTest {
                                     character -> character < 0x20 || character == 0x85 || character == 0x2028
                                             || character == 0x2029)),
                             "Every drop note carries no control character"),
-                    () -> assertTrue(notes.stream().filter(note -> note.contains("malformed"))
-                                    .allMatch(note -> note.length() <= 300),
+                    () -> assertFalse(malformedNotes.isEmpty(), "A malformed-claim note is present"),
+                    () -> assertTrue(malformedNotes.stream().allMatch(note -> note.length() <= 300),
                             "The malformed-claim note stays bounded"),
-                    () -> assertTrue(notes.stream().filter(note -> note.contains("unknown module"))
-                                    .allMatch(note -> note.length() <= 500),
+                    () -> assertFalse(unknownModuleNotes.isEmpty(), "An unknown-module note is present"),
+                    () -> assertTrue(unknownModuleNotes.stream().allMatch(note -> note.length() <= 500),
                             "The unknown-module note stays bounded"));
         }
 
