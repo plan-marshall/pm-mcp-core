@@ -724,14 +724,16 @@ public final class GitMetadataDigest {
     /**
      * @param file the file the rows were listed from
      * @param rows the rows git lists of it
-     * @return the distinct paths the include rows name, resolved against the file's directory; unreadable for a bare
-     *         directive git would refuse, more distinct targets than the traversal admits, or a value it cannot resolve
+     * @return the distinct paths the include rows name, resolved against the file's directory; unreadable when a value
+     *         cannot be resolved, while the resolvable sibling targets stay listed; unreadable alone for more distinct
+     *         targets than the traversal admits
      */
-    // java:S135 does not apply: one pass over the rows, where an empty and an unresolvable value each end that pass
-    // rather than nesting the rest of it
+    // java:S135 does not apply: one pass over the rows, where an empty value skips and an unresolvable value marks
+    // the scan unreadable before the rest of the rows are read
     @SuppressWarnings("java:S135")
     private static IncludeScan includePaths(Path file, List<GitConfigurationListing.Row> rows) {
         var includes = new LinkedHashSet<Path>();
+        var unreadable = false;
         for (var row : rows) {
             if (!isIncludePath(row.key())) {
                 continue;
@@ -743,7 +745,9 @@ public final class GitMetadataDigest {
             }
             var resolved = resolveInclude(file.getParent(), row.value());
             if (resolved.isEmpty()) {
-                return UNREADABLE_SCAN;
+                // the unresolvable value is the fail-closed part, but the resolvable siblings stay covered
+                unreadable = true;
+                continue;
             }
             includes.add(resolved.get());
         }
@@ -751,7 +755,7 @@ public final class GitMetadataDigest {
             // a text that names more targets than the traversal admits is fail-closed, never followed in part
             return UNREADABLE_SCAN;
         }
-        return new IncludeScan(List.copyOf(includes), false);
+        return new IncludeScan(List.copyOf(includes), unreadable);
     }
 
     /**
