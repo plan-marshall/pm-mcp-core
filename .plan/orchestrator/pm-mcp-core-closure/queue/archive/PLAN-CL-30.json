@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-30",
+  "slug": "cleanup-journal-and-decisions",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-30-cleanup-journal-and-decisions",
+  "pr": "#939",
+  "landing": "landings/PLAN-CL-30.md",
+  "seq": 30
+}
