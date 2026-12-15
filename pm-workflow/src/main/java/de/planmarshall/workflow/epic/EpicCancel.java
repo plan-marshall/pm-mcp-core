@@ -123,6 +123,13 @@ public final class EpicCancel {
     }
 
     /**
+     * @return the epic this cancel serves
+     */
+    public String epicId() {
+        return epicId;
+    }
+
+    /**
      * The operator's cancel of the epic.
      *
      * @param request the reason, the choice for the plans, the plans and the instant
@@ -134,7 +141,10 @@ public final class EpicCancel {
         if (header == null) {
             return new Refused(archiveLedger.archivedLedgerExists() ? ACT_NOT_AVAILABLE : UNKNOWN_SCOPE);
         }
-        if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.CANCEL)) {
+        var persisted = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElse(null);
+        var effectiveMachineReason = persisted != null && persisted.terminalReason() != null
+                ? persisted.terminalReason() : machineTerminalReason;
+        if (!EpicActGuard.offers(header, effectiveMachineReason, EpicAct.CANCEL)) {
             return new Refused(ACT_NOT_AVAILABLE);
         }
         var archivePrecheck = archiveLedger.precheck(TerminalReason.CANCELLED, request.at());

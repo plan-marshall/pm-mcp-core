@@ -387,12 +387,12 @@ public final class EpicNextWork {
         if (terminalState(header, outcome).isEmpty() || endedReported) {
             return;
         }
-        endedReported = true;
         var reason = header.terminalReason();
         var body = reason == null ? Map.<String, String>of() : Map.of("terminal_reason", reason.wireName());
         reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
                 Map.of(EPIC_ID_ARGUMENT, epicId), body,
                 ReportKind.EPIC_ENDED.detailPath(EPIC_DETAIL_PREFIX + epicId));
+        endedReported = true;
     }
 
     /**

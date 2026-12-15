@@ -80,6 +80,7 @@ import de.planmarshall.workflow.epic.EpicCancel.Refused;
 import de.planmarshall.workflow.epic.EpicCancel.Request;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
+import lombok.experimental.UtilityClass;
 
 /**
  * {@link EpicCancel} is the operator's cancel of an epic (Model Work § An Epic's Actions; PM-WF-23): its guard, the
@@ -91,13 +92,12 @@ import de.planmarshall.workflow.testing.LockDoubles;
 @DisplayName("Epic cancel")
 class EpicCancelTest {
 
-    private static final Instant AT = Instant.parse("2026-12-15T11:00:00Z");
-    private static final String PROJECT = "project-a";
-    private static final String REASON = "the operator closed the initiative";
-
     @TempDir
     Path base;
 
+    private Instant at;
+    private String projectId;
+    private String reason;
     private String epicId;
     private Path active;
     private Path archived;
@@ -112,6 +112,9 @@ class EpicCancelTest {
     @BeforeEach
     void setUp() throws IOException {
         epicId = "epic-" + Generators.integers(1_000, 999_999).next();
+        projectId = "project-" + Generators.integers(1_000, 999_999).next();
+        reason = "the operator closed " + Generators.letterStrings(6, 12).next();
+        at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         active = base.resolve("epics").resolve(epicId);
         archived = base.resolve("archived-epics").resolve(epicId + "-2026-12-15");
         Files.createDirectories(active);
@@ -123,15 +126,19 @@ class EpicCancelTest {
         expect(resolver.archivedDirectory(eq(epicId), anyObject(Instant.class))).andReturn(archived).anyTimes();
         expect(resolver.existingArchivedDirectory(epicId)).andReturn(Optional.of(archived)).anyTimes();
         replay(resolver);
-        var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);
+        var store = new EpicHeaderStore(active, LockKey.epic(base, projectId, epicId), locks);
         store.create(header());
         events = new ArrayList<>();
         workers = createMock(WorkerEndPort.class);
         reports = createMock(ReportSink.class);
-        queue = QueueStore.ofProject(base, PROJECT, locks);
-        queue.create(TaskFixturesBridge.epicTask(epicId));
+        queue = QueueStore.ofProject(base, projectId, locks);
+        queue.create(TaskFixturesBridge.epicTask(epicId, at));
         protocol = TaskProtocol.builder(queue, locks).build();
         writeStatus(status());
+    }
+
+    private static String planId() {
+        return "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
     }
 
     private EpicHeader header() {
@@ -139,7 +146,7 @@ class EpicCancelTest {
                 .formatVersion(EpicHeader.FORMAT_VERSION)
                 .epicId(epicId)
                 .title("Epic " + epicId)
-                .createdAt(AT)
+                .createdAt(at)
                 .sources(List.of())
                 .workstreams(List.of())
                 .parallelizationScope(2)
@@ -161,15 +168,15 @@ class EpicCancelTest {
                 .retryCounters(RetryCounters.empty())
                 .activeJobs(Map.of())
                 .activeTasks(Map.of())
-                .createdAt(AT)
-                .phaseEnteredAt(AT)
-                .updatedAt(AT)
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
                 .retained(Map.of())
                 .build();
     }
 
     private void writeStatus(WorkflowStatus status) {
-        var store = new WorkflowStatusStore(JournalScope.epic(base, PROJECT, epicId));
+        var store = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId));
         try {
             Files.createDirectories(store.store().getParent());
             Files.write(store.store(), WorkflowStatusCodec.write(status));
@@ -179,12 +186,12 @@ class EpicCancelTest {
     }
 
     private WorkflowStatus readStatus() {
-        return new WorkflowStatusStore(JournalScope.epic(base, PROJECT, epicId)).read().orElseThrow();
+        return new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElseThrow();
     }
 
     private EpicCancel cancel(ScopeEnd planEnds, String machineTerminalReason) {
-        return new EpicCancel(base, PROJECT, epicId, locks, resolver, events::add,
-                Clock.fixed(AT, ZoneOffset.UTC), protocol, workers, planEnds, reports, machineTerminalReason);
+        return new EpicCancel(base, projectId, epicId, locks, resolver, events::add,
+                Clock.fixed(at, ZoneOffset.UTC), protocol, workers, planEnds, reports, machineTerminalReason);
     }
 
     private ScopeEnd idlePlanEnds() {
@@ -195,12 +202,12 @@ class EpicCancelTest {
 
     private Request request(PlanDisposition disposition, List<String> planIds) {
         return Request.builder()
-                .reason(REASON)
+                .reason(reason)
                 .plans(disposition)
                 .planIds(planIds)
                 .channel(ScopeEnd.Channel.CLI)
                 .deviceId(null)
-                .at(AT)
+                .at(at)
                 .build();
     }
 
@@ -226,9 +233,11 @@ class EpicCancelTest {
             expectWorkerCancel(workers, workerRequest);
             replay(workers);
             replay(reports);
+            var planA = planId();
+            var planB = planId();
 
             var result = cancel(planEnds, null).cancel(request(PlanDisposition.CANCEL_PLANS,
-                    List.of("plan-a", "plan-b")));
+                    List.of(planA, planB)));
 
             var done = assertInstanceOf(EpicCancel.Cancelled.class, result, "the cancel archives the epic");
             var archivedHeader = EpicHeaderCodec.read(archived.resolve("epic.json"),
@@ -238,20 +247,20 @@ class EpicCancelTest {
                     () -> assertEquals(Lifecycle.TERMINAL, archivedHeader.lifecycle(), "the header is terminal"),
                     () -> assertEquals(TerminalReason.CANCELLED, archivedHeader.terminalReason(),
                             "the header's terminal reason is cancelled"),
-                    () -> assertEquals(AT, archivedHeader.archivedAt(), "the archive flag is set"),
-                    () -> assertFalse(rawHeader.contains(REASON), "the reason never enters the header"),
+                    () -> assertEquals(at, archivedHeader.archivedAt(), "the archive flag is set"),
+                    () -> assertFalse(rawHeader.contains(reason), "the reason never enters the header"),
                     () -> assertFalse(Files.exists(active), "the active ledger moved"),
                     () -> assertTrue(Files.exists(archived.resolve("epic.json")), "the archived ledger exists"),
-                    () -> assertEquals(List.of("plan-a", "plan-b"), done.cancelledPlans(),
+                    () -> assertEquals(List.of(planA, planB), done.cancelledPlans(),
                             "both plans are cancelled"),
                     () -> assertEquals(2, planRequests.size(), "each plan end is called once"),
                     () -> assertTrue(planRequests.stream().allMatch(p -> p.outcome() == ScopeEnd.Outcome.CANCELLED),
                             "each plan ends with the outcome cancelled"),
-                    () -> assertTrue(planRequests.stream().allMatch(p -> REASON.equals(p.reason())),
+                    () -> assertTrue(planRequests.stream().allMatch(p -> reason.equals(p.reason())),
                             "each plan end carries the operator's reason"),
                     () -> assertEquals(1, done.withdrawnTasks(), "the epic's open task is withdrawn"),
                     () -> assertEquals(1, events.size(), "one audit record is appended"),
-                    () -> assertEquals(REASON, events.getFirst().details().get("reason"),
+                    () -> assertEquals(reason, events.getFirst().details().get("reason"),
                             "the reason goes to the audit record"));
             assertAll("the worker end request",
                     () -> assertEquals(epicId, workerRequest.getValue().planId(),
@@ -277,9 +286,11 @@ class EpicCancelTest {
             expectWorkerCancel(workers, workerRequest);
             replay(workers);
             replay(reports);
+            var planA = planId();
+            var planB = planId();
 
             var result = cancel(planEnds, null).cancel(request(PlanDisposition.DETACH_PLANS,
-                    List.of("plan-a", "plan-b")));
+                    List.of(planA, planB)));
 
             var done = assertInstanceOf(EpicCancel.Cancelled.class, result, "the epic still archives cancelled");
             assertAll("the detached plans",
@@ -324,7 +335,7 @@ class EpicCancelTest {
             var headerBefore = read(active.resolve("epic.json"));
 
             var result = cancel(planEnds, null).cancel(request(PlanDisposition.CANCEL_PLANS,
-                    List.of("plan-a")));
+                    List.of(planId())));
 
             var refused = assertInstanceOf(Refused.class, result, "a refused plan end refuses the cancel");
             var task = queue.read("qt-0000000000000001").orElseThrow();
@@ -375,11 +386,11 @@ class EpicCancelTest {
             var result = assertInstanceOf(EpicCancel.Cancelled.class,
                     cancel(planEnds, null).cancel(request(PlanDisposition.DETACH_PLANS, List.of())),
                     "the cancel archives the epic");
-            var ledger = new EpicArchiveLedger(base, PROJECT, epicId, locks, resolver, events::add,
-                    Clock.fixed(AT, ZoneOffset.UTC));
+            var ledger = new EpicArchiveLedger(base, projectId, epicId, locks, resolver, events::add,
+                    Clock.fixed(at, ZoneOffset.UTC));
 
             var settled = ledger.settleTerminal(EpicNextWork.Outcome.CANCEL_LANDED, result.header(),
-                    AT.plusSeconds(3));
+                    at.plusSeconds(3));
 
             var status = readStatus();
             assertAll("the landed terminal status",
@@ -397,8 +408,8 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
             var cancelled = cancel(planEnds, null);
-            var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);
-            store.replace(header().terminated(TerminalReason.COMPLETED, AT));
+            var store = new EpicHeaderStore(active, LockKey.epic(base, projectId, epicId), locks);
+            store.replace(header().terminated(TerminalReason.COMPLETED, at));
 
             var terminal = assertInstanceOf(Refused.class,
                     cancelled.cancel(request(PlanDisposition.DETACH_PLANS, List.of())),
@@ -437,10 +448,11 @@ class EpicCancelTest {
                     anyObject(), anyObject())).andReturn(null).times(1);
             replay(reports);
             ScopeEnd planEnds = idlePlanEnds();
-            var cancel = new EpicCancel(base, PROJECT, epicId, locks, untouched, events::add,
-                    Clock.fixed(AT, ZoneOffset.UTC), protocol, workers, planEnds, reports, null);
+            var cancel = new EpicCancel(base, projectId, epicId, locks, untouched, events::add,
+                    Clock.fixed(at, ZoneOffset.UTC), protocol, workers, planEnds, reports, null);
 
-            var result = cancel.integrityAbort("integrity hold resolved");
+            var integrityReason = "integrity " + Generators.letterStrings(6, 12).next();
+            var result = cancel.integrityAbort(integrityReason);
 
             var ended = assertInstanceOf(EpicCancel.IntegrityEnded.class, result,
                     "the integrity cancel ends the epic directly");
@@ -458,13 +470,59 @@ class EpicCancelTest {
                             new String(Files.readAllBytes(active.resolve("epic.json")),
                                     StandardCharsets.UTF_8),
                             "the ledger bytes are unchanged"),
-                    () -> assertEquals("integrity hold resolved", events.getFirst().details().get("reason"),
+                    () -> assertEquals(integrityReason, events.getFirst().details().get("reason"),
                             "the reason goes to the audit record"),
                     () -> assertEquals(EndRequest.Scope.EPIC, workerRequest.getValue().scope(),
                             "the workers are asked to end for the epic"),
                     () -> assertEquals(WorkerEndPort.CANCEL, workerRequest.getValue().kind(),
                             "the worker end kind is cancel"));
             verify(untouched, workers, reports);
+        }
+
+        @Test
+        @DisplayName("a cancel after an integrity abort is refused on the same instance")
+        void cancelAfterIntegrityAbortRefused() {
+            ScopeEnd planEnds = idlePlanEnds();
+            expect(workers.end(anyObject(EndRequest.class))).andReturn(new EndResult.Ended(0));
+            replay(workers);
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
+            replay(reports);
+            var cancel = cancel(planEnds, null);
+
+            assertInstanceOf(EpicCancel.IntegrityEnded.class, cancel.integrityAbort("breach"),
+                    "the integrity abort ends the epic");
+            var result = cancel.cancel(request(PlanDisposition.DETACH_PLANS, List.of()));
+
+            var refused = assertInstanceOf(Refused.class, result, "the ended epic refuses the cancel");
+            assertAll("the persisted terminal state",
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+                            "the cancel refusal is act_not_available"),
+                    () -> assertTrue(Files.exists(active.resolve("epic.json")),
+                            "the ledger was not archived a second time"),
+                    () -> assertFalse(Files.exists(archived), "no archive directory is created"));
+            verify(planEnds, workers, reports);
+        }
+
+        @Test
+        @DisplayName("the epic half refuses a request naming another epic")
+        void scopeEndRefusesAnotherEpic() {
+            ScopeEnd planEnds = idlePlanEnds();
+            replay(workers, reports);
+            var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
+            var otherEpic = "epic-" + Generators.integers(1_000_999, 9_999_999).next();
+
+            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(otherEpic,
+                    ScopeEnd.TerminalReason.CANCELLED, reason));
+
+            var refused = assertInstanceOf(ScopeEnd.Refused.class, result, "another epic id is refused");
+            assertAll("the foreign epic refusal",
+                    () -> assertEquals(ScopeEnd.Cause.UNKNOWN_SCOPE, refused.cause(),
+                            "the refusal cause is unknown_scope"),
+                    () -> assertTrue(Files.exists(active.resolve("epic.json")),
+                            "this epic's ledger is untouched"),
+                    () -> assertFalse(Files.exists(archived), "no archive directory is created"));
+            verify(planEnds, workers);
         }
 
         @Test
@@ -476,7 +534,7 @@ class EpicCancelTest {
             replay(reports);
             var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
 
-            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, REASON));
+            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, reason));
 
             assertAll("the port's cancelled answer",
                     () -> assertInstanceOf(ScopeEnd.Ended.class, result,
@@ -498,7 +556,7 @@ class EpicCancelTest {
             var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
 
             var aborted = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.ABORTED, ""));
-            var planEnd = scopeEnd.endPlan(new ScopeEnd.PlanEnd("plan-a", ScopeEnd.Outcome.CANCELLED, REASON,
+            var planEnd = scopeEnd.endPlan(new ScopeEnd.PlanEnd(planId(), ScopeEnd.Outcome.CANCELLED, reason,
                     ScopeEnd.Channel.CLI, null));
 
             var refused = assertInstanceOf(ScopeEnd.Refused.class, planEnd, "the epic half refuses a plan end");
@@ -517,11 +575,11 @@ class EpicCancelTest {
         void scopeEndRefusesEndedEpic() {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
-            var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);
-            store.replace(header().terminated(TerminalReason.COMPLETED, AT));
+            var store = new EpicHeaderStore(active, LockKey.epic(base, projectId, epicId), locks);
+            store.replace(header().terminated(TerminalReason.COMPLETED, at));
             var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
 
-            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, REASON));
+            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, reason));
 
             var refused = assertInstanceOf(ScopeEnd.Refused.class, result, "the ended epic refuses the port end");
             assertEquals(ScopeEnd.Cause.ALREADY_ENDED, refused.cause(), "the refusal cause is already_ended");
@@ -533,13 +591,13 @@ class EpicCancelTest {
         void scopeEndRefusesArchivedEpic() {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
-            var archiveLedger = new EpicArchiveLedger(base, PROJECT, epicId, locks, resolver, events::add,
-                    Clock.fixed(AT, ZoneOffset.UTC));
+            var archiveLedger = new EpicArchiveLedger(base, projectId, epicId, locks, resolver, events::add,
+                    Clock.fixed(at, ZoneOffset.UTC));
             assertInstanceOf(EpicArchiveLedger.Archived.class,
-                    archiveLedger.archive(TerminalReason.COMPLETED, AT), "the ledger is moved to the archive");
+                    archiveLedger.archive(TerminalReason.COMPLETED, at), "the ledger is moved to the archive");
             var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
 
-            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, REASON));
+            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, reason));
 
             var refused = assertInstanceOf(ScopeEnd.Refused.class, result,
                     "an archived epic refuses the port end");
@@ -558,12 +616,10 @@ class EpicCancelTest {
     }
 
     /** Builds a queued epic-scope task for the cancel tests, in the task record's contract shape. */
-    private static final class TaskFixturesBridge {
+    @UtilityClass
+    static class TaskFixturesBridge {
 
-        private TaskFixturesBridge() {
-        }
-
-        static QueueTaskRecord epicTask(String epicId) {
+        static QueueTaskRecord epicTask(String epicId, Instant at) {
             var role = "writer-" + CoreGenerators.lowerCaseWords(3, 8).next();
             return QueueTaskRecord.builder()
                     .queueTaskId("qt-0000000000000001")
@@ -584,7 +640,7 @@ class EpicCancelTest {
                     .outcome(null)
                     .reason(null)
                     .questionId(null)
-                    .createdAt(AT)
+                    .createdAt(at)
                     .closedAt(null)
                     .build();
         }

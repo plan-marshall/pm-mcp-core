@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Collections;
@@ -377,11 +378,12 @@ class EpicHeaderSchemaParityTest {
     void writtenDocumentsAreValid() {
         var header = header();
         var terminal = header.terminated(TerminalReason.COMPLETED, Instant.parse("2026-12-10T09:00:00Z"));
+        var reviewAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         var reviewed = copyOf(header)
-                .completionReview(new CompletionReview(Instant.parse("2026-12-11T09:00:00Z"), Verdict.COMPLETE))
+                .completionReview(new CompletionReview(reviewAt, Verdict.COMPLETE))
                 .build();
         var withContinue = copyOf(header)
-                .completionReview(new CompletionReview(Instant.parse("2026-12-11T09:00:00Z"), Verdict.CONTINUE))
+                .completionReview(new CompletionReview(reviewAt, Verdict.CONTINUE))
                 .build();
         var withoutIntent = copyOf(header).intent(null).lifecycle(Lifecycle.DECOMPOSING).build();
         var severalSources = copyOf(header).sources(List.of(

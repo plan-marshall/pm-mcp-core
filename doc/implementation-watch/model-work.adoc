@@ -899,9 +899,11 @@ keeps a live ledger the next clone adopts again.
 Guard:: The engine half is covered by `EpicArchiveLedgerTest` (the resumable header-and-move protocol, the two resolver
 directories, the archive outcome predicates and the terminal epic-scope status only on the landed outcome) and by
 `EpicNextWorkTest` and `EpicCancelTest` (the archive outcome order and terminal reasons, the once-only `epic.ended`, no
-plan start and no task served while the archive flag is set, and the cancel with its task withdrawal, worker end and
-integrity direct entry). `epic.commit-ledger` staging both roots and the `epic.landing` job are the assembly's and
-`PLAN-CL-84`'s; the scenario test through the real landing job is owed until that wiring lands.
+plan row starts while the archive flag is set, and the cancel with its task withdrawal, worker end and integrity direct
+entry). Task-offer protection while the archive flag is set is not tested here — `TaskProtocol.select` has no
+archive-flag check — and stays owed until its mechanism exists. `epic.commit-ledger` staging both roots and the
+`epic.landing` job are the assembly's and `PLAN-CL-84`'s; the scenario test through the real landing job is owed until
+that wiring lands.
 Source:: design review.
 
 [#PM-WATCH-DISP-53]

@@ -50,6 +50,10 @@ public final class EpicArchiveCheck {
     /** The open-item condition of the missing completion review. */
     public static final String COMPLETION_REVIEW_PENDING = "completion_review_pending";
 
+    /** The open-item condition of a register log holding unreadable lines. */
+    public static final String UNREADABLE_REGISTER = "register_unreadable";
+
+    private static final String REGISTER_DETAIL = "register.jsonl";
     private static final String LEDGER_DETAIL = "ledger";
     private static final String REVIEW_DETAIL = "completion_review";
 
@@ -154,6 +158,9 @@ public final class EpicArchiveCheck {
         var open = new ArrayList<OpenItem>();
         collectRowOpen(request.rows(), open);
         var registers = request.register().current();
+        if (!registers.refused().isEmpty()) {
+            open.add(new OpenItem(UNREADABLE_REGISTER, REGISTER_DETAIL));
+        }
         collectRegisterOpen(registers, open);
         if (!request.ledgerLanded()) {
             open.add(new OpenItem(LEDGER_UNLANDED, LEDGER_DETAIL));

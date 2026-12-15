@@ -69,6 +69,7 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.epic.EpicArchiveLedger.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicArchiveLedger} is {@code epic.archive-ledger}: it takes both directories from the resolver port, writes the
@@ -80,11 +81,11 @@ import de.planmarshall.workflow.testing.LockDoubles;
 class EpicArchiveLedgerTest {
 
     private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
-    private static final String PROJECT = "project-a";
 
     @TempDir
     Path base;
 
+    private String projectId;
     private String epicId;
     private LockManager locks;
     private AuditSink audit;
@@ -94,6 +95,7 @@ class EpicArchiveLedgerTest {
     @BeforeEach
     void setUp() throws IOException {
         epicId = "epic-" + Generators.integers(1_000, 999_999).next();
+        projectId = "project-" + Generators.integers(1_000, 999_999).next();
         locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
@@ -102,11 +104,11 @@ class EpicArchiveLedgerTest {
         active = base.resolve("custom-epics").resolve(epicId);
         archived = base.resolve("custom-archive").resolve(epicId + "-2026-12-15");
         Files.createDirectories(active);
-        var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);
+        var store = new EpicHeaderStore(active, LockKey.epic(base, projectId, epicId), locks);
         store.create(header(Lifecycle.ACTIVE, null));
     }
 
-    private EpicHeader header(Lifecycle lifecycle, TerminalReason reason) {
+    private EpicHeader header(Lifecycle lifecycle, @Nullable TerminalReason reason) {
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
                 .epicId(epicId)
@@ -114,9 +116,9 @@ class EpicArchiveLedgerTest {
                 .createdAt(AT)
                 .sources(List.of())
                 .workstreams(List.of())
-                .parallelizationScope(2)
-                .autoStart(true)
-                .overlapMaxFiles(1)
+                .parallelizationScope(Generators.integers(1, 10).next())
+                .autoStart(Generators.booleans().next())
+                .overlapMaxFiles(Generators.integers(0, 20).next())
                 .lifecycle(lifecycle)
                 .terminalReason(reason)
                 .archivedAt(lifecycle == Lifecycle.TERMINAL ? AT : null)
@@ -140,7 +142,7 @@ class EpicArchiveLedgerTest {
     }
 
     private EpicArchiveLedger ledger(EpicLedgerResolverPort resolver) {
-        return new EpicArchiveLedger(base, PROJECT, epicId, locks, resolver, audit, Clock.fixed(AT, ZoneOffset.UTC));
+        return new EpicArchiveLedger(base, projectId, epicId, locks, resolver, audit, Clock.fixed(AT, ZoneOffset.UTC));
     }
 
     private static byte[] read(Path file) {
@@ -367,7 +369,7 @@ class EpicArchiveLedgerTest {
         }
 
         private void writeStatus(WorkflowStatus status) {
-            var store = new WorkflowStatusStore(JournalScope.epic(base, PROJECT, epicId));
+            var store = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId));
             try {
                 Files.createDirectories(store.store().getParent());
                 Files.write(store.store(), WorkflowStatusCodec.write(status));
@@ -377,7 +379,7 @@ class EpicArchiveLedgerTest {
         }
 
         private WorkflowStatus readStatus() {
-            return new WorkflowStatusStore(JournalScope.epic(base, PROJECT, epicId)).read().orElseThrow();
+            return new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElseThrow();
         }
 
         @Test
@@ -441,10 +443,10 @@ class EpicArchiveLedgerTest {
             var resolver = resolver(0, 0, 0);
             var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
             ReportSink reports = createMock(ReportSink.class);
-            expect(reports.report(eq(ReportKind.EPIC_ENDED), eq(ReportFrom.epic(PROJECT, epicId)),
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), eq(ReportFrom.epic(projectId, epicId)),
                     anyObject(), anyObject(), anyObject())).andReturn(null).times(1);
             replay(reports);
-            var next = new EpicNextWork(PROJECT, epicId, reports,
+            var next = new EpicNextWork(projectId, epicId, reports,
                     EpicArchiveLedger.archivePredicates(header, new ArchiveLanding(false, true)));
             var decision = next.run(EpicNextWork.RunRequest.builder()
                     .header(header)

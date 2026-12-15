@@ -172,10 +172,11 @@ public final class EpicThrough {
     }
 
     private void reportThrough() {
-        if (reported.add(epicId)) {
+        if (!reported.contains(epicId)) {
             reports.report(ReportKind.EPIC_THROUGH, ReportFrom.epic(projectId, epicId),
                     Map.of(EPIC_ID_ARGUMENT, epicId), Map.of(),
                     ReportKind.EPIC_THROUGH.detailPath("/api/v1/epics/" + epicId));
+            reported.add(epicId);
         }
     }
 }

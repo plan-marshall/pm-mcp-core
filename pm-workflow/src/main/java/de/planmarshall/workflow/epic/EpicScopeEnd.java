@@ -49,6 +49,9 @@ public final class EpicScopeEnd implements ScopeEnd {
     @Override
     public Result endEpic(EpicEnd request) {
         Objects.requireNonNull(request, "request");
+        if (!cancel.epicId().equals(request.epicId())) {
+            return Result.refused(Cause.UNKNOWN_SCOPE);
+        }
         var result = switch (request.terminalReason()) {
             case CANCELLED -> cancel.cancelForPort(request.reason());
             case ABORTED -> cancel.integrityAbort(request.reason());

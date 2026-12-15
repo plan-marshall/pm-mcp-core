@@ -190,7 +190,7 @@ public final class EpicArchiveLedger {
             throw new RefusalSignal(ARCHIVE_TARGET_EXISTS);
         }
         archivedRef.set(target);
-        return current.terminated(terminalReason, at);
+        return current.terminated(terminalReason, effectiveAt);
     }
 
     private void moveUnderLock(Path active, Path archived) {

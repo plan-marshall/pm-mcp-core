@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -93,10 +94,12 @@ class EpicHeaderCompletionReviewTest {
     void codecRefusesMissingVerdict() {
         var generated = CoreGenerators.epicHeaders().next();
         var header = generated.withCompletionReview(new CompletionReview(at(), Verdict.COMPLETE));
-        var document = new String(EpicHeaderCodec.write(header), UTF_8).replace("\"verdict\":\"complete\"", "");
+        var document = new String(EpicHeaderCodec.write(header), UTF_8)
+                .replace(",\"verdict\":\"complete\"", "");
         var bytes = document.getBytes(UTF_8);
 
-        assertThrows(StoreRefusal.class, () -> EpicHeaderCodec.read(FILE, bytes),
+        var refusal = assertThrows(StoreRefusal.class, () -> EpicHeaderCodec.read(FILE, bytes),
                 "a completion review without verdict is refused");
+        assertTrue(refusal.getMessage().contains("verdict"), "the refusal names the missing verdict");
     }
 }

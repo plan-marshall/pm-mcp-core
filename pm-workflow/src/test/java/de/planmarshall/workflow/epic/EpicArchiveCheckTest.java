@@ -20,14 +20,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -53,6 +58,7 @@ import de.planmarshall.workflow.epic.EpicArchiveCheck.Refused;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Request;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Through;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicArchiveCheck} is {@code epic.check-through} (Model Work § An Epic's Actions): the guard refuses an ended
@@ -68,7 +74,12 @@ class EpicArchiveCheckTest {
     @TempDir
     Path base;
 
-    private static EpicHeader header(Lifecycle lifecycle, CompletionReview review) {
+    static Stream<EpicQueueRow.Status> runningStatuses() {
+        return Arrays.stream(EpicQueueRow.Status.values())
+                .filter(EpicQueueRow.Status::countsTowardParallelizationScope);
+    }
+
+    private static EpicHeader header(Lifecycle lifecycle, @Nullable CompletionReview review) {
         var epicId = "epic-" + Generators.integers(1000, 9999).next();
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
@@ -217,21 +228,18 @@ class EpicArchiveCheckTest {
                             "the watches are carried whatever their state"));
         }
 
-        @Test
+        @ParameterizedTest(name = "running status {0} holds the archive")
+        @MethodSource("de.planmarshall.workflow.epic.EpicArchiveCheckTest#runningStatuses")
         @DisplayName("a running, pausing or paused plan holds it")
-        void runningPlanHolds() throws Exception {
-            var register = newRegister();
-            for (var status : List.of(EpicQueueRow.Status.RUNNING, EpicQueueRow.Status.PAUSING,
-                    EpicQueueRow.Status.PAUSED)) {
-                var request = Request.builder().header(activeCompleted())
-                        .rows(List.of(row("plan-live", status, AT))).register(register)
-                        .ledgerLanded(true).build();
-                var result = notThrough(request);
-                assertTrue(result.open().stream().anyMatch(item ->
-                                EpicArchiveCheck.PLAN_RUNNING.equals(item.condition())
-                                        && "plan-live".equals(item.detail())),
-                        "a live plan holds the archive with plan_running for " + status.wireName());
-            }
+        void runningPlanHolds(EpicQueueRow.Status status) throws Exception {
+            var request = Request.builder().header(activeCompleted())
+                    .rows(List.of(row("plan-live", status, AT))).register(newRegister())
+                    .ledgerLanded(true).build();
+            var result = notThrough(request);
+            assertTrue(result.open().stream().anyMatch(item ->
+                            EpicArchiveCheck.PLAN_RUNNING.equals(item.condition())
+                                    && "plan-live".equals(item.detail())),
+                    "a live plan holds the archive with plan_running for " + status.wireName());
         }
 
         @Test
@@ -300,6 +308,23 @@ class EpicArchiveCheckTest {
                     () -> assertTrue(notThrough(continued).open().stream().anyMatch(item ->
                                     EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
                             "a continue review is no completion"));
+        }
+
+        @Test
+        @DisplayName("an unreadable register line holds the archive")
+        void unreadableRegisterHolds() throws Exception {
+            var register = newRegister();
+            open(register, Register.WATCHES);
+            Files.writeString(register.store(), "{not-json}\n", StandardOpenOption.APPEND);
+            var request = Request.builder().header(activeCompleted()).rows(endedRows())
+                    .register(register).ledgerLanded(true).build();
+
+            var result = notThrough(request);
+
+            assertTrue(result.open().stream().anyMatch(item ->
+                            EpicArchiveCheck.UNREADABLE_REGISTER.equals(item.condition())
+                                    && "register.jsonl".equals(item.detail())),
+                    "an unreadable register line holds the archive");
         }
 
         @Test

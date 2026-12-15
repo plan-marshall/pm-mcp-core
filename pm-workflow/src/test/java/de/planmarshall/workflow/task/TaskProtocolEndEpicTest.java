@@ -36,26 +36,28 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 @DisplayName("Task protocol epic end")
 class TaskProtocolEndEpicTest {
 
-    private static final String PROJECT = "project-a";
-    private static final String EPIC = "epic-a";
+    private String projectId;
+    private String epicId;
 
     @BeforeEach
     void reseed() {
         TaskFixtures.reseed();
+        projectId = "project-" + Generators.integers(1000, 9999).next();
+        epicId = "epic-" + Generators.integers(1000, 9999).next();
     }
 
     @Test
     @DisplayName("endEpic withdraws only the epic's open tasks and leaves the plan's task untouched")
     void endEpicWithdrawsOnlyEpicTasks(@TempDir Path base) {
         var locks = new TestLocks();
-        var queue = QueueStore.ofProject(base, PROJECT, locks);
+        var queue = QueueStore.ofProject(base, projectId, locks);
         queue.create(TaskFixtures.queued("qt-0000000000000001", TaskFixtures.ROLE)
-                .scope(new Scope(ScopeType.EPIC, EPIC))
+                .scope(new Scope(ScopeType.EPIC, epicId))
                 .build());
         queue.create(TaskFixtures.queued("qt-0000000000000002", TaskFixtures.ROLE).build());
         var protocol = TaskProtocol.builder(queue, locks).build();
 
-        var closed = protocol.endEpic(EPIC, TaskFixtures.AT.plusSeconds(2));
+        var closed = protocol.endEpic(epicId, TaskFixtures.AT.plusSeconds(2));
 
         var epicTask = queue.read("qt-0000000000000001").orElseThrow();
         var planTask = queue.read("qt-0000000000000002").orElseThrow();
@@ -70,9 +72,8 @@ class TaskProtocolEndEpicTest {
     @Test
     @DisplayName("endEpic accepts the generated epic id and returns zero when the epic has no open task")
     void endEpicWithoutTasks(@TempDir Path base) {
-        var epicId = "epic-" + Generators.integers(1000, 9999).next();
         var locks = new TestLocks();
-        var queue = QueueStore.ofProject(base, PROJECT, locks);
+        var queue = QueueStore.ofProject(base, projectId, locks);
         var protocol = TaskProtocol.builder(queue, locks).build();
 
         assertEquals(0, protocol.endEpic(epicId, TaskFixtures.AT), "an epic with no task closes none");
