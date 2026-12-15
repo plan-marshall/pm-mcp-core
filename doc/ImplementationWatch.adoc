@@ -11,29 +11,29 @@ Defect archetypes, real-corpus fixtures and verification hints that guard the sp
 
 == Watch Documents
 
-The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtime model of the documentation; its new items take the area code `LIFE`, which only this repository uses. The job-runtime watch holds the items of the runtime's sections; `PM-WATCH-JOB-41` to `PM-WATCH-JOB-44`, which watch the sections the launcher `pm-exec` implements alone, are in link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/implementation-watch/job-runtime.adoc[the job-runtime watch of `pm-mcp-clients`]. An archetype of the documentation's cross-cutting watch that applies first to a section here keeps its `GEN` id in the watch of that section (`PM-WATCH-GEN-59` in the job-runtime watch, `PM-WATCH-GEN-10` in the phase-workflows watch). The area code `CLI` is shared: the model-work and credentials watches here, the CLI watch of the documentation (link:../../plan-marshall-documentation/doc/implementation-watch/cli-and-security.adoc[cli-and-security.adoc]) and that of `pm-mcp-clients` (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/implementation-watch/cli-and-security.adoc[cli-and-security.adoc]) draw their `CLI` items from one sequence, so an id names one item across all of them.
+The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtime model of the documentation; its new items take the area code `LIFE`, which only this repository uses. The job-runtime watch holds the items of the runtime's sections; `PM-WATCH-JOB-41` to `PM-WATCH-JOB-44`, which watch the sections the launcher `pm-exec` implements alone, are in link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/implementation-watch/job-runtime.adoc[the job-runtime watch of `pm-mcp-clients`]. An archetype of the documentation's cross-cutting watch that applies first to a section here keeps its `GEN` id in the watch of that section (`PM-WATCH-GEN-59` in the job-runtime watch, `PM-WATCH-GEN-10` in the phase-workflows watch). The area code `CLI` is shared: the model-work and credentials watches here, the CLI watch of the documentation (link:../../plan-marshall-documentation/doc/implementation-watch/cli-and-security.adoc[cli-and-security.adoc]) and that of `pm-mcp-clients` (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/implementation-watch/cli-and-security.adoc[cli-and-security.adoc]) draw their `CLI` items from one sequence, so an id names one item across all of them. The kits and hypermedia-format watches here draw their `TOOL` items from the sequence of the documentation's MCP tools watch (link:../../plan-marshall-documentation/doc/implementation-watch/mcp-tools.adoc[mcp-tools.adoc]).
 
 [cols="3,1,1,4"]
 |===
 |Document |Area |Items |Mirrors
 |link:implementation-watch/hypermedia-format.adoc[Hypermedia Format]
-|`HYP`
-|9
+|`HYP`, `TOOL`
+|10
 |link:specification/hypermedia-format.adoc[Hypermedia Format & TOON Encoding Specification]
 
 |link:implementation-watch/workflow-dsl.adoc[Workflow DSL]
 |`DSL`
-|48
+|44
 |link:specification/workflow-dsl.adoc[Workflow DSL & Engine Specification]
 
 |link:implementation-watch/phase-workflows.adoc[Phase Workflows]
 |`PHASE`, `GEN`
-|121
+|120
 |link:specification/phase-workflows.adoc[Phase Workflows & Finalize Specification]
 
 |link:implementation-watch/model-work.adoc[Model Work]
 |`DISP`, `CLI`
-|72
+|71
 |link:specification/model-work.adoc[Model Work Specification]
 
 |link:implementation-watch/domain-extensions.adoc[Domain Extensions]
@@ -48,12 +48,12 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/store-schemas.adoc[Store Schemas]
 |`STORE`
-|54
+|56
 |link:specification/store-schemas.adoc[Store Schemas Specification]
 
 |link:implementation-watch/job-runtime.adoc[Job Runtime]
 |`JOB`, `GEN`
-|39
+|42
 |link:specification/job-runtime.adoc[Job Runtime Specification]
 
 |link:implementation-watch/harness-profiles.adoc[Harness Profiles]
@@ -63,7 +63,7 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/runtime-lifecycle.adoc[Runtime Lifecycle]
 |`RUN`, `LIFE`
-|10
+|11
 |link:specification/runtime-lifecycle.adoc[Runtime Lifecycle Specification]
 
 |link:implementation-watch/credentials-and-enrolment.adoc[Credentials & Enrolment]
@@ -73,6 +73,6 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/kits.adoc[Kits]
 |`TOOL`
-|1
+|4
 |link:specification/kits.adoc[Kits Specification]
 |===

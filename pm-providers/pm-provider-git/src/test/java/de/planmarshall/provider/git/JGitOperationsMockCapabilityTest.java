@@ -27,6 +27,11 @@ import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
 /**
  * Facade delegation tests for capability refusals returned by injected {@link RepositoryOperations} and
  * {@link WorktreeOperations} collaborators.
+ * <p>
+ * These three operations remain stubs because no real {@code RefusingFS} stimulus reaches them:
+ * {@code worktreeList} inspects {@code .git/worktrees/} metadata only, {@code fetchCommit} fetches a plain URL into a
+ * bare cache with default {@code uploadpack} and no named remote or hook, and {@code releaseBranchReservation} deletes
+ * a reservation lock file without running hooks, filters, or processes.
  */
 @EnableGeneratorController
 @DisplayName("JGitOperations (native git variant): mocked capability refusals")
@@ -35,9 +40,10 @@ class JGitOperationsMockCapabilityTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("prefixes a capability refusal returned by worktreeList with the capability class")
     void worktreeListCapabilityRefused() {
+        // stub: worktreeList inspects .git/worktrees/ metadata only and cannot trigger RefusingFS directly
         RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
         WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
-        // literal contract: RefusingFS emits the documented "process_execution" token
+        // literal contract: RefusingFS emits "process_execution" at the resolved library version
         EasyMock.expect(worktrees.worktreeList(repo))
                 .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "process_execution"));
         EasyMock.replay(repositories, worktrees);
@@ -56,12 +62,13 @@ class JGitOperationsMockCapabilityTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("prefixes a capability refusal returned by fetchCommit with the capability class")
     void fetchCommitCapabilityRefused() {
+        // stub: fetchCommit uses a plain URL into a bare cache with default uploadpack and cannot trigger RefusingFS
         RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
         WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
-        var cache = temp.resolve("cache.git");
+        var cache = temp.resolve(names.next() + ".git");
         var commit = commitId();
-        var url = "file://" + temp.resolve("remote.git");
-        // literal contract: RefusingFS emits the documented "repository_hook" token
+        var url = "file://" + temp.resolve(names.next() + ".git");
+        // literal contract: RefusingFS emits "repository_hook" at the resolved library version
         EasyMock.expect(repositories.fetchCommit(RepositoryOperations.GitFetchCommitInput.builder()
                 .cache(cache).url(url).commit(commit).policy(RemotePolicy.localOnly()).build()))
                 .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "repository_hook"));
@@ -81,10 +88,11 @@ class JGitOperationsMockCapabilityTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("prefixes a capability refusal returned by releaseBranchReservation with the capability class")
     void releaseBranchReservationCapabilityRefused() {
+        // stub: releaseBranchReservation deletes a lock file only and cannot trigger RefusingFS directly
         RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
         WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
         var targetBranch = names.next();
-        // literal contract: RefusingFS emits the documented "process_execution" token
+        // literal contract: RefusingFS emits "process_execution" at the resolved library version
         EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
                 .andReturn(GitResult.of(GitOutcome.REFUSED_BY_POLICY, "process_execution"));
         EasyMock.replay(repositories, worktrees);

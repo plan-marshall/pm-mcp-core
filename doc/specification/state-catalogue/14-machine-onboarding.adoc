@@ -12,7 +12,7 @@ link:../../Specification.adoc[Specification] » link:../state-catalogue.adoc[Sta
 == Machine Onboarding: `onboard` (machine)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-26[PM-WF-26: Machine Onboarding & the Machine Scope]_
 
-Declared in `onboarding.pmwf` (`scope machine`, compiled only, frontmatter type `system` without entries and exits), the unit of the machine's one scope, whose state is `<PM_MCP_BASE>/machine/mcp/status.json` (link:../workflow-dsl/01-grammar.adoc#machine-scope[Workflow DSL Specification, Machine Scope]); phase value `machine`. Like the project's workspace unit it is resident: it has no terminal state and rests in `onboard.completed`, which every state reaches and to which every state reached from it returns. Each aspect of the machine (the languages, the harnesses, the model catalogue, the role assignment, the credential store, the providers, the plan defaults) is a compiled sub-workflow, called in the first run with `onboard_run: first_run` and called again alone from `settings.choose` with `onboard_run: reconfigure` and its current values as the proposal; the first run and a later change are one process (link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-1[UC-ONB-1]). Every choice is an operator wait served to both clients, the first act winning; a change of a recorded value carries the revision it was made against and is refused with `conflict` against a newer one (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#two-channels[CLI, Coordination & Security Specification, Operator Choices in the Web App and the Terminal]). Every action that looks at the machine or acts on it is preceded by a consent state of its kind (link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent Before Acting]); an act of the operator's own, such as a typed credential, needs none. No state before `onboard.models` starts a role task, since no harness is enrolled before it; a role task of the machine scope runs on an enrolled harness like any worker task. In a later run the aspect units' operator waits offer the implicit `step_out`, which returns to `settings.choose` with nothing more recorded; the first run offers none, and the operator who leaves a state finds it again at the next entry.
+Declared in `onboarding.pmwf` (`scope machine`, compiled only, frontmatter type `system` without entries and exits), the unit of the machine's one scope, whose state is `<PM_MCP_BASE>/machine/mcp/status.json` (link:../workflow-dsl/01-grammar.adoc#machine-scope[Workflow DSL Specification, Machine Scope]); phase value `machine`. Like the project's workspace unit it is resident: it has no terminal state and rests in `onboard.completed`, which every state reaches and to which every state reached from it returns. Each aspect of the machine (the languages, the ecosystems, the harnesses, the model catalogue, the role assignment, the credential store, the providers, the plan defaults) is a compiled sub-workflow, called in the first run with `onboard_run: first_run` and called again alone from `settings.choose` with `onboard_run: reconfigure` and its current values as the proposal; the first run and a later change are one process (link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-1[UC-ONB-1]). Every choice is an operator wait served to both clients, the first act winning; a change of a recorded value carries the revision it was made against and is refused with `conflict` against a newer one (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/01-cli-and-installer.adoc#two-channels[CLI, Coordination & Security Specification, Operator Choices in the Web App and the Terminal]). Every action that looks at the machine or acts on it is preceded by a consent state of its kind (link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent Before Acting]); an act of the operator's own, such as a typed credential, needs none. No state before `onboard.models` starts a role task, since no harness is enrolled before it; a role task of the machine scope runs on an enrolled harness like any worker task. In a later run the aspect units' operator waits offer the implicit `step_out`, which returns to `settings.choose` with nothing more recorded; the first run offers none, and the operator who leaves a state finds it again at the next entry.
 
 *The halt*: the onboarding's wait is the one operator wait that halts the system: while the onboarding is not complete, the setup gate of every start refuses with the reason `machine_not_onboarded` and the request of every project onboarding with `onboarding_incomplete`, each naming the terminal client and the web app, while the onboarding itself and the operator's verbs work (link:../workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL Specification, Waiting for the Operator]).
 
@@ -91,9 +91,9 @@ States of `onboarding.pmwf`, reached from `onboard.completed` once the onboardin
 |[[state-settings.choose]]`settings.choose`
 |`machine`
 |`operator_wait`
-|`onboard.completed` (`settings`); every aspect call state (`stepped_out`) and `onboard.next` (`settings`); `settings.withdraw` (`keep`), `settings.remove-consent`, `settings.record`, `settings.store-credential` (`store_unavailable`), `settings.verify-providers`.
-|`facts`: what the machine recorded per aspect, the remembered consents, the documents mode, the diagram format, the cleanup's durations, the credentials with their status (an expired one, and the plans it holds), the machine's ecosystems, the machine's kit (its items with their status and the projects and epics that switched each on), and the paired devices. Links: `reconfigure:<aspect>`; `kit_add`, `kit_update:<item>` (each calling `kit-intake`, <<state-catalogue-kit-intake>>), `kit_check`, `kit_remove:<item>`, `kit_technology`; `withdraw:<consent>`; `documents_mode`; `diagrams_format`; `cleanup_durations`; `credential:<key>`; `verify_providers` (check the providers again on request, link:../credentials-and-enrolment/01-provider-credentials.adoc#provider-verification[Credentials & Enrolment Specification, Provider Verification]); `done`. The paired devices and the upstream servers are acted on through their own endpoints (link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#devices[CLI, Coordination & Security Specification, Devices in Both Clients]; xref:01-conventions-generic-conditions.adoc#operator-flows[Operator Flows That Are Not Workflow Units], `upstream.*`).
-|`reconfigure` -> the aspect's call state (`onboard_run: reconfigure`); `withdraw` -> `settings.withdraw`; `documents_mode` -> `settings.documents-mode`; `diagrams_format` -> `settings.diagrams-format`; `cleanup_durations` -> `settings.cleanup-durations`; `credential` -> `settings.credential`; `verify_providers` -> `settings.verify-providers`; `done` -> `onboard.completed`.
+|`onboard.completed` (`settings`); every aspect call state (`stepped_out`) and `onboard.next` (`settings`); `settings.withdraw` (`keep`), `settings.remove-consent`, `settings.record`, `settings.store-credential` (`store_unavailable`), `settings.verify-providers`, `settings.kit-intake`.
+|`facts`: what the machine recorded per aspect, the remembered consents, the documents mode, the diagram format, the cleanup's durations, the credentials with their status (an expired one, and the plans it holds), the machine's ecosystems, the machine's kit (its items with their status and the projects and epics that switched each on), and the paired devices. Links: `reconfigure:<aspect>`; `kit_add`, `kit_update:<item>` (each calling `kit-intake`, <<state-settings.kit-intake>>), `kit_check`, `kit_remove:<item>`, `kit_technology`; `withdraw:<consent>`; `documents_mode`; `diagrams_format`; `cleanup_durations`; `credential:<key>`; `verify_providers` (check the providers again on request, link:../credentials-and-enrolment/01-provider-credentials.adoc#provider-verification[Credentials & Enrolment Specification, Provider Verification]); `done`. The paired devices and the upstream servers are acted on through their own endpoints (link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#devices[CLI, Coordination & Security Specification, Devices in Both Clients]; xref:01-conventions-generic-conditions.adoc#operator-flows[Operator Flows That Are Not Workflow Units], `upstream.*`).
+|`reconfigure` -> the aspect's call state (`onboard_run: reconfigure`); `withdraw` -> `settings.withdraw`; `documents_mode` -> `settings.documents-mode`; `diagrams_format` -> `settings.diagrams-format`; `cleanup_durations` -> `settings.cleanup-durations`; `credential` -> `settings.credential`; `verify_providers` -> `settings.verify-providers`; `kit_add`, `kit_update` -> `settings.kit-intake`; `done` -> `onboard.completed`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-10[UC-ONB-10]
 
 |[[state-settings.withdraw]]`settings.withdraw`
@@ -167,6 +167,14 @@ States of `onboarding.pmwf`, reached from `onboard.completed` once the onboardin
 |`call providers` at its entry `verify`, over every provider that uses the credential, or on request over every chosen provider.
 |`done` -> `settings.choose` (a plan held by the old credential goes on once its hold's retry observes the new one).
 |xref:19-onboarding-aspects-models-providers.adoc#state-catalogue-providers[Providers]
+
+|[[state-settings.kit-intake]]`settings.kit-intake`
+|`machine`
+|`call`
+|`settings.choose` (`kit_add`, `kit_update`).
+|`call kit-intake` with the source and pin of the act (<<state-catalogue-kit-intake>>); the act is answered with the outcome and the registry as it stands after it.
+|`recorded`, `refused`, `rejected` -> `settings.choose` (the outcome, and for `refused` its reason, in `facts`).
+|<<state-catalogue-kit-intake>>
 |===
 
 How the machine records the documents mode and the cleanup durations is documented in the
@@ -291,68 +299,77 @@ Each aspect is a compiled sub-workflow of the machine scope (`scope subworkflow`
 
 [#state-catalogue-kit-intake]
 === Kit Intake: `kit-intake`
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28]_
 
-Called with an item's source and pin by the machine's settings (`kit_add`, `kit_update`), by the project's onboarding and setup for a skill of the checkout, and by an epic's start (`start-epic.kit`); it runs in the scope of its caller and writes only the machine's registry.
+Called with an item's source and pin by the machine's settings (`kit_add`, `kit_update`; <<state-settings.kit-intake>>), by the project's onboarding for a skill of the checkout (xref:15-project-onboarding.adoc#state-project.kit-intake[`project.kit-intake`]), by a later run of the setup for a skill new in the checkout (xref:06-setup-epic-other.adoc#state-setup.checkout-skill-intake[`setup.checkout-skill-intake`]), and by an epic's start (xref:09-bootstrap-and-lessons.adoc#state-start-epic.kit-intake[`start-epic.kit-intake`]); it runs in the scope of its caller, its states have the caller's phase value, and it writes only the machine's registry. It ends in one of three terminals, each of which every call site routes: `recorded`, the item written by the confirmation; `refused`, a failed fetch or connection or a refusal of level 1, nothing written; `rejected`, the operator's rejection at the screening or at the confirmation, nothing written (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]).
 
 [cols="2,1,1,2,3,2,2"]
 |===
 |State id |Phase value |Kind |Entered from |Offered links / outcomes |Exits to |Defined in
 
 |[[state-kit-intake.fetch]]`kit-intake.fetch`
-|`machine`
+|the caller's phase value
 |`auto`
 |The call (entry state).
-|A bounded job fetches the source at its pin into `kit/intake/<intake_id>/` and computes every file's digest; for a server it connects with the credential and fetches `tools/list`.
-|`fetched` -> `kit-intake.validate`; `failed` -> `kit-intake.done` (`source_unreachable`, nothing written).
+|Fetches the source at its pin into `kit/intake/<intake_id>/` (a git repository by a bounded operation of kind `git`, an archive by a bounded download checked against its SHA-256, a local directory and a checkout path read in place; link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment Specification, The Kit's Fetches]) and computes every file's digest; for a server it connects with the credential and fetches `tools/list`.
+|`fetched` -> `kit-intake.validate`; `failed` -> `kit-intake.refused` (`source_unreachable`, nothing written).
 |link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]
 
 |[[state-kit-intake.validate]]`kit-intake.validate`
-|`machine`
+|the caller's phase value
 |`auto`
 |`kit-intake.fetch`.
 |Level 1 with the checks of an extension skill, or the bounds of a tool for every tool of a server.
-|`valid` -> `kit-intake.screen`; `refused` -> `kit-intake.done` (the files, the rules, and the refused lines per file; nothing written).
+|`valid` -> `kit-intake.screen`; `refused` -> `kit-intake.refused` (the files, the rules, and the refused lines per file; nothing written).
 |link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[MCP Tools Specification, Skill Extensions]
 
 |[[state-kit-intake.screen]]`kit-intake.screen`
-|`machine`
+|the caller's phase value
 |`job`
 |`kit-intake.validate`.
 |`job llm screen role screener`, one task with the prompt `kit-item`: the verdict per file or tool (link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]).
-|`clean` -> `kit-intake.label`; `suspicious` -> `kit-intake.suspicious`.
+|`clean` -> `kit-intake.label`; `suspicious` -> `kit-intake.suspicious`; `lost` (the screener's task closed without a verdict, its role unqualified, undefined, or unavailable included) -> `kit-intake.suspicious`, fail closed: every file or tool counts as `suspicious`, the task's reason shown.
 |link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]
 
 |[[state-kit-intake.suspicious]]`kit-intake.suspicious`
-|`machine`
+|the caller's phase value
 |`operator_wait`
-|`kit-intake.screen` (`suspicious`).
+|`kit-intake.screen` (`suspicious`, `lost`).
 |The flagged spans. `reject`; `accept` with a reason (the item stays marked untrusted).
-|`accept` -> `kit-intake.label`; `reject` -> `kit-intake.done` (nothing written).
+|`accept` -> `kit-intake.label`; `reject` -> `kit-intake.rejected` (nothing written).
 |link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 
 |[[state-kit-intake.label]]`kit-intake.label`
-|`machine`
+|the caller's phase value
 |`job`
 |`kit-intake.screen` (`clean`); `kit-intake.suspicious` (`accept`).
 |`job llm label role kit-labeller`: the proposal of labels, `provides`, `refines`, `use`, a missing technology, and the overlaps (link:../model-work/07-untrusted-text-screening.adoc#kit-labeller[Model Work Specification, Labeller]).
-|`proposed`, `failed` -> `kit-intake.confirm`.
+|`proposed`, `failed`, `lost` (an empty proposal; the labeller passes no *Qualify* step) -> `kit-intake.confirm`.
 |link:../model-work/07-untrusted-text-screening.adoc#kit-labeller[Model Work Specification, Labeller]
 
 |[[state-kit-intake.confirm]]`kit-intake.confirm`
-|`machine`
+|the caller's phase value
 |`operator_wait`
 |`kit-intake.label`.
 |The proposal beside the author's own labels and, for an update, the diff against the recorded digests. `confirm` with the labels and `provides` as edited, the overlap resolved (keep one, or `replaces`), a proposed technology accepted or not; `reject`. A placement outside the machine's ecosystems is refused `ecosystem_not_on_machine`; a name a registered item holds is refused `name_taken`.
-|`confirm` -> `kit-intake.record`; `reject` -> `kit-intake.done` (nothing written).
+|`confirm` -> `kit-intake.record`; `reject` -> `kit-intake.rejected` (nothing written).
 |link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 
 |[[state-kit-intake.record]]`kit-intake.record`
-|`machine`
+|the caller's phase value
 |`auto`
 |`kit-intake.confirm` (`confirm`).
 |Writes the item into `kit/registry.json` with status `active`, its files into `skills/<name>/`, a server's credential into the credential store, and deletes the intake area.
-|`recorded` -> `kit-intake.done`.
+|`recorded` -> `kit-intake.recorded`.
 |link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]
+
+|[[state-kit-intake.recorded]][[state-kit-intake.refused]][[state-kit-intake.rejected]]`kit-intake.recorded`, `kit-intake.refused`, `kit-intake.rejected`
+|the caller's phase value
+|`terminal`
+|`kit-intake.record` (`recorded`); `kit-intake.fetch` (`failed`), `kit-intake.validate` (`refused`); `kit-intake.suspicious` (`reject`), `kit-intake.confirm` (`reject`).
+|`links: []`. Declared `terminal recorded success`, `terminal refused failure` (with the reason and the refused lines), `terminal rejected failure`; the last two wrote nothing and delete the intake area.
+|The call site's routes of the three outcomes.
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 |===
 
 [#state-catalogue-harness]

@@ -355,7 +355,7 @@ Entries: `start` (`onboard.providers`) and `verify` (`settings.verify-providers`
 |===
 |State id |Phase value |Kind |Entered from |Offered links / outcomes |Exits to |Defined in
 
-|[[state-language.done]][[state-harness.done]][[state-catalogue.done]][[state-roles.done]][[state-store.done]][[state-providers.done]][[state-defaults.done]]`language.done`, `harness.done`, `catalogue.done`, `roles.done`, `store.done`, `providers.done`, `defaults.done`
+|[[state-language.done]][[state-ecosystems.done]][[state-harness.done]][[state-catalogue.done]][[state-roles.done]][[state-store.done]][[state-providers.done]][[state-defaults.done]]`language.done`, `ecosystems.done`, `harness.done`, `catalogue.done`, `roles.done`, `store.done`, `providers.done`, `defaults.done`
 |`machine`
 |`terminal`
 |The aspect's recording state.

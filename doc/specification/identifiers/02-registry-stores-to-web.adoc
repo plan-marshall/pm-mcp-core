@@ -306,14 +306,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-domain-id]]`domain_id`
 |`^[a-z][a-z0-9-]{1,31}$`, 2–32.
-|build (the domains compiled into the binary)
-|Project's enabled domains
-|Immutable
-|link:../domain-extensions.adoc[Domain Extensions], Declarative Domain Descriptor Schema
+|build or operator (a record of the effective domain catalogue)
+|Effective domain catalogue of the project
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions.adoc[Domain Extensions], Declarative Domain Descriptor Schema; link:../domain-extensions/07-catalogues.adoc#catalogue-table[Domain Extensions, The Catalogues]
 
 |[[id-rule-id]]Applicability rule identifier (`rule_id`)
 |`^[a-z][a-z0-9-]{0,63}$`, 1–64.
-|build (the domains compiled into the binary)
+|build or operator (the domain record that declares it)
 |Domain descriptor (`applicability_rules[]`)
 |Immutable per descriptor version
 |`applicability_rules[].rule_id` link:../domain-extensions/01-four-axis-architecture.adoc[Domain Extensions], Declarative Domain Descriptor Schema
@@ -329,7 +329,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |`^(clean\|compile\|test-compile\|module-tests\|integration-tests\|e2e\|coverage\|benchmark\|mutation\|quality-gate\|arch-gate\|verify\|install\|clean-install\|package)$`, at most 17: exactly the link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Canonical Build Verb Set].
 |build
 |Binary
-|Closed; equal to `plan-marshall`'s `ALL_CANONICAL_COMMANDS`
+|Closed; `plan-marshall`'s `ALL_CANONICAL_COMMANDS` plus the server-only `mutation`
 |`pm_build.command` link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools]; canonical templates link:../domain-extensions.adoc[Domain Extensions]; budget keys link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets]
 
 |[[id-resolver-id]]Resolver and attributor identifier
@@ -341,10 +341,31 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-language-id]]`language_id`
 |`^[a-z][a-z0-9-]{0,31}$`, 1–32.
-|operator (enrolled language server key)
-|Project enrolment
-|Immutable while enrolled
-|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]
+|build or operator (a record of the effective language-server catalogue; the project enrolment binds it)
+|Effective language-server catalogue; the binding per project enrolment
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/07-catalogues.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
+
+|[[id-build-system-id]]`build_system_id`
+|`^[a-z][a-z0-9_]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
+|build or operator (a record of the effective build-system catalogue)
+|Effective build-system catalogue
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions, Build Systems]; the canonical templates of the enrolment link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; xref:01-general-rules-and-registry.adoc#id-budget-key[budget keys]
+
+|[[id-provider-id]]`provider_id`
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (shipped: `git`, `github`, `gitlab`, `forgejo`, `sonar`).
+|build or operator (a record of the effective provider catalogue, naming an implementation compiled into the binary)
+|Effective provider catalogue
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-providers[Domain Extensions, Providers]; `providers` of `machine-config.json` link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas, Machine Provider Defaults]; <<id-analysis-provider-id>>
+
+|[[id-template-id]]Server template identifier (`template_id`)
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32; a kit item names a template with its version as `template_id@version`.
+|build or operator (a record of the effective server-template catalogue, release and machine level only)
+|Effective server-template catalogue of the machine
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions, Local MCP Server Templates]; an item of kind `server` of the kit link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]
 
 |[[id-recipe-key]]`recipe_key` (`recipe_id`)
 |`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, 1–37, so that the recipe plan ID fits the `plan_id` bound. `recipe_id` is not a separate identifier: it is the name of `origin.source_ref`/`metadata.recipe_id` and of the descriptor file stem (`<recipe_id>.json`), and its value is the `recipe_key`.
@@ -362,14 +383,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-bot-kind]]`bot_kind`
 |`^[a-z0-9][a-z0-9-]{0,31}$`, 1–32.
-|build (review-bot registry)
-|Registry
-|Immutable
+|build or operator (a record of the effective review-bot catalogue); a team file only names one
+|Effective review-bot catalogue of the project
+|Immutable; a retired kind is listed in the shipped file's `retired[]`
 |link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas, Review-Bot Registry]; the review findings and the missing evidence of a bot, remedied by the `retry` of `remediation.review-findings` link:../workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL, Remediation Policy Units]
 
 |[[id-analysis-provider-id]]Analysis provider identifier (`provider`)
-|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`, `codeql`).
-|build or operator (the project's configured code analysis providers)
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`): the <<id-provider-id,`provider_id`>> of a provider record whose implementation is a code analysis provider.
+|build or operator (a record of the effective provider catalogue the project configures as a code analysis provider)
 |Project
 |Immutable
 |`provider` of an analysis result and the `source` of its findings link:../store-schemas/03-findings-and-review-records.adoc#analysis-result[Store Schemas, Analysis Result]; `analysis_gate:<provider>` and `findings:<provider>` (<<id-waivable-gate>>); the plan's analysis overrides

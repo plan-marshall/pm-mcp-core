@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-86",
+  "slug": "configuration-model",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-86-configuration-model",
+  "pr": "#951",
+  "landing": "landings/PLAN-CL-86.md",
+  "seq": 86
+}
