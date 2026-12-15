@@ -204,7 +204,7 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
     }
 
-    static Stream<Arguments> failHeaderWithoutExecutedTestsCases() {
+    static Stream<Arguments> failHeaderAndSummaryEvidenceCases() {
         return Stream.of(
                 Arguments.of("suite crash with no tests", """
                         FAIL src/broken.test.ts
@@ -225,20 +225,7 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                         Tests:       2 passed, 2 total
                         """, ExaminedPopulation.of(List.of("app"))),
                 Arguments.of("FAIL header without test run", "FAIL empty/no_tests.test.ts\n",
-                        ExaminedPopulation.Unknown.INSTANCE));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("failHeaderWithoutExecutedTestsCases")
-    @DisplayName("FAIL header of a suite that executed no test is not an examined module")
-    void failHeaderWithoutExecutedTestsIsNotExamined(String caseName, String logText, ExaminedPopulation expected) {
-        var build = JestOutputParser.parse(logText);
-
-        assertEquals(expected, build.examinedPopulation(), caseName);
-    }
-
-    static Stream<Arguments> perRunSummaryAndExecutedCountCases() {
-        return Stream.of(
+                        ExaminedPopulation.Unknown.INSTANCE),
                 Arguments.of("earlier summary does not certify trailing FAIL without tests", """
                         PASS other/b.test.js
                         Tests:       1 passed, 1 total
@@ -267,9 +254,9 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("perRunSummaryAndExecutedCountCases")
-    @DisplayName("keeps summary attribution per run, excludes all-skipped/inconsistent summaries, and keeps assertion text")
-    void enforcesPerRunSummaryAndExecutedTestCounts(String caseName, String logText, ExaminedPopulation expected) {
+    @MethodSource("failHeaderAndSummaryEvidenceCases")
+    @DisplayName("excludes unexecuted FAIL suites, keeps per-run/validated summaries, and preserves assertion text")
+    void failHeaderWithoutExecutedTestsIsNotExamined(String caseName, String logText, ExaminedPopulation expected) {
         var build = JestOutputParser.parse(logText);
 
         assertEquals(expected, build.examinedPopulation(), caseName);
