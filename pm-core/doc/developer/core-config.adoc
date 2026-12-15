@@ -27,7 +27,11 @@ writes and that everything else only reads:
 * the *effective configuration key table*: every addressable node of the three configuration files with its value domain
   and whether the configuration compiles a default for it
   (link:{spec}/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Effective
-  Configuration and Sources]).
+  Configuration and Sources]);
+* the *compiled default table*, the closed readers of the three configuration files, the effective-configuration
+  resolver, `config_hash` and the read model of `pm://project/config`
+  (link:{spec}/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project
+  Configuration]).
 
 The package never reads a file for a fact another package owns: the role package reads the assignments through
 `RoleEnvironment`, the model catalogue through the same port; no production implementation of the port exists in this
@@ -234,6 +238,67 @@ neither has a key whose value is derived.
 . Run `EffectiveConfigKeysSchemaParityTest`. It walks the schemas, derives every key, domain and default flag, and fails
   on a key, an enumeration value, a bound or a `default` keyword the table disagrees with — and on a description that
   states a default the test does not classify.
+
+== The Compiled Default Table
+
+_Requirements: link:{docs}/Requirements.adoc#PM-EXT-6[PM-EXT-6]_
+
+`CompiledDefaults` is the table every computation of the effective configuration starts from
+(link:{spec}/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project
+Configuration], the compiled-default paragraph). It has two parts:
+
+* one `CompiledDefaults.Row` per key whose `EffectiveConfigKey.hasCompiledDefault` is true — 27 rows at this writing,
+  wildcard keys included — each value typed by the key's `ConfigValueDomain` and each owner named: a schema `default`
+  keyword, the classified prose defaults of `EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS`, or a code constant of
+  `QualificationSettings`, `CleanupDuration`, `CleanupSettings`, `EnvelopeBudget` and `EffectiveRole`;
+* exactly one specification-pinned constant that is no effective key: `REVIEW_RATE_WINDOW_FLOOR_SECONDS` (`3600`) of the
+  Timeouts row `review-bot-windows`. PLAN-CL-51 deliverable 5 declares the floor's owner constant; this row references it,
+  and the completion allowance `600`, the default `attempt_ceiling` `6` and the other rate-window claims stay there.
+
+The owners keep their constants. `CompiledDefaultsTest` pins the key set in both directions, every value to its owner and
+the one pinned constant; `CompiledDefaultsOwnerPinTest` (`pm-core`), `EnvelopeBudgetTest` (`pm-workflow`) and
+`CleanupDurationDefaultPinTest` (`pm-runtime`) hold the owner constants equal to their rows. `CompiledDefaults.digest()`
+is the SHA-256 over the canonical serialization of the rows and the pinned constants; `ConfigHash` includes it. A
+changed value changes the digest; a reordered construction does not.
+
+== The Closed Readers
+
+`ConfigFileReader` reads `project.json`, `workflow.json` and `local-config.json` (PM-WATCH-EXT-21, PM-WATCH-STORE-25).
+The caller hands in the content and the file name; reading the path and confining it to the workspace stays the caller's
+act, the one `ProjectUnitLoader` performs.
+
+* The root is checked to be a JSON object before any field access.
+* The file is accepted at the current `format_version` (`1`) only; an older version is `format_outdated`, a newer one
+  `format_newer`, both naming the file and both versions.
+* The document is walked against `EffectiveConfigKeys` and its domains. An undeclared key is `unknown_config_key` with
+  the file and JSON pointer; a value outside its domain is reported at its pointer. An absent file is no deviation: no
+  value and no finding.
+* A team file's finding carries `refuse_lifecycle`; the operator file's read is reported with status `INVALID` and
+  `degrade`, and its values are never folded into the defaults. The schema is the reader's contract and is compared by
+  the tests; no schema is loaded at run time.
+
+== The Resolver
+
+`EffectiveConfigurationResolver.resolve` resolves every key over its chain: a team key over team file, derived value,
+machine value and compiled default; an operator key over `local-config.json`, the machine's value and the compiled
+default; a plan's own value above both. The levels are inputs — the readers' results, the derived values by effective
+key, the machine's raw members and the plan's own values — so the resolver reads no store (ADR core-config/013).
+`project.merge_method` takes its derived value from the `merge_methods_allowed` fact: one allowed method is that method,
+several are `squash`, none is absent.
+
+Every `EffectiveEntry` carries its `source` (`default`, `derived`, `machine`, `team`, `project`, `plan`), the file of a
+machine, team or project value, the fact state of a derived value, and the origin it overrides. A key with no level set
+and no compiled default is absent, never `null` or empty. A recorded value equal to its compiled default raises the
+advisory `redundant_config_key`, except `project.review.required_bots`, whose presence is itself the answer.
+
+== `config_hash` and the Read Model
+
+`ConfigHash.compute` is the SHA-256 over the canonical serialization of the effective configuration: every effective
+value with its source, the digests of the process units the project loads, the derived facts the values rest on (value
+and `input_digest`), the team files and the operator file, and `CompiledDefaults.digest()`. It is never computed over raw
+file bytes alone; canonical ordering keeps a reordered map or file input stable. `EffectiveConfiguration` is the read
+model of `pm://project/config`: `configHash`, `entries[]`, `units[]` and `findings[]` with file and pointer or line. The
+resource, the local-API routes and the wiring of the hash into the phase handshake are owed outside this repository.
 
 == The Registry of the Runtime's Metrics
 
