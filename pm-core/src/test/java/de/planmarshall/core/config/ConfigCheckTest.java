@@ -74,7 +74,7 @@ class ConfigCheckTest {
 
     @Test
     @DisplayName("Should treat a missing config directory as two absent files")
-    void shouldTreatAMissingConfigDirectoryAsAbsent() throws IOException {
+    void shouldTreatAMissingConfigDirectoryAsAbsent() throws Exception {
         Files.createDirectories(root.resolve(".marshall"));
         var verified = new boolean[1];
 
@@ -90,7 +90,7 @@ class ConfigCheckTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("Should refuse a configuration file that leaves the checkout")
-    void shouldRefuseAFileThatLeavesTheCheckout(@TempDir Path outside) throws IOException {
+    void shouldRefuseAFileThatLeavesTheCheckout(@TempDir Path outside) throws Exception {
         // the wire shape of a minimal valid team file, the contract a symlink must not bypass
         Files.writeString(outside.resolve("project.json"), "{\"format_version\":1}", StandardCharsets.UTF_8);
         Files.createDirectories(root.resolve(".marshall/config"));
