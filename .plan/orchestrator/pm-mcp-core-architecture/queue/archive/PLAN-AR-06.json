@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-06",
+  "slug": "architecture-resolvers",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-06-architecture-resolvers",
+  "pr": "955",
+  "landing": "landings/PLAN-AR-06.md",
+  "seq": 6
+}
