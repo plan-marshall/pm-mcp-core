@@ -103,15 +103,6 @@ class DerivationMergeTest {
         return call;
     }
 
-    private static ResolverCall returningCall(String resolverId, ResolverExecutionResult result)
-            throws ResolverException {
-        ResolverCall call = createMock(ResolverCall.class);
-        expect(call.resolverId()).andStubReturn(resolverId);
-        expect(call.deriveEdges(CONTEXT)).andReturn(result);
-        replay(call);
-        return call;
-    }
-
     /** @return a canonical rendering of the result, the serialisation two runs are compared by */
     private static String render(DerivationMergeResult result) {
         var lines = new ArrayList<String>();
@@ -497,7 +488,7 @@ class DerivationMergeTest {
             var returned = ResolverExecutionResult.ran(returnedId,
                     List.of(new RawEdge(word(), word(), null)));
 
-            var result = DerivationMerge.invoke(returningCall(calledId, returned), CONTEXT);
+            var result = DerivationMerge.invoke(call(calledId, returned), CONTEXT);
 
             assertAll("The result of another resolver id",
                     () -> assertEquals(ResolverStatus.ERROR, result.status(), "The mismatch is an ERROR"),

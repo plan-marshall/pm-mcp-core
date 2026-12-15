@@ -13,10 +13,13 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonNumber;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -124,34 +127,49 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             if (!(output instanceof JsonObject(var members))) {
                 return refused("the output is not a JSON object");
             }
-            for (var member : members.keySet()) {
-                if (!OUTPUT_MEMBERS.contains(member)) {
-                    return refused("the output declares the undeclared member '" + member + "'");
-                }
+            return validateObject(members);
+        }
+
+        private static Validation validateObject(Map<String, JsonValue> members) {
+            var headerFailure = headerFailure(members);
+            if (headerFailure != null) {
+                return refused(headerFailure);
+            }
+            return validateFacts(((JsonObject) members.get("facts")).members());
+        }
+
+        private static String headerFailure(Map<String, JsonValue> members) {
+            var undeclared = unknownMember(members.keySet(), OUTPUT_MEMBERS);
+            if (undeclared != null) {
+                return "the output declares the undeclared member '" + undeclared + "'";
             }
             if (!(members.get("format_version") instanceof JsonNumber(var version, boolean integral))
                     || !integral || version.compareTo(BigDecimal.ONE) != 0) {
-                return refused("the output does not carry format_version 1");
+                return "the output does not carry format_version 1";
             }
             if (!(members.get("status") instanceof JsonString(var status))) {
-                return refused("the output carries no readable status");
+                return "the output carries no readable status";
             }
             if (!"succeeded".equals(status)) {
-                return refused("the script status is " + status);
+                return "the script status is " + status;
             }
             if (!(members.get("summary") instanceof JsonString(var summary))
                     || summary.isBlank() || summary.length() > 160) {
-                return refused("the output carries no valid summary");
+                return "the output carries no valid summary";
             }
             if (!(members.get("findings") instanceof JsonList(var findings))) {
-                return refused("the output carries no findings list");
+                return "the output carries no findings list";
             }
             if (!findings.isEmpty()) {
-                return refused("the output carries findings although an edge resolver leaves them empty");
+                return "the output carries findings although an edge resolver leaves them empty";
             }
-            if (!(members.get("facts") instanceof JsonObject(var facts))) {
-                return refused("the output carries no facts object");
+            if (!(members.get("facts") instanceof JsonObject)) {
+                return "the output carries no facts object";
             }
+            return null;
+        }
+
+        private static Validation validateFacts(Map<String, JsonValue> facts) {
             if (!facts.keySet().equals(Set.of("edges"))) {
                 return refused("the facts object must carry only the edges key");
             }
@@ -160,34 +178,50 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             }
             var edges = new ArrayList<RawEdge>();
             for (var declaration : declarations) {
-                if (!(declaration instanceof JsonObject(var edgeMembers))) {
-                    return refused("an edge entry is not a JSON object");
+                var failure = addEdge(edges, declaration);
+                if (failure != null) {
+                    return refused(failure);
                 }
-                for (var member : edgeMembers.keySet()) {
-                    if (!EDGE_MEMBERS.contains(member)) {
-                        return refused("an edge entry declares the undeclared member '" + member + "'");
-                    }
-                }
-                var from = edgeMembers.get("from");
-                var to = edgeMembers.get("to");
-                if (!(from instanceof JsonString(var fromValue)) || fromValue.isBlank()
-                        || !(to instanceof JsonString(var toValue)) || toValue.isBlank()) {
-                    return refused("an edge entry carries no from and to module names");
-                }
-                var detail = edgeMembers.get("detail");
-                String detailValue = null;
-                if (detail != null) {
-                    if (!(detail instanceof JsonString(var text))) {
-                        return refused("an edge entry carries a non-string detail");
-                    }
-                    if (text.length() > MAX_DETAIL_LENGTH) {
-                        return refused("an edge entry detail exceeds " + MAX_DETAIL_LENGTH + " characters");
-                    }
-                    detailValue = text;
-                }
-                edges.add(new RawEdge(fromValue, toValue, detailValue));
             }
             return valid(edges);
+        }
+
+        private static String addEdge(List<RawEdge> edges, JsonValue declaration) {
+            if (!(declaration instanceof JsonObject(var edgeMembers))) {
+                return "an edge entry is not a JSON object";
+            }
+            var undeclared = unknownMember(edgeMembers.keySet(), EDGE_MEMBERS);
+            if (undeclared != null) {
+                return "an edge entry declares the undeclared member '" + undeclared + "'";
+            }
+            var from = edgeMembers.get("from");
+            var to = edgeMembers.get("to");
+            if (!(from instanceof JsonString(var fromValue)) || fromValue.isBlank()
+                    || !(to instanceof JsonString(var toValue)) || toValue.isBlank()) {
+                return "an edge entry carries no from and to module names";
+            }
+            var detail = edgeMembers.get("detail");
+            if (detail == null) {
+                edges.add(new RawEdge(fromValue, toValue, null));
+                return null;
+            }
+            if (!(detail instanceof JsonString(var text))) {
+                return "an edge entry carries a non-string detail";
+            }
+            if (text.length() > MAX_DETAIL_LENGTH) {
+                return "an edge entry detail exceeds " + MAX_DETAIL_LENGTH + " characters";
+            }
+            edges.add(new RawEdge(fromValue, toValue, text));
+            return null;
+        }
+
+        private static @Nullable String unknownMember(Set<String> members, Set<String> allowed) {
+            for (var member : members) {
+                if (!allowed.contains(member)) {
+                    return member;
+                }
+            }
+            return null;
         }
     }
 }

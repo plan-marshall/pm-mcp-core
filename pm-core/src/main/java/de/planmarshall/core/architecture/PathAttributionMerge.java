@@ -309,7 +309,7 @@ public final class PathAttributionMerge {
      * @param statusById   the status per attributor id, accumulated
      * @param notesById    the notes per attributor id, accumulated
      */
-    @SuppressWarnings("java:S112") // the specification names this last-resort RuntimeException handler (rule 3)
+    @SuppressWarnings({"java:S112", "java:S2583"}) // the specification names the RuntimeException handler and the null return check (rule 3)
     private static void register(AttributorCall attributor, Set<String> knownModules,
             Map<ClaimKey, TreeSet<String>> producers, Map<String, AttributorStatus> statusById,
             Map<String, List<String>> notesById) {

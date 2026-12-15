@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The shared cross-reference scan of the {@code markdown} and {@code documentation} Axis-C resolvers: it reads the
@@ -47,11 +48,14 @@ final class CrossRefDocuments {
     private static final Set<String> EXTERNAL_SCHEMES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//");
     private static final String MARKETPLACE_PREFIX = "marketplace/bundles/";
+    private static final String DROPPED_REFERENCE = ": dropped cross-reference ";
+    private static final String TARGET_ESCAPES = "target escapes the repository root";
+    private static final String TARGET_MISSING = "target file does not exist";
     private static final Pattern INLINE_CODE = Pattern.compile("(`+)[^`\\n]*?\\1");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[[^\\]]*\\]\\(([^)\\s]+)\\)");
     private static final Pattern ANGLE_REFERENCE = Pattern.compile("<<([^,>]+?)(?:,[^>]*)?>>");
     private static final Pattern MACRO_REFERENCE = Pattern.compile("(xref|link|include)::?([^\\[\\s]+)\\[[^\\]]*\\]");
-    private static final Pattern HEADING = Pattern.compile("^\\s*(={1,6}|#{1,6})\\s+(.+?)\\s*$");
+    private static final Pattern HEADING = Pattern.compile("^\\s*+(?:={1,6}|#{1,6}+)\\s++(\\S.*)$");
     private static final Pattern CLOSING_HASHES = Pattern.compile("\\s+#+\\s*$");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\],]+)");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]]+)\\]");
@@ -64,9 +68,9 @@ final class CrossRefDocuments {
     private static final Pattern NON_WORD = Pattern.compile("(?U)[^\\w\\s-]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
     private static final Pattern HYPHEN_RUN = Pattern.compile("[\\s-]+");
-    private static final Pattern EDGE_HYPHENS = Pattern.compile("^-+|-+$");
+    private static final Pattern EDGE_HYPHENS = Pattern.compile("(?:^-+)|(?:-+$)");
     private static final Pattern NON_ALNUM_RUN = Pattern.compile("[^a-z0-9]+");
-    private static final Pattern EDGE_UNDERSCORES = Pattern.compile("^_+|_+$");
+    private static final Pattern EDGE_UNDERSCORES = Pattern.compile("(?:^_+)|(?:_+$)");
 
     /**
      * One document of the resolver corpus.
@@ -167,11 +171,9 @@ final class CrossRefDocuments {
      * @param staticEdges  the edges of the module component references
      * @param staticNotes  the notes of the module component references
      * @return the resolver result
-     * @throws ResolverException if a document cannot be read
      */
     static ResolverExecutionResult resolve(String resolverId, Path root, List<DiscoveredModuleFacts> modules,
-            List<Document> documents, List<RawEdge> staticEdges, List<String> staticNotes)
-            throws ResolverException {
+            List<Document> documents, List<RawEdge> staticEdges, List<String> staticNotes) {
         var absoluteRoot = canonicalRoot(root);
         var edgeDetails = new TreeMap<EdgeKey, TreeSet<String>>();
         var notes = new ArrayList<String>(staticNotes);
@@ -206,40 +208,39 @@ final class CrossRefDocuments {
                 : document.path().getParent().resolve(reference.target()).normalize();
         var locator = reference.sourceFile() + ":" + reference.line();
         if (!targetFile.startsWith(root)) {
-            notes.add(locator + ": dropped cross-reference " + reference.token()
-                    + " (target escapes the repository root)");
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_ESCAPES + ")");
             return;
         }
         var confinedTarget = confined(root, targetFile);
         if (confinedTarget.isEmpty()) {
-            var reason = Files.exists(targetFile) ? "target escapes the repository root"
-                    : "target file does not exist";
-            notes.add(locator + ": dropped cross-reference " + reference.token() + " (" + reason + ")");
+            var reason = Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING;
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + reason + ")");
             return;
         }
         var target = confinedTarget.get();
         if (!Files.isRegularFile(target)) {
-            notes.add(locator + ": dropped cross-reference " + reference.token() + " (target file does not exist)");
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_MISSING + ")");
             return;
         }
         if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
                 && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
-            notes.add(locator + ": dropped cross-reference " + reference.token() + " (anchor does not resolve)");
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
             return;
         }
         var targetModule = moduleOf(modules, repositoryPath(root, target));
         if (targetModule.isEmpty()) {
-            notes.add(locator + ": dropped cross-reference " + reference.token() + " (no module owns the target)");
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (no module owns the target)");
             return;
         }
         if (targetModule.get().equals(document.moduleId())) {
-            notes.add(locator + ": dropped cross-reference " + reference.token() + " (self-reference)");
+            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (self-reference)");
             return;
         }
         addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
     }
 
-    private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to, String detail) {
+    private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to,
+            @Nullable String detail) {
         var details = edges.computeIfAbsent(new EdgeKey(from, to), ignored -> new TreeSet<>());
         if (detail != null && !detail.isBlank()) {
             details.add(detail);
@@ -297,48 +298,43 @@ final class CrossRefDocuments {
         var lines = text.split("\\R", -1);
         for (int index = 0; index < lines.length; index++) {
             var rawLine = lines[index];
-            var stripped = rawLine.strip();
-            if (stripped.startsWith("----") || stripped.startsWith("....") || stripped.startsWith("```")) {
+            if (isFence(rawLine.strip())) {
                 inCodeBlock = !inCodeBlock;
-                continue;
-            }
-            if (inCodeBlock) {
-                continue;
-            }
-            var line = INLINE_CODE.matcher(rawLine).replaceAll("");
-            var lineNumber = index + 1;
-            for (Matcher match = ANGLE_REFERENCE.matcher(line); match.find(); ) {
-                var token = match.group(1).strip();
-                addReference(references, seen, sourceFile, lineNumber, token,
-                        !hasSuffix(token) && !token.contains("/"));
-            }
-            for (Matcher match = MACRO_REFERENCE.matcher(line); match.find(); ) {
-                var token = match.group(2).strip();
-                if (isExternal(token)) {
-                    continue;
-                }
-                var target = token;
-                var anchor = "";
-                var hash = token.indexOf('#');
-                if (hash >= 0) {
-                    target = token.substring(0, hash).strip();
-                    anchor = token.substring(hash + 1).strip();
-                }
-                if ("xref".equals(match.group(1)) && !target.isEmpty() && anchor.isEmpty()
-                        && !hasSuffix(target) && !target.contains("/")) {
-                    addReference(references, seen, sourceFile, lineNumber, token, true);
-                } else {
-                    addReference(references, seen, sourceFile, lineNumber, token, false);
-                }
-            }
-            for (Matcher match = MARKDOWN_LINK.matcher(line); match.find(); ) {
-                var token = match.group(1).strip();
-                if (!isExternal(token)) {
-                    addReference(references, seen, sourceFile, lineNumber, token, false);
-                }
+            } else if (!inCodeBlock) {
+                extractLine(INLINE_CODE.matcher(rawLine).replaceAll(""), index + 1, sourceFile, references, seen);
             }
         }
         return List.copyOf(references);
+    }
+
+    private static boolean isFence(String stripped) {
+        return stripped.startsWith("----") || stripped.startsWith("....") || stripped.startsWith("```");
+    }
+
+    private static void extractLine(String line, int lineNumber, String sourceFile, List<Reference> references,
+            Set<String> seen) {
+        for (Matcher match = ANGLE_REFERENCE.matcher(line); match.find(); ) {
+            var token = match.group(1).strip();
+            addReference(references, seen, sourceFile, lineNumber, token,
+                    !hasSuffix(token) && !token.contains("/"));
+        }
+        for (Matcher match = MACRO_REFERENCE.matcher(line); match.find(); ) {
+            var token = match.group(2).strip();
+            if (!isExternal(token)) {
+                addReference(references, seen, sourceFile, lineNumber, token,
+                        "xref".equals(match.group(1)) && isAnchorOnlyXref(token));
+            }
+        }
+        for (Matcher match = MARKDOWN_LINK.matcher(line); match.find(); ) {
+            var token = match.group(1).strip();
+            if (!isExternal(token)) {
+                addReference(references, seen, sourceFile, lineNumber, token, false);
+            }
+        }
+    }
+
+    private static boolean isAnchorOnlyXref(String token) {
+        return !token.isEmpty() && token.indexOf('#') < 0 && !hasSuffix(token) && !token.contains("/");
     }
 
     private static void addReference(List<Reference> references, Set<String> seen, String sourceFile, int line,
@@ -447,7 +443,7 @@ final class CrossRefDocuments {
             addAll(anchors, EXPLICIT_HTML.matcher(line));
             var heading = HEADING.matcher(line);
             if (heading.matches()) {
-                var title = CLOSING_HASHES.matcher(heading.group(2)).replaceFirst("").strip();
+                var title = CLOSING_HASHES.matcher(heading.group(1)).replaceFirst("").strip();
                 anchors.addAll(headingForms(title));
             }
         }

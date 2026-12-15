@@ -187,7 +187,7 @@ public final class DerivationMerge {
      * @param context the workspace the resolver reads
      * @return the resolver's own result, or the error result that stands for its failure
      */
-    @SuppressWarnings("java:S112") // the specification names this last-resort RuntimeException handler (rule 5)
+    @SuppressWarnings({"java:S112", "java:S2583"}) // the specification names the RuntimeException handler and the null return check (rule 5)
     public static ResolverExecutionResult invoke(ResolverCall call, WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(call, "call");
         Objects.requireNonNull(context, "context");

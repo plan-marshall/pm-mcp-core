@@ -12,7 +12,9 @@ package de.planmarshall.core.domain;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The two joins shared by the four build-system resolvers: the discovery-job join of {@code maven} and {@code gradle},
@@ -33,7 +35,7 @@ final class BuildSystemEdgeResolvers {
      */
     static ResolverExecutionResult deriveFromJobOutput(WorkspaceDiscoveryContext context, String resolverId,
             String buildSystem, Function<DiscoveredModuleFacts, String> coordinateOf,
-            Function<String, String> dependencyKey) {
+            UnaryOperator<String> dependencyKey) {
         var modules = context.modules().stream().filter(module -> module.hasBuildSystem(buildSystem)).toList();
         if (modules.isEmpty()) {
             return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
@@ -87,7 +89,7 @@ final class BuildSystemEdgeResolvers {
      * @return the resolver result
      */
     static ResolverExecutionResult deriveFromDeclaredNames(WorkspaceDiscoveryContext context, String resolverId,
-            String buildSystem, Function<String, String> normalize, Function<String, String> dependencyNameOf) {
+            String buildSystem, UnaryOperator<String> normalize, UnaryOperator<String> dependencyNameOf) {
         var modules = context.modules().stream().filter(module -> module.hasBuildSystem(buildSystem)).toList();
         if (modules.isEmpty()) {
             return ResolverSupport.notRun(resolverId, NonRunReason.ABSENT,
@@ -120,7 +122,7 @@ final class BuildSystemEdgeResolvers {
      * @param dependency a Maven dependency coordinate as the job output states it
      * @return its {@code groupId:artifactId} key, or {@code null} when it carries fewer than two parts
      */
-    static String mavenDependencyKey(String dependency) {
+    static @Nullable String mavenDependencyKey(String dependency) {
         var parts = dependency.split(":", -1);
         if (parts.length < 2 || parts[0].isBlank() || parts[1].isBlank()) {
             return null;
@@ -147,7 +149,7 @@ final class BuildSystemEdgeResolvers {
      * @param dependency a Gradle project reference from the job output
      * @return its normalized project path, or {@code null} when blank
      */
-    static String gradleDependencyKey(String dependency) {
+    static @Nullable String gradleDependencyKey(String dependency) {
         var trimmed = dependency.strip();
         if (trimmed.isEmpty()) {
             return null;
@@ -159,7 +161,7 @@ final class BuildSystemEdgeResolvers {
      * @param dependency an npm declared dependency as {@code name@range} or a bare name
      * @return the package name the dependency states, or {@code null}
      */
-    static String npmDependencyName(String dependency) {
+    static @Nullable String npmDependencyName(String dependency) {
         var trimmed = dependency.strip();
         if (trimmed.isEmpty()) {
             return null;
@@ -173,7 +175,7 @@ final class BuildSystemEdgeResolvers {
      * @param dependency a PEP 508 declared dependency
      * @return the distribution name it starts with, or {@code null}
      */
-    static String pyprojectDependencyName(String dependency) {
+    static @Nullable String pyprojectDependencyName(String dependency) {
         var trimmed = dependency.strip();
         var end = 0;
         while (end < trimmed.length()) {
