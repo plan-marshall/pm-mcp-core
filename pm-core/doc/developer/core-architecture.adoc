@@ -13,6 +13,7 @@ Extensions § Provenance-Preserving Merge Algorithms], link:../../../doc/specifi
 Extensions § Four-Axis Domain Architecture] (*Machine-local resolver enablement*)
 |Decisions |link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001],
 link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
+link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
@@ -51,8 +52,76 @@ whole `local-config.json` belongs to the project setup, while the enablement is 
   member or entry at fault, and is never read as a setting: the section must be an object, a property name must match the
   schema's pattern, an entry must carry exactly the boolean `enabled` member.
 * The reading is what the dispatch applies to the `NOT_DISPATCHED`/`DISABLED` fold of an Axis-C report: a resolver the
-  binding disables is still discovered and reported, never pruned. The dispatch that constructs those reports is
-  PLAN-AR-06's and is not wired to this binding here.
+  binding disables is still discovered and reported, never pruned. The dispatch that constructs those reports is owed to
+  `plan-marshall-mcp` and is not wired to this binding here.
+
+== The Axis-C Resolvers
+
+The eight Axis-C resolvers live in `de.planmarshall.core.domain`, implement the sealed `EdgeDerivationAxis`, and derive
+directed module dependency edges as pure functions over `WorkspaceDiscoveryContext` (Domain Extensions § Sealed Java
+Interfaces for Axes A–D; § Edge Derivation Merge). A resolver is invoked by its `resolverId`, never by a file pattern,
+and the merge decides admissibility: a non-`RAN` result carries zero edges, and a candidate naming an unknown module is
+dropped with a `merge: ` note.
+
+`WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the
+per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded
+outputs of the enrolled `edge_resolver` project-script jobs (`edgeResolverJobs`, each an `EdgeResolverJobOutput` with the
+script id and the parsed `JsonValue` output, or no output for a job that failed); the body is recorded in the
+specification and ADR core-architecture/003. The two-argument constructor of the PLAN-AR-01 shape stays for a context
+without job facts or script outputs. A job-fact key is the stored `<build system>.<template>` (for example
+`maven.modules`) or the bare template name (`modules`); `discoveryOutput(moduleId, buildSystem)` accepts both.
+
+[cols="1,2,3"]
+|===
+|Resolver id |Class |Input and behaviour
+
+|`maven`
+|`MavenEdgeResolver`
+|Joins each module's parsed `maven.modules` `DiscoveryJobOutput.moduleDependencies()` against the discovered modules'
+Maven `groupId:artifactId` coordinates. An absent entry is `NOT_RUN`/`ABSENT`; a non-ran outcome maps
+`failed_to_start` and `refused` to `FAILED_TO_START` and `timeout` to `TIMEOUT`; an ambiguous coordinate yields no edge and
+a collision note.
+
+|`gradle`
+|`GradleEdgeResolver`
+|The same join over `gradle.modules`, matching Gradle project paths normalized from the module's Gradle coordinate.
+
+|`npm`
+|`NpmEdgeResolver`
+|Joins the modules' declared npm dependencies against their published package names, case-folded and scoped to `npm`
+modules. An unnamed package publishes nothing; an external dependency is no edge and no note.
+
+|`pyproject`
+|`PyprojectEdgeResolver`
+|Joins the declared Python dependencies against the modules' distribution names in PEP 503 normal form, scoped to
+`pyproject` modules; Python imports are no edge.
+
+|`markdown`
+|`MarkdownCrossRefResolver`
+|Reads the workspace's markdown documents and the plugin bundles' `componentRefs`; resolves relative targets and anchors
+through both the exact GitHub slug form (hyphens never collapsed, so a spaced em dash becomes `--`) and the collapsed
+form; a dropped reference's note names the source file, locator and target.
+
+|`documentation`
+|`DocumentationCrossRefResolver`
+|Reads the documentation modules' `.adoc` and `.md` documents and their `componentRefs` with the same resolution; its
+overlap with `markdown` on `.md` makes a shared edge carry both ids in `DerivationMerge`.
+
+|`lsp`
+|`LspSymbolEdgeResolver`
+|Answers `NOT_RUN`/`ABSENT` with its explicit reason until the language-server milestone, never an empty list.
+
+|`project-script`
+|`ProjectScriptEdgeResolver`
+|Folds the recorded outputs of the enrolled `edge_resolver` project scripts (`facts.edges` of `{from, to, detail}`,
+detail at most 200 characters). No script is `NOT_RUN`/`ABSENT`; a failed or contract-violating script is `ERROR` with
+zero edges from that script (a healthy script beside it keeps its edges and the failure is a note); a succeeded script
+with empty `facts.edges` is `RAN` with zero edges. The resolver starts no job.
+|===
+
+The dispatch that composes the context and applies `ResolverEnablement`, the job start of the `edge_resolver` scripts
+and the registration of the resolvers are owed to `plan-marshall/plan-marshall-mcp`; no resolver parses a build file or
+starts a subprocess.
 
 == The Edge Derivation Merge (`DerivationMerge`)
 
@@ -138,6 +207,10 @@ of `core.discovery`.
 
 == Specification Tracing
 
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+  Extensions § Sealed Java Interfaces for Axes A–D], the sealed Axis-C interface and its eight resolvers
+* link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
+  Extensions § Four-Axis Domain Architecture], the resolver ids and the project-script resolver
 * link:../../../doc/specification/domain-extensions/04-setup-state-machine.adoc#setup-enrichment[Domain Extensions § Setup
   Enrichment]
 * link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#token-usage[Harness Profiles § Tokens, Not
@@ -170,13 +243,25 @@ identical claims with their producer union, the differently scoped prefixes, the
 the duplicate attributor id, the zero-attributor table, the segment-boundary longest-prefix lookup and the byte-identical
 serialisation of two runs.
 
+`BuildSystemEdgeResolversTest` states the resolver ids, the ported Maven, Gradle, npm and pyproject fixture edges, the
+ambiguous-coordinate and ambiguous-name notes, the absent and non-ran discovery-output reasons, the shared edge through
+`DerivationMerge`, and the import-and-string fixture that yields no edge from any of the four. `CrossRefResolversTest`
+states both slug forms of a spaced em dash heading, the dropped-reference note with source file, locator and target, the
+shared edge through `DerivationMerge`, the unknown-module drop by the merge, the plugin-bundle component references and
+the two resolvers without their corpus. `LspAndProjectScriptResolversTest` states the `lsp` `NOT_RUN` reason, the
+project-script statuses (absent, failed, contract violation, empty edges, healthy beside a failing script) and the sealed
+interface's eight permitted classes. `GradleDiscoveryOutputParserTest` pins the recorded described-root fixture.
+
 == Decisions
 
 * link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001]: the
   enrichment cost is a compiled token estimate per module, rendered in tokens and never in money.
 * link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]: both
   merges report every drop and fold a failing producer into an ERROR report, never abort; a path collision has no winner;
-  the merges take the unsealed `ResolverCall`/`AttributorCall`, and the Axis-C `permits` clause comes with PLAN-AR-06 (ADR
-  core-domain/004).
+  the merges take the unsealed `ResolverCall`/`AttributorCall`.
+* link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]: the
+  Axis-C resolvers are pure functions over the widened `WorkspaceDiscoveryContext`; they read the discovery job output,
+  the descriptors' declared dependencies, the materialized component references and the recorded project-script outputs,
+  never parse a build file and never start a job.
 * link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]:
   `RoutePrecedenceRule` is the one longest-then-alphabetical route rule, and the derived verification is a returned value.

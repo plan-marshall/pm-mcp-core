@@ -22,13 +22,15 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the recipes and extension points (link:recipe-workflows.adoc[`recipe-workflows`]); the configuration split; the setup state machine and the architecture enrichment (link:project-onboarding-unit.adoc[`project-onboarding-unit`]); the change map (link:change-map.adoc[`change-map`]); the build output parsers (link:build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]).
 
-Task 2 is built: the Axis C and D contracts and the two provenance-preserving merges (PM-EXT-1, PM-EXT-2). Task 3 is built
+Task 2 is built: the Axis C and D contracts, the eight Axis-C resolvers over the widened `WorkspaceDiscoveryContext`
+(PLAN-AR-06) and the two provenance-preserving merges (PM-EXT-1, PM-EXT-2). Task 3 is built
 in this repository: the module-set rule, the confined crawl and the `module_discovery` fact write (PLAN-AR-12), and the
 compiled job templates, their cache key, the parse of both job outputs and the write of a job's facts into the fact
 (PLAN-AR-13). Task 4 is built in this repository: the fail-closed read of the build map, the cross-domain route precedence
 over the one `RoutePrecedenceRule`, the owning-module lookup and `derive-verification` (PLAN-AR-02). Of task 1, this
-repository builds the machine-local resolver enablement binding (PLAN-AR-02); the dispatch and the eight resolvers are
-PLAN-AR-06's. Task 7 is built: the domain detector `domain-detect` with the `domains.json` overrides, the match
+repository builds the machine-local resolver enablement binding (PLAN-AR-02) and the eight Axis-C resolvers
+(PLAN-AR-06); the dispatch that composes the workspace context and registers the resolvers is owed outside (R24) to
+`plan-marshall/plan-marshall-mcp`. Task 7 is built: the domain detector `domain-detect` with the `domains.json` overrides, the match
 provenance, the widen-only union and the one narrowing (PLAN-AR-07). The remainder of task 3 is owed outside (R24) to
 `plan-marshall/plan-marshall-mcp`: the registration of the two discovery jobs, their lazy start under the job runtime
 with a `build` job's confinement, and the call of the write path with the job's recorded output. The seeding, write-once

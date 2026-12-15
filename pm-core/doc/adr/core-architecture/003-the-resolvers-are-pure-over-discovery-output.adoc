@@ -1,0 +1,88 @@
+= ADR core-architecture/003: The Resolvers Are Pure over Discovery Output
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+Domain Extensions § Four-Axis Domain Architecture permits eight Axis-C resolvers and fixes their ids; § Edge Derivation
+Merge requires that a resolver report its non-run reason and never pose as a clean scan, and § Server-Owned Module
+Discovery states that what a build tool computes is read from its discovery job output, never parsed from the build
+files. PLAN-AR-01 built `WorkspaceDiscoveryContext(repositoryRoot, modules)` and the unsealed `EdgeDerivationAxis`;
+PLAN-AR-13 built the parsed `DiscoveryJobOutput` and the `job_facts` of a module; PLAN-AR-12 carried the module's
+coordinate, parent and `componentRefs` into `DiscoveredModuleFacts`. The resolvers need more than the root and the
+module facts: the parsed discovery job output and the recorded outputs of the enrolled `edge_resolver` project scripts.
+
+== Decision
+
+`WorkspaceDiscoveryContext` is widened to `(repositoryRoot, modules, jobFacts, edgeResolverJobs)`. `jobFacts` maps a
+module id to its per-module discovery job facts, keyed by the recorded `<build system>.<template>` (for example
+`maven.modules`) or the bare template name (`modules`); `edgeResolverJobs` carries the recorded outputs of the enrolled
+`edge_resolver` project scripts, each an `EdgeResolverJobOutput(scriptId, output)` whose `output` is the parsed
+`JsonValue` document or `null` when the job produced none. The two-argument constructor of PLAN-AR-01 stays for a
+context without job facts or script outputs.
+
+The eight resolvers are the permitted classes of the sealed `EdgeDerivationAxis`: `MavenEdgeResolver`,
+`GradleEdgeResolver`, `NpmEdgeResolver`, `PyprojectEdgeResolver`, `MarkdownCrossRefResolver`,
+`DocumentationCrossRefResolver`, `LspSymbolEdgeResolver` and `ProjectScriptEdgeResolver`. Each is a pure function over
+the context and is invoked by its resolver id, never by a file pattern:
+
+* `maven` and `gradle` read the parsed `DiscoveryJobOutput` of the module's `maven.modules` or `gradle.modules` job and
+  join its `moduleDependencies` against the discovered modules' coordinates; they never parse a build file. An absent
+  entry is `NOT_RUN`/`ABSENT`; `failed_to_start` and `refused` map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an
+  ambiguous coordinate yields no edge and a note.
+* `npm` and `pyproject` join the descriptors' `declaredDependencies` against the modules' published names, scoped to
+  their build system; an import or a string that looks like a dependency yields no edge.
+* `markdown` and `documentation` read the materialized `componentRefs` and their document corpora under the repository
+  root, resolve relative targets and anchors through both the exact GitHub slug form and the collapsed form, and report
+  every dropped reference with its source file, locator and target; a reference to a module outside the discovered set is
+  emitted for `DerivationMerge` to drop with a `merge: ` note.
+* `lsp` answers `NOT_RUN`/`ABSENT` with an explicit reason until the language-server milestone.
+* `project-script` folds the recorded `edge_resolver` outputs (`facts.edges` of `{from, to, detail}`, detail at most 200
+  characters, empty `findings`, no other facts key); it starts no job. A failed or contract-violating script is reported
+  as an error with zero edges from that script while a healthy script beside it keeps its edges; an empty `facts.edges`
+  is a clean scan; a project without a script is `NOT_RUN`/`ABSENT`.
+
+The dispatch that composes the context, applies the machine-local `ResolverEnablement` binding, starts the
+`edge_resolver` scripts and registers the resolvers is owed to `plan-marshall/plan-marshall-mcp`.
+
+== Alternatives Considered
+
+* *Let each resolver parse its build files*: not taken. The specification states that what a build tool computes is
+  read from its discovery job output, never from a parse of the build files, and PLAN-AR-13 parses that output once.
+* *Pass the `core.discovery` snapshot to the resolvers*: not taken. `core.discovery` imports `core.domain`, so the
+  reverse import would make a cycle; the context carries the module facts, the parsed job facts and the recorded
+  outputs instead.
+* *Let the project-script resolver start the enrolled scripts through `JobStarter`*: not taken. No class of `pm-core`
+  starts a job; the job runtime in the assembly starts the scripts and records their outputs, and the resolver reads the
+  recorded result.
+* *Keep `EdgeDerivationAxis` unsealed*: not taken. All eight resolvers exist, and the sealed interface makes a ninth
+  implementation outside the permits clause a compile error; the merges stay testable through the unsealed
+  `ResolverCall` (ADR core-domain/004).
+
+== Consequences
+
+* `EdgeDerivationAxis` permits exactly the eight classes, and every resolver carries one of the specification's eight
+  ids.
+* A resolver that the discovery job output leaves without a prerequisite answers `NOT_RUN` with an explicit reason, and
+  an output that violates the edge-resolver contract is an error rather than an empty scan.
+* The context's job facts and recorded outputs are plain values of `core.domain`; the assembly builds them from the
+  module discovery fact and the job records.
+* A new resolver changes the sealed interface's permits clause and the context's body in the same change.
+
+== Source
+
+The pull request of PLAN-AR-06 (`feature/ar-06-architecture-resolvers`), work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`], task 2;
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+Extensions § Sealed Java Interfaces for Axes A–D];
+link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_edge_derivation_merge_derivationmerge[Domain
+Extensions § Edge Derivation Merge];
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain
+Extensions § Server-Owned Module Discovery]; ADR core-domain/004.
