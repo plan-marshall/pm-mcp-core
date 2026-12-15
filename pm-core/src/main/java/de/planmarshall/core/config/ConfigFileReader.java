@@ -1,0 +1,260 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.config;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileRefusal;
+
+/**
+ * The closed reader of one configuration file of Store Schemas 07 (PM-EXT-6, PM-EXT-7).
+ * <p>
+ * The reader walks the document against {@link EffectiveConfigKeys} and its value domains, so an undeclared key is the
+ * finding {@code unknown_config_key} with the file and JSON pointer, and a value outside its domain is reported at its
+ * pointer. The schema is the reader's contract and is compared with it by the tests; no schema is loaded at run time.
+ * <p>
+ * The root is checked to be an object before any field access. The format version is accepted at the binary's current
+ * version only: an older version is {@code format_outdated}, a newer one {@code format_newer}, both naming the file and
+ * both versions. An absent file is no deviation: it yields no value and no finding. An invalid team file refuses the
+ * project's lifecycle ({@link ConfigConsequenceClass#REFUSE_LIFECYCLE}); an invalid operator file is reported with status
+ * {@link Status#INVALID} and never folded into the defaults ({@link ConfigConsequenceClass#DEGRADE}).
+ * <p>
+ * The reader takes the file's content and name from its caller. Reading the path and confining it to the workspace is the
+ * caller's act, the one {@code ProjectUnitLoader} performs.
+ *
+ * @since 0.1
+ */
+public final class ConfigFileReader {
+
+    /** The current format version of every configuration file (R13: it stays 1 before 1.0). */
+    public static final int CURRENT_FORMAT_VERSION = 1;
+
+    private static final Set<String> METADATA_KEYS =
+            Set.of("project.format_version", "workflow.format_version", "local-config.format_version",
+                    "local-config.revision");
+
+    private static final Set<String> NULLABLE_KEYS =
+            Set.of("local-config.integrations.provenance.credential_key");
+
+    private ConfigFileReader() {
+    }
+
+    /** The three configuration files whose nodes are configuration values. */
+    public enum Kind {
+
+        /** The team file {@code project.json}. */
+        PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+
+        /** The team file {@code workflow.json}. */
+        WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+
+        /** The operator file {@code local-config.json}. */
+        LOCAL_CONFIG("local-config", "local-config.json", ConfigConsequenceClass.DEGRADE);
+
+        private final String stem;
+        private final String fileName;
+        private final ConfigConsequenceClass consequenceClass;
+
+        Kind(String stem, String fileName, ConfigConsequenceClass consequenceClass) {
+            this.stem = stem;
+            this.fileName = fileName;
+            this.consequenceClass = consequenceClass;
+        }
+
+        /** @return the effective-key stem of the file */
+        public String stem() {
+            return stem;
+        }
+
+        /** @return the file's name as a finding names it */
+        public String fileName() {
+            return fileName;
+        }
+
+        /** @return what an invalid file of this kind does */
+        public ConfigConsequenceClass consequenceClass() {
+            return consequenceClass;
+        }
+    }
+
+    /** The state of a read. */
+    public enum Status {
+
+        /** The file was read and every value lies in its domain. */
+        VALID,
+
+        /** The file was read and refused; its values are not used. */
+        INVALID,
+
+        /** The file does not exist, which is no deviation. */
+        ABSENT
+    }
+
+    /**
+     * The outcome of one read: the file's values by effective key, every finding, and the state.
+     *
+     * @param kind     the kind of file
+     * @param file     the file's name
+     * @param status   the state of the read
+     * @param values   the values by effective key, empty unless the read is valid
+     * @param findings every finding of the read
+     */
+    @Builder
+    public record Reading(Kind kind, String file, Status status, Map<String, JsonNode> values,
+    List<ConfigFinding> findings) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public Reading {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(status, "status");
+            values = Map.copyOf(new TreeMap<>(values));
+            findings = List.copyOf(findings);
+        }
+
+        /** @return whether the read is valid and its values may be used */
+        public boolean usable() {
+            return status == Status.VALID;
+        }
+    }
+
+    /**
+     * Reads a file's content by its kind.
+     *
+     * @param kind    the kind of file
+     * @param content the content, or {@code null} when the file does not exist
+     * @return the read
+     */
+    public static Reading read(Kind kind, @Nullable String content) {
+        return read(kind, kind.fileName(), content);
+    }
+
+    /**
+     * Reads a file's content by its kind and the name a finding carries.
+     *
+     * @param kind    the kind of file
+     * @param file    the file's name
+     * @param content the content, or {@code null} when the file does not exist
+     * @return the read
+     */
+    public static Reading read(Kind kind, String file, @Nullable String content) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(file, "file");
+        if (content == null) {
+            return Reading.builder().kind(kind).file(file).status(Status.ABSENT).values(Map.of())
+                    .findings(List.of()).build();
+        }
+        JsonNode root;
+        try {
+            root = JsonDocument.parse(content.getBytes(StandardCharsets.UTF_8), file);
+        } catch (ProfileRefusal refusal) {
+            return invalid(kind, file, refusal.pointer(), refusal.detail());
+        }
+        if (!root.isObject()) {
+            return invalid(kind, file, "", "the root is not an object");
+        }
+        var version = root.member("format_version");
+        if (version.isEmpty() || !version.get().isInteger()) {
+            return invalid(kind, file, "/format_version", "'format_version' is missing or not an integer");
+        }
+        var found = version.get().integerValue().orElseThrow();
+        if (found != CURRENT_FORMAT_VERSION) {
+            var code = found < CURRENT_FORMAT_VERSION ? ConfigFinding.Code.FORMAT_OUTDATED
+                    : ConfigFinding.Code.FORMAT_NEWER;
+            var finding = ConfigFinding.builder().file(file).pointer("/format_version").code(code)
+                    .reason("%s: the file declares format_version %d, the current version is %d"
+                            .formatted(code.wireName(), found, CURRENT_FORMAT_VERSION))
+                    .consequenceClass(kind.consequenceClass()).build();
+            return Reading.builder().kind(kind).file(file).status(Status.INVALID).values(Map.of())
+                    .findings(List.of(finding)).build();
+        }
+        var values = new LinkedHashMap<String, JsonNode>();
+        var findings = new ArrayList<ConfigFinding>();
+        walk(kind, file, root, kind.stem(), "", values, findings);
+        return Reading.builder().kind(kind).file(file)
+                .status(findings.isEmpty() ? Status.VALID : Status.INVALID).values(values).findings(findings).build();
+    }
+
+    private static Reading invalid(Kind kind, String file, String pointer, String detail) {
+        var finding = ConfigFinding.builder().file(file).pointer(pointer).code(ConfigFinding.Code.CONFIG_INVALID)
+                .reason("%s: %s".formatted(ConfigFinding.Code.CONFIG_INVALID.wireName(), detail))
+                .consequenceClass(kind.consequenceClass()).build();
+        return Reading.builder().kind(kind).file(file).status(Status.INVALID).values(Map.of())
+                .findings(List.of(finding)).build();
+    }
+
+    private static void walk(Kind kind, String file, JsonNode object, String path, String pointer,
+            Map<String, JsonNode> values, List<ConfigFinding> findings) {
+        for (var member : object.members().entrySet()) {
+            var name = member.getKey();
+            var child = member.getValue();
+            var childPath = path + "." + name;
+            var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
+            if (METADATA_KEYS.contains(childPath)) {
+                continue;
+            }
+            var registered = EffectiveConfigKeys.find(childPath);
+            if (registered.isEmpty()) {
+                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                        .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
+                        .reason("%s: the file declares '%s', which no configuration key of '%s' declares"
+                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()))
+                        .consequenceClass(kind.consequenceClass()).build());
+                continue;
+            }
+            if (!admits(registered.get().domain(), child, childPath)) {
+                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                        .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
+                        .reason("%s: '%s' has the value %s, which lies outside %s"
+                                .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
+                                        registered.get().domain()))
+                        .consequenceClass(kind.consequenceClass()).build());
+                continue;
+            }
+            values.put(childPath, child);
+            if (child.isObject()) {
+                walk(kind, file, child, childPath, childPointer, values, findings);
+            }
+        }
+    }
+
+    static boolean admits(ConfigValueDomain domain, JsonNode value, String key) {
+        if (value.isNull()) {
+            return NULLABLE_KEYS.contains(key);
+        }
+        return switch (domain) {
+            case ConfigValueDomain.Enumeration enumeration -> value.isString()
+                    && enumeration.values().contains(value.text().orElseThrow());
+            case ConfigValueDomain.IntegerRange range -> value.isInteger()
+                    && (range.min() == null || value.integerValue().orElseThrow() >= range.min())
+                    && (range.max() == null || value.integerValue().orElseThrow() <= range.max());
+            case ConfigValueDomain.Bool _ -> value.isBoolean();
+            case ConfigValueDomain.Text _ -> value.isString();
+            case ConfigValueDomain.ListOf list -> value.isArray()
+                    && value.elements().stream().allMatch(element -> admits(list.element(), element, key));
+            case ConfigValueDomain.Object _ -> value.isObject();
+            case ConfigValueDomain.Union union -> union.alternatives().stream()
+                    .anyMatch(alternative -> admits(alternative, value, key));
+        };
+    }
+}
