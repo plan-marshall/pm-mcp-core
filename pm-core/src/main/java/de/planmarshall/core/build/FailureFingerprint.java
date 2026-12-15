@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.queue.SecretRedactor;
+
 /**
  * The failure fingerprint the baseline proof compares by (Job Runtime § Evidence Gathering; Gate Honesty Verification,
  * item 4).
@@ -53,14 +55,36 @@ public class FailureFingerprint {
 
     private static final Pattern WHITESPACE_RUN = Pattern.compile("(?U)\\s+");
 
+    /** Default non-blank message used when bounded redacted diagnostic text has no visible characters. */
+    private static final String BLANK_FALLBACK_MESSAGE = "see build log";
+
     /**
-     * Fingerprints a parsed build diagnostic.
+     * Fingerprints a parsed build diagnostic using the same redacted, newline-collapsed, bounded message preparation
+     * stored by failure gathering.
      *
      * @param diagnostic the diagnostic
      * @return the fingerprint, under the failure envelope's build kind of the diagnostic's category
      */
     public static String of(Diagnostic diagnostic) {
-        return of(BUILD_CLASS, kindOf(diagnostic.category()), diagnostic.file(), diagnostic.message());
+        return of(BUILD_CLASS, kindOf(diagnostic.category()), diagnostic.file(),
+                prepareMessage(diagnostic.message()));
+    }
+
+    /**
+     * Prepares a raw failure message identically for storage in a failure envelope and fingerprint computation:
+     * redacts secrets, collapses CR/LF, cuts at {@value #MESSAGE_BOUND} code points, and substitutes
+     * {@value #BLANK_FALLBACK_MESSAGE} when blank so reloaded envelope fields reproduce the same fingerprint.
+     *
+     * @param raw raw failure message
+     * @return non-blank prepared envelope and fingerprint message
+     */
+    static String prepareMessage(String raw) {
+        Objects.requireNonNull(raw, "raw");
+        String redacted = SecretRedactor.redactText(raw).orElseThrow()
+                .replace('\r', ' ')
+                .replace('\n', ' ');
+        String bounded = bounded(redacted);
+        return bounded.isBlank() ? BLANK_FALLBACK_MESSAGE : bounded;
     }
 
     /**

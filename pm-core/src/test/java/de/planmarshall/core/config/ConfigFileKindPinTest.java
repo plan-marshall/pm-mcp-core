@@ -32,10 +32,21 @@ import org.junit.jupiter.api.Test;
 /**
  * Pins every schema file of {@code pm-core} with its format version and SHA-256 (PM-WATCH-STORE-65): a shape edit under
  * an unchanged version changes the pin, the matched pair is exercised on a fixture, and the population is never empty.
+ * <p>
+ * In-place format-version-1 changes covered by this pin:
+ * <ul>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
+ * place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
 class ConfigFileKindPinTest {
 
+    /**
+     * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
+     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}).
+     */
     private static final String PIN = "7015c53e550d73ff5a0d8db97f96fb451b81597c5e91cda3cbf4453a460aebe3";
 
     private static final int COUNT = 73;

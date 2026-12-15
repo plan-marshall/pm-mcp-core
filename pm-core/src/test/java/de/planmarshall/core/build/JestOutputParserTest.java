@@ -17,8 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link JestOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -200,68 +204,75 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
     }
 
-    @Test
-    @DisplayName("FAIL header of a suite that executed no test is not an examined module")
-    void failHeaderWithoutExecutedTestsIsNotExamined() {
-        var crashedOnly = JestOutputParser.parse("""
-                FAIL src/broken.test.ts
-                  ● Test suite failed to run
+    static Stream<Arguments> failHeaderWithoutExecutedTestsCases() {
+        return Stream.of(
+                Arguments.of("suite crash with no tests", """
+                        FAIL src/broken.test.ts
+                          ● Test suite failed to run
 
-                    Cannot find module './missing'
+                            Cannot find module './missing'
 
-                Test Suites: 1 failed, 1 total
-                Tests:       0 total
-                """);
-        var mixedWithPass = JestOutputParser.parse("""
-                PASS app/ok.test.ts
-                FAIL crashed/bad.test.ts
-                  ● Test suite failed to run
+                        Test Suites: 1 failed, 1 total
+                        Tests:       0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("crashed FAIL suite excluded beside PASS", """
+                        PASS app/ok.test.ts
+                        FAIL crashed/bad.test.ts
+                          ● Test suite failed to run
 
-                    SyntaxError
+                            SyntaxError
 
-                Tests:       2 passed, 2 total
-                """);
-        var standaloneFail = JestOutputParser.parse("FAIL empty/no_tests.test.ts\n");
-
-        assertAll(
-                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, crashedOnly.examinedPopulation(),
-                        "suite crash with no tests is unknown"),
-                () -> assertEquals(List.of("app"),
-                        ((ExaminedPopulation.Measured) mixedWithPass.examinedPopulation()).modules(),
-                        "crashed FAIL suite excluded beside PASS"),
-                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, standaloneFail.examinedPopulation(),
-                        "FAIL header without test run is unknown"));
+                        Tests:       2 passed, 2 total
+                        """, ExaminedPopulation.of(List.of("app"))),
+                Arguments.of("FAIL header without test run", "FAIL empty/no_tests.test.ts\n",
+                        ExaminedPopulation.Unknown.INSTANCE));
     }
 
-    @Test
-    @DisplayName("keeps summary attribution per run, excludes all-skipped summary, and keeps assertion text")
-    void enforcesPerRunSummaryAndExecutedTestCounts() {
-        var priorSummaryConcatenated = JestOutputParser.parse("""
-                PASS other/b.test.js
-                Tests:       1 passed, 1 total
-                FAIL src/a.test.js
-                """);
-        var allSkippedFail = JestOutputParser.parse("""
-                FAIL src/a.test.js
-                Tests:       1 skipped, 1 total
-                """);
-        var assertionContainsEmptyMarker = JestOutputParser.parse("""
-                FAIL src/a.test.js
-                  ● Suite › throws validation message
-                    Expected substring: "Your test suite must contain at least one test"
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failHeaderWithoutExecutedTestsCases")
+    @DisplayName("FAIL header of a suite that executed no test is not an examined module")
+    void failHeaderWithoutExecutedTestsIsNotExamined(String caseName, String logText, ExaminedPopulation expected) {
+        var build = JestOutputParser.parse(logText);
 
-                Tests:       1 failed, 1 total
-                """);
+        assertEquals(expected, build.examinedPopulation(), caseName);
+    }
 
-        assertAll(
-                () -> assertEquals(List.of("other"),
-                        ((ExaminedPopulation.Measured) priorSummaryConcatenated.examinedPopulation()).modules(),
-                        "earlier summary does not certify trailing FAIL without tests"),
-                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, allSkippedFail.examinedPopulation(),
-                        "all-skipped summary carries no executed test evidence"),
-                () -> assertEquals(List.of("src"),
-                        ((ExaminedPopulation.Measured) assertionContainsEmptyMarker.examinedPopulation()).modules(),
-                        "assertion text after ● keeps executed FAIL suite"));
+    static Stream<Arguments> perRunSummaryAndExecutedCountCases() {
+        return Stream.of(
+                Arguments.of("earlier summary does not certify trailing FAIL without tests", """
+                        PASS other/b.test.js
+                        Tests:       1 passed, 1 total
+                        FAIL src/a.test.js
+                        """, ExaminedPopulation.of(List.of("other"))),
+                Arguments.of("FAIL without detail beside PASS with passing-only summary excludes FAIL module", """
+                        FAIL src/a.test.js
+                        PASS other/b.test.js
+                        Tests:       1 passed, 1 total
+                        """, ExaminedPopulation.of(List.of("other"))),
+                Arguments.of("inconsistent Tests summary total rejects pending FAIL fallback", """
+                        FAIL src/a.test.js
+                        Tests:       1 passed, 0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("all-skipped summary carries no executed test evidence", """
+                        FAIL src/a.test.js
+                        Tests:       1 skipped, 1 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("assertion text after ● keeps executed FAIL suite", """
+                        FAIL src/a.test.js
+                          ● Suite › throws validation message
+                            Expected substring: "Your test suite must contain at least one test"
+
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("src"))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("perRunSummaryAndExecutedCountCases")
+    @DisplayName("keeps summary attribution per run, excludes all-skipped/inconsistent summaries, and keeps assertion text")
+    void enforcesPerRunSummaryAndExecutedTestCounts(String caseName, String logText, ExaminedPopulation expected) {
+        var build = JestOutputParser.parse(logText);
+
+        assertEquals(expected, build.examinedPopulation(), caseName);
     }
 
     @Test

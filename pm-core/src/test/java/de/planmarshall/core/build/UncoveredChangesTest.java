@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -215,6 +216,56 @@ class UncoveredChangesTest {
                         "aliased path keys merge rather than overwriting"),
                 () -> assertEquals(List.of(new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
                         mergedAlias.files(), "uncovered line from merged alias key is preserved"));
+    }
+
+    @Test
+    @DisplayName("matches absolute LCOV and Istanbul keys against repo-relative changed paths when repoRoot is supplied")
+    void joinsAbsoluteReportKeysUsingRepoRoot() {
+        var repoRoot = Path.of("/workspace/repo").toAbsolutePath().normalize();
+        var rootSlash = repoRoot.toString().replace('\\', '/');
+        var lcov = LcovReportParser.parse("""
+                SF:%s/src/app.js
+                LF:2
+                LH:1
+                DA:4,1
+                DA:5,0
+                end_of_record
+                """.formatted(rootSlash));
+        var istanbul = IstanbulSummaryParser.parse("""
+                {
+                  "total": {
+                    "lines": {"total": 2, "covered": 1, "pct": 50.0},
+                    "statements": {"total": 2, "covered": 1, "pct": 50.0},
+                    "functions": {"total": 1, "covered": 1, "pct": 100.0},
+                    "branches": {"total": 0, "covered": 0, "pct": 100.0}
+                  },
+                  "%s/src/inst.js": {
+                    "lines": {"total": 2, "covered": 1, "pct": 50.0},
+                    "branches": {"total": 0, "covered": 0, "pct": 100.0}
+                  }
+                }
+                """.formatted(rootSlash));
+
+        var lcovReport = CoverageReportFixtures.reportOf(lcov);
+        var istanbulReport = CoverageReportFixtures.reportOf(istanbul);
+        var withRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))),
+                repoRoot);
+        var withoutRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))));
+        var wrongRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))),
+                Path.of("/other/root"));
+        var istanbulWithRoot = UncoveredChanges.join(istanbulReport,
+                ChangedLineSet.of(Map.of("src/inst.js", Set.of(1))), repoRoot);
+
+        assertAll(
+                () -> assertEquals(Status.DERIVED, withRoot.status(), "repoRoot relativizes absolute LCOV keys"),
+                () -> assertEquals(List.of(new FileRanges("src/app.js", List.of(new LineRange(5, 5)))),
+                        withRoot.files(), "uncovered line is joined cleanly under repoRoot"),
+                () -> assertEquals(Status.NOT_DERIVED, withoutRoot.status(),
+                        "unrelativized key fails closed without root"),
+                () -> assertEquals(NotDerivedReason.FILE_NOT_REPORTED, wrongRoot.reason(),
+                        "mismatched repoRoot fails closed"),
+                () -> assertEquals(NotDerivedReason.NO_LINE_DATA, istanbulWithRoot.reason(),
+                        "relativized Istanbul summary entry resolves to no_line_data"));
     }
 
     @Test

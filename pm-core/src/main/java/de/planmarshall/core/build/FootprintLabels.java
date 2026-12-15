@@ -214,6 +214,12 @@ public class FootprintLabels {
     private static final Pattern WINDOWS_DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:(?:$|[/\\\\]).*");
 
     /**
+     * Matches any Windows drive-letter prefix including drive-relative paths such as {@code C:repo/tests/client.test.js}
+     * on non-Gradle path inputs and derived labels.
+     */
+    private static final Pattern WINDOWS_DRIVE_ANY = Pattern.compile("^[A-Za-z]:.*");
+
+    /**
      * Resolves every footprint module to the examined label its build family prints, returning
      * {@link Resolution.Unknown#INSTANCE} if any module is underivable, unmatchable, or collides with another distinct
      * module on one label.
@@ -259,7 +265,7 @@ public class FootprintLabels {
     }
 
     private static Optional<String> deriveLabel(ModuleInput module) {
-        if (!isValidModulePath(module.modulePath())) {
+        if (!isValidModulePath(module.modulePath(), module.buildFamily())) {
             return Optional.empty();
         }
         Optional<String> candidate = switch (module.buildFamily()) {
@@ -272,7 +278,7 @@ public class FootprintLabels {
 
     private static Optional<String> gradleLastSegment(ModuleInput module) {
         String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
-        if (!isValidPathToken(raw)) {
+        if (!isValidGradleToken(raw)) {
             return Optional.empty();
         }
         Optional<String> normalized = normalizeGradlePath(raw);
@@ -294,7 +300,7 @@ public class FootprintLabels {
             return Optional.empty();
         }
         String raw = rawOpt.get();
-        if (!isValidPathToken(raw)) {
+        if (!isValidNonGradlePath(raw)) {
             return Optional.empty();
         }
         return Optional.of(SkippedTest.moduleOf(raw));
@@ -333,12 +339,27 @@ public class FootprintLabels {
         return Optional.of(value.strip());
     }
 
-    private static boolean isValidModulePath(String path) {
-        return ".".equals(path.strip()) || isValidPathToken(path);
+    private static boolean isValidModulePath(String path, BuildFamily family) {
+        if (".".equals(path.strip())) {
+            return true;
+        }
+        return family == BuildFamily.GRADLE ? isValidGradleToken(path) : isValidNonGradlePath(path);
     }
 
-    private static boolean isValidPathToken(String path) {
+    private static boolean isValidGradleToken(String path) {
         String trimmed = path.strip();
+        boolean driveWithSlash = !trimmed.startsWith(":")
+                && (trimmed.contains("/") || trimmed.contains("\\"))
+                && WINDOWS_DRIVE_ANY.matcher(trimmed).matches();
+        return !driveWithSlash && isValidCommonPathToken(trimmed);
+    }
+
+    private static boolean isValidNonGradlePath(String path) {
+        String trimmed = path.strip();
+        return !WINDOWS_DRIVE_ANY.matcher(trimmed).matches() && isValidCommonPathToken(trimmed);
+    }
+
+    private static boolean isValidCommonPathToken(String trimmed) {
         if (trimmed.isBlank() || ".".equals(trimmed) || "..".equals(trimmed) || trimmed.startsWith("/")
                 || trimmed.indexOf('\\') >= 0 || WINDOWS_DRIVE_PREFIX.matcher(trimmed).matches()) {
             return false;
@@ -353,6 +374,6 @@ public class FootprintLabels {
 
     private static boolean isMatchableLabel(String label) {
         return !label.isBlank() && !".".equals(label) && !"..".equals(label) && !label.startsWith("/")
-                && label.indexOf('\\') < 0 && !WINDOWS_DRIVE_PREFIX.matcher(label).matches();
+                && label.indexOf('\\') < 0 && !WINDOWS_DRIVE_ANY.matcher(label).matches();
     }
 }

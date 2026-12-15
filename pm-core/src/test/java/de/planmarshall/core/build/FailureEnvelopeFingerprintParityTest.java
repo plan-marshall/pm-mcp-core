@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -24,8 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.FailureEnvelopeCodec;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Verifies end-to-end parity between {@link FailureFingerprint#of(Diagnostic)} and the serialized
@@ -33,6 +37,7 @@ import de.planmarshall.core.store.JobId;
  * {@link FailureEnvelopeCodec} across all 15 {@link Category} values, plus the cut-then-normalise rule measured in
  * Unicode code points.
  */
+@EnableGeneratorController
 @DisplayName("FailureEnvelope and FailureFingerprint end-to-end parity")
 class FailureEnvelopeFingerprintParityTest {
 
@@ -40,9 +45,25 @@ class FailureEnvelopeFingerprintParityTest {
         return Stream.of(Category.values());
     }
 
+    private static String randomHex16() {
+        var alphabet = "0123456789abcdef";
+        var builder = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            builder.append(alphabet.charAt(Generators.integers(0, 15).next()));
+        }
+        return builder.toString();
+    }
+
     private static FailureGathering.Context context() {
-        return new FailureGathering.Context("plan-ar-09", new JobId("b-0123456789abcdef"), "verify",
-                "quality-gate", "maven", false, false, Instant.parse("2026-10-22T10:00:00Z"));
+        return new FailureGathering.Context(
+                "plan-" + CoreGenerators.lowerCaseWords(3, 10).next(),
+                new JobId("b-" + randomHex16()),
+                "state-" + CoreGenerators.lowerCaseWords(3, 10).next(),
+                "gate-" + CoreGenerators.lowerCaseWords(3, 8).next(),
+                CoreGenerators.lowerCaseWords(3, 8).next(),
+                false,
+                false,
+                Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()));
     }
 
     @Test
@@ -119,12 +140,39 @@ class FailureEnvelopeFingerprintParityTest {
         var gathered = FailureGathering.fromBuild(context(), build, null, excerpt -> false);
         var reloaded = FailureEnvelopeCodec.read(Path.of("failures.jsonl"),
                 FailureEnvelopeCodec.write(gathered.envelopes().getFirst()));
+        var fromReloadedFields = FailureFingerprint.of(reloaded.failureClass().wireName(), reloaded.kind(),
+                reloaded.file(), reloaded.message());
 
         assertAll(
                 () -> assertEquals("see build log", reloaded.message(),
                         "blank bounded prefix falls back to nonblank envelope message"),
                 () -> assertEquals(FailureFingerprint.of(diagnostic), reloaded.fingerprint(),
-                        "400-space prefix keeps fingerprint parity"));
+                        "400-space prefix keeps fingerprint parity"),
+                () -> assertEquals(FailureFingerprint.of(diagnostic), fromReloadedFields,
+                        "reloaded envelope fields compute same digest"));
+    }
+
+    @Test
+    @DisplayName("applies secret redaction identically across Diagnostic, gathered envelope, and reloaded fields")
+    void redactsSecretsConsistentlyInBothFingerprintPaths() {
+        var secretValue = "sec" + Generators.integers(10000, 99999).next();
+        var diagnostic = new Diagnostic("src/Secret.java", 7, null, "failed with password=" + secretValue,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var build = new ParsedBuild(List.of(diagnostic), BuildStatus.FAILURE, false, null, false);
+
+        var gathered = FailureGathering.fromBuild(context(), build, null, excerpt -> false);
+        var reloaded = FailureEnvelopeCodec.read(Path.of("failures.jsonl"),
+                FailureEnvelopeCodec.write(gathered.envelopes().getFirst()));
+        var fromReloadedFields = FailureFingerprint.of(reloaded.failureClass().wireName(), reloaded.kind(),
+                reloaded.file(), reloaded.message());
+
+        assertAll(
+                () -> assertEquals("failed with password=" + SecretRedactor.REDACTED, reloaded.message(),
+                        "stored message is redacted before persistence"),
+                () -> assertEquals(FailureFingerprint.of(diagnostic), reloaded.fingerprint(),
+                        "Diagnostic fingerprint matches envelope after redaction"),
+                () -> assertEquals(FailureFingerprint.of(diagnostic), fromReloadedFields,
+                        "reloaded redacted envelope fields reproduce fingerprint"));
     }
 
 }

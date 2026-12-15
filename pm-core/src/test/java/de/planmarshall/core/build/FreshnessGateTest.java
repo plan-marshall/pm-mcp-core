@@ -217,6 +217,24 @@ class FreshnessGateTest {
         }
 
         @Test
+        @DisplayName("preserves whitespace-only nonempty filename as non-neutral modifying path")
+        void whitespaceOnlyFilenameStaysStale() {
+            var buildRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());
+            var input = baseInput(List.of(buildRow), sha256())
+                    .diffPathsSinceHead(_ -> List.of(" "))
+                    .build();
+
+            var verdict = FreshnessGate.evaluate(input);
+
+            assertAll("whitespace-only filename",
+                    () -> assertEquals(Status.STALE, verdict.status(), "nonempty filename invalidates freshness"),
+                    () -> assertEquals(Reason.TREE_MODIFIED_SINCE_BUILD, verdict.reason(),
+                            "reason stays tree_modified_since_build"),
+                    () -> assertEquals(List.of(" "), verdict.modifyingPaths(),
+                            "whitespace filename is preserved in modifyingPaths"));
+        }
+
+        @Test
         @DisplayName("last_build_failed row is never reported as tree_modified_since_build")
         void lastBuildFailedNeverReportsTreeModified() {
             var olderSucceeded = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());

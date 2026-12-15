@@ -51,7 +51,7 @@ List<String> modifyingPaths) {
         Objects.requireNonNull(status, "status");
         modifyingPaths = List.copyOf(Objects.requireNonNull(modifyingPaths, "modifyingPaths"));
         for (String path : modifyingPaths) {
-            if (path == null || path.isBlank()) {
+            if (path == null || path.isEmpty()) {
                 throw new IllegalArgumentException("a modifying path must not be blank");
             }
         }

@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link MavenOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -169,24 +173,47 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                 "reactor row covers module alone");
     }
 
-    @Test
-    @DisplayName("no-sources compile paired with no-tests failsafe/surefire stays Unknown")
-    void noSourcesAndNoTestsStaysUnknown() {
-        var logText = """
-                [INFO] Building pm-core 1.0-SNAPSHOT
-                [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
-                [INFO] No sources to compile
-                [INFO] --- failsafe:3.5.4:integration-test (default) @ pm-core ---
-                [INFO] No tests to run.
-                [INFO] Reactor Summary:
-                [INFO] pm-core ............................................ SUCCESS [  0.2 s]
-                [INFO] BUILD SUCCESS
-                """;
+    static Stream<Arguments> noExecutionEvidenceCases() {
+        return Stream.of(
+                Arguments.of("no-sources compile and No tests to run", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                        [INFO] No sources to compile
+                        [INFO] --- failsafe:3.5.4:integration-test (default) @ pm-core ---
+                        [INFO] No tests to run.
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.2 s]
+                        [INFO] BUILD SUCCESS
+                        """),
+                Arguments.of("standalone failsafe:verify without executed tests", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- failsafe:3.5.4:verify (default) @ pm-core ---
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                        [INFO] BUILD SUCCESS
+                        """),
+                Arguments.of("Not compiling main and test sources", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                        [INFO] Not compiling main sources
+                        [INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ pm-core ---
+                        [INFO] Not compiling test sources
+                        [INFO] --- surefire:3.5.2:test (default-test) @ pm-core ---
+                        [INFO] Tests are skipped.
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                        [INFO] BUILD SUCCESS
+                        """));
+    }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("noExecutionEvidenceCases")
+    @DisplayName("runs without compile or test execution stay Unknown")
+    void noSourcesAndNoTestsStaysUnknown(String caseName, String logText) {
         var build = MavenOutputParser.parse(logText);
 
         assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
-                "no-sources compile and No tests to run yields Unknown");
+                caseName + " yields Unknown");
     }
 
     @Override

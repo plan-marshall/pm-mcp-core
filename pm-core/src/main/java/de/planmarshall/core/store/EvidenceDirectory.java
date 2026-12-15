@@ -16,7 +16,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -126,9 +125,6 @@ public final class EvidenceDirectory {
      * @return the decoded envelopes, refused lines, and any torn-tail offset
      */
     public ReadResult readFailures() {
-        if (!Files.exists(storeFile.store(), LinkOption.NOFOLLOW_LINKS)) {
-            return new ReadResult(List.of(), List.of(), null);
-        }
         var content = storeFile.snapshot();
         var entries = content.decode(FailureEnvelope.FORMAT_VERSION,
                 line -> FailureEnvelopeCodec.read(storeFile.store(), line));

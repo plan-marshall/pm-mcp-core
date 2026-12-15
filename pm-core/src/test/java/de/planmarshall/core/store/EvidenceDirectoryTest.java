@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -35,6 +36,8 @@ import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.build.UnparsedEvidence;
@@ -80,15 +83,15 @@ class EvidenceDirectoryTest {
     private static FailureEnvelope draft(String id, String message) {
         return FailureEnvelope.builder()
                 .failureId(id)
-                .gatherJobId("b-0123456789abcdef")
-                .gatherStateId("build-verify")
+                .gatherJobId("b-" + Generators.integers(10000000, 99999999).next() + "01234567")
+                .gatherStateId("state-" + CoreGenerators.lowerCaseWords(3, 10).next())
                 .failureClass(FailureClass.BUILD)
                 .kind("compile")
-                .source("maven")
+                .source(CoreGenerators.lowerCaseWords(3, 8).next())
                 .message(message)
                 .fingerprint("a".repeat(64))
                 .waivable(false)
-                .recordedAt(Instant.parse("2026-10-22T10:00:00Z"))
+                .recordedAt(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
                 .build();
     }
 
@@ -96,9 +99,12 @@ class EvidenceDirectoryTest {
     @DisplayName("allocates monotonic FL ids, repairs a torn tail, and keeps malformed lines isolated")
     void appendAndReadFailures() throws Exception {
         var missing = directory.readFailures();
-        var appendedFirst = directory.append(audit, List.of(draft("FL-1", "first error"), draft("FL-2", "second")));
+        var msg1 = CoreGenerators.lowerCaseWords(4, 12).next();
+        var msg2 = CoreGenerators.lowerCaseWords(4, 12).next();
+        var msg3 = CoreGenerators.lowerCaseWords(4, 12).next();
+        var appendedFirst = directory.append(audit, List.of(draft("FL-1", msg1), draft("FL-2", msg2)));
         Files.writeString(directory.failuresStore(), "{\"broken\":\n{\"unclosed", UTF_8, StandardOpenOption.APPEND);
-        var appendedThird = directory.append(audit, List.of(draft("FL-1", "third error")));
+        var appendedThird = directory.append(audit, List.of(draft("FL-1", msg3)));
         ReadResult readBack = directory.readFailures();
 
         assertAll(
@@ -145,6 +151,23 @@ class EvidenceDirectoryTest {
 
         assertEquals(List.of("FL-1"), written.stream().map(FailureEnvelope::failureId).toList(),
                 "fresh evidence directory appends cleanly pre-lock");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    @DisplayName("propagates read errors when failures directory lacks search permission instead of reading empty")
+    void readFailuresPropagatesAccessDeniedWhenParentUnsearchable() throws Exception {
+        var dir = directory.failuresStore().getParent();
+        Files.createDirectories(dir);
+        directory.append(audit, List.of(draft("FL-1", CoreGenerators.lowerCaseWords(4, 10).next())));
+        var original = Files.getPosixFilePermissions(dir);
+        Files.setPosixFilePermissions(dir, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        try {
+            assertThrows(UncheckedIOException.class, directory::readFailures,
+                    "unsearchable evidence directory must propagate read failure");
+        } finally {
+            Files.setPosixFilePermissions(dir, original);
+        }
     }
 
     @Test

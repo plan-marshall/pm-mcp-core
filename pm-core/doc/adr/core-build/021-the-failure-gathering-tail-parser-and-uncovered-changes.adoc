@@ -40,7 +40,9 @@ requires two related capabilities in `core.build`:
   uncovered changed lines into `[start, end]` ranges or fails closed with `not_derived` and reason `file_not_reported`,
   `no_line_data`, or `stale_report`.
 * `GateFacts` gains `uncoveredChanges` as its ninth required member (`gate_facts.uncovered_changes` in
-  `job-record.schema.json`), written in schema order by `GateFactsWriter`.
+  `job-record.schema.json`), written in schema order by `GateFactsWriter`. Per standing rule R13 (pre-1.0 formats
+  stay at version 1 with no reader for an earlier shape), `job-record.schema.json` keeps `format_version` `1` in
+  place for the added `gate_facts.uncovered_changes` key, recorded alongside `ConfigFileKindPinTest.PIN`.
 
 == Alternatives Considered
 

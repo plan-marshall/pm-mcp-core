@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -193,6 +194,21 @@ List<FileRanges> files) {
     }
 
     /**
+     * Joins a parsed {@link CoverageReport}'s line records with a {@link ChangedLineSet}, relativizing absolute report
+     * paths against {@code repoRoot}.
+     *
+     * @param report       parsed coverage report
+     * @param changedLines changed lines by file
+     * @param repoRoot     repository root used to relativize absolute report keys (for example LCOV or Istanbul paths)
+     * @return derived uncovered ranges or {@code not_derived}
+     */
+    public static UncoveredChanges join(CoverageReport report, ChangedLineSet changedLines, Path repoRoot) {
+        Objects.requireNonNull(report, "report");
+        Objects.requireNonNull(repoRoot, "repoRoot");
+        return join(report.lineRecords(), changedLines, repoRoot, false);
+    }
+
+    /**
      * Joins {@link CoverageLineRecords} with {@link ChangedLineSet} for a fresh report.
      *
      * @param lineRecords  line-level coverage records
@@ -201,6 +217,23 @@ List<FileRanges> files) {
      */
     public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines) {
         return join(lineRecords, changedLines, false);
+    }
+
+    /**
+     * Joins {@link CoverageLineRecords} with {@link ChangedLineSet}, relativizing absolute report keys against
+     * {@code repoRoot} and honoring {@code staleReport}.
+     *
+     * @param lineRecords  line-level coverage records
+     * @param changedLines changed lines by file
+     * @param repoRoot     repository root used to relativize absolute report keys
+     * @param staleReport  whether the report is known stale relative to the inspected tree
+     * @return derived uncovered ranges or {@code not_derived}
+     */
+    public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines, Path repoRoot,
+            boolean staleReport) {
+        Objects.requireNonNull(lineRecords, "lineRecords");
+        Objects.requireNonNull(repoRoot, "repoRoot");
+        return join(lineRecords.relativizeTo(repoRoot), changedLines, staleReport);
     }
 
     /**
@@ -237,7 +270,7 @@ List<FileRanges> files) {
         var derivedFiles = new ArrayList<FileRanges>();
         for (var entry : normalizedChanged.entrySet()) {
             String path = entry.getKey();
-            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords.files(), path, normalizedChanged.keySet());
+            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, normalizedChanged.keySet());
             if (reportedOpt.isEmpty()) {
                 fileNotReported.add(path);
             } else if (!reportedOpt.get().hasLineData()) {
@@ -260,8 +293,14 @@ List<FileRanges> files) {
         return new UncoveredChanges(Status.DERIVED, null, List.of(), List.copyOf(derivedFiles));
     }
 
-    private static Optional<FileLines> resolveFileLines(Map<String, FileLines> reported, String changedPath,
+    private static Optional<FileLines> resolveFileLines(CoverageLineRecords lineRecords, String changedPath,
             Set<String> allChangedPaths) {
+        for (String ambiguousKey : lineRecords.ambiguousFiles()) {
+            if (changedPath.equals(ambiguousKey) || changedPath.endsWith("/" + ambiguousKey)) {
+                return Optional.empty();
+            }
+        }
+        Map<String, FileLines> reported = lineRecords.files();
         FileLines exact = reported.get(changedPath);
         if (exact != null) {
             return Optional.of(exact);

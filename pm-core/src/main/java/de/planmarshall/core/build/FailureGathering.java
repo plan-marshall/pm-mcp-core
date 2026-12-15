@@ -18,7 +18,6 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.FailureEnvelope;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
 import de.planmarshall.core.store.JobId;
@@ -145,11 +144,10 @@ public class FailureGathering {
         int nextId = 1;
         for (Diagnostic diagnostic : parsed.diagnostics()) {
             String kind = FailureFingerprint.kindOf(diagnostic.category());
-            PreparedMessage prepared = prepareMessage(diagnostic.message());
+            String message = FailureFingerprint.prepareMessage(diagnostic.message());
             String file = diagnostic.file();
             Integer line = validLine(diagnostic.line()).orElse(null);
-            String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, kind, file,
-                    prepared.fingerprintMessage());
+            String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, kind, file, message);
             envelopes.add(FailureEnvelope.builder()
                     .failureId("FL-" + nextId++)
                     .gatherJobId(jobIdValue)
@@ -159,7 +157,7 @@ public class FailureGathering {
                     .source(context.source())
                     .file(file)
                     .line(line)
-                    .message(prepared.envelopeMessage())
+                    .message(message)
                     .fingerprint(fingerprint)
                     .excerptUri(null)
                     .baseline(context.baseline())
@@ -215,11 +213,11 @@ public class FailureGathering {
         var envelopes = new ArrayList<FailureEnvelope>(violations.size());
         int nextId = 1;
         for (ArchViolation violation : violations) {
-            PreparedMessage prepared = prepareMessage(violation.message());
+            String message = FailureFingerprint.prepareMessage(violation.message());
             String file = violation.file();
             Integer line = validLine(violation.line()).orElse(null);
             String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, FailureEnvelope.KIND_ARCH_GATE,
-                    file, prepared.fingerprintMessage());
+                    file, message);
             envelopes.add(FailureEnvelope.builder()
                     .failureId("FL-" + nextId++)
                     .gatherJobId(jobIdValue)
@@ -229,7 +227,7 @@ public class FailureGathering {
                     .source(ARCH_GATE_SOURCE)
                     .file(file)
                     .line(line)
-                    .message(prepared.envelopeMessage())
+                    .message(message)
                     .fingerprint(fingerprint)
                     .excerptUri(null)
                     .baseline(context.baseline())
@@ -249,19 +247,7 @@ public class FailureGathering {
         return Optional.of(TailParser.parse(context.planId(), context.gatherJobId(), rawLog, validator));
     }
 
-    private static PreparedMessage prepareMessage(String raw) {
-        String redacted = SecretRedactor.redactText(raw).orElseThrow()
-                .replace('\r', ' ')
-                .replace('\n', ' ');
-        String bounded = FailureFingerprint.bounded(redacted);
-        String envelopeMessage = bounded.isBlank() ? "see build log" : bounded;
-        return new PreparedMessage(envelopeMessage, bounded);
-    }
-
     private static Optional<Integer> validLine(@Nullable Integer line) {
         return line != null && line >= 1 ? Optional.of(line) : Optional.empty();
-    }
-
-    private record PreparedMessage(String envelopeMessage, String fingerprintMessage) {
     }
 }

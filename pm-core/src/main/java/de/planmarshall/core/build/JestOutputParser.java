@@ -175,7 +175,7 @@ public class JestOutputParser {
                 sawExecutedTest = true;
             } else if (stripped.startsWith(TESTS_PREFIX)) {
                 endSuite(modules);
-                if (hasExecutedTests(stripped)) {
+                if (hasExecutedFailedTests(stripped)) {
                     modules.addAll(unverifiedInRun);
                 }
                 unverifiedInRun.clear();
@@ -200,12 +200,21 @@ public class JestOutputParser {
             rejected = false;
         }
 
-        private static boolean hasExecutedTests(String line) {
+        private static boolean hasExecutedFailedTests(String line) {
             Matcher matcher = SUMMARY.matcher(line);
             if (!matcher.find()) {
                 return false;
             }
-            return parseCount(matcher.group(1)) + parseCount(matcher.group(3)) > 0;
+            try {
+                long failed = parseCount(matcher.group(1));
+                long skipped = parseCount(matcher.group(2));
+                long passed = parseCount(matcher.group(3));
+                long total = parseCount(matcher.group(4));
+                return failed > 0 && skipped >= 0 && passed >= 0 && total > 0
+                        && Math.addExact(Math.addExact(passed, failed), skipped) == total;
+            } catch (ArithmeticException _) {
+                return false;
+            }
         }
     }
 

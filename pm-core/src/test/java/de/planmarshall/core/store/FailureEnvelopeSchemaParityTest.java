@@ -156,7 +156,13 @@ class FailureEnvelopeSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> full.toBuilder().message("x".repeat(401)).build(),
                         "message exceeding 400 code points is refused"),
-                () -> assertEquals(400, "a".repeat(400).codePointCount(0, 400), "exactly 400 code points is within the bound"));
+                () -> assertEquals(400,
+                        FailureEnvelopeCodec
+                                .read(Path.of("failures.jsonl"),
+                                        FailureEnvelopeCodec.write(full.toBuilder().message("a".repeat(400)).build()))
+                                .message()
+                                .codePointCount(0, 400),
+                        "400 code points preserved by envelope and codec"));
     }
 
     @Test

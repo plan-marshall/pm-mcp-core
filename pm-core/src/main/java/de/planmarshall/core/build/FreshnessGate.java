@@ -235,15 +235,15 @@ public class FreshnessGate {
     private static Set<String> union(Collection<String> diffPaths, Collection<String> dirtyNow,
             Collection<String> dirtyThen) {
         var combined = new TreeSet<String>();
-        addNonBlank(combined, diffPaths);
-        addNonBlank(combined, dirtyNow);
-        addNonBlank(combined, dirtyThen);
+        addNonEmpty(combined, diffPaths);
+        addNonEmpty(combined, dirtyNow);
+        addNonEmpty(combined, dirtyThen);
         return combined;
     }
 
-    private static void addNonBlank(Set<String> target, Collection<String> source) {
+    private static void addNonEmpty(Set<String> target, Collection<String> source) {
         for (String path : source) {
-            if (path != null && !path.isBlank()) {
+            if (path != null && !path.isEmpty()) {
                 target.add(path);
             }
         }

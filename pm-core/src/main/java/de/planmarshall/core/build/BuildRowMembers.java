@@ -78,7 +78,7 @@ public class BuildRowMembers {
             testFiles = List.copyOf(Objects.requireNonNull(testFiles, "testFiles"));
             failedTests = List.copyOf(Objects.requireNonNull(failedTests, "failedTests"));
             for (String path : dirtyPaths) {
-                if (path == null || path.isBlank()) {
+                if (path == null || path.isEmpty()) {
                     throw new IllegalArgumentException("a dirty path must not be blank");
                 }
             }
@@ -117,14 +117,14 @@ public class BuildRowMembers {
 
         var normalizedDirty = new TreeSet<String>();
         for (String path : dirtyPaths) {
-            if (path != null && !path.isBlank()) {
+            if (path != null && !path.isEmpty()) {
                 normalizedDirty.add(path);
             }
         }
 
         var testFiles = new ArrayList<TestFile>();
         for (String path : new TreeSet<>(changedDiffsByPath.keySet())) {
-            if (path.isBlank()) {
+            if (path.isEmpty()) {
                 continue;
             }
             boolean isTest = routePrecedence.classify(path)

@@ -107,6 +107,10 @@ public class MavenOutputParser {
 
     private static final String NO_SOURCES_TO_COMPILE = "No sources to compile";
 
+    private static final String NOT_COMPILING_MAIN = "Not compiling main sources";
+
+    private static final String NOT_COMPILING_TEST = "Not compiling test sources";
+
     private static final String TESTS_SKIPPED = "Tests are skipped.";
 
     private static final String COMPILATION_ERROR_BANNER = "COMPILATION ERROR";
@@ -346,7 +350,7 @@ public class MavenOutputParser {
         private void startPluginBlock(String artifact, String goal) {
             inCompilerBlock = isCompilerGoal(artifact, goal);
             compilerNoOp = false;
-            inTestBlock = isTestPluginGoal(artifact);
+            inTestBlock = isTestPluginGoal(artifact, goal);
             testSkipped = false;
         }
 
@@ -354,7 +358,8 @@ public class MavenOutputParser {
             if (isCompileOutputLine(stripped)) {
                 compiled = true;
             }
-            if (stripped.contains(NOTHING_TO_COMPILE) || stripped.contains(NO_SOURCES_TO_COMPILE)) {
+            if (stripped.contains(NOTHING_TO_COMPILE) || stripped.contains(NO_SOURCES_TO_COMPILE)
+                    || stripped.contains(NOT_COMPILING_MAIN) || stripped.contains(NOT_COMPILING_TEST)) {
                 compilerNoOp = true;
             }
             if (TESTS_RUN.matcher(stripped).find() || TEST_BANNER.equals(stripped)) {
@@ -390,8 +395,12 @@ public class MavenOutputParser {
                     && ("compile".equals(goal) || "testCompile".equals(goal));
         }
 
-        private static boolean isTestPluginGoal(String artifact) {
-            return TEST_RUNNERS.containsKey(artifact);
+        private static boolean isTestPluginGoal(String artifact, String goal) {
+            String runner = TEST_RUNNERS.get(artifact);
+            if (runner == null) {
+                return false;
+            }
+            return RUNNER_SUREFIRE.equals(runner) ? "test".equals(goal) : "integration-test".equals(goal);
         }
     }
 

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,10 +27,11 @@ import java.util.TreeSet;
  * {@link UncoveredChanges.NotDerivedReason#NO_LINE_DATA}) from a file completely absent from the coverage report
  * ({@link UncoveredChanges.NotDerivedReason#FILE_NOT_REPORTED}).
  *
- * @param files normalized forward-slash file paths mapped to their covered and uncovered executable lines
+ * @param files          normalized forward-slash file paths mapped to their covered and uncovered executable lines
+ * @param ambiguousFiles normalized forward-slash file paths excluded due to cross-group ambiguity (fail closed)
  * @since 0.1
  */
-public record CoverageLineRecords(Map<String, FileLines> files) {
+public record CoverageLineRecords(Map<String, FileLines> files, Set<String> ambiguousFiles) {
 
     /**
      * Covered and uncovered executable line numbers reported for a single source file.
@@ -78,6 +80,7 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
     public static final class Collector {
 
         private final Map<String, MutableFileLines> entries = new LinkedHashMap<>();
+        private final Set<String> ambiguousFiles = new TreeSet<>();
 
         /**
          * Registers a file as present in the coverage report even when it carries no individual line elements.
@@ -108,21 +111,23 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
             }
         }
 
-        /** Removes ambiguous file paths (for example across distinct JaCoCo report groups). */
+        /** Removes ambiguous file paths (for example across distinct JaCoCo report groups) and retains tombstones. */
         void removeFiles(Set<String> paths) {
             for (String path : paths) {
-                entries.remove(normalizePath(path));
+                String normalized = normalizePath(path);
+                entries.remove(normalized);
+                ambiguousFiles.add(normalized);
             }
         }
 
         /** @return immutable {@link CoverageLineRecords} snapshot */
         public CoverageLineRecords build() {
-            if (entries.isEmpty()) {
+            if (entries.isEmpty() && ambiguousFiles.isEmpty()) {
                 return CoverageLineRecords.empty();
             }
             var built = new TreeMap<String, FileLines>();
             entries.forEach((path, lines) -> built.put(path, new FileLines(lines.covered, lines.uncovered)));
-            return new CoverageLineRecords(built);
+            return new CoverageLineRecords(built, ambiguousFiles);
         }
 
         private static final class MutableFileLines {
@@ -131,17 +136,68 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
         }
     }
 
-    /** Normalizes file paths on construction and freezes the map. */
+    /** Creates records with no cross-group ambiguous paths. */
+    public CoverageLineRecords(Map<String, FileLines> files) {
+        this(files, Set.of());
+    }
+
+    /** Normalizes file paths on construction and freezes both collections. */
     public CoverageLineRecords {
         Objects.requireNonNull(files, "files");
+        Objects.requireNonNull(ambiguousFiles, "ambiguousFiles");
         var normalized = new TreeMap<String, FileLines>();
         files.forEach((key, value) -> normalized.put(normalizePath(key), Objects.requireNonNull(value, "fileLines")));
         files = Collections.unmodifiableMap(normalized);
+        var normalizedAmbiguous = new TreeSet<String>();
+        ambiguousFiles.forEach(path -> normalizedAmbiguous.add(normalizePath(path)));
+        ambiguousFiles = Collections.unmodifiableSet(normalizedAmbiguous);
     }
 
     /** @return empty line records */
     public static CoverageLineRecords empty() {
-        return new CoverageLineRecords(Map.of());
+        return new CoverageLineRecords(Map.of(), Set.of());
+    }
+
+    /**
+     * Converts absolute report paths rooted under {@code repoRoot} into repository-relative paths, preserving relative
+     * keys and paths outside {@code repoRoot}.
+     *
+     * @param repoRoot repository root path against which absolute report keys are relativized
+     * @return records with keys relativized against {@code repoRoot}
+     */
+    public CoverageLineRecords relativizeTo(Path repoRoot) {
+        Objects.requireNonNull(repoRoot, "repoRoot");
+        if (files.isEmpty() && ambiguousFiles.isEmpty()) {
+            return this;
+        }
+        String normalizedRoot = normalizePath(repoRoot.toAbsolutePath().normalize().toString());
+        String prefix = normalizedRoot.endsWith("/") ? normalizedRoot : normalizedRoot + "/";
+        var relativizedFiles = new TreeMap<String, FileLines>();
+        files.forEach((key, value) -> {
+            String mapped = relativizeKey(key, prefix);
+            relativizedFiles.merge(mapped, value, CoverageLineRecords::mergeFileLines);
+        });
+        var relativizedAmbiguous = new TreeSet<String>();
+        ambiguousFiles.forEach(key -> relativizedAmbiguous.add(relativizeKey(key, prefix)));
+        return new CoverageLineRecords(relativizedFiles, relativizedAmbiguous);
+    }
+
+    private static String relativizeKey(String normalizedKey, String rootPrefix) {
+        if (normalizedKey.startsWith(rootPrefix)) {
+            String stripped = normalizedKey.substring(rootPrefix.length());
+            if (!stripped.isBlank()) {
+                return normalizePath(stripped);
+            }
+        }
+        return normalizedKey;
+    }
+
+    private static FileLines mergeFileLines(FileLines left, FileLines right) {
+        var covered = new TreeSet<>(left.coveredLines());
+        covered.addAll(right.coveredLines());
+        var uncovered = new TreeSet<>(left.uncoveredLines());
+        uncovered.addAll(right.uncoveredLines());
+        return new FileLines(covered, uncovered);
     }
 
     /** @return a new mutable {@link Collector} */

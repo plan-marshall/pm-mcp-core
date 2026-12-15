@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -492,9 +493,49 @@ class JacocoReportParserTest {
         assertAll(
                 () -> assertNull(report.lineRecords().files().get("com/example/Shared.java"),
                         "cross-group duplicate path is omitted"),
+                () -> assertTrue(report.lineRecords().ambiguousFiles().contains("com/example/Shared.java"),
+                        "ambiguous cross-group path retains fail-closed tombstone"),
                 () -> assertEquals(Set.of(10),
                         report.lineRecords().files().get("com/example/UniqueA.java").uncoveredLines(),
                         "unique path inside one group stays recorded"));
+    }
+
+    @Test
+    @DisplayName("keeps cross-group ambiguous path failing closed even when a shorter-suffix record exists")
+    void ambiguousCrossGroupPathBlocksShorterSuffixMatchOnJoin() {
+        CoverageReport report = CoverageReportFixtures.reportOf(JacocoReportParser.parse("""
+                <report name="grouped">
+                  <group name="mod-a">
+                    <package name="com/example">
+                      <sourcefile name="Shared.java">
+                        <line nr="7" mi="0" ci="3" mb="0" cb="0"/>
+                      </sourcefile>
+                    </package>
+                  </group>
+                  <group name="mod-b">
+                    <package name="com/example">
+                      <sourcefile name="Shared.java">
+                        <line nr="7" mi="2" ci="0" mb="0" cb="0"/>
+                      </sourcefile>
+                    </package>
+                    <package name="example">
+                      <sourcefile name="Shared.java">
+                        <line nr="7" mi="0" ci="4" mb="0" cb="0"/>
+                      </sourcefile>
+                    </package>
+                  </group>
+                  <counter type="LINE" missed="2" covered="2"/>
+                </report>
+                """));
+
+        var joined = UncoveredChanges.join(report,
+                ChangedLineSet.of(Map.of("mod-b/src/main/java/com/example/Shared.java", Set.of(7))));
+
+        assertAll(
+                () -> assertEquals(UncoveredChanges.Status.NOT_DERIVED, joined.status(),
+                        "ambiguous path blocks shorter-suffix fallback"),
+                () -> assertEquals(UncoveredChanges.NotDerivedReason.FILE_NOT_REPORTED, joined.reason(),
+                        "ambiguous path yields file_not_reported"));
     }
 
     private static CoverageParseResult.Refused assertRefused(CoverageParseResult result, String message) {

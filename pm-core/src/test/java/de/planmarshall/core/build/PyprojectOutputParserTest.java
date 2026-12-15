@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link PyprojectOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -175,22 +179,27 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                 "passing module b is recorded beside a");
     }
 
-    @Test
-    @DisplayName("verbose or progress passing run names modules while quiet summary stays unknown")
-    void verbosePassingRunIsMeasuredAndQuietSummaryRemainsUnknown() {
-        var verbosePass = PyprojectOutputParser.parse("mod_b/test_b.py::test_ok PASSED\n1 passed in 0.04s\n");
-        var progressPass = PyprojectOutputParser.parse("tests/unit/test_u.py .. [100%]\n2 passed in 0.04s\n");
-        var quietPass = PyprojectOutputParser.parse("4 passed in 0.09s\n");
+    static Stream<Arguments> passingAndQuietVariants() {
+        return Stream.of(
+                Arguments.of("verbose passing test names its module",
+                        "mod_b/test_b.py::test_ok PASSED\n1 passed in 0.04s\n",
+                        ExaminedPopulation.of(List.of("mod_b"))),
+                Arguments.of("progress line reads first path segment",
+                        "tests/unit/test_u.py .. [100%]\n2 passed in 0.04s\n",
+                        ExaminedPopulation.of(List.of("tests"))),
+                Arguments.of("quiet summary prints no path and stays unknown",
+                        "4 passed in 0.09s\n",
+                        ExaminedPopulation.Unknown.INSTANCE));
+    }
 
-        assertAll(
-                () -> assertEquals(PopulationCheck.Verdict.PASS,
-                        PopulationCheck.evaluate(verbosePass.examinedPopulation(), List.of("mod_b")).verdict(),
-                        "verbose passing test names its module"),
-                () -> assertEquals(List.of("tests"),
-                        ((ExaminedPopulation.Measured) progressPass.examinedPopulation()).modules(),
-                        "progress line reads first path segment"),
-                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, quietPass.examinedPopulation(),
-                        "quiet summary prints no path and stays unknown"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passingAndQuietVariants")
+    @DisplayName("verbose or progress passing run names modules while quiet summary stays unknown")
+    void verbosePassingRunIsMeasuredAndQuietSummaryRemainsUnknown(String caseName, String logText,
+            ExaminedPopulation expected) {
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertEquals(expected, build.examinedPopulation(), caseName);
     }
 
     @Test
