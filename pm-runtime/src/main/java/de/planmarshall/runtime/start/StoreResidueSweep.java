@@ -333,7 +333,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static boolean removeDecisionsWithKeptDigest(List<Row> rows, Set<String> removable,
             Set<String> keptDigests) {
         var changed = false;
-        for (var iterator = removable.iterator(); iterator.hasNext();) {
+        for (var iterator = removable.iterator(); iterator.hasNext(); ) {
             var id = iterator.next();
             if (rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
                     && keptDigests.contains(row.factsDigest()))) {
