@@ -39,6 +39,7 @@ import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.epic.PlanFollow;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -74,6 +75,8 @@ public final class PlanEndActs implements ScopeEnd {
     private final TaskProtocol protocol;
     private final WorkerEndPort workers;
     private final ReportSink reports;
+    @Nullable
+    private final PlanFollow follow;
 
     /** The name of the plan argument, shared by the act's entry points and its non-null checks. */
     private static final String PLAN_ID_ARGUMENT = "planId";
@@ -102,6 +105,24 @@ public final class PlanEndActs implements ScopeEnd {
     // sink; the seams stay explicit collaborators so no class of pm-workflow reaches into pm-runtime.
     public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers, ReportSink reports) {
+        this(base, projectId, locks, audit, clock, protocol, workers, reports, null);
+    }
+
+    /**
+     * @param base      the base directory of the runtime, below which the plan stores lie
+     * @param projectId the project whose plan the acts address
+     * @param locks     the lock manager of the runtime
+     * @param audit     where the end's audit record is handed over
+     * @param clock     the clock of the transaction ids
+     * @param protocol  the task protocol that withdraws the plan's open tasks at its end
+     * @param workers   the runtime's worker end path
+     * @param reports   where the report {@code plan.ended} is handed over after the commit
+     * @param follow    the epic-follow seam; {@code null} when the plan is not followed
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the nine collaborators are the act's seams plus the epic-follow seam
+    public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, ReportSink reports, @Nullable PlanFollow follow) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -110,6 +131,7 @@ public final class PlanEndActs implements ScopeEnd {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.workers = Objects.requireNonNull(workers, "workers");
         this.reports = Objects.requireNonNull(reports, "reports");
+        this.follow = follow;
     }
 
     /**
@@ -216,6 +238,9 @@ public final class PlanEndActs implements ScopeEnd {
                 case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
                         "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
             };
+            if (follow != null) {
+                follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
+            }
         }
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);

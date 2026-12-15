@@ -64,6 +64,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.epic.PlanFollow;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -169,6 +170,24 @@ class PlanActivityActsTest {
         WorkerEndPort workers = createMock(WorkerEndPort.class);
         replay(workers);
         return workers;
+    }
+
+    @Test
+    @DisplayName("a pause and a start call the epic follow with the new activity")
+    void pauseAndStartCallFollow() {
+        writeStatus(status(RUNNING_PHASE, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onActivity(PLAN, WorkflowStatus.Activity.PAUSING, PlanPauseRecord.CLI, null, AT);
+        follow.onActivity(PLAN, WorkflowStatus.Activity.RUNNING, PlanPauseRecord.CLI, null, AT);
+        replay(follow);
+        var workers = idlePort();
+        var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
+                workers, follow);
+
+        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT);
+
+        verify(follow, workers);
     }
 
     @Test
