@@ -1827,8 +1827,10 @@ Implementation (the plan's settings and their change: each value read with the s
 document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
 a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
 model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
-event `override` under the position rule before the write, refused `position_not_contained` without writing, written at
-the operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
+event `override` under the position rule before the write through the production `EngineComposition` seam over the real
+`PlanInstanceComposer` with the validated project, the values-carrying settings seam kept as the second entry point on
+the operator's decision of 2026-12-15 (option A), refused `position_not_contained` without writing, written at the
+operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java[PlanOverridesStore]
@@ -3728,8 +3730,10 @@ Implementation (the measured-or-not verdicts of the `faults` and `resumability` 
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
 eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
 after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
-owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
-`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — the stale form is measured when the stale job fails
+at once and is credited, while a stale job that continues the session leaves it `not_measured` (`stale_not_measured`)
+and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
+is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
 every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
 enters no component the worker replaced):
@@ -3757,6 +3761,10 @@ link:../pm-core/doc/developer/core-profile.adoc#_the_stage_evaluators[Harness Pr
 Evaluators],
 link:../pm-runtime/doc/adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR
 runtime-worker/036],
+link:../pm-runtime/doc/adr/runtime-worker/038-the-stale-refusal-is-measured-or-reported-not-measured.adoc[ADR
+runtime-worker/038],
+link:../pm-runtime/doc/adr/runtime-worker/037-the-isolation-cleanup-is-anchored-at-its-workspace-root.adoc[ADR
+runtime-worker/037],
 link:../pm-runtime/doc/adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034],
 link:specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage

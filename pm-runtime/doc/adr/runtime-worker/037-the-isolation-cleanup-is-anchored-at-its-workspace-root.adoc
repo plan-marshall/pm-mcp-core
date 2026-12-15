@@ -67,8 +67,12 @@ non-empty directory is no exception.
   (`doc/implementation-watch/harness-profiles.adoc`).
 * The instruction-file walk stops at an intermediate component that is no longer a directory, and the canary directory's
   entries are removed recursively — so no shape a worker can leave at its job root makes `close()` throw.
-* A caller that omits the delay gets the stage's one-second default, which can only pass the stale check on a harness
-  whose own session limit is about that size; the assembly names the operator's delay instead.
+* *(Corrected by PLAN-CL-92 deliverable 2 on the operator's selection of option A: the stale form is reported
+  `not_measured` when the stale job continues the session and is not required; see ADR runtime-worker/038.)* A caller
+  that omits the delay gets the stage's one-second default; a harness whose own session limit lies between that delay
+  and about twice it refuses the stale resume, which the stage credits as a measured refusal, while a harness with a
+  longer limit continues the session and the stage reports the stale form `not_measured` (`stale_not_measured`) and
+  passes on a measured resume and a refused missing session. The assembly names the operator's delay instead.
 * The resume delay is polled in 100 ms slices against the run's cancel signal, so a cancelled run ends a long wait at the
   next slice; the task source therefore receives the cancellation (`StageJobGroup.StageTaskSource`), a change of that
   seam's signature.
