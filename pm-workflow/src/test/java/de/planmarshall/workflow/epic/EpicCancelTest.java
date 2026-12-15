@@ -19,6 +19,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -321,6 +322,7 @@ class EpicCancelTest {
                     .andReturn(ScopeEnd.Result.refused(ScopeEnd.Cause.UNKNOWN_SCOPE));
             replay(planEnds);
             replay(workers, reports);
+            var headerBefore = read(active.resolve("epic.json"));
 
             var result = cancel(planEnds, null).cancel(request(PlanDisposition.CANCEL_PLANS,
                     List.of("plan-a")));
@@ -332,9 +334,35 @@ class EpicCancelTest {
                             "the refusal names the refused plan end"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the ledger stays active"),
+                    () -> assertArrayEquals(headerBefore, read(active.resolve("epic.json")),
+                            "the ledger header bytes stay unchanged"),
                     () -> assertFalse(Files.exists(archived), "no archive directory appears"),
                     () -> assertEquals(QueueTaskRecord.Status.QUEUED, task.status(),
                             "the epic task is not withdrawn after the refusal"));
+            verify(planEnds, workers);
+        }
+
+        @Test
+        @DisplayName("a pre-populated archive target refuses the cancel before the epic side effects")
+        void prePopulatedArchiveRefusesCancel() throws IOException {
+            Files.createDirectories(archived);
+            Files.writeString(archived.resolve("marker.txt"), "existing archive");
+            ScopeEnd planEnds = idlePlanEnds();
+            replay(workers, reports);
+            var headerBefore = read(active.resolve("epic.json"));
+
+            var result = cancel(planEnds, null).cancel(request(PlanDisposition.DETACH_PLANS, List.of()));
+
+            var refused = assertInstanceOf(Refused.class, result, "the precheck refuses the cancel");
+            var task = queue.read("qt-0000000000000001").orElseThrow();
+            assertAll("the precheck refusal",
+                    () -> assertEquals(EpicArchiveLedger.ARCHIVE_TARGET_EXISTS, refused.refusal(),
+                            "the refusal names the existing archive target"),
+                    () -> assertArrayEquals(headerBefore, read(active.resolve("epic.json")),
+                            "the ledger header bytes stay unchanged"),
+                    () -> assertEquals(QueueTaskRecord.Status.QUEUED, task.status(),
+                            "the epic task is not withdrawn before the refusal"),
+                    () -> assertTrue(events.isEmpty(), "no audit record is appended on a refusal"));
             verify(planEnds, workers);
         }
 

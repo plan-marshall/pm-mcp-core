@@ -46,6 +46,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.id.CommandId;
+import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
@@ -95,8 +97,8 @@ class EpicArchiveLedgerTest {
         locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
-        audit = event -> {
-        };
+        audit = createMock(AuditSink.class);
+        replay(audit);
         active = base.resolve("custom-epics").resolve(epicId);
         archived = base.resolve("custom-archive").resolve(epicId + "-2026-12-15");
         Files.createDirectories(active);
@@ -196,6 +198,7 @@ class EpicArchiveLedgerTest {
                     }),
                     "the crash interrupts the first run");
             var headerMid = EpicHeaderCodec.read(active.resolve("epic.json"), read(active.resolve("epic.json")));
+            var midBytes = read(active.resolve("epic.json"));
             assertAll("after the crash between the steps",
                     () -> assertTrue(Files.exists(active), "the ledger is still active"),
                     () -> assertFalse(Files.exists(archived), "the ledger is not yet archived"),
@@ -209,7 +212,9 @@ class EpicArchiveLedgerTest {
                             "the next run resumes with the persisted date"),
                     () -> assertFalse(Files.exists(active), "the active directory is gone"),
                     () -> assertTrue(Files.exists(archived.resolve("epic.json")),
-                            "the archived ledger holds the header"));
+                            "the archived ledger holds the header"),
+                    () -> assertArrayEquals(midBytes, read(archived.resolve("epic.json")),
+                            "the resumed run does not rewrite the terminal header"));
             verify(resolver);
         }
 
@@ -334,7 +339,17 @@ class EpicArchiveLedgerTest {
                     .scopeId(epicId)
                     .phase("epic")
                     .state("epic.next-work")
-                    .callStack(List.of())
+                    .callStack(List.of(WorkflowStatus.CallFrame.builder()
+                            .callerWorkflowId("epic")
+                            .callerStateId("epic.next-work")
+                            .subworkflowId("epic.work")
+                            .entry("entry")
+                            .boundArgs(Map.of())
+                            .argSources(Map.of())
+                            .commandId(new CommandId("cmd-0000000000000001"))
+                            .correlationId(new CorrelationId("cor-0000000000000001"))
+                            .pushedAt(AT)
+                            .build()))
                     .policyCounters(Map.of())
                     .waiverRequests(List.of())
                     .retryCounters(RetryCounters.empty())
@@ -343,6 +358,7 @@ class EpicArchiveLedgerTest {
                             "running", AT)))
                     .activeTasks(Map.of("envelope", new WorkflowStatus.TaskEntry("qt-0000000000000001",
                             "coordinator", "leased", null, null)))
+                    .pendingCondition(new WorkflowStatus.PendingCondition("job_incomplete", 0, null, "{}", AT))
                     .createdAt(AT)
                     .phaseEnteredAt(AT)
                     .updatedAt(AT)
