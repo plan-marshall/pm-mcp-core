@@ -30,26 +30,6 @@ discriminator (pure functions and serialization round-trips; "universal contract
 contract"); a content review checks it.
 Source:: plan-marshall instrumentation-substrate PLAN-07 § Claim Labels (HYPOTHESIS: independent scoping discriminator) and Verify-first clause.
 
-[#PM-WATCH-EXT-3]
-=== PM-WATCH-EXT-3: Markdown cross-references resolve both anchor slug forms
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D] (Axis C, `markdown`)
-Hazard:: The resolver collapsed hyphens and missed GitHub's exact anchor form, leaving valid cross-references
-unresolved.
-Guard:: The `markdown` resolver resolves both the exact GitHub slug (strip `[^\w\s-]`, space → `-`, never collapse
-hyphens, so a spaced em dash becomes `+--+`) and the collapsed form.
-Fixture:: sweep: 18 unresolved (10 anchors, 8 files) → 8 with the exact form, 0 anchor survivors.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 2 (120/G1, 120/G2).
-
-[#PM-WATCH-EXT-4]
-=== PM-WATCH-EXT-4: Unresolved references are reported with their identity
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
-Hazard:: An unresolved-reference report gave a count but nothing to act on.
-Guard:: `markdown` resolver notes for dropped cross-references carry the source file, the locator and the target.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D5 item 3, bullet 120/G4.
-
 [#PM-WATCH-EXT-23]
 === PM-WATCH-EXT-23: A technique's binding status agrees across every skill that carries it
 
@@ -353,19 +333,6 @@ Fixture:: round 6 reported clean while holding 2 identified contradictions; `con
 rounds, 7 findings cumulatively, while the maximum published figure was 2; 9 findings, 6 in one file, 5 at two lines;
 one line flagged in 3 rounds, another in 2.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 fold-N3, fold-N4 and fold-N5.
-
-[#PM-WATCH-EXT-42]
-=== PM-WATCH-EXT-42: A failed edge resolver is never a clean scan
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#edge-resolver-output[Domain Extensions § `edge_resolver` Output: Dependency Edges]
-Hazard:: An `edge_resolver` script that fails, or whose output violates its contract, reads as a scan that found no
-edges, so the module graph and every impact closure drawn from it look complete while a resolver contributed nothing;
-or an edge naming a module outside the discovered set is kept and widens the graph with a module that does not exist.
-Guard:: The rules are the anchor's. Tests over the `project-script` resolver: a failing script and a script whose
-output violates the contract each report the resolver `ERROR` with zero edges from that script, while the edges of the
-project's other `edge_resolver` scripts still count; a script that succeeds with an empty `facts.edges` reports `RAN`
-with zero edges.
-Source:: design review.
 
 == Project Setup: Integration Variants & Provider Probes
 

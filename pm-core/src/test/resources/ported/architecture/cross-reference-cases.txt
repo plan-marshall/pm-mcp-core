@@ -1,0 +1,7 @@
+# Ported expected values of the cross-reference resolvers (PLAN-AR-06 D2).
+# Source repository: plan-marshall; pinned commit: 0a88a2efc6a860a9198dec9277a5aad6711fb24f.
+# Derived by hand from the original resolvers and their pytest suites; no test runs Python.
+markdown.id=markdown
+documentation.id=documentation
+markdown.edge=alpha->beta
+documentation.edge=documentation->plan-marshall
