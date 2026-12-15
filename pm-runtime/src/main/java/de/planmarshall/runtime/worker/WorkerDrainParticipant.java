@@ -64,6 +64,15 @@ public final class WorkerDrainParticipant implements DrainParticipant {
         }
     }
 
+    /**
+     * Readmits workers after a withdrawn drain: the supervisor admits starts again and re-spawns workers on demand,
+     * so the runtime offers tasks again.
+     */
+    @Override
+    public void readmit() {
+        supervisor.readmit();
+    }
+
     @Override
     public boolean awaitQuiet(Instant deadline) throws InterruptedException, IOException {
         return supervisor.awaitQuiet(deadline);

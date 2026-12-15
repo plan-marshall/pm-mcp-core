@@ -205,7 +205,7 @@ public final class StageRunner {
      *         cancelled while a job ran, or when a worker was not confirmed ended, so the stage is recorded
      *         {@code not_run} (with a reason in the unsettled case) and no observation of it is evaluated
      */
-    @SuppressWarnings("java:S112") // last-resort cleanup: the cancellation sees any failure before it is rethrown (Harness Profiles § Profile Verification, How It Runs)
+    @SuppressWarnings("java:S112") // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, How It Runs is context only
     private static Optional<List<StageObservation>> observe(String stage, StageJobGroup group, StageRunRequest request,
             ProbeWorkspace workspace, RunState state) throws IOException {
         var observations = new ArrayList<StageObservation>();
@@ -249,10 +249,11 @@ public final class StageRunner {
                     index += batch.size();
                 }
                 return Optional.of(List.copyOf(observations));
-                // A last-resort handler: the cancellation must see any failure of the body — a checked observation
-                // failure included — before it is rethrown, so the catch cannot name a narrower type (CLAUDE.md Code
-                // Standards; Harness Profiles § Profile Verification, How It Runs). A checked exception of this block
-                // reaches nothing here; it leaves through the method's own declaration.
+                // A last-resort handler recorded in ADR 035 class (c): the cancellation must see any failure of the
+                // body — a checked observation failure included — before it is rethrown, so the catch cannot name a
+                // narrower type. The specification names no such handler: Harness Profiles § Profile Verification, How
+                // It Runs is cited as context only. A checked exception of this block reaches nothing here; it leaves
+                // through the method's own declaration.
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (IOException | RuntimeException e) {
                 pending.failAll(e);
@@ -428,7 +429,7 @@ public final class StageRunner {
         }
 
         @Override
-        @SuppressWarnings("java:S112") // last-resort cleanup: a close failure is collected and rethrown (Harness Profiles § Profile Verification, How It Runs)
+        @SuppressWarnings("java:S112") // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, How It Runs is context only
         public void close() {
             RuntimeException failure = null;
             for (var job : started) {
@@ -506,9 +507,10 @@ public final class StageRunner {
          *
          * @param primary the failure the body is leaving with; {@code null} on a clean exit or a checked-only failure
          */
-        // a last-resort handler: the cancel's failure is suppressed onto the primary, never swallowed, so the catch
-        // cannot name a narrower type (Harness Profiles § Profile Verification, How It Runs)
-        @SuppressWarnings("java:S112")
+        // a last-resort handler recorded in ADR 035 class (c): the cancel's failure is suppressed onto the primary,
+        // never swallowed, so the catch cannot name a narrower type; Harness Profiles § Profile Verification, How It
+        // Runs is context only
+        @SuppressWarnings("java:S112") // last-resort handler recorded in ADR 035 class (c); Harness Profiles § Profile Verification, How It Runs is context only
         private void finish(@Nullable Throwable primary) {
             boolean endRead;
             try {

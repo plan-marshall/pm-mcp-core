@@ -58,6 +58,15 @@ public interface DrainParticipant {
     void endIdle() throws IOException;
 
     /**
+     * Readmits work after a drain the operator asked was withdrawn: the participant admits new work again, so the
+     * runtime returns to {@code running}. A participant that recorded work during the drain starts or settles it, as
+     * its own contract states.
+     *
+     * @throws IOException if the participant cannot record the withdrawal
+     */
+    void readmit() throws IOException;
+
+    /**
      * Waits until nothing of the participant runs any more, at most until the deadline.
      *
      * @param deadline the end of the drain timeout

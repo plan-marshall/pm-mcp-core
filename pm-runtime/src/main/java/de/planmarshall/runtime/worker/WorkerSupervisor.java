@@ -277,6 +277,11 @@ public final class WorkerSupervisor implements GradingWorkers {
         admitting = false;
     }
 
+    /** Readmits starts after a withdrawn drain: a start after this one starts workers on demand again. */
+    public synchronized void readmit() {
+        admitting = true;
+    }
+
     /** @return whether this supervisor still admits starts */
     public synchronized boolean admitting() {
         return admitting;

@@ -184,7 +184,7 @@ public final class RoleGrader {
      * implementation is reported (PM_WORKFLOW-102) and never replaces the outcome the run is about to write (Model Work
      * § Grading); an {@code Error} is not caught.
      */
-    @SuppressWarnings("java:S1181") // the harness port may throw RuntimeException; a failed close must not replace the outcome (Model Work § Grading)
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Model Work § Grading and ADR core-role/009 are context only
     private void closeHarness() {
         try {
             harness.close();
