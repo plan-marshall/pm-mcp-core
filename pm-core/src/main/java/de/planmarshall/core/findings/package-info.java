@@ -21,6 +21,10 @@
  * target of code analysis, so {@code core.analysis} depends on this package and never the reverse;</li>
  * <li>the registry key {@link de.planmarshall.core.findings.FindingSourceKey}: the kind of producer of the store's
  * {@code source} vocabulary, with the provider id for {@code analysis};</li>
+ * <li>the strict JSON codec of the ledger record ({@link de.planmarshall.core.findings.FindingCodec}), the
+ * located-finding grounding check at filing ({@link de.planmarshall.core.findings.FindingGrounding} over the
+ * {@link de.planmarshall.core.findings.CommitFileReader} port) and the disposition write seam
+ * ({@link de.planmarshall.core.findings.DispositionSeam}), none of them writing a file or a store;</li>
  * <li>a source of normalized findings ({@link de.planmarshall.core.findings.FindingSource}) and the answer to a
  * finding on its provider ({@link de.planmarshall.core.findings.FindingResponder}), each registered under its key in
  * the {@link de.planmarshall.core.findings.FindingRegistry}, whose members are passed to its constructor.</li>

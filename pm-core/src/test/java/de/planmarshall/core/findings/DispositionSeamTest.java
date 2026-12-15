@@ -1,0 +1,414 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.findings;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.findings.DispositionSeam.Accepted;
+import de.planmarshall.core.findings.DispositionSeam.FindingLookup;
+import de.planmarshall.core.findings.DispositionSeam.GeneratedCodeLookup;
+import de.planmarshall.core.findings.DispositionSeam.JobExecution;
+import de.planmarshall.core.findings.DispositionSeam.JobRecordLookup;
+import de.planmarshall.core.findings.DispositionSeam.Outcome;
+import de.planmarshall.core.findings.DispositionSeam.Ports;
+import de.planmarshall.core.findings.DispositionSeam.Refused;
+import de.planmarshall.core.findings.DispositionSeam.RuleExceptionLookup;
+import de.planmarshall.core.findings.DispositionSeam.StandingDecisionLookup;
+import de.planmarshall.core.findings.DispositionSeam.Submission;
+import de.planmarshall.core.findings.Finding.Evidence;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The disposition write seam (Store Schemas § Server-Written Resolution, § Closed Suppression Reason, § A {@code FIX}
+ * Reply Follows the Fix): the contradiction refusal and matched control, the derived resolutions,
+ * the {@code FIX} transmission gate and the owed ports over EasyMock doubles.
+ */
+@EnableGeneratorController
+@DisplayName("Disposition seam")
+class DispositionSeamTest {
+
+    private static Finding stored(@Nullable Disposition disposition, @Nullable SuppressReason reason,
+            @Nullable Evidence evidence, Resolution resolution, ScopeClass scopeClass) {
+        return CoreGenerators.findings().next().toBuilder()
+                .source(FindingSourceKind.QGATE)
+                .phase(FindingPhase.PHASE_5_EXECUTE)
+                .security(null)
+                .submittedSeverity(null)
+                .disposition(disposition)
+                .suppressReason(reason)
+                .evidence(evidence)
+                .resolution(resolution)
+                .scopeClass(scopeClass)
+                .build();
+    }
+
+    private static Finding fresh() {
+        return stored(null, null, null, Resolution.PENDING, ScopeClass.IN_FOOTPRINT);
+    }
+
+    private static String reply() {
+        return CoreGenerators.lowerCaseWords(2, 6).next();
+    }
+
+    private static Submission submission(Disposition disposition, @Nullable SuppressReason reason,
+            @Nullable String evidenceRef, @Nullable String replyText) {
+        return Submission.builder().disposition(disposition).suppressReason(reason).evidenceRef(evidenceRef)
+                .replyText(replyText).build();
+    }
+
+    private static Ports ports(JobRecordLookup jobs, FindingLookup findings, RuleExceptionLookup rules,
+            GeneratedCodeLookup generated, StandingDecisionLookup standing) {
+        return Ports.builder().jobRecords(jobs).findings(findings).ruleExceptions(rules).generatedCode(generated)
+                .standingDecisions(standing).build();
+    }
+
+    private static Ports unreplayedPorts() {
+        return ports(createMock(JobRecordLookup.class), createMock(FindingLookup.class),
+                createMock(RuleExceptionLookup.class), createMock(GeneratedCodeLookup.class),
+                createMock(StandingDecisionLookup.class));
+    }
+
+    private static void replayAll(Ports ports) {
+        replay(ports.jobRecords(), ports.findings(), ports.ruleExceptions(), ports.generatedCode(),
+                ports.standingDecisions());
+    }
+
+    private static void verifyAll(Ports ports) {
+        verify(ports.jobRecords(), ports.findings(), ports.ruleExceptions(), ports.generatedCode(),
+                ports.standingDecisions());
+    }
+
+    @Test
+    @DisplayName("a contradicting disposition is refused naming the finding and its control is written")
+    void contradictingDispositionIsRefused() {
+        var finding = stored(Disposition.ACCEPT, null, null, Resolution.ACCEPTED, ScopeClass.OUT_OF_FOOTPRINT);
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, reply()), ports),
+                "a disposition contradicting the record is refused");
+        var control = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.ACCEPT, null, null, reply()), ports),
+                "the consistent disposition is accepted");
+
+        assertAll(
+                () -> assertEquals(DispositionSeam.INVALID_LINK_ARGS, refused.code(),
+                        "the refusal is invalid_link_args"),
+                () -> assertTrue(refused.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertTrue(refused.detail().contains("contradicts"), "the refusal names the contradiction"),
+                () -> assertEquals(Resolution.TAKEN_INTO_ACCOUNT, control.resolution(),
+                        "an accept of out-of-footprint code is taken into account"),
+                () -> assertTrue(control.replyTransmittable(), "an accept reply is transmittable"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a security finding accepts only FIX")
+    void securityFindingAcceptsOnlyFix() {
+        var finding = CoreGenerators.findings().next().toBuilder()
+                .disposition(null)
+                .suppressReason(null)
+                .resolution(Resolution.PENDING)
+                .evidence(null)
+                .build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var accept = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.ACCEPT, null, null, reply()), ports),
+                "ACCEPT of a security finding is refused");
+        var suppress = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, reply()), ports),
+                "SUPPRESS of a security finding is refused");
+        var fix = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.FIX, null, null, reply()), ports),
+                "FIX of a security finding is accepted");
+
+        assertAll(
+                () -> assertTrue(accept.detail().contains(finding.findingId()),
+                        "the ACCEPT refusal names the finding"),
+                () -> assertTrue(accept.detail().contains("security"), "the ACCEPT refusal names the cause"),
+                () -> assertTrue(suppress.detail().contains(finding.findingId()),
+                        "the SUPPRESS refusal names the finding"),
+                () -> assertTrue(suppress.detail().contains("only FIX"),
+                        "the SUPPRESS refusal names the cause"),
+                () -> assertEquals(Resolution.PENDING, fix.resolution(),
+                        "a pending security finding stays pending"),
+                () -> assertFalse(fix.replyTransmittable(),
+                        "the FIX reply transmits nothing before fixed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("claim_refuted with a resolvable job id resolves rejected")
+    void claimRefutedWithJobResolvesRejected() {
+        var finding = fresh();
+        var jobId = "b-0123456789abcdef";
+        var ports = unreplayedPorts();
+        expect(ports.jobRecords().resolveJob(jobId, finding.raisedAtHead()))
+                .andReturn(Optional.of(new JobExecution(finding.createdAt().plusSeconds(30), reply())));
+        replayAll(ports);
+
+        var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, jobId, reply()), ports),
+                "the refuted claim is accepted");
+
+        assertAll(
+                () -> assertEquals(Resolution.REJECTED, accepted.resolution(), "the resolution is rejected"),
+                () -> assertTrue(accepted.replyTransmittable(), "a suppression reply is transmittable"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("claim_refuted with a file:line reference resolves suppressed")
+    void claimRefutedWithFileLineResolvesSuppressed() {
+        var finding = fresh();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, "src/App.java:12", reply()),
+                ports), "the file:line reference is accepted");
+
+        assertAll(
+                () -> assertEquals(Resolution.SUPPRESSED, accepted.resolution(), "the resolution is suppressed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("claim_refuted with an unresolvable job id or a malformed reference is refused")
+    void claimRefutedJobMustResolveAndReferenceMustParse() {
+        var finding = fresh();
+        var missingId = "p-0123456789abcdef";
+        var ports = unreplayedPorts();
+        expect(ports.jobRecords().resolveJob(missingId, finding.raisedAtHead())).andReturn(Optional.empty());
+        replayAll(ports);
+
+        var missing = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, missingId, reply()), ports),
+                "an unresolvable job is refused");
+        var malformed = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, "not-a-job", reply()), ports),
+                "a malformed reference is refused");
+        var url = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED,
+                                "https://example.org/job/1", reply()), ports),
+                "a URL reference resolves suppressed");
+
+        assertAll(
+                () -> assertTrue(missing.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertTrue(missing.detail().contains("does not resolve"), "the refusal names the job"),
+                () -> assertTrue(malformed.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertTrue(malformed.detail().contains("neither a job id"), "the refusal names the cause"),
+                () -> assertEquals(Resolution.SUPPRESSED, url.resolution(), "a URL resolves suppressed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a FIX reply transmits nothing before the finding resolves fixed")
+    void fixReplyTransmitsNothingBeforeFixed() {
+        var pending = fresh();
+        var fixed = pending.toBuilder().resolution(Resolution.FIXED).build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var before = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(pending,
+                        submission(Disposition.FIX, null, null, reply()), ports),
+                "the FIX is accepted while pending");
+        var after = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(fixed,
+                        submission(Disposition.FIX, null, null, reply()), ports),
+                "the FIX is accepted once fixed");
+
+        assertAll(
+                () -> assertEquals(Resolution.PENDING, before.resolution(), "the pending finding stays pending"),
+                () -> assertFalse(before.replyTransmittable(), "the FIX reply transmits nothing before fixed"),
+                () -> assertEquals(Resolution.FIXED, after.resolution(), "the fixed finding resolves fixed"),
+                () -> assertTrue(after.replyTransmittable(), "the FIX reply transmits once fixed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a SUPPRESS without a reason is refused naming the finding")
+    void suppressWithoutReasonIsRefused() {
+        var finding = fresh();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, null, null, reply()), ports),
+                "a SUPPRESS without a reason is refused");
+
+        assertAll(
+                () -> assertEquals(DispositionSeam.INVALID_LINK_ARGS, refused.code(),
+                        "the refusal is invalid_link_args"),
+                () -> assertTrue(refused.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertTrue(refused.detail().contains("suppress_reason"), "the refusal names the reason"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("duplicate accepts a named finding at the same place that is no duplicate")
+    void duplicateRequiresSamePlaceAndNotDuplicate() {
+        var finding = fresh();
+        var named = finding.toBuilder().findingId("F-2").resolution(Resolution.SUPPRESSED).build();
+        var ports = unreplayedPorts();
+        expect(ports.findings().current("F-2")).andReturn(Optional.of(named));
+        expect(ports.findings().current("F-3")).andReturn(Optional.empty());
+        var elsewhere = named.toBuilder().findingId("F-4").filePath("src/Other.java").build();
+        expect(ports.findings().current("F-4")).andReturn(Optional.of(elsewhere));
+        var duplicate = named.toBuilder().findingId("F-5").disposition(Disposition.SUPPRESS)
+                .suppressReason(SuppressReason.DUPLICATE).build();
+        expect(ports.findings().current("F-5")).andReturn(Optional.of(duplicate));
+        replayAll(ports);
+
+        var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-2", reply()), ports),
+                "the duplicate at the same place is accepted");
+        var missing = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-3", reply()), ports),
+                "a missing named finding is refused");
+        var moved = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-4", reply()), ports),
+                "a named finding elsewhere is refused");
+        var itself = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-5", reply()), ports),
+                "a named duplicate is refused");
+
+        assertAll(
+                () -> assertEquals(Resolution.SUPPRESSED, accepted.resolution(), "the duplicate resolves suppressed"),
+                () -> assertTrue(missing.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertTrue(moved.detail().contains("does not share"),
+                        "the refusal names the place mismatch"),
+                () -> assertTrue(itself.detail().contains("itself a duplicate"),
+                        "the refusal names the duplicate chain"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("rule_exception and generated_code resolve through their ports")
+    void externalEvidenceRulesUsePorts() {
+        var finding = fresh();
+        var ports = unreplayedPorts();
+        expect(ports.ruleExceptions().permits(finding, "skills/java.md#rule")).andReturn(true).andReturn(false);
+        expect(ports.generatedCode().isGenerated(finding.raisedAtHead(), finding.filePath()))
+                .andReturn(true).andReturn(false);
+        replayAll(ports);
+
+        var ruleAccepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                submission(Disposition.SUPPRESS, SuppressReason.RULE_EXCEPTION, "skills/java.md#rule", reply()),
+                ports), "a permitted rule exception is accepted");
+        var ruleRefused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                submission(Disposition.SUPPRESS, SuppressReason.RULE_EXCEPTION, "skills/java.md#rule", reply()),
+                ports), "a non-permitted rule exception is refused");
+        var generatedAccepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, reply()), ports),
+                "a generated path is accepted");
+        var generatedRefused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, reply()), ports),
+                "a tracked path is refused");
+
+        assertAll(
+                () -> assertEquals(Resolution.SUPPRESSED, ruleAccepted.resolution(),
+                        "a rule exception resolves suppressed"),
+                () -> assertTrue(ruleRefused.detail().contains(finding.findingId()),
+                        "the refusal names the finding"),
+                () -> assertEquals(Resolution.SUPPRESSED, generatedAccepted.resolution(),
+                        "a generated code path resolves suppressed"),
+                () -> assertTrue(generatedRefused.detail().contains("not generated"),
+                        "the refusal names the cause"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("tool_limitation requires a reply text saying what")
+    void toolLimitationRequiresReplyText() {
+        var finding = fresh();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, " "), ports),
+                "a tool limitation without reply text is refused");
+        var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, reply()), ports),
+                "a tool limitation with reply text is accepted");
+
+        assertAll(
+                () -> assertTrue(refused.detail().contains(finding.findingId()), "the refusal names the finding"),
+                () -> assertEquals(Resolution.SUPPRESSED, accepted.resolution(),
+                        "a tool limitation resolves suppressed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("accept derives taken_into_account from the scope class or a standing decision")
+    void acceptDerivesFromScopeClass() {
+        var out = stored(null, null, null, Resolution.PENDING, ScopeClass.OUT_OF_FOOTPRINT);
+        var inside = stored(null, null, null, Resolution.PENDING, ScopeClass.IN_FOOTPRINT);
+        var ports = unreplayedPorts();
+        expect(ports.standingDecisions().cites(inside, "ADR-012")).andReturn(true).andReturn(false);
+        replayAll(ports);
+
+        Outcome taken = DispositionSeam.evaluate(out, submission(Disposition.ACCEPT, null, null, reply()), ports);
+        Outcome accepted = DispositionSeam.evaluate(inside, submission(Disposition.ACCEPT, null, null, reply()),
+                ports);
+        Outcome standing = DispositionSeam.evaluate(inside,
+                submission(Disposition.ACCEPT, null, "ADR-012", reply()), ports);
+        Refused unresolved = assertInstanceOf(Refused.class, DispositionSeam.evaluate(inside,
+                        submission(Disposition.ACCEPT, null, "ADR-012", reply()), ports),
+                "an unresolved standing decision is refused");
+
+        assertAll(
+                () -> assertEquals(Resolution.TAKEN_INTO_ACCOUNT, ((Accepted) taken).resolution(),
+                        "out-of-footprint acceptance is taken into account"),
+                () -> assertEquals(Resolution.ACCEPTED, ((Accepted) accepted).resolution(),
+                        "in-footprint acceptance is accepted"),
+                () -> assertEquals(Resolution.TAKEN_INTO_ACCOUNT, ((Accepted) standing).resolution(),
+                        "a cited standing decision is taken into account"),
+                () -> assertTrue(unresolved.detail().contains("standing decision"),
+                        "the refusal names the standing decision"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("generated_code refuses a finding without a raised head without calling the port")
+    void generatedCodeRequiresRaisedHead() {
+        var finding = fresh().toBuilder()
+                .source(FindingSourceKind.GITHUB_PR)
+                .phase(null)
+                .raisedAtHead(null)
+                .build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, reply()), ports),
+                "generated_code needs a raised head");
+
+        assertAll(
+                () -> assertTrue(refused.detail().contains("raised_at_head"), "the refusal names the missing head"),
+                () -> verifyAll(ports));
+    }
+}

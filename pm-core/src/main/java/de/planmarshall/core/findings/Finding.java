@@ -44,8 +44,14 @@ import org.jspecify.annotations.Nullable;
  * @param screen               the screen of the finding's external text; {@code null} without external text
  * @param requirementRefs      the requirement ids or specification anchors the finding bears on; nullable
  * @param severity             the severity, set at creation and never changed
+ * @param submittedSeverity    the severity the producer submitted, kept when the security calibration capped it; set
+ *                             only for source {@link FindingSourceKind#SECURITY_AUDIT}, else {@code null}
+ * @param security             the calibration facts of a security-audit finding; required for that source, {@code null}
+ *                             for every other
  * @param blocking             whether the finding blocks its gate
  * @param status               the status in the finding's lifecycle
+ * @param ruleId               the producer's identifier of the rule that created the finding; nullable
+ * @param domain               the domain of the rule that created the finding; nullable
  * @param disposition          the triage disposition; nullable
  * @param suppressReason       the closed reason of a {@link Disposition#SUPPRESS}; {@code null} otherwise
  * @param introducedBy         the remediation fix whose changed lines the finding is located in; nullable
@@ -61,6 +67,7 @@ import org.jspecify.annotations.Nullable;
  * @param raisedAtHead         the HEAD the finding was raised against, 40 lower-case hexadecimal digits; required
  *                             for self-review, quality-gate, code-review, security-audit, architecture-gate and CI
  *                             findings, else nullable
+ * @param reading              which of two review-code readings of a round filed the finding; nullable
  * @param reviewedCommitSha    the commit the reviewer covered, 40 lower-case hexadecimal digits; nullable
  * @param editMarker           the provider's update instant of an edited comment; nullable
  * @param evidence             the evidence a resolution rested on; nullable
@@ -90,8 +97,12 @@ FindingSourceKind source,
 @Nullable Screen screen,
 @Nullable List<String> requirementRefs,
 Severity severity,
+@Nullable Severity submittedSeverity,
+@Nullable Security security,
 boolean blocking,
 FindingStatus status,
+@Nullable String ruleId,
+@Nullable String domain,
 @Nullable Disposition disposition,
 @Nullable SuppressReason suppressReason,
 @Nullable IntroducedBy introducedBy,
@@ -105,6 +116,7 @@ String summary,
 @Nullable String author,
 @Nullable String botKind,
 @Nullable String raisedAtHead,
+@Nullable Reading reading,
 @Nullable String reviewedCommitSha,
 @Nullable Instant editMarker,
 @Nullable Evidence evidence,
@@ -150,6 +162,12 @@ Instant createdAt,
         requireThat(formatVersion == FORMAT_VERSION, "format_version must be " + FORMAT_VERSION);
         requireMatch(FINDING_ID, findingId, "finding_id");
         checkSourceMembers(source, provider, ciFailure, phase, raisedAtHead, providerRef);
+        requireThat((source == FindingSourceKind.SECURITY_AUDIT) == (security != null),
+                "security is required iff source is security_audit");
+        requireThat(source == FindingSourceKind.SECURITY_AUDIT || submittedSeverity == null,
+                "submitted_severity is set only for source security_audit");
+        requireThat(ruleId == null || !ruleId.isEmpty(), "rule_id must not be empty");
+        requireThat(domain == null || !domain.isEmpty(), "domain must not be empty");
         requireMatchIfSet(QUEUE_TASK_ID, queueTaskId, "queue_task_id");
         requireMatchIfSet(BATCH_ID, batchId, "batch_id");
         if (requirementRefs != null) {
@@ -162,8 +180,11 @@ Instant createdAt,
         requireThat(!summary.isEmpty(), "summary must not be empty");
         requireThat((disposition == Disposition.SUPPRESS) == (suppressReason != null),
                 "suppress_reason is set exactly for a SUPPRESS disposition");
-        requireThat((suppressReason == SuppressReason.CLAIM_REFUTED) == (resolution == Resolution.REJECTED),
-                "claim_refuted is set exactly when the resolution is rejected");
+        requireThat(resolution != Resolution.REJECTED || suppressReason == SuppressReason.CLAIM_REFUTED,
+                "a rejected resolution requires suppress_reason claim_refuted");
+        requireThat(suppressReason != SuppressReason.CLAIM_REFUTED
+                || resolution == Resolution.REJECTED || resolution == Resolution.SUPPRESSED,
+                "claim_refuted resolves rejected for a job id and suppressed for a file:line or URL");
         requireMatchIfSet(BOT_KIND, botKind, "bot_kind");
         requireMatchIfSet(COMMIT_SHA, raisedAtHead, "raised_at_head");
         requireMatchIfSet(COMMIT_SHA, reviewedCommitSha, "reviewed_commit_sha");
@@ -326,6 +347,187 @@ Instant createdAt,
             public static Optional<FailureKind> fromWireName(String wireName) {
                 return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
             }
+        }
+    }
+
+    /**
+     * The calibration facts of a security-audit finding (member {@code security}): required exactly for source
+     * {@link FindingSourceKind#SECURITY_AUDIT} and null for every other source (Phase Workflows § Security Audit
+     * Calibration).
+     *
+     * @param ingress            where attacker-controlled data enters on the path to the flaw
+     * @param attackerPosition   the position of the attacker relative to the system
+     * @param privilegesRequired the privileges the attacker needs
+     * @param evidenceLevel      the strength of the evidence the finding rests on
+     * @param capRule            the server-written cap-table rule that lowered the severity; {@code null} when none
+     *                           applied
+     */
+    @Builder
+    public record Security(Ingress ingress, AttackerPosition attackerPosition,
+    PrivilegesRequired privilegesRequired, EvidenceLevel evidenceLevel, @Nullable String capRule) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public Security {
+            Objects.requireNonNull(ingress, "security.ingress");
+            Objects.requireNonNull(attackerPosition, "security.attacker_position");
+            Objects.requireNonNull(privilegesRequired, "security.privileges_required");
+            Objects.requireNonNull(evidenceLevel, "security.evidence_level");
+        }
+
+        /**
+         * Where attacker-controlled data enters on the path to the flaw (member {@code security.ingress}).
+         *
+         * @param filePath the file of the ingress, non-empty
+         * @param line     the line of the ingress, at least 1
+         */
+        public record Ingress(String filePath, Integer line) {
+
+            /**
+             * @throws NullPointerException     if a component is {@code null}
+             * @throws IllegalArgumentException if the path is empty or the line is below 1
+             */
+            public Ingress {
+                Objects.requireNonNull(filePath, "security.ingress.file_path");
+                Objects.requireNonNull(line, "security.ingress.line");
+                requireThat(!filePath.isEmpty(), "security.ingress.file_path must not be empty");
+                requireThat(line >= 1, "security.ingress.line must be at least 1");
+            }
+        }
+
+        /** The position of the attacker relative to the system (member {@code security.attacker_position}). */
+        public enum AttackerPosition {
+            /** An unauthenticated attacker over a network. */
+            REMOTE_UNAUTHENTICATED("remote_unauthenticated"),
+            /** An authenticated attacker over a network. */
+            REMOTE_AUTHENTICATED("remote_authenticated"),
+            /** An attacker adjacent to the system. */
+            ADJACENT("adjacent"),
+            /** A local attacker. */
+            LOCAL("local"),
+            /** A trusted operator. */
+            TRUSTED_OPERATOR("trusted_operator");
+
+            private final String wireName;
+
+            AttackerPosition(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the name of the value in the findings store */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName the name of a value in the findings store
+             * @return the value of that name; empty if no value has it
+             */
+            public static Optional<AttackerPosition> fromWireName(String wireName) {
+                return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+            }
+        }
+
+        /** The privileges the attacker needs (member {@code security.privileges_required}). */
+        public enum PrivilegesRequired {
+            /** No privileges. */
+            NONE("none"),
+            /** Low privileges. */
+            LOW("low"),
+            /** High privileges. */
+            HIGH("high");
+
+            private final String wireName;
+
+            PrivilegesRequired(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the name of the value in the findings store */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName the name of a value in the findings store
+             * @return the value of that name; empty if no value has it
+             */
+            public static Optional<PrivilegesRequired> fromWireName(String wireName) {
+                return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+            }
+        }
+
+        /** The strength of the evidence (member {@code security.evidence_level}). */
+        public enum EvidenceLevel {
+            /** Reasoned from the code. */
+            REASONED("reasoned"),
+            /** Reproduced by a test. */
+            TEST_REPRODUCED("test_reproduced");
+
+            private final String wireName;
+
+            EvidenceLevel(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the name of the value in the findings store */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName the name of a value in the findings store
+             * @return the value of that name; empty if no value has it
+             */
+            public static Optional<EvidenceLevel> fromWireName(String wireName) {
+                return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+            }
+        }
+    }
+
+    /**
+     * Which of two review-code readings of a round filed the finding (member {@code reading}); the wire
+     * representation is the integer {@code 1} or {@code 2}.
+     */
+    public enum Reading {
+        /** The first reading. */
+        FIRST("1", 1),
+        /** The second reading. */
+        SECOND("2", 2);
+
+        private final String wireName;
+        private final int value;
+
+        Reading(String wireName, int value) {
+            this.wireName = wireName;
+            this.value = value;
+        }
+
+        /** @return the name of the value in the findings store */
+        public String wireName() {
+            return wireName;
+        }
+
+        /** @return the integer the findings store records for this value */
+        public int value() {
+            return value;
+        }
+
+        /**
+         * @param wireName the name of a value in the findings store
+         * @return the value of that name; empty if no value has it
+         */
+        public static Optional<Reading> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+
+        /**
+         * @param value the integer a findings store records
+         * @return the value of that integer; empty if no value has it
+         */
+        public static Optional<Reading> fromValue(int value) {
+            return Arrays.stream(values()).filter(reading -> reading.value == value).findFirst();
         }
     }
 

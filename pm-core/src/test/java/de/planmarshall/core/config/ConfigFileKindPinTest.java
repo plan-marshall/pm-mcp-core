@@ -45,9 +45,10 @@ class ConfigFileKindPinTest {
 
     /**
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
-     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}).
+     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), and
+     * for {@code finding-record.schema.json} in place under version 1.
      */
-    private static final String PIN = "6a861bb6dfe7c1742162e6f13e742cf8b5b98ecca57b11c8dc3af8fc58cf43fe";
+    private static final String PIN = "0c0529f2ea8778a71a2253fe6ab9a18b3eb836f7c0e39f5bb6df505ad7f2a9ca";
 
     private static final int COUNT = 73;
 

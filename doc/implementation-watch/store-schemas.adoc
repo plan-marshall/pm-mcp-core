@@ -176,13 +176,22 @@ Source:: `store-schemas/02-workflow-state-store.adoc#plan-history`; link:../../p
 === PM-WATCH-STORE-4: Producers emit only values the store accepts
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+
+**Remainder (PLAN-CL-51 deliverable 1):** the record `Finding` and its schema now agree on every member, the security
+and triage members included, and `FindingSchemaParityTest` and `FindingTest` pin them; the codec and ledger of
+deliverable 2 round-trip a record with every member. Still owed by each producer: the enumeration of its emitted values
+against the schema enums (including `ci-verify`'s source `ci` with every `failure_class` and `failure_kind`), the
+round-trip test per producer writing and reading back all fields, and the recording of mid-execute footprint growth as
+unplanned changes with provenance, never written into the declared footprint.
+
 Hazard:: A guard produced a finding classification outside the store's closed type set, so the finding was lost
 (`finding_persist_failed`); a persisted finding lost type, title or detail on read-back.
-Guard:: Finding records are validated against the closed schema at write, `blocking` against the producer's
-declared class for the finding type; a test enumerates all producers' emitted values against the schema enums
-(including `ci-verify`'s source `ci` with every `failure_class` and `failure_kind`), and a round-trip test per
-producer writes and reads back all fields. Footprint growth mid-execute is recorded as unplanned changes with
-provenance, never written into the declared footprint.
+
+Guard:: The finding record is validated against the closed schema at write, `blocking` against the producer's declared
+class for the finding type; `FindingSchemaParityTest` pins the record and its enumerations to the schema and the codec
+refuses every document the schema refuses. Each producer's emitted values and full round-trip remain as named in the
+remainder.
+
 Fixture:: scope-creep threshold 5 with residuals 9 / 11 / 28 (API-Sheriff plan-28-closeout-residual-hardening); a
 charter assembled at run time over 16 files with `finding_persist_failed`; scope-creep `finding_persist_failed`
 counts: ledger-decomposition 7 failures (residual 12 vs 5), the-comment-pipeline 10 failures (residual 44).
@@ -213,13 +222,24 @@ Source:: plan-marshall review-apparatus PLAN-PR-074 D6 (PLAN-PR-049 D1).
 === PM-WATCH-STORE-31: A refuted finding is recorded `rejected`, never as an accepted or noted one
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record] (Server-Written Resolution)
+
+**Remainder (PLAN-CL-51 deliverable 4):** `DispositionSeam` derives the resolution rows and refuses a contradicting
+disposition; its tests cover the contradiction refusal and control, the `SUPPRESS` reasons including `claim_refuted`
+with a job id (`rejected`), a `file:line` or URL reference (`suppressed`) and a malformed reference (refused),
+`duplicate`, `rule_exception`, `generated_code` with and without a raised head, `tool_limitation`, `FIX` staying
+`pending` and untransmittable until `fixed`, and `ACCEPT` deriving `taken_into_account` from the scope class or a
+resolving standing decision and `accepted` otherwise (`DispositionSeamTest`). Still owed here: the derivation table's
+rows covered end to end by the filing path, the ported primitives' six-resolution mapping, the stale re-anchor row,
+and the per-source false-positive count reading `rejected` only.
+
 Hazard:: Refuted findings could not be recorded: in-triage refutations were stored as `taken_into_account` or
 `accepted`, and a pull request with an 8.7% false-positive rate reported 0%.
-Guard:: Resolution derivation tests cover every row of the derivation table; the fixtures below replay as `rejected`
-with their evidence cited as the id of an executed job of the plan (the rule of
-link:../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-43[PM-WATCH-GEN-43]);
-the same refutation citing a `file:line` or a URL resolves `suppressed`; the false-positive count per source reads
-`rejected` only; the legacy mapping of the ported-primitive tests maps all six resolutions 1:1.
+
+Guard:: The write seam refuses a disposition that contradicts the recorded classification and derives the resolution
+from the recorded evidence, scope class and standing decision; the seam's tests cover `claim_refuted`, `duplicate`,
+`rule_exception`, `generated_code`, `tool_limitation`, `FIX`, `ACCEPT` and the `FIX` reply gate over the five evidence
+ports. The primitive mapping and the reporting figures named in the remainder stay open.
+
 Fixture:: PR #1387 `cde958` (accepted → rejected), `8a040a`, `652212`; PR #1447 `43956d`, `8d8a87` (CWE-78).
 Source:: plan-marshall truthful-signals (quality-aspect) PLAN-208 D4 / PLAN-214 D4.
 
@@ -448,12 +468,14 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-7[PM-EXT-
 Hazard:: Defaults drifted between documentation and code (two specifications registered different rate-window
 floors, and the registry default attempt ceiling had no source).
 Guard:: The review rate-window values are compiled constants (waiting for a rate window always on, the rate-window
-floor `3600` applied only without a published ETA and without a registered `rate_interval_seconds`, the re-review
-completion allowance `600`, the default `attempt_ceiling` `6`); the compiled default table that every
-effective-configuration computation starts from carries the floor `3600` as its one pinned constant, and
-`CompiledDefaultsTest` reads `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and holds it equal to the Timeouts row's
-`3600` literal. The completion allowance `600`, the default `attempt_ceiling` `6` and the other rate-window claims stay
-with `PLAN-CL-51` deliverable 5; the table's row references the floor constant that plan declares.
+floor `3600` applied only without a published ETA and without a registered `rate_interval_seconds`, the default
+`attempt_ceiling` `6`); the compiled default table that every effective-configuration computation starts from carries
+the floor `3600` as its one pinned constant, declared in `CompiledDefaults` and read by `ReviewBotWindows`
+(`CompiledDefaultsOwnerPinTest` pins the store's use of it), and `CompiledDefaultsTest` reads
+`CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and holds it equal to the Timeouts row's `3600` literal. The
+default `attempt_ceiling` `6`, the interval and ceiling maxima and the window decisions are stated by
+`ReviewBotWindows` (`ReviewBotWindowsTest`). The re-review completion allowance `600` and the re-review timeout are not
+built by this plan and remain open.
 Fixture:: A review bot without a published ETA and without a registered `rate_interval_seconds` waits for its rate
 window with the floor `3600`; a registry entry without `attempt_ceiling` reads `6`.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-155 D2 (carrying PLAN-TRUTH-091 D2 (b)).
@@ -750,16 +772,25 @@ Source:: design review.
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#located-finding-grounding[Store Schemas § Located Finding Grounding],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-27[PM-WF-27]
+
+**Remainder (PLAN-CL-51 deliverable 3):** the grounding check `FindingGrounding` covers every case of the guard over
+its `CommitFileReader` port (`FindingGroundingTest`): a path absent at the raised head, a line beyond the last line, a
+file without a final newline, a `security.ingress` in both cases, the working-tree-deleted control and the unlocated
+control. Owed to `plan-marshall-mcp`: the adapter of the port over `GitOperations.readFile` with the `commonDir` from
+`open` (PLAN-PV-01 deliverable 3) and the wiring of the check into the filing path.
+
 Hazard:: The check reads the working tree instead of the git object of `raised_at_head`, so a finding filed before a
 later edit is refused, or a finding on a file the writer deleted after review passes; or a line count is taken with
-another line-ending rule than the one the finding was cited under, refusing the last line; or a finding without a
+another line-ending rule than the one the finding was cited under, refusing the last line; or a finding without
 `file_path` (a plan-level observation) is refused as unlocated.
-Guard:: Scenario over a plan whose review task files three findings: one on an existing line at `raised_at_head`, one
-on a path absent at that commit, and one on the line after the file's last; only the first is filed, the other two are
-refused with `invalid_link_args` naming them, and a `security` `ingress` on an absent path is refused the same way.
-Matched controls: a finding on a file deleted in the working tree after `raised_at_head` is filed, a file ending without
-a newline accepts its last line, and a finding without `file_path` is filed.
-Source:: Article analysis `mantis` of plan-marshall-documentation (Mantis's review rule that a path, symbol and line must
+
+Guard:: The seam is checked over its port with EasyMock: a finding on an existing line at `raised_at_head` is filed, one
+on a path absent at that commit and one on the line after the file's last are refused with `invalid_link_args` naming
+them, and a `security` `ingress` on an absent path is refused the same way; a finding on a file deleted in the working
+tree after `raised_at_head` is filed, a file ending without a newline accepts its last line, and a finding without
+`file_path` is filed. The adapter and filing wiring remain as named in the remainder.
+
+Fixture:: Article analysis `mantis` of plan-marshall-documentation (Mantis's review rule that a path, symbol and line must
 exist before a finding is kept).
 
 [#PM-WATCH-STORE-58]

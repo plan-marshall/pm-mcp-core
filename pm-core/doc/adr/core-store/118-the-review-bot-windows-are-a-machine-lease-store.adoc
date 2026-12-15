@@ -1,0 +1,68 @@
+= ADR 118: The Review-Bot Rate Windows Are a Machine Lease Store Beside Their Pure Decisions
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+`review-bot-windows.json` is one of the four machine lease stores in `<PM_MCP_BASE>/state/` under
+`<PM_MCP_BASE>/locks/review-bot.lock` (Store Schemas § Machine Lease Stores; Timeouts & Budgets § Review-Bot Rate
+Windows). Its rate-window claims are organisation- and bot-kind-scoped; its attempt counters per
+`(repository, pr_number, bot_kind)` keep one pull request from reporting another's attempts. Only the lock key
+`LockKey.reviewBotWindows` existed; no store, codec or decision did. The rate-window floor is declared by
+`CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS`; this plan reads it and declares no second constant. The default
+`attempt_ceiling` and the window decisions are this plan's; the re-review completion allowance and timeout are not
+built here.
+
+== Decision
+
+* `ReviewBotWindowStore` in `de.planmarshall.core.store` owns `state/review-bot-windows.json` over `AtomicStoreFile`
+  under `locks/review-bot.lock`, with the strict codec `ReviewBotWindowCodec` (`format_version` 1, closed member set,
+  required members, canonical instants, parsed keys) and one short transaction for every update.
+* A window keyed by `<org>/<bot_kind>` stores `owner`, `claimed_at`, the absolute `reset_at`, `attempts` keyed by
+  `<repository>#<pr_number>#<bot_kind>`, `answers_trigger_id` (the latest refusal's trigger id; null for an
+  attempts-only window created by an allowed trigger before any refusal), `wait_started_at` (null while no wait is
+  open; the start instant of a wait opened by a trigger refused inside the closed window, persisted so the wait
+  resumes across a reopen and is handed at least once with a stable hand-over id, the adapter idempotent per id) and
+  `processed_refusals`, every processed refusal trigger id mapped to its original reset decision, so re-reading any
+  earlier refusal returns its original decision and never restarts a newer or waited-out window.
+* `ReviewBotWindows` holds the pure decisions beside the store: `reset_at` is the published and parsed ETA, else
+  `claimed_at + rate_interval_seconds`, else the compiled floor read through
+  `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` (no constant of its own); a detected but unparsed ETA records
+  `eta_unparsed` and falls back; no trigger is allowed inside a closed window and one is allowed at `reset_at`;
+  re-reading the same refusal never restarts a waited-out window; the remainder computes from `reset_at`; the attempt
+  ceiling resolves the bot `unproven`; `auto_on_push` is never triggered; a contended claim returns the reason, holder
+  and seconds remaining. The re-review completion allowance and timeout are not built by this plan.
+* A waited-out window whose wait is open hands one `WaitReason.REVIEW_BOT_WINDOW` slice
+  (`PauseSlices.WaitSlice`, deliberate), ending at the persisted `reset_at`, with a stable hand-over id to the
+  `core.spi` port `ReviewBotWaitSlices` when an allowed trigger closes the wait, and clears the persisted wait; the
+  hand-over is at least once and the adapter is idempotent per hand-over id, so a failed write or crash re-hands the
+  identical slice under the same id without a second row; an open wait hands none. The adapter and its wiring onto
+  `PLAN-CL-23` deliverable 5's wait-slice writer seam are owed to `plan-marshall-mcp`.
+* No schema file is added for `review-bot-windows.json`: the other machine lease stores (`ModelSlotStore`) carry none.
+
+== Alternatives Considered
+
+* A store per claim or one line per attempt: rejected; the specification fixes one machine document with the windows
+  keyed by organisation and bot kind.
+* Copying the `3600` floor into the store: rejected; the compiled default table declares it and this plan reads it.
+
+== Consequences
+
+* A trigger refused inside a closed window records the open wait's start once and names the holder and the remainder;
+  an allowed trigger
+  counts one attempt for its `(repository, pr_number, bot_kind)` only.
+* The store reopens from the persisted `reset_at` and resumes the remainder.
+* The trigger posting against the claim, the wait-past-ETA record and the port wiring remain with the assembly.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores]
+* link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows]
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_refusals_rate_windows[Phase Workflows § Refusals & Rate Windows]
