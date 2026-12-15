@@ -30,6 +30,7 @@ import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.MergeSection;
+import de.planmarshall.workflow.epic.PlanFollow;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,6 +71,8 @@ public final class PlanActivityActs {
     private final Clock clock;
     private final TaskProtocol protocol;
     private final WorkerEndPort workers;
+    @Nullable
+    private final PlanFollow follow;
 
     /**
      * @param base      the base directory of the runtime, below which the plan stores lie
@@ -83,6 +86,23 @@ public final class PlanActivityActs {
      */
     public PlanActivityActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers) {
+        this(base, projectId, locks, audit, clock, protocol, workers, null);
+    }
+
+    /**
+     * @param base      the base directory of the runtime, below which the plan stores lie
+     * @param projectId the project whose plan the acts address
+     * @param locks     the lock manager of the runtime
+     * @param audit     where the act's audit record is handed over
+     * @param clock     the clock of the transaction ids
+     * @param protocol  the task protocol that withdraws the running tasks of a pause at once
+     * @param workers   the runtime's worker end path
+     * @param follow    the epic-follow seam; {@code null} when the plan is not followed
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the act's runtime seams stay explicit collaborators, as in the base constructor
+    public PlanActivityActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, @Nullable PlanFollow follow) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -90,6 +110,7 @@ public final class PlanActivityActs {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.workers = Objects.requireNonNull(workers, "workers");
+        this.follow = follow;
     }
 
     /**
@@ -152,18 +173,23 @@ public final class PlanActivityActs {
                     transaction.recordId().value()));
             transaction.commit();
         }
+        Result result = new Result.Done();
         if (PlanPauseRecord.NOW.equals(point) && !draining) {
             protocol.pausePlan(planId, at);
             switch (workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at))) {
-                case EndResult.Refused(String reason) -> {
-                    return new Result.WorkersNotEnded(reason);
-                }
+                case EndResult.Refused(String reason) -> result = new Result.WorkersNotEnded(reason);
                 case EndResult.Ended _ -> {
                     // the workers and jobs the pause ended are the port's answer; the plan's record is durable already
                 }
             }
         }
-        return new Result.Done();
+        if (follow != null) {
+            var newActivity = !draining && requested.reachedAt() != null
+                    ? WorkflowStatus.Activity.PAUSED
+                    : WorkflowStatus.Activity.PAUSING;
+            follow.onActivity(planId, newActivity, channel, deviceId, at);
+        }
+        return result;
     }
 
     /**
@@ -208,6 +234,9 @@ public final class PlanActivityActs {
             store.write(transaction, cleared.withUpdatedAt(at));
             transaction.owe(AuditEvent.planStarted(planId, channel, deviceId, transaction.recordId().value()));
             transaction.commit();
+        }
+        if (follow != null) {
+            follow.onActivity(planId, WorkflowStatus.Activity.RUNNING, channel, deviceId, at);
         }
         return new Result.Done();
     }

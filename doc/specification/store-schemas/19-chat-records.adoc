@@ -1,0 +1,28 @@
+= Store Schemas Specification: Chat Records
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../store-schemas.adoc[Store Schemas Specification] » Chat Records
+
+[#chat-record]
+== Chat Record (`chat-<subject-kind>-<subject-id>.json`)
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24: Chatting with the Planning Role]_
+
+Every chat has one chat record keyed by its subject, named `chat-<subject_kind>-<subject_id>.json` in the chat directory of its subject (link:../state-catalogue.adoc#chat[State Catalogue Specification, Chatting with the Planning Role], Transcript): a plan's in `plans/<plan_id>/chat/`, an epic's in `epics/<epic_id>/chat/` of the per-project machine store, a decision's with the decision's scope, an entry's in `pending/<entry_id>/chat/`, an ended plan's in `archive/<plan_id>/chat/` and an ended epic's in `epics/<epic_id>/chat/`. The record names the chat's id, its subject (kind and id), the routed planning role, its scope and its state. A subject has one open chat at a time: opening again answers the open chat, and a closed chat lets the next open mint a new chat id. Two subjects sharing one chat directory keep one record each under their own file name; the record is replaced as a whole by the store.
+
+The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/chat-record.schema.json`.
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/store/chat-record.schema.json[]
+----
+
+* *Identifier*: `chat_id` is minted at `chat.open`, random and never reused (link:../identifiers/02-registry-stores-to-web.adoc#id-chat-id[Identifier Registry, `chat_id`]).
+* *Subject*: the closed kind `plan`, `epic`, `decomposition_draft`, `register`, `register_item`, `decision`, `start_plan`, `start_epic`, `ended_plan` or `ended_epic`, with the subject's path-safe id.
+* *Scope*: `plan`, `epic` or `workspace`, with the plan or epic id for a named scope and `null` for the workspace scope; the schema's conditionals enforce that pairing.
+* *State*: `open` while the chat is open, `ended` when `chat.end` closes it, and `proposed` when `chat.carried` returns an accepted proposal to the called chat's caller.
+* *Location*: the subject-to-directory mapping of the record is the one location mapping the transcript resolver reuses (link:../state-catalogue.adoc#chat[State Catalogue Specification, Transcript]).

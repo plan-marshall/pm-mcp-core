@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -48,6 +49,7 @@ import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The residue steps of the filesystem (Store Schemas § Evidence-Based Removal Sweeps; Timeouts &amp; Budgets §
@@ -203,6 +205,27 @@ class FilesystemResidueSweepTest {
                             "the ended job's directory is listed"),
                     () -> assertFalse(Files.exists(directory), "the ended job's directory is removed"));
         }
+
+        @Test
+        @DisplayName("an unreadable job record is skipped evidence and does not block a selected daemon store")
+        void unreadableJobRecordDoesNotBlockDaemonRemoval() throws Exception {
+            var old = daemon(digest('a'));
+            var store = JobRecordStore.ofMachine(base);
+            Files.createDirectories(store.directoryPath());
+            var badId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+            Files.writeString(store.recordPath(badId), "{not json");
+            var listed = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).list(projectId, NOW);
+
+            var outcome = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).run(projectId, NOW);
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the unreadable job record",
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> candidate.id().equals(digest('a'))),
+                            "the daemon store is still listed"),
+                    () -> assertFalse(Files.exists(old), "the daemon store is removed despite the bad job record"),
+                    () -> assertTrue(done.report().contains("job records StoreRefusal"),
+                            "the unreadable job store is reported as skipped"));
+        }
     }
 
     @Nested
@@ -299,6 +322,28 @@ class FilesystemResidueSweepTest {
                     () -> assertFalse(Files.exists(old), "the old rotated file is removed"),
                     () -> assertTrue(Files.exists(young), "the young rotated file is kept"),
                     () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"));
+        }
+
+        @Test
+        @DisplayName("excludes audit-index.jsonl by name and leaves the index byte-identical")
+        void excludesTheAuditIndexByName() throws Exception {
+            var logs = Files.createDirectories(base.resolve("logs"));
+            var indexBytes = "{\"not\":\"an audit record\"}\n".getBytes(StandardCharsets.UTF_8);
+            var index = Files.write(logs.resolve("audit-index.jsonl"), indexBytes);
+            var old = rotated(NOW.minus(AUDIT_RETAIN_DAYS + 1, ChronoUnit.DAYS), "audit-old.jsonl");
+            var listed = sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).list(projectId, NOW);
+
+            var outcome = sweep(SweepStep.Name.ROTATED_AUDIT_FILES, Set.of()).run(projectId, NOW);
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the audit index",
+                    () -> assertTrue(Arrays.equals(indexBytes, Files.readAllBytes(index)),
+                            "the audit index stays byte-identical"),
+                    () -> assertFalse(Files.exists(old), "the rotated file is still removed"),
+                    () -> assertFalse(listed.stream().anyMatch(candidate -> "audit-index.jsonl".equals(candidate.id())),
+                            "the audit index is never listed"),
+                    () -> assertFalse(done.report().contains("audit-index.jsonl"),
+                            "the audit index is not reported as skipped or kept"));
         }
 
         @Test

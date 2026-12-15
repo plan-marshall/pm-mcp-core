@@ -439,6 +439,9 @@ Source:: plan-marshall defect instrumentation-substrate PLAN-03 deliverable 5 an
 _State after PLAN-V2-52:_ kept. The guard is a reading and knowledge rule about the TOON format's measured accuracy, not
 a behaviour of the placeholder renderer, so no named test covers it; it stays until a `PM-TEST-6` measurement replaces it.
 
+_State after PLAN-CL-71:_ kept and moved out of the package's Done When at its closing. It stays a standing watch, and
+its `PM-TEST-6` measurement is owed to `plan-marshall-mcp` `pm-conformance` (`doc/plans/owed-outside.adoc`).
+
 [#PM-WATCH-CLIENT-2]
 === PM-WATCH-CLIENT-2: No design rests on "weaker models need more scaffolding"
 
@@ -453,6 +456,9 @@ Source:: plan-marshall defect instrumentation-substrate PLAN-03 § Claim Labels,
 _State after PLAN-V2-52:_ kept. The guard is a review rule against an unmeasured claim about weaker models, not a
 behaviour of the placeholder renderer, so no named test covers it; it stays until a `PM-TEST-6` verdict supports or
 refutes the claim.
+
+_State after PLAN-CL-71:_ kept and moved out of the package's Done When at its closing. It stays a standing watch, and
+its `PM-TEST-6` measurement is owed to `plan-marshall-mcp` `pm-conformance` (`doc/plans/owed-outside.adoc`).
 
 [#PM-WATCH-CLIENT-3]
 === PM-WATCH-CLIENT-3: The `plan-marshall` description surface is a re-derivable baseline
@@ -471,6 +477,11 @@ bytes (earlier 26,694), mean 174, median 119 (mean/median 1.46, right-skewed), 0
 components. Registered: 154 skills (157 on disk), 2 agents, 2 commands = 158.
 Source:: plan-marshall defect instrumentation-substrate PLAN-05 § Claim Labels claims 1, 3 and 4.
 
+_State after PLAN-CL-71:_ partly covered. `ResidentSurface` and `SurfaceBound` measure the inventory and derive its
+bounds over a served component set, proven over a fixture set; the build over the served set and the published PM-MIG-5
+baseline are owed to `plan-marshall-mcp` `worker-surface-tools` and `plan-marshall`
+(`doc/plans/owed-outside.adoc`).
+
 [#PM-WATCH-CLIENT-6]
 === PM-WATCH-CLIENT-6: Every artifact an emitted instruction references is emitted too
 
@@ -488,3 +499,9 @@ _State after PLAN-V2-52:_ partly covered. The zero-unresolved-placeholders claus
 `HarnessProfileRendererTest`, and `RenderingCompletenessTest` renders every fixture template for every shipped profile.
 The clause over every template the product ships is owed to `plan-marshall-mcp` (`worker-surface-tools`), so the item
 stays until that test runs there.
+
+_State after PLAN-CL-71:_ verified at the head and moved out of the package's Done When at its closing. The
+zero-unresolved-placeholders clause, the technique markers and the idiom span are covered by
+`HarnessProfileRendererTest`, `HarnessProfileRendererRefusalTest` and `RenderingCompletenessTest`; the clause over every
+product template stays owed to `plan-marshall-mcp` (`worker-surface-tools`, `doc/plans/owed-outside.adoc`), so the item
+stays a standing watch.

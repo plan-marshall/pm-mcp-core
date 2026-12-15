@@ -174,6 +174,50 @@ The values of the two axes are records of this package:
 into a `PathOwnershipClaim` in declaration order, with no note of its own: the closed schema validated the claims, so the
 adapter has nothing to suppress.
 
+== The Domain Detection
+
+`DomainDetector` answers which domains a plan's footprint activates, over a validated `DomainCatalog` and the project's
+`DomainOverrides` (Phase Workflows § Widen-Only Domain Re-Merge; ADR core-domain/005):
+
+* the `always_on` floor comes from the descriptor, overridden by the project's `domains.json`;
+* the `glob` leg counts the plan's repository-relative file paths that match the domain's detection globs — the
+  descriptor's `provides_file_globs`, or the project's replacement `file_globs` — each path counted once however many of
+  the domain's globs match it;
+* the `narrative` leg is the match count the caller supplies, one `DomainMatch` with source `narrative` per domain. The
+  detector holds no rule for what a narrative matches: that rule belongs to the phase that reads the plan's prose.
+
+A domain's score is its glob and narrative count together; the offered set is the top-scoring domain, or the union of the
+tied top candidates where several share the top score, beside the floor domains. A footprint with no match at all offers
+every offerable domain. An offerable domain is one the project does not disable, and a domain is never offered where any
+link of its additive chain is disabled, so a project switches a whole chain off with one entry.
+
+`DomainDetection` carries the offered set, one `DomainMatch(domainId, source, matches)` per leg the detection evaluated —
+`always_on` always with `0`, because it is a flag and not a count, a `glob` leg with the count it measured (which is
+`0` where the offered domain's globs matched nothing), and `recorded` only on a widened result — and the reasons of the
+set. `over_provisioned_resolve` marks a set the footprint does not support (every offerable domain, or the tied
+candidates), and `floor_only` marks a set that rests on the floor alone with zero matches: neither is ever a confident
+single-domain answer.
+
+`DomainDetection.widenedWith(recordedDomains)` is the monotonic widening of Phase 2: the plan's recorded domains join the
+set — in domain-id order, so the union is ordered like a pure detection — and keep a `recorded` row beside their legs; a
+recorded domain lifts the `floor_only` mark, because the set no longer rests on the floor alone.
+`DomainNarrowing.narrow(detected, detector, deliverablePaths)` is the one
+narrowing of Phase 3: it removes a domain the deliverables' own detection does not offer where the detection offered it
+without evidence, or as a member of an over-provisioned set — the zero-match offer of every offerable domain and the
+union of the tied top candidates. A recorded domain, the floor and a domain with evidence outside an over-provisioned set
+always survive; the result's provenance is the deliverables' detection beside the recorded rows, and it carries
+`over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables' footprint
+that matches nothing leaves the set marked, never looking like a selection.
+
+`DomainOverridesReader.read(projectRoot, catalogue)` reads `.marshall/config/domains.json` through the package's bounded
+tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),
+`always_on`, `file_globs` and `disabled_profiles`, per domain id. An absent file is `DomainOverrides.none()`; a malformed
+document, another format version, a member outside the schema, a detection glob that parses to nothing and a domain id no
+catalogue holds are refused with `DomainOverrides.Refusal` and its closed reason — never read as "no overrides". The file
+is bounded before it is read: a document above 64 KiB is refused as oversized, an entry that is no regular file is
+refused, and the byte, depth, string and number bounds of the shared tree reader apply to it as to every document of
+the package.
+
 == Invariants and Failure Modes
 
 * *Fail-closed, never partial*: a descriptor that breaks a rule is refused as a whole with its file and key; there is no
@@ -189,6 +233,13 @@ adapter has nothing to suppress.
   note, so a suppression of the producer is never read as one of the merge.
 * *One direction between the packages*: nothing of `core.domain` imports `core.architecture`; the guard
   `DomainArchitectureDirectionArchTest` fails the build when a class of this package does.
+* *An override is applied whole or not at all*: a `domains.json` outside its schema is refused with its key, and the
+  reader never falls back to "no overrides" — a project that holds a file holding a refusal stops the read, so the
+  derivation's values alone are used only where the project holds no file at all. A refused document is never read as
+  "the project says nothing".
+* *A detection states why it offers a set*: a set no footprint supports carries `over_provisioned_resolve`, a set that
+  rests on the floor alone carries `floor_only`, and the plan's recorded domains carry a `recorded` row, so no result is
+  read as a selection it is not.
 
 == Specification Tracing
 
@@ -208,6 +259,12 @@ adapter has nothing to suppress.
   Extensions § Server-Owned Module Discovery], the discovery job's output as `DiscoveryJobOutput`
 * link:../../../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#derived-fact-kinds-discovery-calibration[Store
   Schemas § Derived Fact Kinds: module_discovery], the module record
+* link:../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase
+  Workflows § Widen-Only Domain Re-Merge], the three inclusion legs, the match provenance and the widen-only union
+* link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_3_single_domain_narrowing_pass[Phase
+  Workflows § 3 Single Domain Narrowing Pass], the one narrowing after the deliverables
+* link:../../../doc/specification/store-schemas/08-project-configuration-local.adoc#config-domains-json[Store Schemas §
+  Team File `domains.json`], the project's overrides of the derivation
 
 == Testing
 
@@ -237,6 +294,18 @@ adapter has nothing to suppress.
   that imports `core.architecture` from the domain package; and the pair that shows the rule's selector does the whole
   work: the domain-only rule is silent on an architecture class, while the same condition, widened to the architecture
   package, fails on it.
+* `DomainOverridesReaderTest` — each member of the override file read to its value, the absent file as no overrides, the
+  empty `domains` object, and one refusal per rule (oversized document, non-regular entry, malformed document, another
+  format version, unknown member, unknown domain, blank glob, wrong kind); the reader's member set, format version,
+  domain-id grammar, glob bounds and profile enumeration against `config-domains.schema.json`, and the closed reason
+  codes.
+* `DomainDetectorTest` — the reported fixture footprint (seven of ten files are `.py`, one always-on domain) with
+  its per-domain `source` and `matches`, the zero-match result with every offerable domain under
+  `over_provisioned_resolve`, the `floor_only` mark, the disabled domain and the disabled parent beside their matched
+  controls, the narrative leg beside the glob leg, and the refused narrative inputs.
+* `DomainNarrowingTest` — the tie's union of the tied top candidates with the over-provisioning reason beside a single
+  top candidate without it, the widen-only union with its `recorded` rows, and the narrowing that removes an unneeded
+  over-provisioned domain while keeping the recorded domain and the floor.
 
 == Decisions
 
@@ -251,6 +320,9 @@ adapter has nothing to suppress.
 * link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]: the Axis-C
   contract carries its `permits` clause from PLAN-AR-06 on, Axis D is sealed here, and the merges invoke a producer through
   the unsealed `ResolverCall`/`AttributorCall` so a failing producer is never an implementation of a sealed axis.
+* link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005]: the detector
+  takes the narrative leg's matches as an input, a tie offers the union of the tied top candidates as an over-provisioned
+  set, the widening is monotonic and the one narrowing removes over-provisioned domains alone.
 * link:../adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR
   core-discovery/006]: the build tool's discovery job output is parsed once into `DiscoveryJobOutput` here, because the
   resolvers of this package read it, and recorded in the `module_discovery` fact with its outcome and cache key.
