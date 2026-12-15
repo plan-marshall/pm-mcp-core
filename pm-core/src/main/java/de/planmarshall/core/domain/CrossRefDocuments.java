@@ -275,7 +275,7 @@ final class CrossRefDocuments {
                 return;
             }
             if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
-                    && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+                    && !anchorsOf(target).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
                 notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return;
@@ -290,6 +290,21 @@ final class CrossRefDocuments {
                 return;
             }
             addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
+        }
+
+        private Set<String> anchorsOf(Path file) {
+            return anchors.computeIfAbsent(file, key -> {
+                var confined = confined(root, key);
+                if (confined.isEmpty()) {
+                    return Set.of();
+                }
+                try {
+                    return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8),
+                            key.getFileName().toString());
+                } catch (IOException _) {
+                    return Set.of();
+                }
+            });
         }
     }
 
@@ -467,21 +482,6 @@ final class CrossRefDocuments {
 
     private static boolean confinedRegularFile(Path root, Path file) {
         return confined(root, file).filter(Files::isRegularFile).isPresent();
-    }
-
-    private static Set<String> anchorsOf(Path root, Path file, Map<Path, Set<String>> cache) {
-        return cache.computeIfAbsent(file, key -> {
-            var confined = confined(root, key);
-            if (confined.isEmpty()) {
-                return Set.of();
-            }
-            try {
-                return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8),
-                        key.getFileName().toString());
-            } catch (IOException _) {
-                return Set.of();
-            }
-        });
     }
 
     /**

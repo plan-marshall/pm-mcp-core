@@ -183,19 +183,26 @@ final class BuildSystemEdgeResolvers {
         var selected = ".";
         var selectedLength = -1;
         for (var candidate : modules) {
-            if (candidate.hasBuildSystem(buildSystem) && hasSettingsDescriptor(candidate.files())) {
+            if (isBuildRootCandidate(candidate, modulePath, buildSystem)) {
                 var candidatePath = normalizePath(candidate.path());
-                if (".".equals(candidatePath) || modulePath.equals(candidatePath)
-                        || modulePath.startsWith(candidatePath + "/")) {
-                    var length = ".".equals(candidatePath) ? 0 : candidatePath.length();
-                    if (length > selectedLength) {
-                        selected = candidatePath;
-                        selectedLength = length;
-                    }
+                var length = ".".equals(candidatePath) ? 0 : candidatePath.length();
+                if (length > selectedLength) {
+                    selected = candidatePath;
+                    selectedLength = length;
                 }
             }
         }
         return selected;
+    }
+
+    private static boolean isBuildRootCandidate(DiscoveredModuleFacts candidate, String modulePath,
+            String buildSystem) {
+        if (!candidate.hasBuildSystem(buildSystem) || !hasSettingsDescriptor(candidate.files())) {
+            return false;
+        }
+        var candidatePath = normalizePath(candidate.path());
+        return ".".equals(candidatePath) || modulePath.equals(candidatePath)
+                || modulePath.startsWith(candidatePath + "/");
     }
 
     private static boolean hasSettingsDescriptor(Set<String> files) {
