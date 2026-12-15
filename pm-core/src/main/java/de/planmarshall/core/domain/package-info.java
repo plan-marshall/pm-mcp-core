@@ -24,11 +24,18 @@
  * {@link de.planmarshall.core.domain.ResolverExecutionResult}, {@link de.planmarshall.core.domain.RawEdge},
  * {@link de.planmarshall.core.domain.WorkspaceDiscoveryContext}) and the Axis-D contract with its one declarative adapter
  * ({@link de.planmarshall.core.domain.PathOwnershipAxis},
- * {@link de.planmarshall.core.domain.DeclarativeDomainAxisD}, {@link de.planmarshall.core.domain.PathClaimSet}). The merges
+ * {@link de.planmarshall.core.domain.DeclarativeDomainAxisD}, {@link de.planmarshall.core.domain.PathClaimSet}). The domain
+ * detection over a plan's footprint with its match provenance is this package's as well
+ * ({@link de.planmarshall.core.domain.DomainDetector}, {@link de.planmarshall.core.domain.DomainDetection},
+ * {@link de.planmarshall.core.domain.DomainMatch}), with the project's overrides of it
+ * ({@link de.planmarshall.core.domain.DomainOverridesReader},
+ * {@link de.planmarshall.core.domain.DomainOverrides}), the widen-only union and the one narrowing
+ * ({@link de.planmarshall.core.domain.DomainNarrowing}). The merges
  * over the two axes live in {@code de.planmarshall.core.architecture}, which this package never imports.
  * <p>
  * Specification: {@code doc/specification/domain-extensions/01-four-axis-architecture.adoc};
- * {@code doc/specification/domain-extensions/02-merge-algorithms.adoc}; developer guide:
+ * {@code doc/specification/domain-extensions/02-merge-algorithms.adoc};
+ * {@code doc/specification/phase-workflows/01-planning-phases-1-2.adoc} (Widen-Only Domain Re-Merge); developer guide:
  * {@code pm-core/doc/developer/core-domain.adoc}.
  */
 @NullMarked

@@ -91,7 +91,7 @@ terminal reason, or the ended fact it already read.
 
 The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
 derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package
-builds the guard and calls it nowhere; each engine caller adds the call with its own refusal test: the automatic switch
+builds the guard; each engine caller adds the call with its own refusal test: the automatic switch
 and the settings in `PLAN-CL-08` deliverable 1, next plan in `PLAN-CL-08` deliverable 3, archive in `PLAN-CL-09`
 deliverable 1, cancel in `PLAN-CL-09` deliverable 3, decompose again in `PLAN-CL-10` deliverable 4, and review in
 `PLAN-CL-11` deliverable 3.
@@ -125,3 +125,44 @@ The link never changes the plan's state, scope or tasks: a `spec_amendment` to a
 
 Tests: `OutboxSendTest` pins the delivery, the two distinct ids over a restarted instance, the hidden-character refusal
 with an unchanged inbox, the bounds, and the three linkages the link is not offered under.
+
+== The epic's settings and the launchable set
+
+`EpicSettings` carries the three coordination settings (`parallelization_scope`, `auto_start`, `overlap_max_files`)
+and validates their bounds (`EffectiveConfigKeys`: at least 1; 0 to 20). It resolves its values through the port
+`de.planmarshall.core.spi.EpicSettingsSource`, which turns an unset project value into its machine default; the class
+reads no default of its own. `EpicSettingsActs` writes the operator's acts — the automatic toggle, a change of
+`overlap_max_files`, a change or a raise by one of `parallelization_scope` — through `EpicHeader.withSettings` inside
+`EpicHeaderStore.update`, one audited transaction on the epic lock, refused on an ended epic by `EpicActGuard`. An
+applied act answers the new header, its audit record and the `operator_action` event value.
+
+`EpicLaunchability.evaluate` answers one row's verdict from caller-filled `Facts` (landings, claim-section parse
+states, held locks, existing plans). A launchable row is staged, not held, its section is not unreadable, every
+prerequisite is in `terminal.shipped` with a recorded, analysed landing and its re-cuts applied, its plan does not
+exist and its lock is not held. `EpicAdmission.admit` takes the launchable rows in `position` order, breaking ties by
+`plan_id` and reporting duplicate positions through the listing, admits while fewer than `parallelization_scope` rows
+are running, pausing or paused, and refuses a row whose declared surface shares more than `overlap_max_files` paths
+with a running plan's realized footprint (falling back to the running plan's declared surface when the footprint is
+unresolved). The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
+
+== The decision of next work and the epic told
+
+`EpicNextWork` owns the closed outcome order from `reconciled` to `idle`, the operator-request queue, `settings_changed`,
+`idle`, the automatic starts and `nextPlan`. Predicates built by other plans are handed in as values; `epic.launchable`
+and `epic.waits_overlap` are handed to `ReportSink` once per row, outside any transaction. With the archive flag set the
+epic starts and serves nothing. `nextPlan` starts the next launchable row in both modes, answers per row when none is
+launchable, refuses on an ended epic through `EpicActGuard`, and at a full scope offers the next row once on
+confirmation: the scope is unchanged, the extra plan counts toward it, and the audit record names the over-scope start.
+
+`EpicPlanFollow` (through `PlanFollow`) is the single owner of the plan-outcome-to-row-status table and of the activity
+mapping, appending one inbox record through `de.planmarshall.core.spi.EpicToldPort` for an orchestrated plan and
+nothing for a detached one. `PlanActivityActs` (pause, start), `PlanEndActs` (cancel, abandon) and
+`PlanSettingsChange` (plan settings) call it with their act's outcome, reason, channel and device.
+
+`EpicRowSourceRead` is `source-epic-row.read`: it reads the row of the entry's plan in the entry's epic, answers
+`row_unknown`, `row_not_launchable` or `spec_unreadable` (with the hold reason) creating nothing, or `bound` with the
+row's staged section and stores that section as `epic-row.md` of kind `epic_row`, with its manifest entry through
+`PendingEntryStore.replaceSources`.
+Tests: `EpicSettingsActsTest`, `EpicAdmissionTest`, `EpicNextWorkTest`, `EpicPlanFollowTest` and
+`EpicRowSourceReadTest`; the design decisions are ADR `workflow-epic/005` (the closed outcome list and predicate
+ownership) and ADR `workflow-epic/006` (settings port and admission input values).

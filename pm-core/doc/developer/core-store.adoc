@@ -2363,9 +2363,11 @@ An append is one transaction that allocates the identity, checks the event again
 `JsonlStoreFile`: the epic inbox and the register under the epic lock; a mailbox message under the epic lock and then the
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
-and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox
-link's two distinct ids, and the merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
+and never from a value nested in another member — and a line the codec refuses contributes its top-level identity
+member when it parses as a JSON object and falls back to the raw-text pattern only when it does not parse; a parsed line
+without a top-level identity contributes none, never a nested one, so a restart and a git merge of the ledger never
+re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox link's two distinct ids, and the
+merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2374,7 +2376,10 @@ message is `unconsumed` or `consumed`, or `unknown` when a referencing line is u
 `empty_file`, `all_processed` (every message terminal in its vocabulary) and `unreadable` (with the failing line) are
 distinct results and are never read as each other. An event for an unknown message, for one whose fold is unreadable, or
 for a terminal one is refused and writes nothing; the one exception is an `annotation` on a `processed` inbox message,
-the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`).
+the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`). A second `message` event whose
+`message_id` is already known is refused by the fold: the log answers `unreadable` with the duplicate's line as the
+failing line and the message folds to `unknown`, so a `processed` event after the duplicate closes neither message; the
+inbox and each plan mailbox are separate folds, so one id in two logs is not a duplicate (ADR `core-store/113`).
 
 === The Register Item Record
 
@@ -2433,9 +2438,14 @@ record with the other `register`.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
   above the highest ever written — read from the decoded record, so an escaped spelling counts, and never from a value
   nested in another member, while a recovered value outside the identifier grammar is no identity — and a number too
-  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped.
+  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped. The raw-text fallback runs
+  only for a line that does not parse as a JSON object: a parsed object without a top-level identity member contributes
+  no identity, never a nested one.
 * The fold is monotonic: a terminal state (`processed`, `consumed`) is never replaced by a transition a merge of two
   ledgers brought in after it, so a merged log reads a processed message as processed.
+* A second `message` event of a known `message_id` makes the log unreadable with the duplicate's line as the failing
+  line, and the message folds to `unknown`, so no `processed` event closes two messages; one id in two logs is not a
+  duplicate.
 * An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a
   processed inbox message is the exception.
 * The mailbox's epic lock and its leaf lock are distinct files, and an append of the mailbox opens no channel on the leaf
@@ -2492,8 +2502,12 @@ It takes the ledger directory and the epic lock, as the other epic-ledger stores
 
 An append refuses a plan the store already records: a landing is one per `plan_id`, and a correction is an `annotation`
 event in the epic inbox, never a rewrite. It also refuses a record the strict codec refuses, so nothing an
-`emit-landing` writer built from the wrong members reaches the store. `contains(planId)` and `list()` take no lock; a
-torn tail is ignored, and an unreadable line is named with its number while the other records stay readable.
+`emit-landing` writer built from the wrong members reaches the store. `find(planId)` and `contains(planId)` take no lock
+and answer three-valued: a readable record of the plan is found; no readable record with no unreadable complete line is
+absent; a plan not found among the readable records while the listing names an unreadable complete line is
+indeterminate, never absent — they throw an `IllegalStateException` naming the plan and the line, and `append` refuses
+with nothing written. `list()` takes no lock; a torn tail is ignored, and an unreadable line is named with its number
+while the other records stay readable.
 
 === The Kept Landing Envelope and the Delivery Rules
 
@@ -2513,7 +2527,8 @@ ends in a torn tail is `incomplete`, a line the codec refuses is `failed`, and a
 caller: a verified read-back is kept, an unverified one is retried while the budget allows, and `pending` answers once it
 is spent. A plan whose epic linkage is `not_orchestrated` or `detached` keeps no envelope at all, because its landing
 reaches no inbox; the reconciliation delivers a kept envelope unchanged and skips one whose `plan_id` `landings.jsonl`
-already records.
+already records, and one whose presence the store cannot establish because of an unreadable landing line is left
+unwritten with the plan named by the refusal.
 
 === The Epic Linkage and the Enumeration
 
@@ -2543,13 +2558,15 @@ however often it was archived.
 
 `MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
 goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
-deleted as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
+deleted is refused as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
 plan's `origin.epic_id` names: a readable origin that names another epic is refused as `epic_pointer_mismatch`, a
 readable one that names no epic as `target_undeliverable`, a queue row the epic's ledger does not hold is `row_unknown`,
 and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
-unreadable status cannot prove the plan's epic, so that check is fail-open, exactly as the plan's own read is. The write
-reports the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of
-the three withholds delivery, because the plan reads its mailbox when it resumes.
+unreadable or absent status cannot prove the plan's epic, so the write is refused as `target_undeliverable`, matching the
+outbox link; the row, location and origin checks run before the delivery's lock transaction and the window before the
+append is accepted. A readable target's liveness (`running` or `not_running`) never withholds delivery to a deliverable
+target, because the plan reads its mailbox when it resumes; `liveness(planId)` answers `indeterminate` for an unreadable
+`mcp/status.json`, and the write refuses that target above.
 
 The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
 that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,
