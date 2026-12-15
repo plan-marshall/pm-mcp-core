@@ -513,9 +513,9 @@ class StoreResidueSweepTest {
                     () -> assertTrue(queue.read(youngId).isPresent(), "the young task record is kept"),
                     () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"),
                     () -> assertEquals(1, events.stream()
-                                    .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
-                                            && oldId.equals(event.details().get(AuditEvent.DETAIL_ID)))
-                                    .count(), "exactly one removal record names the task"));
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && oldId.equals(event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the task"));
         }
 
         @Test
@@ -691,10 +691,10 @@ class StoreResidueSweepTest {
                     () -> assertTrue(Files.notExists(store.recordPath(job.jobId())),
                             "the workspace job record is removed"),
                     () -> assertEquals(1, events.stream()
-                                    .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
-                                            && job.jobId().value().equals(
-                                                    event.details().get(AuditEvent.DETAIL_ID)))
-                                    .count(), "exactly one removal record names the job"));
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && job.jobId().value().equals(
+                                    event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the job"));
         }
 
         @Test
