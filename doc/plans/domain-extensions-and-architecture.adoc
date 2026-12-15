@@ -28,12 +28,13 @@ compiled job templates, their cache key, the parse of both job outputs and the w
 (PLAN-AR-13). Task 4 is built in this repository: the fail-closed read of the build map, the cross-domain route precedence
 over the one `RoutePrecedenceRule`, the owning-module lookup and `derive-verification` (PLAN-AR-02). Of task 1, this
 repository builds the machine-local resolver enablement binding (PLAN-AR-02); the dispatch and the eight resolvers are
-PLAN-AR-06's. The remainder of task 3 is owed outside (R24) to `plan-marshall/plan-marshall-mcp`: the registration of the
-two discovery jobs, their lazy start under the job runtime with a `build` job's confinement, and the call of the write
-path with the job's recorded output. The seeding, write-once and reseed of the build map, and the seeding of its Failsafe
-route, are owed outside (R24) to the setup state machine (`project-onboarding-unit`); the call sites of
-`derive-verification` in tasks 1 and 4 of the planning phases are PLAN-CL-44's. Tasks 5 to 7 remain, so the package stays
-open.
+PLAN-AR-06's. Task 7 is built: the domain detector `domain-detect` with the `domains.json` overrides, the match
+provenance, the widen-only union and the one narrowing (PLAN-AR-07). The remainder of task 3 is owed outside (R24) to
+`plan-marshall/plan-marshall-mcp`: the registration of the two discovery jobs, their lazy start under the job runtime
+with a `build` job's confinement, and the call of the write path with the job's recorded output. The seeding, write-once
+and reseed of the build map, and the seeding of its Failsafe route, are owed outside (R24) to the setup state machine
+(`project-onboarding-unit`); the call sites of `derive-verification` in tasks 1 and 4 of the planning phases are
+PLAN-CL-44's. Tasks 5 and 6 remain, so the package stays open.
 
 == Trace
 
@@ -45,5 +46,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: the items of link:../implementation-watch/domain-extensions.adoc[Domain Extensions] anchored to the sections the tasks name, each deleted where a named test covers its guard or rewritten to its remainder; and link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-67[PM-WATCH-PHASE-67] of Phase Workflows, anchored to § Widen-Only Domain Re-Merge, deleted with its inbound reference (the `_Implementation watch:_` list of link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase Workflows § Widen-Only Domain Re-Merge]) and with task 8's test, which asserts the per-domain `source` and `matches` and marks a result resting only on `always_on` legs with zero matches `floor_only`.
+* Watch: the items of link:../implementation-watch/domain-extensions.adoc[Domain Extensions] anchored to the sections the tasks name, each deleted where a named test covers its guard or rewritten to its remainder. PM-WATCH-PHASE-67 of Phase Workflows is deleted with its inbound reference (the `_Implementation watch:_` list of link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase Workflows § Widen-Only Domain Re-Merge]); its guard is covered by `DomainDetectorTest` and `DomainNarrowingTest`, which assert the per-domain `source` and `matches`, the `floor_only` mark and the widen-only union.
 * Tests: both merges with two resolvers and two attributors, one throwing, unordered input and a duplicate id; the edges of Maven and Gradle from their discovery job and `unknown` when it cannot run; the build map over a production, a test and a configuration path; a disabled resolver, a project without an `edge_resolver` script and a malformed `derivation_resolvers` entry; each `pm://architecture/*` resource on a fixture project; `asciidoc.validate` as a confined job and with the host tool unavailable; a detection over a fixture footprint with the per-domain `source` and `matches`, a result resting only on `always_on` legs with zero matches `floor_only`, and the widen-only union with the recorded domains never narrowing.

@@ -32,8 +32,12 @@ retry budget live, given that the compiled server-rule retry budget is the serve
 `LandingStore` appends `landings.jsonl` through the shared `JsonlStoreFile` under `LockKey.epic`, as the other
 epic-ledger logs do, and refuses a second record of a `plan_id` inside the appending transaction. It also refuses a
 record the strict `LandingRecordCodec` refuses, by reading back what it is about to write, so a record built from the
-wrong members never reaches the store. `contains(planId)` and `list()` read lock-free; a torn tail is ignored and an
-unreadable complete line is named with its number while the other records stay readable.
+wrong members never reaches the store. `find(planId)` and `contains(planId)` read lock-free and answer three-valued:
+a readable record of the plan is found; no readable record with no unreadable complete line is absent; and a plan not
+found among the readable records while the listing names an unreadable complete line is indeterminate, never absent —
+`find` and `contains` throw an `IllegalStateException` naming the plan and the unreadable line, and `append` refuses on
+that answer with nothing written. `list()` keeps naming an unreadable line with its number while the other records stay
+readable; a torn tail is ignored.
 
 `KeptLandingEnvelope` writes the plan-side file through the plan scope's transaction (`ScopeTransaction`), so the write
 takes the plan lock and the plan's digest sidecar covers the file; a late finding is appended to the envelope's
@@ -42,7 +46,8 @@ takes the plan lock and the plan's digest sidecar covers the file; a late findin
 `LandingDelivery` holds the delivery rules as pure decisions: the read-back classification (`verified`, `incomplete`
 for a torn tail, `failed` for a refused line or no record), the keep-or-retry decision against a retry budget the
 **caller** passes in, and the linkage keep rule (a `not_orchestrated` or `detached` plan keeps no envelope). The
-reconciliation appends a kept envelope unchanged and skips a plan the store already records.
+reconciliation appends a kept envelope unchanged and skips a plan the store already records; a plan whose presence the
+store cannot establish jumps out as indeterminate and writes nothing, reporting the plan by name.
 
 == Alternatives Considered
 
@@ -68,7 +73,9 @@ epic's reconciliation; an endless retry would hold the plan.
 * The second landing of a plan is refused with an `IllegalStateException` that names the plan, and the store keeps one
   record; a correction is the inbox's `annotation`.
 * A record the strict codec refuses never reaches the store, and the store's own `list()` reports a line it cannot read
-  instead of hiding it.
+  instead of hiding it. When a landing line is corrupt and the plan is not found among the readable records, `find` and
+  `contains` answer indeterminate rather than absent; `append` refuses with nothing written and `LandingDelivery`
+  reconciliation writes nothing and names the plan.
 * The kept envelope is covered by the plan's digest sidecar, survives a crash through the plan's journal, and is never
   deleted by this plan's writers.
 * `LandingDelivery` decides `pending` exactly when the budget is spent, and never answers `verified` for an unvalidated

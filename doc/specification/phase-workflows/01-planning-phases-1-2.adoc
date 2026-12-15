@@ -404,14 +404,17 @@ $$\text{confidence} = \lfloor 0.20 \cdot S_{\text{corr}} + 0.20 \cdot S_{\text{c
 * The server also validates that `compatibility` (`breaking | deprecation | smart_and_ask`, compiled default `breaking`) and `simplicity` (`lean | pragmatic | defensive`, compiled default `lean`) are resolved from the effective configuration and persisted in the plan.
 
 ==== Widen-Only Domain Re-Merge
-_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-67[PM-WATCH-PHASE-67]_
 
-Once concrete `affected_files` are identified in `refine.analyze` (for a `light`-lane plan: on acceptance of the light envelope's submission, before the single narrowing pass of Phase 3), the server runs `domain-detect` over those file paths (`file_globs` and `always_on` inclusion legs) and computes the set union with the existing `metadata.domains` of `mcp/status.json`:
+Once concrete `affected_files` are identified in `refine.analyze` (for a `light`-lane plan: on acceptance of the light envelope's submission, before the single narrowing pass of Phase 3), the server runs `domain-detect` over those file paths and computes the set union with the existing `metadata.domains` of `mcp/status.json`:
 
 $$\text{domains}_{\text{new}} = \text{domains}_{\text{cached}} \cup \text{detect}(\text{affected\_files})$$
 
-* *Monotonic Widening Invariant*: Phase 2 may **only widen** `metadata.domains`, never narrow it, ensuring convergence across refine iterations. If `affected_files` produce zero narrative or glob matches, `domain-detect` returns all offerable domains under `reason = "over_provisioned_resolve"`; that temporary over-provisioning is narrowed exactly once in Phase 3 after deliverables are declared. An ambiguous detection (several candidates share the top score) asks no question: the domain set is the union of the tied top candidates, over-provisioned in the same way and narrowed by the same pass.
+* *Inclusion Legs*: `domain-detect` evaluates three legs — the descriptors' `always_on` floor, as the project's `.marshall/config/domains.json` overrides it; the `glob` leg over the `affected_files`; and the `narrative` leg, whose matches the caller supplies as `(domain_id, matches)`. The specification states no matching rule for the narrative leg: the rule that turns the plan's prose into matches belongs to the phase that reads that prose (`init.classify`, `refine.analyze`), never to the detector. An offerable domain is one the project does not disable, and a domain whose additive chain holds a disabled link is not offerable either; a disabled domain is never offered.
+* *Monotonic Widening Invariant*: Phase 2 may **only widen** `metadata.domains`, never narrow it, ensuring convergence across refine iterations. If `affected_files` produce zero narrative or glob matches, `domain-detect` returns all offerable domains under `reason = "over_provisioned_resolve"`; that temporary over-provisioning is narrowed exactly once in Phase 3 after deliverables are declared.
+* *Tie Rule*: An ambiguous detection (several candidates share the top score) asks no question: the domain set is the union of the tied top candidates, over-provisioned in the same way and narrowed by the same pass.
 * *Match Provenance*: `domain-detect` returns, per domain, its `source` (`always_on`, `glob`, or `narrative`) and `matches: N`, rendered in `facts`. A result resting only on `always_on` legs with zero matches is reported `floor_only`, never as a confident single-domain answer.
+
+Implementation: link:../../../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The Domain Detection]
 
 [#intent-record]
 ==== The Intent Record
