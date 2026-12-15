@@ -15,6 +15,8 @@ _Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WAT
 
 The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/task-record.schema.json`.
 
+The record carries the task's kit: `skills[]`, `tools[]` (the upstream tool names of link:../identifiers/02-registry-stores-to-web.adoc#id-upstream-tool-name[Identifiers Specification, Upstream Tool Name]), and `kit_reasons` (per item the labels that matched), written by the kit resolution of Phase 4 (link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#deliverable-labels[Phase Workflows Specification, Deliverable Labels]).
+
 [source,json]
 ----
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/task-record.schema.json[]
