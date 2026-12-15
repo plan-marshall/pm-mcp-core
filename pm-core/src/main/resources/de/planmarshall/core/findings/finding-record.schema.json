@@ -211,7 +211,7 @@
       "then": { "properties": { "provider_ref": { "properties": { "issue_key": { "type": "null" } } } } }
     },
     {
-      "if": { "properties": { "transmit_outcome": { "enum": ["pending", "sent"] } }, "required": ["transmit_outcome"] },
+      "if": { "properties": { "transmit_outcome": { "enum": ["pending", "sent"] } } },
       "then": { "properties": { "transmit_reason": { "type": "null" } } }
     }
   ]

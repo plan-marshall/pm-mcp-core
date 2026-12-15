@@ -16,14 +16,17 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,24 +52,35 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
 @DisplayName("Review-bot windows")
 class ReviewBotWindowsTest {
 
-    private static final Instant CLAIMED = Instant.parse("2026-12-15T10:00:00Z");
-    private static final WindowKey KEY = new WindowKey("plan-marshall", "coderabbit");
-    private static final AttemptKey ATTEMPT = new AttemptKey("plan-marshall/pm-mcp-core", 51, "coderabbit");
+    private static final Instant CLAIMED = Instant.ofEpochSecond(
+            Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private static final String ORG = "org-" + identifier(3, 6);
+    private static final String BOT = "bot-" + identifier(2, 5);
+    private static final String REPO = "repo-" + identifier(3, 6) + "/" + identifier(2, 4);
+    private static final int PR = Generators.integers(1, 999).next();
+    private static final WindowKey KEY = new WindowKey(ORG, BOT);
+    private static final AttemptKey ATTEMPT = new AttemptKey(REPO, PR, BOT);
+    private static final String OWNER = "owner-" + identifier(2, 5);
+    private static final String TRIGGER = "trigger-" + identifier(2, 5);
     private static final BotRules COMMENT_NO_INTERVAL = rules(null, null);
 
-    private static BotRules rules(Long interval, Integer ceiling) {
+    private static String identifier(int min, int max) {
+        return Generators.letterStrings(min, max).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static BotRules rules(@Nullable Long interval, @Nullable Integer ceiling) {
         return new BotRules(TriggerSemantics.COMMENT_TRIGGER, interval, ceiling);
     }
 
     private static Window window(Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts) {
-        return Window.builder().owner("plan-a").claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
-                .answersTriggerId("trigger-1").processedRefusals(Map.of()).build();
+        return Window.builder().owner(OWNER).claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
+                .answersTriggerId(TRIGGER).processedRefusals(Map.of()).build();
     }
 
     @Test
     @DisplayName("the published parsed ETA beats the interval and the floor")
     void parsedEtaBeatsIntervalAndFloor() {
-        var eta = Instant.parse("2026-12-15T10:00:30Z");
+        var eta = CLAIMED.plusSeconds(30);
         var withInterval = rules(600L, null);
 
         var fromEta = ReviewBotWindows.resetAt(CLAIMED, withInterval, Eta.parsed(eta));
@@ -124,7 +138,7 @@ class ReviewBotWindowsTest {
 
         assertAll(
                 () -> assertEquals(ReviewBotWindows.WINDOW_CLOSED, refused.reason(), "the refusal reason is named"),
-                () -> assertEquals("plan-a", refused.holder(), "the refusal names the holder"),
+                () -> assertEquals(OWNER, refused.holder(), "the refusal names the holder"),
                 () -> assertEquals(60, refused.secondsRemaining(), "the remainder is computed from reset_at"),
                 () -> assertEquals(1, allowed.attempt(), "the allowed trigger counts as the first attempt"));
     }
@@ -134,7 +148,7 @@ class ReviewBotWindowsTest {
     void attemptCeilingPerPullRequest() {
         var limited = rules(null, 2);
         var window = window(CLAIMED, CLAIMED, Map.of(ATTEMPT, 2));
-        var otherPr = new AttemptKey("plan-marshall/pm-mcp-core", 52, "coderabbit");
+        var otherPr = new AttemptKey(REPO, PR + 1, BOT);
 
         var unproven = assertInstanceOf(Unproven.class,
                 ReviewBotWindows.decideTrigger(window, ATTEMPT, limited, CLAIMED.plusSeconds(1)),
@@ -180,6 +194,18 @@ class ReviewBotWindowsTest {
     }
 
     @Test
+    @DisplayName("a positive sub-millisecond remainder rounds up to one second")
+    void remainingSecondsRoundsPositiveSubMillisecondRemainder() {
+        assertAll(
+                () -> assertEquals(1, ReviewBotWindows.remainingSeconds(CLAIMED, CLAIMED.plusNanos(1)),
+                        "sub-second remainder rounds up to one"),
+                () -> assertEquals(2, ReviewBotWindows.remainingSeconds(CLAIMED, CLAIMED.plusSeconds(1).plusNanos(1)),
+                        "one second and a nanosecond rounds up"),
+                () -> assertEquals(0, ReviewBotWindows.remainingSeconds(CLAIMED, CLAIMED),
+                        "an expired remainder is zero"));
+    }
+
+    @Test
     @DisplayName("the store sources hold no copy of the floor 3600")
     void storeHoldsNoOwnFloorCopy() throws Exception {
         var sources = List.of(
@@ -189,7 +215,7 @@ class ReviewBotWindowsTest {
         var floorLiteral = Pattern.compile("(?i)3[_,]?600");
         for (var source : sources) {
             var text = Files.readString(source);
-            assertFalse(floorLiteral.matcher(text).find(), source + " should not hold its own floor copy");
+            assertFalse(floorLiteral.matcher(text).find(), "store source holds no floor copy");
         }
         var declaration = Pattern.compile("REVIEW_RATE_WINDOW_FLOOR_SECONDS\\s*=");
         long declarations;
@@ -219,14 +245,14 @@ class ReviewBotWindowsTest {
                         "an interval above the maximum is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> rules(null, 13),
                         "a ceiling above the maximum is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new WindowKey("bad/org", "coderabbit"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new WindowKey("bad/org", BOT),
                         "a malformed window key is refused"),
                 () -> assertEquals(KEY, WindowKey.parse(KEY.wireName()).orElseThrow(), "the window key parses"),
                 () -> assertEquals(ATTEMPT, AttemptKey.parse(ATTEMPT.wireName()).orElseThrow(),
                         "the attempt key parses"),
                 () -> assertTrue(AttemptKey.parse("not-a-key").isEmpty(), "an invalid attempt key is empty"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new Eta(false, Instant.parse("2026-12-15T10:00:00Z")),
+                        () -> new Eta(false, CLAIMED),
                         "an undetected ETA cannot carry a parsed instant"));
     }
 }

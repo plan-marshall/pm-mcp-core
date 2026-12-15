@@ -32,9 +32,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 |link:{src}/Finding.java[`Finding`]
 |One finding as the findings ledger records it: a record with exactly the members of the ledger record, in schema
 order, with nested records for the object-valued members (`Security` with `Ingress`, `ProviderRef`, `Evidence`,
-`CiFailure`, `Screen`, `CarriedTo`, `IntroducedBy`) and the closed enumerations of the record. Its constructor refuses
-every rule the schema states, including that `security` is present exactly for source `security_audit` and
-`submitted_severity` is set only there. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
+`CiFailure`, `Screen`, `CarriedTo`, `IntroducedBy`) and the closed enumerations of the record. Its constructor enforces
+the record's member rules, including that `security` is present exactly for source `security_audit` and
+`submitted_severity` is set only there; the date-time shape and range are enforced by `FindingCodec` on read and
+written output. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
 is the one-valued `none` (ADR 003).
 
 |link:{src}/FindingCodec.java[`FindingCodec`]

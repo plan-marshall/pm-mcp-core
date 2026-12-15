@@ -40,8 +40,9 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * window is closed returns {@link Refused} with the reason, the holder and the seconds remaining, and records the
  * open wait's start once. At or after {@code reset_at} a trigger is allowed and counted; when an allowed trigger
  * closes a wait that an earlier refused trigger opened, the store hands one {@code review_bot_window} wait slice
- * with a stable hand-over id (at least once, the adapter idempotent per id) and clears the persisted wait, so a
- * reopen resumes the wait and a successful write prevents a second hand-over; a wait still open hands none.
+ * ending at the persisted reset instant with a stable hand-over id (at least once, the adapter idempotent per id)
+ * and clears the persisted wait, so a reopen resumes the wait, a retry hands the identical slice and a successful
+ * write prevents a second hand-over; a wait still open hands none.
  * <p>
  * Re-reading a processed refusal (any trigger id the window has already answered) returns that refusal's original
  * reset decision and never restarts the window, even after a newer refusal replaced {@code answers_trigger_id} or the
@@ -189,8 +190,11 @@ public final class ReviewBotWindowStore {
             }
             if (decision instanceof ReviewBotWindows.Allowed(int attempt)) {
                 var waitedFrom = window == null ? null : window.waitStartedAt();
-                var slice = waitedFrom == null ? Optional.<PauseSlices.WaitSlice>empty()
-                        : Optional.of(ReviewBotWindows.waitSlice(waitedFrom, now));
+                Optional<PauseSlices.WaitSlice> slice = Optional.empty();
+                if (waitedFrom != null) {
+                    var sliceEnd = window.resetAt().isBefore(waitedFrom) ? waitedFrom : window.resetAt();
+                    slice = Optional.of(ReviewBotWindows.waitSlice(waitedFrom, sliceEnd));
+                }
                 var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
                         : window.attempts());
                 attempts.put(attemptKey, attempt);

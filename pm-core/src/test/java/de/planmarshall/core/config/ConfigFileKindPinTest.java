@@ -48,7 +48,7 @@ class ConfigFileKindPinTest {
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), and
      * for {@code finding-record.schema.json} in place under version 1.
      */
-    private static final String PIN = "e7be4c0417893f4ab9ca61c393e37ce6cdafcfc15c882e7fb020ff81ee3045df";
+    private static final String PIN = "0c0529f2ea8778a71a2253fe6ab9a18b3eb836f7c0e39f5bb6df505ad7f2a9ca";
 
     private static final int COUNT = 73;
 

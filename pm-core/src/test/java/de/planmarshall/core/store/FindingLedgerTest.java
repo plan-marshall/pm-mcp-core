@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -52,15 +53,13 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Finding ledger")
 class FindingLedgerTest {
 
-    // The clock of the scope transactions is a fixture; the test only needs a fixed instant.
-    private static final Instant NOW = Instant.parse("2026-12-15T10:00:00Z");
-
     @TempDir
     Path base;
 
     private RecordingLockManager locks;
     private AuditSink audit;
     private Clock clock;
+    private Instant now;
     private ProjectStore store;
     private JournalScope scope;
     private FindingLedger ledger;
@@ -73,15 +72,16 @@ class FindingLedgerTest {
         planId = "cl-test-" + CoreGenerators.lowerCaseWords(3, 6).next();
         locks = new RecordingLockManager();
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
-        clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        now = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
         store = new ProjectStore(base, projectId);
         PlanArchiveFixtures.writeStatus(store, planId, "phase-5-execute", null);
         scope = store.planScope(planId);
         ledger = new FindingLedger(scope);
     }
 
-    private static Instant at(long seconds) {
-        return Instant.ofEpochSecond(1_700_000_000L + seconds);
+    private Instant at(long seconds) {
+        return now.plusSeconds(seconds);
     }
 
     private Finding append(Finding finding, Instant updatedAt) {

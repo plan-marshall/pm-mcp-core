@@ -246,6 +246,9 @@ public class ReviewBotWindowCodec {
             if (count < 0 || count > Integer.MAX_VALUE) {
                 throw unreadable("'%s' is not a valid attempt count: %d".formatted(field, count));
             }
+            if (attempts.containsKey(key)) {
+                throw unreadable("duplicate attempt key after parsing: %s".formatted(field));
+            }
             attempts.put(key, (int) count);
         }
         return attempts;

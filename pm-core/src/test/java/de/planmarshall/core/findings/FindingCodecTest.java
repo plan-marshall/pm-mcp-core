@@ -164,6 +164,9 @@ class FindingCodecTest {
                 document.replace(created, created.replace('T', 't').replace('Z', 'z'))));
         variants.add(Arguments.of("instant year above the schema range",
                 document.replace(created, "+10000-01-01T00:00:00Z")));
+        variants.add(Arguments.of("omitted transmit_outcome with a transmit reason",
+                document.replace("\"transmit_outcome\":\"" + finding.transmitOutcome().wireName() + "\",", "")
+                        .replace("\"transmit_reason\":null", "\"transmit_reason\":\"reply_failed\"")));
         return variants;
     }
 

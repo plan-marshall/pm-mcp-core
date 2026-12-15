@@ -434,8 +434,11 @@ public class ReviewBotWindows {
     public static long remainingSeconds(Instant now, Instant resetAt) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(resetAt, RESET_AT);
-        var millis = Duration.between(now, resetAt).toMillis();
-        return millis <= 0 ? 0 : (millis + 999) / 1000;
+        var duration = Duration.between(now, resetAt);
+        if (duration.isNegative() || duration.isZero()) {
+            return 0;
+        }
+        return duration.getSeconds() + (duration.getNano() > 0 ? 1 : 0);
     }
 
     /**

@@ -15,6 +15,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -33,10 +34,9 @@ import de.planmarshall.core.findings.Finding.IntroducedBy;
 @UtilityClass
 class FindingNestedCodec {
 
-    @Nullable
-    static CarriedTo readCarriedTo(JsonParser parser, String name) throws IOException {
+    static Optional<CarriedTo> readCarriedTo(JsonParser parser, String name) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         FindingCodec.requireObject(parser, name);
         CarriedTo.Target target = null;
@@ -55,7 +55,7 @@ class FindingNestedCodec {
         }
         FindingCodec.requireFields(seen, name, FindingCodec.FIELD_TARGET, FindingCodec.FIELD_REF,
                 FindingCodec.FIELD_CARRIED_AT);
-        return new CarriedTo(target, ref, carriedAt);
+        return Optional.of(new CarriedTo(target, ref, carriedAt));
     }
 
     static void writeCarriedTo(JsonGenerator generator, @Nullable CarriedTo carriedTo) throws IOException {
@@ -70,10 +70,9 @@ class FindingNestedCodec {
         generator.writeEndObject();
     }
 
-    @Nullable
-    static IntroducedBy readIntroducedBy(JsonParser parser, String name) throws IOException {
+    static Optional<IntroducedBy> readIntroducedBy(JsonParser parser, String name) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         FindingCodec.requireObject(parser, name);
         RemediationClass remediationClass = null;
@@ -92,7 +91,7 @@ class FindingNestedCodec {
         }
         FindingCodec.requireFields(seen, name, FindingCodec.FIELD_REMEDIATION_CLASS, FindingCodec.FIELD_ROUND,
                 FindingCodec.FIELD_COMMIT_SHA);
-        return new IntroducedBy(remediationClass, round, commitSha);
+        return Optional.of(new IntroducedBy(remediationClass, round, commitSha));
     }
 
     static void writeIntroducedBy(JsonGenerator generator, @Nullable IntroducedBy introducedBy)
@@ -108,10 +107,9 @@ class FindingNestedCodec {
         generator.writeEndObject();
     }
 
-    @Nullable
-    static Evidence readEvidence(JsonParser parser, String name) throws IOException {
+    static Optional<Evidence> readEvidence(JsonParser parser, String name) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         FindingCodec.requireObject(parser, name);
         Evidence.EvidenceClass evidenceClass = null;
@@ -129,7 +127,7 @@ class FindingNestedCodec {
             }
         }
         FindingCodec.requireFields(seen, name, FindingCodec.FIELD_CLASS);
-        return new Evidence(evidenceClass, ref, Boolean.TRUE.equals(claimRefuted));
+        return Optional.of(new Evidence(evidenceClass, ref, Boolean.TRUE.equals(claimRefuted)));
     }
 
     static void writeEvidence(JsonGenerator generator, @Nullable Evidence evidence) throws IOException {

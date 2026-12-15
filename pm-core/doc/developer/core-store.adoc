@@ -2629,11 +2629,11 @@ closed window with the reason, holder and seconds remaining, allows at `reset_at
 any processed refusal trigger id returns that refusal's original reset decision and changes nothing, so neither a
 newer refusal nor a waited-out window is ever restarted. `requestTrigger` counts an allowed trigger's attempt; a
 refused trigger inside the closed window records `wait_started_at` once, and when a later allowed trigger closes that
-open wait the store hands one `review_bot_window` wait slice (`PauseSlices.WaitSlice`, deliberate) with a stable
-hand-over id (`<org>/<bot_kind>@<wait_started_at epoch millis>`) to the `core.spi` port `ReviewBotWaitSlices` and
-clears the persisted wait; an open wait hands none. The hand-over is at least once and the adapter is idempotent per
-hand-over id, so a failed write or crash re-hands the same id without a second row; a failing port leaves the wait
-open for the retry. The persisted `wait_started_at` keeps the original start across a reopen. The adapter of that port
+open wait the store hands one `review_bot_window` wait slice (`PauseSlices.WaitSlice`, deliberate), ending at the
+persisted `reset_at`, with a stable hand-over id (`<org>/<bot_kind>@<wait_started_at epoch millis>`) to the `core.spi`
+port `ReviewBotWaitSlices` and clears the persisted wait; an open wait hands none. The hand-over is at least once and
+the adapter is idempotent per hand-over id, so a failed write or crash re-hands the identical slice under the same id
+without a second row; a failing port leaves the wait open for the retry. The persisted `wait_started_at` keeps the original start across a reopen. The adapter of that port
 onto `PLAN-CL-23` deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The decisions are
 link:../adr/core-store/118-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 118] and, for the floor constant,
 link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR `core-config`
