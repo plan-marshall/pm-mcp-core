@@ -13,7 +13,6 @@ import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
-import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -30,9 +29,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
-
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,6 +79,7 @@ class PlanSettingsChangeTest {
     private TestLocks locks;
     private JournalScope scope;
     private PlanOverridesStore store;
+    private PlanInstanceStore instances;
     private List<AuditEvent> events;
     private PlanSettingsChange.Validation validation;
 
@@ -87,6 +88,7 @@ class PlanSettingsChangeTest {
         locks = new TestLocks();
         scope = JournalScope.plan(base, PROJECT, PLAN);
         store = new PlanOverridesStore(scope);
+        instances = new PlanInstanceStore(scope);
         events = new ArrayList<>();
         validation = new PlanSettingsChange.Validation(LandingVariantValidation.Project.known(true, false),
                 new ModelCatalogue(Map.of(HARNESS, Set.of(MODEL))), Set.of(HARNESS), Set.of("sonar"), false);
@@ -135,6 +137,52 @@ class PlanSettingsChangeTest {
     private static PlanOverrides withRole(String harness, String model) {
         return values(Map.of("implement", new PlanOverrides.Role(harness, model, null)), Map.of(),
                 PlanOverrides.Providers.none());
+    }
+
+    private static PlanOverrides withAxis(PlanOverrides.Axis axis, String variant) {
+        return values(Map.of("implement", new PlanOverrides.Role(HARNESS, MODEL, null)), Map.of(axis, variant),
+                PlanOverrides.Providers.none());
+    }
+
+    private static PlanInstance composed(CompositionResult result) {
+        return assertInstanceOf(CompositionResult.Composed.class, result, "the composition yields an instance")
+                .instance();
+    }
+
+    /**
+     * Composes and stores versions 1 and 2 of the plan with the real composer, so the change composes after a stored
+     * version 2 and answers version 3.
+     *
+     * @return the stored version 2
+     */
+    private PlanInstance storedVersionTwo() {
+        var composer = PlanFixtures.composer();
+        var first = composed(composer.compose(PlanFixtures.request(PLAN, CompositionEvent.START,
+                PlanFixtures.facts().build(), null, List.of(), InstancePosition.at("finalize.push-barrier"))));
+        var second = composed(composer.compose(PlanFixtures.request(PLAN, CompositionEvent.OVERRIDE,
+                PlanFixtures.asking(PlanFacts.Level.PLAN, PlanFixtures.QUESTIONS_ONLY).build(), first, List.of(),
+                InstancePosition.at("finalize.push-barrier"))));
+        storeInstance(first, null);
+        storeInstance(second, first);
+        return second;
+    }
+
+    private void storeInstance(PlanInstance instance, @Nullable PlanInstance previous) {
+        var texts = PlanFixtures.subUnits().stream().map(subUnit -> new SubUnitText(subUnit.reference(),
+                PlanFixtures.subUnitText(Objects.requireNonNull(subUnit.reference().file(), "file")))).toList();
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
+            instances.recordComposed(transaction, instance, texts,
+                    CompositionRecord.composed(instance, previous, AT));
+            transaction.commit();
+        }
+    }
+
+    private PlanSettingsChange.EngineComposition realComposition(PlanInstance previous) {
+        return new PlanSettingsChange.EngineComposition(PlanFixtures.composer(), PlanFixtures.request(PLAN,
+                CompositionEvent.OVERRIDE, PlanFixtures.facts().build(), previous, List.of(),
+                InstancePosition.at("finalize.merge-queue-wait")));
     }
 
     @Test
@@ -198,8 +246,9 @@ class PlanSettingsChangeTest {
     @Test
     @DisplayName("a version that does not contain the plan's position is refused and nothing is written")
     void positionNotContained() {
-        var result = change(withRole(HARNESS, MODEL), PlanOverrides.NO_DOCUMENT,
-                composition(new Composed.PositionNotContained("the state is not contained")));
+        var previous = storedVersionTwo();
+        var result = change(withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.EVERY_PHASE), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous));
 
         var refused = assertInstanceOf(Result.Refused.class, result, "the position's refusal is kept");
         assertAll("the position",
@@ -247,17 +296,16 @@ class PlanSettingsChangeTest {
     @Test
     @DisplayName("an accepted change writes the next revision, composes it and audits it")
     void appliedChangeComposesAndAudits() {
-        var composition = composition(new Composed.Version(2));
-
-        var result = assertInstanceOf(Result.Applied.class, change(withRole(HARNESS, MODEL), PlanOverrides.NO_DOCUMENT,
-                composition), "the change is applied");
+        var previous = storedVersionTwo();
+        var result = assertInstanceOf(Result.Applied.class, change(
+                withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous)), "the change is applied");
 
         assertAll("the applied change",
-                () -> assertEquals(2, result.instanceVersion(), "the composed version is answered"),
+                () -> assertEquals(3, result.instanceVersion(), "the composer's version is answered"),
                 () -> assertEquals(1L, result.document().revision(), "the document is at its next revision"),
                 () -> assertEquals(1L, store.read().revision(), "the document is durable"),
                 () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_SETTINGS_CHANGED
                         .equals(event.event())), "the change is audited"));
-        verify(composition);
     }
 }

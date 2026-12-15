@@ -32,8 +32,11 @@ and the version. A settings writer that rebuilt that request would duplicate the
   `override` BEFORE the write, refuses `position_not_contained` without writing, writes at the operator's revision,
   and audits the change in the caller's transaction.
 * *The composition is a seam.* The caller passes an `InstanceComposition` that composes the event `override` over the
-  changed values with the plan's position and answers the version or the refusal. The composer keeps its own request
-  shape and this class holds no composition machinery.
+  changed values with the plan's position and answers the version or the refusal. *(Amended 2026-12-15 by PLAN-CL-92
+  deliverable 6: the production implementation `PlanSettingsChange.EngineComposition` replaces the plan-level axes and
+  posture and the overrides text of the caller's `CompositionRequest` with those of the written document, sets the event
+  `override`, and calls the real `PlanInstanceComposer` with the plan's position and the version in force the request
+  carries. The composer keeps its own request shape and this class holds no composition machinery.)*
 * *The store keeps the revision rule.* `PlanOverridesStore.write` still refuses a change against an older revision with
   `SettingsConflict` carrying the current revision and document; this class never merges or overwrites unseen.
 
@@ -42,14 +45,17 @@ and the version. A settings writer that rebuilt that request would duplicate the
 * *Compose after the write.* Refused: a refused version would leave the document changed and the plan on a value its
   process cannot hold.
 * *A second composition entry point for settings.* Refused: two callers of the composer with two request shapes would
-  drift; the seam keeps one.
+  drift; the seam keeps one, and `EngineComposition` builds the same `CompositionRequest` and calls the same
+  `PlanInstanceComposer`.
 * *Validate the model without the harness.* Refused: a model is checked against one harness's catalogue entry. A role
   that names only a model defers its harness to the next level, and this class validates the model only when the same
   plan override also names a harness; a model-only role is validated where the effective assignment is assembled.
 
 == Consequences
 
-* The operator's clients call the change with the composition of their own version; the class writes no running state.
+* The operator's clients call the change with `EngineComposition` over the request of the version in force; the class
+  writes no running state, and the composer's version is the one the change answers. A position refusal from the real
+  composer leaves the overrides document unchanged.
 * A provider or a landing variant the project cannot bind is refused before the composition, so the message names the
   actionable cause.
 * The audit record `plan_settings_changed` is owed in the same transaction as the document.

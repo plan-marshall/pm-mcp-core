@@ -9,8 +9,11 @@
  */
 package de.planmarshall.workflow.plan;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +22,7 @@ import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.PlanOverrides;
+import de.planmarshall.core.store.PlanOverridesCodec;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.epic.PlanFollow;
@@ -218,6 +222,91 @@ public class PlanSettingsChange {
     }
 
     /**
+     * The production seam: composes the event {@code override} through the real {@link PlanInstanceComposer} over the
+     * caller's request, with the plan's position and the version in force the request carries.
+     * <p>
+     * The request supplies everything a composition reads except the new values of the plan: the template, the
+     * sub-units, the base facts, the config hash, the waivers, the position, the version in force and the step lists.
+     * This seam replaces the plan-level axes and posture with those of the written document, carries the document's text
+     * as the facts' overrides, sets the event {@code override}, and maps the composer's refusal or composed version to
+     * this class's answer. It reads no store and writes nothing; the caller stages the document in its transaction.
+     *
+     * @since 0.1
+     */
+    public static final class EngineComposition implements InstanceComposition {
+
+        private final PlanInstanceComposer composer;
+
+        private final CompositionRequest request;
+
+        /**
+         * @param composer the real composer of the plan instance
+         * @param request  the request of the version in force, with the plan's position and the version in force
+         * @throws NullPointerException     if an argument is {@code null}
+         * @throws IllegalArgumentException if the request carries no version in force
+         */
+        public EngineComposition(PlanInstanceComposer composer, CompositionRequest request) {
+            this.composer = Objects.requireNonNull(composer, "composer");
+            this.request = Objects.requireNonNull(request, "request");
+            if (request.previous() == null) {
+                throw new IllegalArgumentException("the override composition needs the version in force");
+            }
+        }
+
+        @Override
+        public Composed compose(PlanOverrides values) {
+            Objects.requireNonNull(values, "values");
+            var requestWithValues = new CompositionRequest(request.planId(), CompositionEvent.OVERRIDE,
+                    request.template(), request.templates(), request.subUnits(), factsWith(request.facts(), values),
+                    request.configHash(), request.providersDigest(), request.waivers(), request.position(),
+                    request.previous(), request.verificationSteps(), request.finalizeSteps());
+            return switch (composer.compose(requestWithValues)) {
+                case CompositionResult.Composed composed ->
+                        new Composed.Version(composed.instance().version());
+                case CompositionResult.Refused refused -> refusal(refused);
+            };
+        }
+
+        private static Composed refusal(CompositionResult.Refused refused) {
+            var detail = refused.violations().isEmpty() ? refused.refusal().wireName()
+                    : String.join("; ", refused.violations());
+            return switch (refused.refusal()) {
+                case POSITION_NOT_CONTAINED -> new Composed.PositionNotContained(detail);
+                default -> new Composed.Refused(refused.refusal().wireName() + ": " + detail);
+            };
+        }
+
+        private static PlanFacts factsWith(PlanFacts base, PlanOverrides written) {
+            var axes = new EnumMap<PlanFacts.Axis, Map<PlanFacts.Level, String>>(PlanFacts.Axis.class);
+            for (var entry : base.axes().entrySet()) {
+                var levels = new EnumMap<PlanFacts.Level, String>(PlanFacts.Level.class);
+                levels.putAll(entry.getValue());
+                levels.remove(PlanFacts.Level.PLAN);
+                if (!levels.isEmpty()) {
+                    axes.put(entry.getKey(), levels);
+                }
+            }
+            for (var entry : written.axes().entrySet()) {
+                axes.computeIfAbsent(axisOf(entry.getKey()), ignored -> new EnumMap<>(PlanFacts.Level.class))
+                        .put(PlanFacts.Level.PLAN, entry.getValue());
+            }
+            var posture = written.posture() == null ? base.posture()
+                    : PlanInstanceHeader.Posture.fromWireName(written.posture().wireName()).orElseThrow();
+            var overrides = new String(PlanOverridesCodec.write(written), StandardCharsets.UTF_8);
+            return new PlanFacts(base.lane(), posture, base.postRun(), base.realizedFootprint(), base.configuration(),
+                    base.steps(), base.tasks(), axes, overrides, base.declarations());
+        }
+
+        private static PlanFacts.Axis axisOf(PlanOverrides.Axis axis) {
+            return switch (axis) {
+                case LANDING -> PlanFacts.Axis.LANDING;
+                case METHOD -> PlanFacts.Axis.METHOD;
+                case ASKING -> PlanFacts.Axis.ASKING;
+            };
+        }
+    }
+
+    /**
      * Validates, composes and writes a change of the plan's own values.
      *
      * @param store       the plan's overrides
@@ -285,8 +374,21 @@ public class PlanSettingsChange {
         if (validation.worktreeExists() && !Objects.equals(values.baseBranch(), current.baseBranch())) {
             return new Result.Refused(Refusal.BASE_BRANCH_FIXED, values.baseBranch());
         }
+        var by = new PlanOverrides.UpdatedBy(PlanOverrides.Channel.of(channel).orElseThrow(
+                () -> new IllegalArgumentException("not a plan settings channel: " + channel)), deviceId);
+        var candidate = PlanOverrides.builder()
+                .revision(current.revision() + 1)
+                .roles(values.roles())
+                .axes(values.axes())
+                .posture(values.posture())
+                .baseBranch(values.baseBranch())
+                .integrations(values.integrations())
+                .providers(values.providers())
+                .updatedAt(at)
+                .updatedBy(by)
+                .build();
         final int version;
-        switch (composition.compose(values)) {
+        switch (composition.compose(candidate)) {
             case Composed.Version(int instanceVersion) -> version = instanceVersion;
             case Composed.PositionNotContained(String detail) -> {
                 return new Result.Refused(Refusal.POSITION_NOT_CONTAINED, detail);
@@ -295,8 +397,6 @@ public class PlanSettingsChange {
                 return new Result.Refused(Refusal.COMPOSITION_REFUSED, detail);
             }
         }
-        var by = new PlanOverrides.UpdatedBy(PlanOverrides.Channel.of(channel).orElseThrow(
-                () -> new IllegalArgumentException("not a plan settings channel: " + channel)), deviceId);
         var written = store.write(transaction, values, revision, by, at);
         transaction.owe(AuditEvent.planSettingsChanged(planId, channel, deviceId,
                 transaction.recordId().value()));
