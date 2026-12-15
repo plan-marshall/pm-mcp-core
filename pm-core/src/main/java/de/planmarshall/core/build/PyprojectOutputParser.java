@@ -125,26 +125,30 @@ public class PyprojectOutputParser {
     private static final Pattern SKIPPED_TEST =
             Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?)(?::(\\d+))?:\\s*(.*)$");
 
+    private static final String PASSED_TOKEN = "PASSED";
+
+    private static final String PYTEST_NODE_SEPARATOR = ".py::";
+
     /**
      * Parses Pytest verbose passing node lines without backtracking regex scans:
      * {@code PASSED <path>.py::<node>} or {@code <path>.py::<node> PASSED [ <n>%]}.
      */
     private static Optional<String> passedNodePath(String stripped) {
-        if (stripped.startsWith("PASSED")) {
-            int pos = skipHorizontalWhitespace(stripped, "PASSED".length());
-            if (pos > "PASSED".length()) {
-                int nodeSep = stripped.indexOf(".py::", pos);
+        if (stripped.startsWith(PASSED_TOKEN)) {
+            int pos = skipHorizontalWhitespace(stripped, PASSED_TOKEN.length());
+            if (pos > PASSED_TOKEN.length()) {
+                int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR, pos);
                 if (nodeSep > pos) {
                     return Optional.of(stripped.substring(pos, nodeSep + 3));
                 }
             }
             return Optional.empty();
         }
-        int nodeSep = stripped.indexOf(".py::");
+        int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR);
         if (nodeSep <= 0) {
             return Optional.empty();
         }
-        int afterSep = nodeSep + ".py::".length();
+        int afterSep = nodeSep + PYTEST_NODE_SEPARATOR.length();
         if (afterSep >= stripped.length() || Character.isWhitespace(stripped.charAt(afterSep))) {
             return Optional.empty();
         }
@@ -169,9 +173,9 @@ public class PyprojectOutputParser {
                 return false;
             }
         }
-        int passedStart = end - "PASSED".length();
+        int passedStart = end - PASSED_TOKEN.length();
         return passedStart > searchFrom
-                && line.startsWith("PASSED", passedStart)
+                && line.startsWith(PASSED_TOKEN, passedStart)
                 && Character.isWhitespace(line.charAt(passedStart - 1));
     }
 
