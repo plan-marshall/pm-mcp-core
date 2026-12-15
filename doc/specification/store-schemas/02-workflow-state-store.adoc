@@ -9,7 +9,7 @@
 link:../../Specification.adoc[Specification] » link:../store-schemas.adoc[Store Schemas Specification] » Workflow State Store
 
 == Workflow State Store (`mcp/status.json`)
-_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-1[PM-WATCH-PHASE-1], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-40[PM-WATCH-PHASE-40], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-69[PM-WATCH-PHASE-69], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-3[PM-WATCH-STORE-3], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-48[PM-WATCH-STORE-48], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-51[PM-WATCH-STORE-51], link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-42[PM-WATCH-DSL-42]_
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-1[PM-WATCH-PHASE-1], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-40[PM-WATCH-PHASE-40], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-69[PM-WATCH-PHASE-69], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-3[PM-WATCH-STORE-3], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-48[PM-WATCH-STORE-48], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-51[PM-WATCH-STORE-51]_
 
 Tracks the authoritative state machine position, phase, persisted sub-workflow `call_stack` with the identity of each
 frame and the provenance of its bound arguments, the scope-level `slots` a `fills` clause has filled and no call has

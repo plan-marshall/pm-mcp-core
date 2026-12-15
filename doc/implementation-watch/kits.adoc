@@ -9,7 +9,69 @@ link:../ImplementationWatch.adoc[Implementation Watch] » Kits
 
 == Overview
 
-Watch items for the link:../specification/kits.adoc[Kits Specification]: the selection of a task's kit by labels and the rule of one item per job. The items keep the area code `TOOL` of the MCP tools watch of the documentation, where they were first written.
+Watch items for the link:../specification/kits.adoc[Kits Specification]: the labels of the shipped items, the intake and the kit's fetches, the selection of a task's kit by labels and the rule of one item per job. The items carry the area code `TOOL`.
+
+== Shipped Items
+
+[#PM-WATCH-TOOL-29]
+=== PM-WATCH-TOOL-29: An optional skill without a technology fails the build
+
+Anchor:: link:../specification/kits/01-items-and-registry.adoc#kit-shipped-labels[Kits § Labels of the Shipped Skills],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+Hazard:: An optional skill that carries no technology — neither the one the applicability rule that promotes it
+detects nor a narrower one declared beside it — has nothing that says where it applies: it is either delivered to
+every task of its ecosystem as if it were a default, or never delivered, and either goes unnoticed until a plan's kit
+is read.
+Guard:: The build check of the shipped labels fails on a fixture descriptor that lists an optional skill without a
+technology, naming the descriptor and the skill. Matched controls: the same skill with a promoting applicability rule,
+and with a declared narrower technology, passes, and a fixture project delivers it to a task only where its technology
+is detected on the module or introduced by the deliverable.
+Source:: design review.
+
+== Intake
+
+[#PM-WATCH-TOOL-28]
+=== PM-WATCH-TOOL-28: Every intake ends in one of three outcomes, and a screener without a verdict never lets an item through
+
+Anchor:: link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake],
+link:../specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
+link:../specification/model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work § Screening a Kit Item],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+Hazard:: A caller of the intake (the machine's settings, the project's onboarding, a reconcile run of the setup, an
+epic's start) routes only `recorded`, so a refused or rejected intake leaves the caller without a way on or is taken
+as a success; a refused or rejected intake leaves files in the registry or the machine skill directory; a screener
+task that closes without a verdict — its role unqualified in the machine scope included — is taken as `clean` and
+the item reaches the labeller and the registry unseen, or ends the intake so the operator can never accept the item.
+Guard:: A test over the compiled units: every state that calls `kit-intake` routes `recorded`, `refused`, and
+`rejected`. Scenario tests from each call site: a failed fetch ends `refused` with `source_unreachable`; a refusal of
+level 1 ends `refused` naming the files and the rules; a rejection at `kit-intake.suspicious` and at
+`kit-intake.confirm` ends `rejected`; each of them leaves the registry and the machine skill directory unchanged. A
+screener task that closes `lost`, once with an unqualified role in the machine scope and once with a fate other than
+`succeeded`, enters `kit-intake.suspicious` with every file or tool flagged and the task's reason shown, never
+`kit-intake.label`. Matched control: a `clean` verdict enters `kit-intake.label`, and a confirmation ends `recorded`
+with the item `active`.
+Source:: design review.
+
+[#PM-WATCH-TOOL-30]
+=== PM-WATCH-TOOL-30: The kit fetches only on the operator's act and sends nothing beyond the request
+
+Anchor:: link:../specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches],
+link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Fetch and pin_),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-5[PM-TEST-5]
+Hazard:: The kit's fetch or its lookup of a newer release runs by itself — at the runtime's start, in a plan run, on
+a schedule — or sends something about the machine beyond the request; its destination classes are admitted by
+widening the outbound-call guard instead of joining its allow-list; an archive is used without its SHA-256 checked,
+or a fetch that fails or exceeds its bound leaves a partial item behind; a credential is sent to a host other than its
+entry's origin.
+Guard:: The outbound-call guard's allow-list names the kit's destination classes and nothing else new. An integration
+test against a recording fixture git host and archive server: `kit add` of a repository and of an archive each make
+the fetch of the source at its pin to the source's host and nothing else; `kit check` makes only the lookup; a runtime
+start, a plan run, and a project onboarding without a kit act make no request; an archive whose SHA-256 differs, and a
+fetch beyond its bound, end the intake `refused` with nothing written. Matched control: a local directory and a
+checkout path are read in place without a request. A fixture private source whose host has a credential entry is
+fetched with that credential; the same source on a host without an entry is fetched without one, and no request carries
+the credential of another origin.
+Source:: design review.
 
 == Selection per Task
 

@@ -67,7 +67,7 @@ A generic state `remediation-<class>.x` stands for one concrete state per unit i
 |[[state-remediation.budget-check]]`remediation-<class>.budget-check`
 |the caller's phase value
 |`auto`
-|Every unit. The unit's gather state (`failures`; in `remediation-analysis` `failures_screened`, in `remediation-review` `failures_no_triage`; `over`, `cancelled`), screen state (`remediation-analysis`), triage state (`triaged_with_fix`, `infeasible`, `lost`), waiver wait (`raised`, `declined`), `apply-fix` (`no_change`), and `commit-fix` (`done` without a commit, `stepped_out`).
+|Every unit. The unit's gather state (`failures`; in `remediation-analysis` `failures_screened`, in `remediation-review` `failures_no_triage`; `over`, `cancelled`), screen state (`remediation-analysis`), triage state (`triaged_with_fix`, `infeasible`, `lost`), waiver wait (`raised`), `apply-fix` (`no_change`), and `commit-fix` (`done` without a commit, `stepped_out`).
 |`auto remediation.check-budgets` against the effective ceilings; precedes every entry into `decide`, so `decide` is never entered without an admissible remedy.
 |`budget_left` (at least one bound action whose budget is left, for `loop_back` also `in_worktree`) -> the unit's `decide`; `exhausted` (no bound action admissible) -> `remediation-<class>.exhausted`. The server never files a waiver request itself: a failure waits for the operator only where the unit's decision task requested a waiver (`request_waiver`).
 |link:../workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL Specification, Unit Template]
@@ -82,10 +82,10 @@ A generic state `remediation-<class>.x` stands for one concrete state per unit i
 
 |[[state-remediation.waiver-wait]]`remediation-<class>.waiver-wait`
 |the caller's phase value
-|`operator_wait`
+|`composite_job`
 |The unit's `choose` (`request_waiver`).
-|The waiver request, announced in both clients, the plan view, and an idempotent pull-request comment with a label, without a preselection, an interpretation, or a chat (link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas Specification, Waiver Request Record]). Its operator links are the overrides `waive` (a `met` waiver of the failing gate, or a `--raise` of this class's `retry_budget` or `fix_budget`) and `decline`, which records the outcome `declined`; no worker and no model slot is held.
-|`raised` (a raise of a budget) -> `remediation-<class>.budget-check`; `waived` (a `met` waiver of the failing gate) -> `remediation-<class>.waived`; `declined` -> `remediation-<class>.budget-check` (no further request in this unit instance; with no bound action left the unit ends `exhausted`, the declined request named in the hand-back comment).
+|The waiver request, announced in both clients, the plan view, and an idempotent pull-request comment with a label, without a preselection, an interpretation, or a chat (link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas Specification, Waiver Request Record]). Its operator links are the overrides `waive` (a `met` waiver of the failing gate, or a `--raise` of this class's `retry_budget` or `fix_budget`) and `decline`, which records the outcome `declined`; an operator wait declared as a `composite_job` awaiting `OPERATOR_WAIVER`, without a timer, and no worker and no model slot is held.
+|`raised` (a raise of a budget) -> `remediation-<class>.budget-check`; `waived` (a `met` waiver of the failing gate) -> `remediation-<class>.waived`; `declined` -> `remediation-<class>.exhausted` (no other remedy is tried; the hand-back comment names the declined request); `cancelled` (the plan ends) -> `remediation-<class>.exhausted`.
 |link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas Specification, Waiver Request Record]
 
 |[[state-remediation.screen]]`remediation-<class>.screen`
@@ -131,7 +131,7 @@ A generic state `remediation-<class>.x` stands for one concrete state per unit i
 |[[state-remediation.exhausted]]`remediation-<class>.exhausted`
 |the caller's phase value
 |`terminal`
-|`remediation-<class>.budget-check` (`exhausted`), `remediation-<class>.conservative` (`exhausted`).
+|`remediation-<class>.budget-check` (`exhausted`), `remediation-<class>.conservative` (`exhausted`), `remediation-<class>.waiver-wait` (`declined`, `cancelled`).
 |Declared `terminal exhausted failure`; the gap record names the spent budget or the task's reason (`cause: exhausted`). An interrupted rebase is aborted first.
 |The caller's `exhausted` transition: the phase's re-planning call state (trigger `ceiling`) or the fallback state (`plan.return` in Phases 1–4, `land.handed-back` in the `land` lane).
 |link:../store-schemas/14-plan-instance-waivers-questions.adoc#gap-record[Store Schemas Specification, Gap Record]

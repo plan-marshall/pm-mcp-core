@@ -10,7 +10,7 @@ link:../ImplementationWatch.adoc[Implementation Watch] » Hypermedia Format
 == Overview
 
 Watch items for the link:../specification/hypermedia-format.adoc[Hypermedia Format & TOON Encoding Specification]:
-byte stability of resident content, summary budgets, summary/fact consistency, and multi-line values through the
+byte stability of resident content, summary budgets, summary/fact consistency, truncation reports, and multi-line values through the
 encoder. The sections mirror the specification. Item format and lifecycle:
 link:../ImplementationWatch.adoc[Implementation Watch].
 
@@ -99,6 +99,21 @@ the machine scope (a role task of the machine's onboarding): the representation 
 lease. Matched control: a task of a plan scope carries its
 `plan_id`, and the same call with `NO_PLAN` for it is refused.
 Source:: design review.
+
+[#PM-WATCH-TOOL-12]
+=== PM-WATCH-TOOL-12: Every truncation names what it dropped
+
+Anchor:: link:../specification/hypermedia-format/01-representation-and-link-forms.adoc#facts-content-rules[Hypermedia Format § Facts Content Rules] (rule 4, Truncation Is Reported),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TOOL-3[PM-TOOL-3]
+Hazard:: Outputs that truncated or summarised content dropped material without a marker or without a way back to
+the full artefact, so a confident signal hid a caveat; a budgeted document section was cut mid-token.
+Guard:: A test per server-side clamp of text (pull-request body sections, comment bodies against a provider's size
+cap) feeds a body over the cap and asserts the truncation report and the cut boundary of rule 4 of the anchor; a body
+cut mid-sentence or without the report fails it.
+Fixture:: external (headroom): #3650 rows dropped with no marker; #389 the retrieval hash was never stored; #3545 grep
+lines were merged. plan-marshall: the `pr_intent_section` 1500-char budget cut at `**Explicit`, dropping the
+non-goals; a PR-body view returned 12 fields and no body, and the edit replaced it.
+Source:: plan-marshall code-intelligence-substrate inbox other-approaches-001 #2; truthful-signals PLAN-TRUTH-155 D9.
 
 == Link Relation & Identifier Grammar
 
