@@ -1,11 +1,14 @@
 = The Hidden-Character Table (`core.text`) Developer Guide
+:spec: ../../../doc/specification
+:nofooter:
+:docs: ../../../../plan-marshall-documentation/doc
 
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
 
 == Purpose
 
 `core.text` holds the one code of the hidden-character table of the ingestion validator
-(link:{docs}/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden
+(link:{spec}/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden
 Characters]). The table is the specification's single definition, and this package is its single implementation: every
 other check of hidden characters names the table and states only its own policy — detect or remove — and its
 exceptions.

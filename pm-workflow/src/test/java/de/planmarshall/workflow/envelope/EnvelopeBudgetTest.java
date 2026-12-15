@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.config.CompiledDefaults;
 import de.planmarshall.workflow.envelope.EnvelopeBudget.Resolution;
 import de.planmarshall.workflow.envelope.EnvelopeBudget.Source;
 
@@ -94,6 +95,15 @@ class EnvelopeBudgetTest {
             var resolution = EnvelopeBudget.resolve(null, null, profile, null);
 
             assertResolution(resolution, profile, Source.PROFILE, false, false);
+        }
+
+        @Test
+        @DisplayName("the compiled fallback equals the compiled default table row")
+        void compiledFallbackEqualsTheTableRow() {
+            var row = CompiledDefaults.valueOf("local-config.envelope_budget_tokens").orElseThrow();
+
+            assertEquals(EnvelopeBudget.COMPILED_FALLBACK_TOKENS, row.integerValue().orElseThrow(),
+                    "The compiled fallback should equal the table row");
         }
 
         @Test

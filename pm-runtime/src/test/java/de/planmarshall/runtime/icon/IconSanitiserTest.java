@@ -46,6 +46,7 @@ class IconSanitiserTest {
     private static final String SAFE_PATH = "<path d=\"M0 0h16v16H0z\" fill=\"#336699\"/>";
     private static final String XML_DECLARATION = "<?xml version=\"1.0\"?>";
     private static final String XML_DECLARATION_UTF_16 = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>";
+    private static final String XML_DECLARATION_UTF_32 = "<?xml version=\"1.0\" encoding=\"UTF-32\"?>";
 
     @Test
     @DisplayName("keeps an allow-listed SVG and its allow-listed attributes")
@@ -579,6 +580,18 @@ class IconSanitiserTest {
         assertFalse(text.contains("note"), "a comment is dropped");
     }
 
+    @Test
+    @DisplayName("does not read a processing instruction as an XML declaration")
+    void keepsSvgBehindXmlStylesheetNamingEncoding() {
+        var candidate = ("<?xml-stylesheet href=\"x\" encoding=\"UTF-16\"?>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                .getBytes(StandardCharsets.UTF_8);
+
+        var sanitised = IconSanitiser.accept(candidate);
+
+        var text = new String(sanitised.content(), StandardCharsets.UTF_8);
+        assertFalse(text.contains("xml-stylesheet"), "the processing instruction is dropped, not refused");
+    }
+
     static Stream<Arguments> undecodableEncodings() {
         var document = XML_DECLARATION + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE;
         var utf32be = Charset.forName("UTF-32BE");
@@ -591,7 +604,13 @@ class IconSanitiserTest {
                 Arguments.of("UTF-32LE without a mark", document.getBytes(utf32le)),
                 Arguments.of("UTF-16BE without a mark",
                         (XML_DECLARATION_UTF_16 + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
-                                .getBytes(StandardCharsets.UTF_16BE)));
+                                .getBytes(StandardCharsets.UTF_16BE)),
+                Arguments.of("ASCII start declaring UTF-16 without a mark",
+                        (XML_DECLARATION_UTF_16 + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                                .getBytes(StandardCharsets.US_ASCII)),
+                Arguments.of("ASCII start declaring UTF-32 without a mark",
+                        (XML_DECLARATION_UTF_32 + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                                .getBytes(StandardCharsets.US_ASCII)));
     }
 
     private static byte[] marked(byte[] mark, byte[] body) {

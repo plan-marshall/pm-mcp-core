@@ -288,7 +288,7 @@ public final class WorkerGradingHarness implements GradingHarness {
      *
      * @param worktree the worktree this run took; {@code null} when the item ran in the project checkout
      */
-    @SuppressWarnings("java:S1181") // the release port is the assembly's; a failing release must not replace the answer
+    @SuppressWarnings("java:S1181") // the release port is the assembly's; a failing release must not replace the answer (Model Work § Grading)
     private void release(@Nullable Path worktree) {
         if (worktree == null || !released.add(worktree)) {
             return;
@@ -359,7 +359,7 @@ public final class WorkerGradingHarness implements GradingHarness {
      *
      * @param retained the directory the replacement starts in; {@code null} when no replacement follows
      */
-    @SuppressWarnings("java:S1181") // the end path's collaborators may fail any runtime way; the outcome must survive
+    @SuppressWarnings("java:S1181") // the end path's collaborators may fail any runtime way; the outcome must survive (Model Work § Grading)
     private void rotate(@Nullable Path retained) {
         if (warm == null) {
             return;

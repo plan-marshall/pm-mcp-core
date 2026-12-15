@@ -1,0 +1,69 @@
+= Kits Specification: Items, Origins & the Machine Registry
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../kits.adoc[Kits] » Items, Origins & the Machine Registry
+
+[#kit-rules]
+== Rules
+
+. *One mechanism for both kinds*: a skill and an MCP server are items of one registry with one lifecycle: intake, labels, whitelists, selection, delivery. An MCP server's tools are selected like skills.
+. *Only the operator widens*: an item enters the machine only through an operator act, and each level below the machine only narrows the level above it. No repository content, no team file, and no model output adds an item, a tool, or a label to a level.
+. *Pinned, verified, recorded*: every item has a pinned source, a content digest, and a provenance record. An item from outside the release passes the two-level guard for external text at its intake and again at every new digest; a shipped item is trusted by design and checked in the build (<<kit-shipped>>). Nothing moves without the operator's act.
+. *The server selects, the model never*: which items a task gets is computed by the server from labels, deterministically, and recorded.
+. *One job, one item*: within any level's enabled set each job is done by at most one item (xref:03-labels-and-match.adoc#kit-provides[`provides`]), checked when an item is switched on, never resolved at run time.
+. *Bound before the start*: a plan's kit is recorded in its plan instance with the items' digests; a change of a level reaches a running plan only through `config_drift` and `adopt` (link:../workflow-dsl/09-plan-instance.adoc[Workflow DSL Specification, Plan Instance]).
+. *Too much is refused, never cut*: a task whose skills and tool schemas exceed their bound is a finding of its outline, never delivered truncated.
+. *Ecosystems first*: the machine's ecosystems bound everything below them; no item, label, or proposal of another ecosystem is presented at any level (xref:03-labels-and-match.adoc#kit-ecosystems-first[Ecosystems First]).
+
+[#kit-items]
+== Items and Origins
+
+* *Skill*: a directory in the Agent Skills format, validated under the rules of link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[MCP Tools Specification, Skill Extensions] and served under `skill://pm/ext/<name>/SKILL.md`.
+* *MCP server*: a remote server over HTTPS, or a local server started from a shipped template as a confined job (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_selective_upstream_mcp_proxy_meta_provenance_pm_svc_3[Selective Upstream MCP Proxy]). Its tools are recorded with their descriptions and input schemas as fetched; a tool is selected, never the whole server.
+* *Shipped skill*: the domain skills compiled into the binary (`skill://pm/domain/...`) are items of origin `shipped` (<<kit-shipped>>), so that one resolver serves shipped and registered skills. The worker-protocol skills (core conduct, task protocol, the role skills, writing, chat) are no items: every task requires them (link:../model-work/04-worker-launch.adoc#skill-delivery[Model Work Specification, Skill Delivery]).
+
+An item's origin is `shipped`, `machine`, or `project:<project_id>` (xref:04-levels-and-selection.adoc#kit-project-adoption[The Project's Own Skills]).
+
+[#kit-shipped]
+== Shipped Items: Trusted by Design
+
+The shipped skills are written and reviewed in the project's own repositories, built into the binary of the release, and change their digest only with a release. They are trusted like the rest of the binary:
+
+* *No intake*: no fetch, no guard, no labeller, and no operator confirmation. The build runs the link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-rule-checker[MCP Tools Specification, Skill Rule Checker] over every shipped skill and fails on a finding.
+* *Always in the registry*: present on every machine and `active` by default; the operator cannot edit one, only switch it off for the machine, a project, or an epic, or replace it by an item of the same `provides` (xref:03-labels-and-match.adoc#kit-provides[`provides`]). A replacement trades a trusted item for one that passed the intake, and the act says so.
+* *A release changes them*: a new release brings their new digests; a running plan reaches them through `config_drift` and `adopt`, and a role naming one becomes unqualified as for any changed skill of a role.
+* *Templates of local servers*: a template for a local MCP server ships with the release and is trusted, but the server it starts is third-party code: its tool descriptions pass level 1 and the adapted screener at the server's installation and at every new version, like a remote server's.
+
+[#kit-shipped-labels]
+=== Labels of the Shipped Skills
+
+A shipped skill gets its labels in the domain descriptor that ships it (link:../domain-extensions/01-four-axis-architecture.adoc[Domain Extensions Specification, Four-Axis Architecture]), and nowhere else:
+
+* *Derived from the placement*: a descriptor is an ecosystem (`java`) or a technology of one (`java-cui` with `additive_to: java`), so every skill it lists has that ecosystem, and that technology where the descriptor is one. The profile a skill is listed under in `skills_by_profile` is its activity (`quality` as `review`, `security` as `implementation` and `review`); a skill under `core` has none and applies to every activity. An optional skill promoted by an applicability rule carries the technology that rule detects. The ecosystem is therefore never missing.
+* *Declared beside it*: a per-skill record of the descriptor holds what the placement cannot say: the concerns (`css` ⇒ `ui`), a narrower technology, `use: reference` (xref:03-labels-and-match.adoc#kit-layers[General Practices and Reference Material]), `refines`, and the skill's `provides`, which every shipped skill has, because a replacement by the operator is keyed by it.
+* *Not in the skill's frontmatter*: the frontmatter reaches the model with every delivery, while labels are selection data no worker needs, and one place per release lets the build check the shipped catalogue as a whole.
+* *Written with the skill*: the author of a shipped skill sets its labels in the same pull request, reviewed like code. The role `kit-labeller` may be run on one as advice while it is written, never as a gate of the build.
+* *Checked by the build*, failing it on any finding: every label comes from the vocabulary; every technology of a skill belongs to the skill's ecosystem; every technology has a detection rule; every shipped skill has `provides` and no two hold the same; every `refines` names a shipped `provides` of the layer above; no `docs` skill carries a testing activity; and a set of fixture projects (a Maven module with Quarkus and JUnit, a SvelteKit module, an AsciiDoc tree, a repository with all three) yields per task profile exactly the recorded kits. A change of a label that changes a fixture's kit fails until the recorded kit changes in the same pull request.
+* *Fixed per release*: a wrong label is a defect corrected by the next release; until then the operator switches the skill off or replaces it by an item with the same `provides`. A technology the operator adds changes no shipped skill: a skill labelled only by its ecosystem already applies to a task of the new technology.
+
+[#kit-registry]
+== The Machine Registry
+
+The registry is the one store of items on the machine, written only by the runtime on an operator act (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]). Per item it records:
+
+* the item id and kind, the origin, and the source with its pin: a git repository at a commit (`<host>/<owner>/<repo>@<commit>`, with a subpath), an archive with its SHA-256, a local directory with the digest of every file at intake, a checkout path at a commit (`checkout:<path>@<commit>`), an HTTPS URL for a remote server, or a shipped template with its version for a local server;
+* the licence with its notice, and a name that may not be used where the licence has a trademark clause;
+* the content digest: every file of a skill; the tool list with descriptions and schemas of a server;
+* the intake verdicts (xref:02-intake.adoc#kit-intake[Intake]), the labels, `provides`, `refines`, and `use`;
+* the status: `active`, `refused` with the reason, or `update_available` with the new pin, never applied by itself.
+
+The skill files of a registered item lie in the machine skill directory, written only by the runtime; the provenance record lies in the registry, outside the skill's own directory. A source without a pin is refused with `pin_missing`. Import formats: a `skills-lock.json` of `npx skills` (each entry becomes an intake with its locked commit) and an index `/.well-known/agent-skills/index.json` (each skill becomes an intake).
+
+* *Check*: `kit check` reports, read-only, a newer commit or release of an item's source and how old the recorded pin is, never an update by itself.
+* *Update*: `kit update <item>` runs the intake on the new pin and shows the change as a diff against the recorded digests; only the operator's confirmation replaces the item. A changed item changes its digest, so a role naming it becomes unqualified until graded again, and a running plan reaches it only through `adopt`.
+* *Removal* deletes the item and its files, and is refused with `item_in_use` while a project or an epic has it switched on, naming them; an MCP server's credential `mcp-<server_id>` is deleted with it.

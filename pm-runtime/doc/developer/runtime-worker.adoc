@@ -601,8 +601,12 @@ older decoy's recovery, and a temporary directory inside the home is refused, so
 A live placement over the same home — of either stage, because every stage shares the home's manifest — is refused with an
 `IllegalStateException`, which the runner records as the stage `not_run`; a lock path that cannot be opened raises an
 `IOException` the preparation does not convert, so the run aborts. A placement
-holds an exclusive lock beside the manifest for as long as it is open, so a second placement or a sweep over the same
-manifest is refused while one is live; the manifest names only the paths this placement created, so a location whose
+holds an exclusive lock beside the manifest from placement until its first `close()` completes, so a second placement or
+a sweep over the same manifest is refused while one is live; a failed `close()` releases the lock in its `finally` even
+though the placement still lists what it could not remove, and a later `close()` attempts to reacquire the lock to
+retry; if another placement owns the manifest then, the retry still removes only its own files and leaves that manifest
+unchanged. The
+manifest names only the paths this placement created, so a location whose
 creation lost a race to a foreign entry is never kept and a later sweep cannot remove it. That holds once the rollback
 rewrite has run: a placement killed between recording an entry and creating it leaves that entry, so a foreign empty
 directory or file that appeared at the path in that window is still the manifest's to remove, bounded by the lock to a

@@ -487,19 +487,6 @@ Source:: design review.
 
 == Configuration Validation & Upgrades
 
-[#PM-WATCH-EXT-21]
-=== PM-WATCH-EXT-21: A non-object configuration root fails before any field access
-
-Anchor:: link:../specification/domain-extensions/06-configuration.adoc#_2_validation_on_every_read_the_effective_configuration[Domain Extensions § Validation on Every Read & the Effective Configuration],
-link:../specification/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project Configuration]
-Hazard:: A non-object root crashed field access; validation ran only after other code had operated on the raw
-tree.
-Guard:: The configuration reader checks that the root of every team file and of `local-config.json` is an object
-before any field access: a team file fails validation with `config_invalid` naming the file; `local-config.json` is
-reported with source `invalid`, never folded into the defaults, and `setup.check-operator-files` exits `malformed`;
-fixtures `null`, `[]`, `"x"`.
-Source:: plan-marshall truthful-signals (quality-aspect) PLAN-218 D1.
-
 [#PM-WATCH-EXT-22]
 === PM-WATCH-EXT-22: An offered default change never restores a removed step or expands a curated set
 

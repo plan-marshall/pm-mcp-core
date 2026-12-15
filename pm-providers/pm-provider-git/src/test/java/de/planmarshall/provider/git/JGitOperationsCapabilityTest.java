@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.provider.git.GitOperations.CommitInput;
+import de.planmarshall.provider.git.GitOperations.RemoteInput;
+import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
 
 /**
  * The refusing file system of {@link JGitOperations}: a repository hook and a filter driver are a missing capability,
@@ -78,5 +81,110 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
                         "a filter driver is a missing capability"),
                 () -> assertEquals("capability refused: process_execution", result.detail(),
                         "the detail names the process execution under its class"));
+    }
+
+    @Test
+    @DisplayName("refuses a fetch that would run a custom upload-pack process under the capability class")
+    void fetchCapabilityRefused() throws Exception {
+        Path remote = temp.resolve("remote.git");
+        Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch(branch).setFs(new RefusingFS())
+                .call().close();
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("remote", ORIGIN, "url", remote.toUri().toString());
+            config.setString("remote", ORIGIN, "fetch", "+refs/heads/*:refs/remotes/origin/*");
+            // non-default uploadpack forces JGit TransportLocal to spawn a shell process via FS.runInShell
+            config.setString("remote", ORIGIN, "uploadpack", "custom-upload-pack");
+            config.save();
+        }
+
+        var result = git.fetch(new RemoteInput(repo, ORIGIN, List.of(), null));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a custom uploadpack on fetch is a capability refusal"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "the fetch detail carries the capability prefix"));
+    }
+
+    @Test
+    @DisplayName("refuses a worktreeAdd checkout that triggers a smudge filter under the capability class")
+    void worktreeAddCapabilityRefused() throws Exception {
+        var filter = names.next();
+        write(".gitattributes", "*.txt filter=" + filter + "\n");
+        write(file(), text());
+        commit(text());
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("filter", filter, "smudge", "cat");
+            config.save();
+        }
+
+        var result = git.worktreeAdd(new WorktreeAddInput(repo, repo.resolve(".marshall/local/worktrees/" + names.next()),
+                names.next(), true, HEAD));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a smudge filter during worktreeAdd is a capability refusal"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "the worktreeAdd detail carries the capability prefix"));
+    }
+
+    @Test
+    @DisplayName("refuses a worktreeRemove status check that triggers a clean filter under the capability class")
+    void worktreeRemoveCapabilityRefused() throws Exception {
+        var filter = names.next();
+        var tracked = file();
+        write(".gitattributes", "*.txt filter=" + filter + "\n");
+        write(tracked, text());
+        commit(text());
+        var wtPath = repo.resolve(".marshall/local/worktrees/" + names.next());
+        var added = git.worktreeAdd(new WorktreeAddInput(repo, wtPath, names.next(), true, HEAD));
+        assertEquals(GitOutcome.OK, added.outcome(), "the worktree is added before configuring the filter");
+        Files.writeString(wtPath.resolve(tracked), text() + text());
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
+            config.setString("filter", filter, "clean", "cat");
+            config.save();
+        }
+
+        var result = git.worktreeRemove(repo, wtPath);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a clean filter during worktreeRemove is a capability refusal"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "the worktreeRemove detail carries the capability prefix"));
+    }
+
+    @Test
+    @DisplayName("refuses a captureSnapshot status check that triggers a clean filter under the capability class")
+    void captureSnapshotCapabilityRefused() throws Exception {
+        var filter = names.next();
+        var tracked = names.next() + ".txt";
+        var initial = text();
+        var modified = initial.substring(0, initial.length() - 1) + (initial.endsWith("x") ? "y" : "x");
+        write(".gitattributes", "*.txt filter=" + filter + "\n");
+        write(tracked, initial);
+        commit(text());
+        // equal byte length forces JGit status to hash via the clean filter instead of short-circuiting on size
+        write(tracked, modified);
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
+            config.setString("filter", filter, "clean", "cat");
+            config.save();
+        }
+
+        var result = git.captureSnapshot(repo);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a clean filter on captureSnapshot is refused"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "captureSnapshot carries the capability prefix"));
     }
 }

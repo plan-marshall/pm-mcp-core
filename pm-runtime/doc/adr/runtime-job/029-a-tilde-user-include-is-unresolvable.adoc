@@ -1,0 +1,52 @@
+= ADR 029: A `~user` Include Is Unresolvable
+:nofooter:
+
+== Status
+
+Accepted. Amends the include scan of link:027-the-advance-takes-only-what-the-job-derives.adoc[ADR 027].
+
+== Date
+
+2026-12-14
+
+== Context
+
+`GitMetadataDigest.expandHome` expanded `~` and `~/…` to the runtime user's home and left every other
+`~`-prefixed value unchanged. git, however, expands `~user/…` in an include path to that user's home
+(git-config(5), `~/…` and `~user/…`), so the digest read a file relative to the naming configuration
+file (`.git/~user/…`) while git would have read a different file in another user's home. That is a
+false digest of the effective configuration and could hide an include git applies. The predecessor
+landing carried it as L3-2 of PLAN-V2-278 and PLAN-V2-286; the operator delegated the decision on
+2026-12-10 ("decide all where you are more than 70% confident").
+
+== Decision
+
+`GitMetadataDigest.resolveInclude` treats a value that starts with `~`, is not exactly `~` and does not
+start with `~/` as an include the digest cannot resolve: it returns an empty resolution, which the
+include scan reports as the fail-closed `unreadable` part (not as a path relative to the naming file).
+`~` and `~/…` keep their existing expansion to the runtime user's home. The digest never resolves
+another user's home.
+
+== Alternatives Considered
+
+* **Expanding `~user` by looking up the user's home in the host's user database.** Rejected: another
+  user's home is outside the runtime's confined view and not portable without a dependency; the digest
+  is fail-closed on a target it cannot read anyway.
+* **Leaving the value as a relative path.** Rejected: it makes the digest follow a path git does not
+  follow and makes a locally planted `.git/~user/…` file look like the included file.
+
+== Consequences
+
+* An include of the form `~user` or `~user/…` makes the digest report the `unreadable` part, never a
+  digest of a local path named like the include.
+* git's own `~` and `~/…` includes continue to be followed as before.
+* Whether the digest sees the same include git sees is now fail-closed for every `~` form it cannot
+  expand itself.
+
+== Source
+
+* plan `PLAN-CL-04-conformance-sweep-and-closing-minors` (pm-mcp-core-closure), deliverable 3(a)
+* operator-delegated decision of 2026-12-10 (~75 % confidence)
+* `landings/PLAN-V2-278.md` L3-2; `landings/PLAN-V2-286.md` M-5, M-6
+* `pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataDigest.java`
+* link:027-the-advance-takes-only-what-the-job-derives.adoc[ADR 027]
