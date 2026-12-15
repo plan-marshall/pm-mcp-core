@@ -88,6 +88,60 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
                 build.skippedTests(), "The non-breaking name is recorded");
     }
 
+    @Test
+    @DisplayName("NO-SOURCE and SKIPPED compile or test tasks name no examined module")
+    void nonExecutedOutcomesNameNoModule() {
+        var mixedLog = """
+                > Task :pm-core:compileJava NO-SOURCE
+                > Task :pm-core:test SKIPPED
+                > Task :app:test UP-TO-DATE
+                BUILD SUCCESSFUL
+                """;
+        var allUnrunLog = """
+                > Task :pm-core:compileJava NO-SOURCE
+                > Task :pm-core:test SKIPPED
+                BUILD SUCCESSFUL
+                """;
+
+        var mixedBuild = GradleOutputParser.parse(mixedLog);
+        var unrunBuild = GradleOutputParser.parse(allUnrunLog);
+
+        assertAll(
+                () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
+                        PopulationCheck.evaluate(mixedBuild.examinedPopulation(), List.of("pm-core", "app"))
+                                .verdict(),
+                        "skipped module stays missing from check"),
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, unrunBuild.examinedPopulation(),
+                        "all non-executed tasks yield unknown"));
+    }
+
+    @Test
+    @DisplayName("projects sharing a last path segment keep distinct labels and never cross-cover")
+    void nestedProjectsDoNotCollapseEqualLastSegment() {
+        var onlyA = GradleOutputParser.parse("> Task :a:core:test\n> Task :b:core:test SKIPPED\nBUILD SUCCESSFUL\n");
+        var both = GradleOutputParser.parse("> Task :a:core:test\n> Task :b:core:test\nBUILD SUCCESSFUL\n");
+
+        assertAll(
+                () -> assertEquals(List.of("a:core"), ((ExaminedPopulation.Measured) onlyA.examinedPopulation())
+                        .modules(), "nested path keeps its parent segment"),
+                () -> assertEquals(List.of("b:core"),
+                        PopulationCheck.evaluate(onlyA.examinedPopulation(), List.of("b:core")).missingModules(),
+                        "a:core never covers sibling b:core"),
+                () -> assertEquals(List.of("a:core", "b:core"),
+                        ((ExaminedPopulation.Measured) both.examinedPopulation()).modules(),
+                        "distinct nested projects stay distinct"));
+    }
+
+    @Test
+    @DisplayName("compile task alone records the compiled module when tests were excluded")
+    void compileTaskAloneNamesExaminedModule() {
+        var build = GradleOutputParser.parse("> Task :pm-core:compileJava\nBUILD SUCCESSFUL\n");
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
+                "compile prefix covers compiled module");
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return GradleOutputParser.parse(logText);

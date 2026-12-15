@@ -76,12 +76,10 @@ public class GradleOutputParser {
     /** The task-name prefix of Gradle's cleaning tasks, which delete outputs and examine no module. */
     private static final String CLEAN_TASK_PREFIX = "clean";
 
-    /**
-     * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}: the project path
-     * names the module the task belongs to. One pattern serves the skipped-test context and the examined population, so
-     * the outcome suffix can never make the two derivations disagree (ADR {@code core-build/019}).
-     */
-    private static final Pattern TASK_WITH_OUTCOME = Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+\\S.*)?$");
+    /** Gradle task outcomes that report no execution over the task's targets. */
+    private static final Set<String> NON_EXECUTED_OUTCOMES = Set.of("SKIPPED", "NO-SOURCE");
+
+    private static final String TASK_HEADER_KEYWORD = "Task";
 
     /**
      * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,
@@ -126,11 +124,12 @@ public class GradleOutputParser {
     }
 
     /**
-     * Reads the modules the log says it examined: a task line whose task compiles or tests code names its project path,
-     * and the module is the last segment of that path ({@code :pm-core:test} is {@code pm-core}, {@code :test} is the root
-     * project). A task that neither compiles nor tests ({@code :app:clean}, {@code :app:jar}) examines no module, so it
-     * names none; a log with no compiling or testing task names none and the population is {@link
-     * ExaminedPopulation.Unknown} (ADR {@code core-build/019}).
+     * Reads the modules the log says it examined: an executed task line whose task compiles or tests code (never
+     * {@code SKIPPED} or {@code NO-SOURCE}) names its project path without the leading colon, preserving multi-segment
+     * paths such as {@code a:core} and {@code b:core} rather than collapsing equal last segments; the root project's
+     * tasks ({@code :test}) are {@code root}. A task that neither compiles nor tests ({@code :app:clean},
+     * {@code :app:jar}) examines no module, so it names none; a log with no executed compiling or testing task names
+     * none and the population is {@link ExaminedPopulation.Unknown} (ADR {@code core-build/019}).
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
@@ -144,25 +143,71 @@ public class GradleOutputParser {
     }
 
     /**
-     * The module label one task line names when its task compiles or tests code, or empty for every other line.
+     * The module label one task line names when its task executed (not {@code SKIPPED} or {@code NO-SOURCE}) and compiles
+     * or tests code, or empty for every other line.
      *
      * @param line the line to inspect
      * @return the module label, or empty
      */
     private static Optional<String> examinedModule(String line) {
-        Matcher task = TASK_WITH_OUTCOME.matcher(line.strip());
-        if (!task.matches()) {
+        Optional<ParsedTaskLine> taskOpt = parseTaskLine(line.strip());
+        if (taskOpt.isEmpty()) {
             return Optional.empty();
         }
-        String path = task.group(1);
+        ParsedTaskLine task = taskOpt.get();
+        String outcome = task.outcome();
+        if (outcome != null && NON_EXECUTED_OUTCOMES.contains(outcome)) {
+            return Optional.empty();
+        }
+        String path = task.path();
         int taskSeparator = path.lastIndexOf(':');
         String taskName = taskSeparator < 0 ? path : path.substring(taskSeparator + 1);
         if (!examines(taskName)) {
             return Optional.empty();
         }
         String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
-        String module = projectPath.isEmpty() ? "root" : projectPath.substring(projectPath.lastIndexOf(':') + 1);
+        String module = projectPath.isEmpty() ? "root" : projectPath;
         return module.isBlank() ? Optional.empty() : Optional.of(module);
+    }
+
+    private static Optional<ParsedTaskLine> parseTaskLine(String stripped) {
+        if (stripped.length() <= 1 || stripped.charAt(0) != '>' || !Character.isWhitespace(stripped.charAt(1))) {
+            return Optional.empty();
+        }
+        String afterMarker = stripped.substring(1).stripLeading();
+        if (!afterMarker.startsWith(TASK_HEADER_KEYWORD)
+                || afterMarker.length() <= TASK_HEADER_KEYWORD.length()
+                || !Character.isWhitespace(afterMarker.charAt(TASK_HEADER_KEYWORD.length()))) {
+            return Optional.empty();
+        }
+        String remainder = afterMarker.substring(TASK_HEADER_KEYWORD.length()).stripLeading();
+        if (!remainder.startsWith(":")) {
+            return Optional.empty();
+        }
+        int firstSpace = indexOfWhitespace(remainder);
+        if (firstSpace < 0) {
+            return remainder.length() > 1 ? Optional.of(new ParsedTaskLine(remainder, null)) : Optional.empty();
+        }
+        String path = remainder.substring(0, firstSpace);
+        if (path.length() <= 1) {
+            return Optional.empty();
+        }
+        String tail = remainder.substring(firstSpace).stripLeading();
+        int outcomeEnd = indexOfWhitespace(tail);
+        String outcome = outcomeEnd < 0 ? tail : tail.substring(0, outcomeEnd);
+        return Optional.of(new ParsedTaskLine(path, outcome.isEmpty() ? null : outcome));
+    }
+
+    private static int indexOfWhitespace(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private record ParsedTaskLine(String path, @Nullable String outcome) {
     }
 
     /**
@@ -206,16 +251,18 @@ public class GradleOutputParser {
         boolean testTask = false;
         for (String line : lines) {
             String stripped = line.strip();
-            Matcher task = TASK_WITH_OUTCOME.matcher(stripped);
-            if (task.matches()) {
-                String path = task.group(1);
+            Optional<ParsedTaskLine> taskOpt = parseTaskLine(stripped);
+            if (taskOpt.isPresent()) {
+                ParsedTaskLine task = taskOpt.get();
+                String outcome = task.outcome();
+                String path = task.path();
                 int lastSeparator = path.lastIndexOf(':');
                 String name = path.substring(lastSeparator + 1);
-                String projectPath = lastSeparator == 0 ? "" : path.substring(1, lastSeparator);
+                String projectPath = lastSeparator <= 0 ? "" : path.substring(1, lastSeparator);
                 module = projectPath.isEmpty()
                         ? "root"
                         : projectPath.substring(projectPath.lastIndexOf(':') + 1);
-                testTask = isTestTask(name);
+                testTask = isTestTask(name) && (outcome == null || !NON_EXECUTED_OUTCOMES.contains(outcome));
                 continue;
             }
             Matcher test = SKIPPED_TEST.matcher(stripped);

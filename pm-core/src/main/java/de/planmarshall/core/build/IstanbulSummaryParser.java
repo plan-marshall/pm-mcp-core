@@ -110,6 +110,7 @@ public class IstanbulSummaryParser {
         }
         CoverageMetrics overall = null;
         List<CoverageItem> items = new ArrayList<>();
+        var lineCollector = new CoverageLineRecords.Collector();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String field = parser.currentName();
             parser.nextToken();
@@ -117,6 +118,7 @@ public class IstanbulSummaryParser {
                 overall = readOverall(parser);
             } else {
                 readItem(parser, field).ifPresent(items::add);
+                lineCollector.recordReportedFile(field);
             }
         }
         if (parser.currentToken() != JsonToken.END_OBJECT) {
@@ -128,7 +130,8 @@ public class IstanbulSummaryParser {
         if (parser.nextToken() != null) {
             throw new IOException("content after the document");
         }
-        return new CoverageParseResult.Parsed(new CoverageReport(FORMAT, overall, items));
+        return new CoverageParseResult.Parsed(
+                new CoverageReport(FORMAT, overall, items, lineCollector.build()));
     }
 
     private static CoverageMetrics readOverall(JsonParser parser) throws IOException {

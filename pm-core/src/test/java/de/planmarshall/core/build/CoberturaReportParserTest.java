@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -279,5 +280,20 @@ class CoberturaReportParserTest {
                 () -> assertEquals("cobertura: ".length() + CoverageRefusals.MAX_DETAIL_LENGTH,
                         refused.reason().length(), "The echoed value is cut to the echo bound"),
                 () -> assertFalse(refused.reason().contains(value), "The whole hostile value is never echoed"));
+    }
+
+    @Test
+    @DisplayName("extracts covered and uncovered line numbers from Cobertura class lines")
+    void readsLineHitRecords() {
+        CoverageReport report = CoverageReportFixtures.reportOf(
+                CoberturaReportParser.parse(CoverageReportFixtures.path("cobertura-low.xml")));
+
+        var legacy = report.lineRecords().files().get("myapp/legacy.py");
+        var service = report.lineRecords().files().get("myapp/service.py");
+
+        assertAll(
+                () -> assertEquals(Set.of(20), legacy.coveredLines(), "line 20 with hits 3 is covered"),
+                () -> assertEquals(Set.of(10), legacy.uncoveredLines(), "line 10 with hits 0 is uncovered"),
+                () -> assertEquals(Set.of(5), service.coveredLines(), "service line 5 with hits 4 is covered"));
     }
 }

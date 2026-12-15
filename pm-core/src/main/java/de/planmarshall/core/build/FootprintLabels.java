@@ -1,0 +1,380 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+
+/**
+ * Pure settlement helper that maps each footprint module's discovery facts to the examined-population label its build
+ * family prints, leaving build parsers pure log readers and {@link PopulationCheck} a plain label comparison (PLAN-AR-09
+ * Deliverable 6(b), operator decision 2026-12-14).
+ * <p>
+ * Family mapping contract:
+ * <ul>
+ * <li>{@link BuildFamily#MAVEN} &rarr; the Maven POM project {@code <name>} ({@code labelSource});</li>
+ * <li>{@link BuildFamily#GRADLE} &rarr; the last segment of the Gradle project path ({@code :a:core} or {@code a/core}
+ * &rarr; {@code core}; {@code :} &rarr; {@code root});</li>
+ * <li>{@link BuildFamily#JEST} and {@link BuildFamily#PYTEST} &rarr; the first non-empty path segment of a test path
+ * via {@link SkippedTest#moduleOf(String)}.</li>
+ * </ul>
+ * <p>
+ * Fails closed to {@link Resolution.Unknown} (producing {@link PopulationCheck.Verdict#UNKNOWN}, never {@code PASS} and
+ * never a silent {@code MISSING_MODULES}) when:
+ * <ul>
+ * <li>any module's label cannot be derived (missing Maven project name, missing Jest/pytest test path, blank input);</li>
+ * <li>any module carries or derives an unmatchable path artifact ({@code .}, {@code ..}, a leading {@code /} from an
+ * absolute path, a backslash, or a Windows drive prefix);</li>
+ * <li>two distinct projects resolve to the same label (for example {@code :a:core} and {@code :b:core}).</li>
+ * </ul>
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class FootprintLabels {
+
+    /**
+     * Build-tool families whose log parsers emit examined-module labels.
+     *
+     * @since 0.1
+     */
+    public enum BuildFamily {
+        /** Maven reactor project names. */
+        MAVEN,
+        /** Gradle subproject paths (mapped to the last project segment). */
+        GRADLE,
+        /** Jest test suite paths (mapped to the first path segment). */
+        JEST,
+        /** Pyproject mypy/ruff/pytest paths (mapped to the first path segment). */
+        PYTEST
+    }
+
+    /**
+     * Discovery inputs for one footprint module whose examined label the settlement resolves.
+     *
+     * @param buildFamily the module's build family, never null
+     * @param modulePath  the repository-relative module directory (or Gradle project path), never null
+     * @param labelSource family-specific source: Maven POM project name for {@link BuildFamily#MAVEN}, optional Gradle
+     *                    project path for {@link BuildFamily#GRADLE}, or test path for {@link BuildFamily#JEST} /
+     *                    {@link BuildFamily#PYTEST}
+     * @since 0.1
+     */
+    public record ModuleInput(BuildFamily buildFamily, String modulePath, @Nullable String labelSource) {
+
+        /**
+         * Validates required structural fields.
+         *
+         * @throws NullPointerException if {@code buildFamily} or {@code modulePath} is null
+         */
+        public ModuleInput {
+            Objects.requireNonNull(buildFamily, "buildFamily");
+            Objects.requireNonNull(modulePath, "modulePath");
+        }
+
+        /**
+         * Creates a Maven module input carrying its POM {@code <name>}.
+         *
+         * @param modulePath  the repository-relative module path
+         * @param projectName the Maven project name, or {@code null} when unknown
+         * @return the module input
+         */
+        public static ModuleInput maven(String modulePath, @Nullable String projectName) {
+            return new ModuleInput(BuildFamily.MAVEN, modulePath, projectName);
+        }
+
+        /**
+         * Creates a Gradle module input using its project path or module path.
+         *
+         * @param projectPath the Gradle project path (for example {@code :a:core} or {@code a/core})
+         * @return the module input
+         */
+        public static ModuleInput gradle(String projectPath) {
+            return new ModuleInput(BuildFamily.GRADLE, projectPath, projectPath);
+        }
+
+        /**
+         * Creates a Gradle module input with explicit module path and optional coordinate.
+         *
+         * @param modulePath  the repository-relative module directory
+         * @param projectPath the Gradle project coordinate (for example {@code :subprojects:app-core}), or {@code null}
+         * @return the module input
+         */
+        public static ModuleInput gradle(String modulePath, @Nullable String projectPath) {
+            return new ModuleInput(BuildFamily.GRADLE, modulePath, projectPath);
+        }
+
+        /**
+         * Creates a Jest module input carrying the test path whose first segment the parser prints.
+         *
+         * @param modulePath the repository-relative module directory
+         * @param testPath   the suite path, or {@code null} when no test path is available
+         * @return the module input
+         */
+        public static ModuleInput jest(String modulePath, @Nullable String testPath) {
+            return new ModuleInput(BuildFamily.JEST, modulePath, testPath);
+        }
+
+        /**
+         * Creates a pyproject module input carrying the test path whose first segment the parser prints.
+         *
+         * @param modulePath the repository-relative module directory
+         * @param testPath   the pytest test path, or {@code null} when no test path is available
+         * @return the module input
+         */
+        public static ModuleInput pytest(String modulePath, @Nullable String testPath) {
+            return new ModuleInput(BuildFamily.PYTEST, modulePath, testPath);
+        }
+
+        /**
+         * Builds a {@link ModuleInput} from {@link DiscoveredModuleFacts} when the module participates in
+         * {@code buildFamily}.
+         *
+         * @param module           the discovered module facts
+         * @param buildFamily      the target build family
+         * @param mavenProjectName optional Maven POM {@code <name>} when {@code buildFamily == MAVEN}
+         * @param testPath         optional test file path when {@code buildFamily} is {@code JEST} or {@code PYTEST}
+         * @return the module input if discovery attributes the matching build system, else empty
+         */
+        public static Optional<ModuleInput> fromDiscovery(DiscoveredModuleFacts module, BuildFamily buildFamily,
+                @Nullable String mavenProjectName, @Nullable String testPath) {
+            Objects.requireNonNull(module, "module");
+            Objects.requireNonNull(buildFamily, "buildFamily");
+            String buildSystem = switch (buildFamily) {
+                case MAVEN -> "maven";
+                case GRADLE -> "gradle";
+                case JEST -> "npm";
+                case PYTEST -> "pyproject";
+            };
+            if (!module.hasBuildSystem(buildSystem)) {
+                return Optional.empty();
+            }
+            return Optional.of(switch (buildFamily) {
+                case MAVEN -> maven(module.path(), mavenProjectName);
+                case GRADLE -> gradle(module.path(),
+                        module.coordinate("gradle")
+                                .map(coord -> ".".equals(coord.strip()) ? ":" : coord)
+                                .orElse(null));
+                case JEST -> jest(module.path(), testPath);
+                case PYTEST -> pytest(module.path(), testPath);
+            });
+        }
+    }
+
+    /**
+     * Outcome of resolving footprint modules to parser-comparable labels.
+     *
+     * @since 0.1
+     */
+    public sealed interface Resolution {
+
+        /**
+         * Unambiguous sorted distinct label set ready for {@link PopulationCheck#evaluate(ExaminedPopulation, Collection)}.
+         *
+         * @param labels resolved module labels, sorted and deduplicated
+         * @since 0.1
+         */
+        record Resolved(List<String> labels) implements Resolution {
+
+            /** Validates and freezes the label list. */
+            public Resolved {
+                labels = List.copyOf(Objects.requireNonNull(labels, "labels"));
+            }
+        }
+
+        /**
+         * Fail-closed state returned when any footprint module is underivable, unmatchable, or collides with another
+         * module on one label.
+         *
+         * @since 0.1
+         */
+        enum Unknown implements Resolution {
+            /** The single value representing an unmappable or colliding footprint. */
+            INSTANCE
+        }
+    }
+
+    /** Matches Windows drive-letter prefixes such as {@code C:}, {@code C:\repo}, or {@code C:/repo}. */
+    private static final Pattern WINDOWS_DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:(?:$|[/\\\\]).*");
+
+    /**
+     * Matches any Windows drive-letter prefix including drive-relative paths such as {@code C:repo/tests/client.test.js}
+     * on non-Gradle path inputs and derived labels.
+     */
+    private static final Pattern WINDOWS_DRIVE_ANY = Pattern.compile("^[A-Za-z]:.*");
+
+    /**
+     * Resolves every footprint module to the examined label its build family prints, returning
+     * {@link Resolution.Unknown#INSTANCE} if any module is underivable, unmatchable, or collides with another distinct
+     * module on one label.
+     *
+     * @param modules the footprint modules to map
+     * @return the resolved distinct labels or {@link Resolution.Unknown#INSTANCE}
+     */
+    public static Resolution resolve(Collection<ModuleInput> modules) {
+        Objects.requireNonNull(modules, "modules");
+        Map<String, String> labelOwners = new LinkedHashMap<>();
+        for (ModuleInput module : modules) {
+            Objects.requireNonNull(module, "module");
+            Optional<String> mapped = deriveLabel(module);
+            if (mapped.isEmpty()) {
+                return Resolution.Unknown.INSTANCE;
+            }
+            String label = mapped.get();
+            String ownerKey = canonicalOwnerKey(module);
+            String existingOwner = labelOwners.putIfAbsent(label, ownerKey);
+            if (existingOwner != null && !existingOwner.equals(ownerKey)) {
+                return Resolution.Unknown.INSTANCE;
+            }
+        }
+        return new Resolution.Resolved(List.copyOf(new TreeSet<>(labelOwners.keySet())));
+    }
+
+    /**
+     * Resolves {@code modules} to parser labels and evaluates them against {@code examined} via
+     * {@link PopulationCheck#evaluate(ExaminedPopulation, Collection)}.
+     *
+     * @param examined the parser-extracted examined population
+     * @param modules  the footprint modules whose labels are derived from discovery facts
+     * @return the check result, or {@link PopulationCheck.Verdict#UNKNOWN} whenever label resolution yields
+     *         {@link Resolution.Unknown}
+     */
+    public static PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<ModuleInput> modules) {
+        Objects.requireNonNull(examined, "examined");
+        Objects.requireNonNull(modules, "modules");
+        if (resolve(modules) instanceof Resolution.Resolved(var labels)) {
+            return PopulationCheck.evaluate(examined, labels);
+        }
+        return PopulationCheck.evaluate(ExaminedPopulation.unknown(), List.of());
+    }
+
+    private static Optional<String> deriveLabel(ModuleInput module) {
+        if (!isValidModulePath(module.modulePath(), module.buildFamily())) {
+            return Optional.empty();
+        }
+        Optional<String> candidate = switch (module.buildFamily()) {
+            case MAVEN -> nonBlank(module.labelSource());
+            case GRADLE -> gradleLastSegment(module);
+            case JEST, PYTEST -> firstTestSegment(module.labelSource());
+        };
+        return candidate.map(String::strip).filter(FootprintLabels::isMatchableLabel);
+    }
+
+    private static Optional<String> gradleLastSegment(ModuleInput module) {
+        String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
+        if (!isValidGradleToken(raw)) {
+            return Optional.empty();
+        }
+        Optional<String> normalized = normalizeGradlePath(raw);
+        if (normalized.isEmpty()) {
+            return Optional.empty();
+        }
+        String path = normalized.get();
+        if (path.isEmpty()) {
+            return Optional.of("root");
+        }
+        int sep = path.lastIndexOf('/');
+        String last = sep < 0 ? path : path.substring(sep + 1);
+        return last.isBlank() ? Optional.empty() : Optional.of(last);
+    }
+
+    private static Optional<String> firstTestSegment(@Nullable String testPath) {
+        Optional<String> rawOpt = nonBlank(testPath);
+        if (rawOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        String raw = rawOpt.get();
+        if (!isValidNonGradlePath(raw)) {
+            return Optional.empty();
+        }
+        return Optional.of(SkippedTest.moduleOf(raw));
+    }
+
+    private static String canonicalOwnerKey(ModuleInput module) {
+        if (module.buildFamily() == BuildFamily.GRADLE) {
+            String raw = module.labelSource() != null && !module.labelSource().isBlank()
+                    ? module.labelSource()
+                    : module.modulePath();
+            return module.buildFamily().name() + ":" + normalizeGradlePath(raw).orElse(raw);
+        }
+        return module.buildFamily().name() + ":" + module.modulePath();
+    }
+
+    private static Optional<String> normalizeGradlePath(String raw) {
+        if (":".equals(raw)) {
+            return Optional.of("");
+        }
+        String body = raw.startsWith(":") ? raw.substring(1) : raw;
+        if (body.isEmpty() || body.contains("::")) {
+            return Optional.empty();
+        }
+        String slashed = body.replace(':', '/');
+        for (String segment : slashed.split("/", -1)) {
+            if (segment.isBlank() || ".".equals(segment) || "..".equals(segment)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(slashed);
+    }
+
+    private static Optional<String> nonBlank(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.strip());
+    }
+
+    private static boolean isValidModulePath(String path, BuildFamily family) {
+        if (".".equals(path)) {
+            return true;
+        }
+        return family == BuildFamily.GRADLE ? isValidGradleToken(path) : isValidNonGradlePath(path);
+    }
+
+    private static boolean isValidGradleToken(String path) {
+        String trimmed = path.strip();
+        boolean driveWithSlash = !trimmed.startsWith(":")
+                && (trimmed.contains("/") || trimmed.contains("\\"))
+                && WINDOWS_DRIVE_ANY.matcher(trimmed).matches();
+        return !driveWithSlash && isValidCommonPathToken(trimmed);
+    }
+
+    private static boolean isValidNonGradlePath(String path) {
+        String trimmed = path.strip();
+        return !WINDOWS_DRIVE_ANY.matcher(trimmed).matches() && isValidCommonPathToken(trimmed);
+    }
+
+    private static boolean isValidCommonPathToken(String trimmed) {
+        if (trimmed.isBlank() || ".".equals(trimmed) || "..".equals(trimmed) || trimmed.startsWith("/")
+                || trimmed.indexOf('\\') >= 0 || WINDOWS_DRIVE_PREFIX.matcher(trimmed).matches()) {
+            return false;
+        }
+        for (String segment : trimmed.split("/", -1)) {
+            if (".".equals(segment) || "..".equals(segment)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isMatchableLabel(String label) {
+        return !label.isBlank() && !".".equals(label) && !"..".equals(label) && !label.startsWith("/")
+                && label.indexOf('\\') < 0 && !WINDOWS_DRIVE_ANY.matcher(label).matches();
+    }
+}

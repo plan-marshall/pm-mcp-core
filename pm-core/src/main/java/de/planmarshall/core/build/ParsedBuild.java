@@ -89,14 +89,14 @@ ExaminedPopulation examinedPopulation) {
      * Validates the verdict and freezes the diagnostics and the skipped tests.
      *
      * @throws IllegalArgumentException if {@code noTestsRan} is claimed without a successful build carrying no count
-     * @throws NullPointerException     if the diagnostics, the status, an element of the diagnostics or the skipped
-     *                                  tests are null
+     * @throws NullPointerException     if the diagnostics, the status, an element of the diagnostics, the skipped
+     *                                  tests, or {@code examinedPopulation} is null
      */
     public ParsedBuild {
         Objects.requireNonNull(status, "status");
         diagnostics = List.copyOf(diagnostics);
         skippedTests = List.copyOf(Objects.requireNonNull(skippedTests, "skippedTests"));
-        examinedPopulation = examinedPopulation == null ? ExaminedPopulation.unknown() : examinedPopulation;
+        Objects.requireNonNull(examinedPopulation, "examinedPopulation");
         if (noTestsRan
                 && (status != BuildStatus.SUCCESS || !successMarker || testCounts != null)) {
             throw new IllegalArgumentException(
