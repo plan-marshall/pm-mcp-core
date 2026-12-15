@@ -36,10 +36,12 @@ built here.
   re-reading the same refusal never restarts a waited-out window; the remainder computes from `reset_at`; the attempt
   ceiling resolves the bot `unproven`; `auto_on_push` is never triggered; a contended claim returns the reason, holder
   and seconds remaining. The re-review completion allowance and timeout are not built by this plan.
-* A waited-out window whose wait is open hands exactly one `WaitReason.REVIEW_BOT_WINDOW` slice
-  (`PauseSlices.WaitSlice`, deliberate) to the `core.spi` port `ReviewBotWaitSlices` when an allowed trigger closes the
-  wait; an open wait hands none. The adapter and its wiring onto `PLAN-CL-23` deliverable 5's wait-slice writer seam
-  are owed to `plan-marshall-mcp`.
+* A waited-out window whose wait is open hands one `WaitReason.REVIEW_BOT_WINDOW` slice
+  (`PauseSlices.WaitSlice`, deliberate) with a stable hand-over id to the `core.spi` port `ReviewBotWaitSlices` when an
+  allowed trigger closes the wait, and clears the persisted wait; the hand-over is at least once and the adapter is
+  idempotent per hand-over id, so a failed write or crash re-hands the same id without a second row; an open wait hands
+  none. The adapter and its wiring onto `PLAN-CL-23` deliverable 5's wait-slice writer seam are owed to
+  `plan-marshall-mcp`.
 * No schema file is added for `review-bot-windows.json`: the other machine lease stores (`ModelSlotStore`) carry none.
 
 == Alternatives Considered

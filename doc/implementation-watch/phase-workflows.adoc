@@ -810,7 +810,8 @@ records `eta_unparsed` and falls back; the same refusal (`answers_trigger_id`) n
 remainder is computed from the persisted `reset_at`, resuming after a reopen; the attempt ceiling per
 `(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
 `auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window hands
-exactly one `review_bot_window` wait slice to the `ReviewBotWaitSlices` port while an open wait hands none. Owed to
+hands one `review_bot_window` wait slice with a stable hand-over id to the `ReviewBotWaitSlices` port (at least once,
+the adapter idempotent per id) while an open wait hands none. Owed to
 `plan-marshall-mcp`: the matrix's `refused_awaitable` routing where `PLAN-CL-54` deliverable 3 has not covered it, the
 posting of a trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
 `ReviewBotWaitSlices` onto `PLAN-CL-23` deliverable 5's wait-slice writer seam.

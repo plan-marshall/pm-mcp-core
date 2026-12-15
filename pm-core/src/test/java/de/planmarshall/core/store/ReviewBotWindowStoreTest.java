@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
@@ -85,6 +86,10 @@ class ReviewBotWindowStoreTest {
         return port;
     }
 
+    private static String handoverId(Instant waitStartedAt) {
+        return KEY.wireName() + "@" + waitStartedAt.toEpochMilli();
+    }
+
     private static BotRules rules(Long interval, Integer ceiling) {
         return new BotRules(TriggerSemantics.COMMENT_TRIGGER, interval, ceiling);
     }
@@ -135,7 +140,7 @@ class ReviewBotWindowStoreTest {
     void waitedOutWindowHandsExactlyOneSlice() {
         Capture<WaitSlice> captured = newCapture();
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(capture(captured));
+        port.hand(eq(handoverId(NOW.plusSeconds(10))), capture(captured));
         expectLastCall().times(1);
         replay(port);
         var store = store(port);
@@ -215,7 +220,7 @@ class ReviewBotWindowStoreTest {
     void reopenedStoreHandsTheOpenWaitOnce() {
         Capture<WaitSlice> captured = newCapture();
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(capture(captured));
+        port.hand(eq(handoverId(NOW.plusSeconds(10))), capture(captured));
         expectLastCall().times(1);
         replay(port);
         var first = store(port);
@@ -305,9 +310,9 @@ class ReviewBotWindowStoreTest {
     void throwingPortKeepsTheOpenWait() {
         Capture<WaitSlice> captured = newCapture();
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(anyObject(WaitSlice.class));
+        port.hand(eq(handoverId(NOW.plusSeconds(10))), anyObject(WaitSlice.class));
         expectLastCall().andThrow(new IllegalStateException("port down"));
-        port.hand(capture(captured));
+        port.hand(eq(handoverId(NOW.plusSeconds(10))), capture(captured));
         expectLastCall().times(1);
         replay(port);
         var store = store(port);
@@ -336,7 +341,7 @@ class ReviewBotWindowStoreTest {
     void newRefusalKeepsTheOpenWaitStart() {
         Capture<WaitSlice> captured = newCapture();
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(capture(captured));
+        port.hand(eq(handoverId(NOW.plusSeconds(10))), capture(captured));
         expectLastCall().times(1);
         replay(port);
         var store = store(port);

@@ -153,6 +153,8 @@ class FindingCodecTest {
                 cleanDocument.replace("\"spans\":[]", "\"spans\":null")));
         variants.add(Arguments.of("malformed instant",
                 document.replace(finding.createdAt().toString(), "not-an-instant")));
+        variants.add(Arguments.of("impossible instant fields",
+                document.replace(finding.createdAt().toString(), "2026-13-45T99:99:99Z")));
         variants.add(Arguments.of("line above the integer maximum",
                 document.replace("\"line\":" + finding.line(), "\"line\":2147483648")));
         return variants;

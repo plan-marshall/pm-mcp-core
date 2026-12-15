@@ -39,9 +39,9 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * {@link ReviewBotWindows} is applied, and the document is written back only when it changed. A claim made while the
  * window is closed returns {@link Refused} with the reason, the holder and the seconds remaining, and records the
  * open wait's start once. At or after {@code reset_at} a trigger is allowed and counted; when an allowed trigger
- * closes a wait that an earlier refused trigger opened, the store hands exactly one {@code review_bot_window} wait
- * slice to the {@link ReviewBotWaitSlices} port and clears the wait, so a reopen resumes the wait and no second slice
- * is handed; a wait still open hands none.
+ * closes a wait that an earlier refused trigger opened, the store hands one {@code review_bot_window} wait slice
+ * with a stable hand-over id (at least once, the adapter idempotent per id) and clears the persisted wait, so a
+ * reopen resumes the wait and a successful write prevents a second hand-over; a wait still open hands none.
  * <p>
  * Re-reading the same refusal (the same {@code answers_trigger_id}) never restarts the window, whether it is still
  * closed or already waited out. A new refusal of another trigger updates the window's claim, reset, owner and answered
@@ -193,7 +193,10 @@ public final class ReviewBotWindowStore {
                         .attempts(attempts)
                         .waitStartedAt(null)
                         .build();
-                slice.ifPresent(waitSlices::hand);
+                if (waitedFrom != null) {
+                    var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
+                    waitSlices.hand(handoverId, slice.orElseThrow());
+                }
                 write(transaction, before, key, updated);
                 return decision;
             }
