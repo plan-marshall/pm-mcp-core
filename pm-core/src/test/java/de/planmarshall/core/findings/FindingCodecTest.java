@@ -151,6 +151,10 @@ class FindingCodecTest {
                 document.replace("\"source\":\"security_audit\"", "\"source\":\"qgate\"")));
         variants.add(Arguments.of("null screen spans",
                 cleanDocument.replace("\"spans\":[]", "\"spans\":null")));
+        variants.add(Arguments.of("malformed instant",
+                document.replace(finding.createdAt().toString(), "not-an-instant")));
+        variants.add(Arguments.of("line above the integer maximum",
+                document.replace("\"line\":" + finding.line(), "\"line\":2147483648")));
         return variants;
     }
 

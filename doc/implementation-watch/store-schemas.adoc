@@ -224,23 +224,21 @@ Source:: plan-marshall review-apparatus PLAN-PR-074 D6 (PLAN-PR-049 D1).
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record] (Server-Written Resolution)
 
 **Remainder (PLAN-CL-51 deliverable 4):** `DispositionSeam` derives the resolution rows and refuses a contradicting
-disposition (`DispositionSeamTest.externalEvidenceRulesUsePorts`, `duplicateRequiresSamePlaceAndNotDuplicate`,
-`suppressWithoutReasonIsRefused`):
-`claim_refuted` with a resolvable job id resolves `rejected` and a `file:line` reference resolves `suppressed`
-(`claimRefutedWithJobResolvesRejected`, `claimRefutedWithFileLineResolvesSuppressed`), `FIX` stays `pending` with
-its reply untransmittable until the finding resolves `fixed` (`fixReplyTransmitsNothingBeforeFixed`), `ACCEPT` derives
-`taken_into_account` or `accepted` from the scope class and `SUPPRESS` derives `suppressed` for the other reasons. Still
-owed here: the derivation table's rows outside `claim_refuted` covered end to end by the filing path, the URL branch
-of a refutation beyond the `file:line` case, the ported primitives' six-resolution mapping, the stale re-anchor row,
-the standing-decision citation of an `ACCEPT`, and the per-source false-positive count reading `rejected` only.
+disposition; its tests cover the contradiction refusal and control, the `SUPPRESS` reasons including `claim_refuted`
+with a job id (`rejected`), a `file:line` or URL reference (`suppressed`) and a malformed reference (refused),
+`duplicate`, `rule_exception`, `generated_code` with and without a raised head, `tool_limitation`, `FIX` staying
+`pending` and untransmittable until `fixed`, and `ACCEPT` deriving `taken_into_account` from the scope class or a
+resolving standing decision and `accepted` otherwise (`DispositionSeamTest`). Still owed here: the derivation table's
+rows covered end to end by the filing path, the ported primitives' six-resolution mapping, the stale re-anchor row,
+and the per-source false-positive count reading `rejected` only.
 
 Hazard:: Refuted findings could not be recorded: in-triage refutations were stored as `taken_into_account` or
 `accepted`, and a pull request with an 8.7% false-positive rate reported 0%.
 
 Guard:: The write seam refuses a disposition that contradicts the recorded classification and derives the resolution
-from the recorded evidence and scope class; the seam's tests cover `claim_refuted`, `duplicate`, `rule_exception`,
-`generated_code`, `tool_limitation`, `FIX`, `ACCEPT` and the `FIX` reply gate over the four evidence ports. The
-primitive mapping and the reporting figures named in the remainder stay open.
+from the recorded evidence, scope class and standing decision; the seam's tests cover `claim_refuted`, `duplicate`,
+`rule_exception`, `generated_code`, `tool_limitation`, `FIX`, `ACCEPT` and the `FIX` reply gate over the five evidence
+ports. The primitive mapping and the reporting figures named in the remainder stay open.
 
 Fixture:: PR #1387 `cde958` (accepted → rejected), `8a040a`, `652212`; PR #1447 `43956d`, `8d8a87` (CWE-78).
 Source:: plan-marshall truthful-signals (quality-aspect) PLAN-208 D4 / PLAN-214 D4.

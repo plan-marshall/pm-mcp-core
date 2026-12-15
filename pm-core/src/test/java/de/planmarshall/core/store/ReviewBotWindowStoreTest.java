@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expectLastCall;
@@ -296,6 +297,62 @@ class ReviewBotWindowStoreTest {
                 () -> assertEquals(NOW.plusSeconds(120), decision.resetAt(), "the interval is the fallback"),
                 () -> assertEquals(NOW.plusSeconds(120), store.snapshot().windows().get(KEY).resetAt(),
                         "the fallback reset instant is persisted"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a throwing port keeps the open wait and the next allowed trigger hands it once")
+    void throwingPortKeepsTheOpenWait() {
+        Capture<WaitSlice> captured = newCapture();
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(anyObject(WaitSlice.class));
+        expectLastCall().andThrow(new IllegalStateException("port down"));
+        port.hand(capture(captured));
+        expectLastCall().times(1);
+        replay(port);
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+        assertInstanceOf(Refused.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(10)),
+                "the wait opens on the refused trigger");
+
+        assertThrows(IllegalStateException.class,
+                () -> store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60)),
+                "the port failure propagates without clearing the wait");
+        var persistedWait = store.snapshot().windows().get(KEY).waitStartedAt();
+        assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(60)),
+                "the retry allows the trigger and hands the slice");
+
+        assertAll(
+                () -> assertEquals(NOW.plusSeconds(10), persistedWait, "the open wait survives the port failure"),
+                () -> assertEquals(new WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 50_000,
+                        NOW.plusSeconds(10)), captured.getValue(), "the retry hands the wait once"),
+                () -> verify(port));
+    }
+
+    @Test
+    @DisplayName("a new refusal during an open wait keeps the wait start")
+    void newRefusalKeepsTheOpenWaitStart() {
+        Capture<WaitSlice> captured = newCapture();
+        ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
+        port.hand(capture(captured));
+        expectLastCall().times(1);
+        replay(port);
+        var store = store(port);
+        store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.parsed(NOW.plusSeconds(60)), NOW);
+        assertInstanceOf(Refused.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(10)),
+                "the first wait opens on the refused trigger");
+        store.recordRefusal(KEY, "plan-a", "trigger-2", COMMENT, Eta.parsed(NOW.plusSeconds(120)),
+                NOW.plusSeconds(20));
+        assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(120)),
+                "the trigger is allowed at the new reset instant");
+
+        assertAll(
+                () -> assertEquals(new WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 110_000,
+                        NOW.plusSeconds(10)), captured.getValue(), "the wait keeps its original start"),
                 () -> verify(port));
     }
 

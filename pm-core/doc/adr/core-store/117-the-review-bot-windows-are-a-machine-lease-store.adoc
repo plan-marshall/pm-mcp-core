@@ -50,7 +50,8 @@ built here.
 
 == Consequences
 
-* A trigger refused inside a closed window writes nothing and names the holder and the remainder; an allowed trigger
+* A trigger refused inside a closed window records the open wait's start once and names the holder and the remainder;
+  an allowed trigger
   counts one attempt for its `(repository, pr_number, bot_kind)` only.
 * The store reopens from the persisted `reset_at` and resumes the remainder.
 * The trigger posting against the claim, the wait-past-ETA record and the port wiring remain with the assembly.

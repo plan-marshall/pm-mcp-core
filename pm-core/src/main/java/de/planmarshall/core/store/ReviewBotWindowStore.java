@@ -137,7 +137,7 @@ public final class ReviewBotWindowStore {
                     .resetAt(decision.resetAt())
                     .attempts(existing == null ? Map.of() : existing.attempts())
                     .answersTriggerId(triggerId)
-                    .waitStartedAt(null)
+                    .waitStartedAt(existing == null ? null : existing.waitStartedAt())
                     .build();
             var windows = new LinkedHashMap<>(before.windows());
             windows.put(key, window);
@@ -154,8 +154,8 @@ public final class ReviewBotWindowStore {
      * @param owner      the owner of an attempts-only window created by the allowed trigger
      * @param rules      the bot's registry values
      * @param now        the instant of the request
-     * @return the decision; an allowed trigger is counted and closes an open wait, a refused trigger opens or keeps
-     *         the wait and writes nothing, an unproven or auto_on_push bot gets no trigger
+     * @return the decision; an allowed trigger is counted and closes an open wait, a refused trigger records only the
+     *         open wait's start once, an unproven or auto_on_push bot gets no trigger
      * @throws StoreRefusal           if the document is in another format version or unreadable
      * @throws UncheckedIOException   if the store cannot be read or written
      * @throws InternalFaultException if the lock must not be acquired by the transaction
@@ -193,8 +193,8 @@ public final class ReviewBotWindowStore {
                         .attempts(attempts)
                         .waitStartedAt(null)
                         .build();
-                write(transaction, before, key, updated);
                 slice.ifPresent(waitSlices::hand);
+                write(transaction, before, key, updated);
                 return decision;
             }
             return decision;

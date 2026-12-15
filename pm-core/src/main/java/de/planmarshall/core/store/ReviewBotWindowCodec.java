@@ -45,7 +45,7 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
 /**
  * Reads and writes {@code state/review-bot-windows.json}: {@code {"format_version": 1, "windows":
  * {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at", "attempts": {"<repository>#<pr_number>#<bot_kind>":
- * count}, "answers_trigger_id"}}}}.
+ * count}, "answers_trigger_id", "wait_started_at"}}}}.
  * <p>
  * The reader accepts exactly that shape and nothing else: every required member, only the declared members, each at
  * most once, the current format version, canonical instants and valid keys; a refusal is a {@link StoreRefusal}

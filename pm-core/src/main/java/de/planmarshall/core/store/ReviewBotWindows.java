@@ -30,7 +30,8 @@ import de.planmarshall.core.config.CompiledDefaults;
  * through {@link #compiledFloorSeconds()}. The registry values enter as a {@link BotRules} value: the trigger
  * semantics, the rate interval and the attempt ceiling, whose compiled default is {@link #DEFAULT_ATTEMPT_CEILING}.
  * A window is keyed by organisation and bot kind, holds the owner, the claim instant, the absolute reset instant, the
- * attempt counters keyed by {@code (repository, pr_number, bot_kind)} and the answered trigger id.
+ * attempt counters keyed by {@code (repository, pr_number, bot_kind)}, the answered trigger id and the start instant
+ * of an open wait ({@code waitStartedAt}).
  *
  * @since 0.1
  */

@@ -51,7 +51,7 @@
       "properties": {
         "verdict": { "type": "string", "enum": ["clean", "suspicious"], "description": "A missing, extra, or unparseable verdict item is recorded suspicious (fail-closed)." },
         "withheld": { "type": "boolean", "description": "true iff verdict is suspicious: the text is never delivered to a model; only the structured fields (author, file, line, kind) and 'withheld: flagged by screener' are rendered, and the finding stays pending until a met waiver of its gate or the unit's fallback." },
-        "spans": { "type": "array", "items": { "type": "object", "required": ["start", "end", "reason"], "additionalProperties": false, "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 0 }, "reason": { "type": "string", "maxLength": 200 } } }, "description": "Flagged spans of a suspicious text; operator and audit data only." }
+        "spans": { "type": "array", "items": { "type": "object", "required": ["start", "end", "reason"], "additionalProperties": false, "properties": { "start": { "type": "integer", "minimum": 0, "maximum": 2147483647 }, "end": { "type": "integer", "minimum": 0, "maximum": 2147483647 }, "reason": { "type": "string", "maxLength": 200 } } }, "description": "Flagged spans of a suspicious text; operator and audit data only." }
       }
     },
     "requirement_refs": {
@@ -91,7 +91,7 @@
       "required": ["remediation_class", "round", "commit_sha"],
       "properties": {
         "remediation_class": { "type": "string", "enum": ["qgate-findings", "build-failure", "ci-failure", "analysis", "review-findings", "merge-conflict", "self-review", "loop-back"] },
-        "round": { "type": "integer", "minimum": 1, "description": "The remediation round (or loop-back iteration) whose fix changed the lines." },
+        "round": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "The remediation round (or loop-back iteration) whose fix changed the lines." },
         "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The fix commit, from change-ledger.jsonl." }
       }
     },
@@ -110,11 +110,11 @@
       "properties": {
         "target": { "type": "string", "enum": ["epic_inbox", "lesson"] },
         "ref": { "type": "string", "description": "Inbox message id or lesson_id." },
-        "carried_at": { "type": "string", "format": "date-time" }
+        "carried_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$" }
       }
     },
     "file_path": { "type": ["string", "null"] },
-    "line": { "type": ["integer", "null"], "minimum": 1 },
+    "line": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
     "summary": { "type": "string", "minLength": 1 },
     "body": { "type": ["string", "null"], "description": "Promoted full text of the finding (review comment text, Sonar message), stored as the level-1 validator cleaned it (every change reported) and treated as untrusted content; delivered only while screen.withheld is false." },
     "author": { "type": ["string", "null"], "description": "Structured provider author login of a review comment; never parsed from comment text." },
@@ -122,7 +122,7 @@
     "raised_at_head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$", "description": "HEAD the finding was raised against; required for self_review, qgate, code_review, security_audit, arch_gate, and ci findings (for ci the head SHA of the checked run)." },
     "reading": { "type": ["integer", "null"], "enum": [1, 2, null], "description": "Which review-code task of a round with two readings filed the finding (Phase Workflows Specification, second-code-reading); null otherwise." },
     "reviewed_commit_sha": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$", "description": "Commit the reviewer covered, taken only from provider evidence (<<review-participation>>); null when the evidence names no commit." },
-    "edit_marker": { "type": ["string", "null"], "format": "date-time", "description": "Provider updated_at of the ingested comment when it differs from its created_at." },
+    "edit_marker": { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$", "description": "Provider updated_at of the ingested comment when it differs from its created_at." },
     "evidence": {
       "type": ["object", "null"],
       "description": "Evidence a resolution rested on.",
@@ -139,7 +139,7 @@
       "description": "Structured external provider coordinates for outbound reply/dismissal transmission.",
       "additionalProperties": false,
       "properties": {
-        "pr_number": { "type": ["integer", "null"], "minimum": 1 },
+        "pr_number": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
         "thread_id": { "type": ["string", "null"] },
         "comment_id": { "type": ["string", "null"] },
         "comment_kind": { "type": ["string", "null"], "enum": ["review_thread", "issue_comment", "review_body", null] },
@@ -159,10 +159,10 @@
       "description": "Closed reason for not_sent, skipped_no_address, sent_unresolved, or partial; one vocabulary for every provider (GitHub, GitLab, Sonar), see Transmit Reasons. Null when transmit_outcome is pending or sent."
     },
     "transmit_disposition": { "type": ["string", "null"], "description": "The disposition value the last transmission carried; (finding_id, transmit_disposition) is the idempotency key." },
-    "responded_at": { "type": ["string", "null"], "format": "date-time", "description": "Stamped after the provider accepted the reply, before thread resolution." },
+    "responded_at": { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$", "description": "Stamped after the provider accepted the reply, before thread resolution." },
     "resolve_state": { "type": "string", "enum": ["unresolved", "resolved", "not_applicable"], "default": "not_applicable" },
-    "created_at": { "type": "string", "format": "date-time" },
-    "updated_at": { "type": ["string", "null"], "format": "date-time" }
+    "created_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$" },
+    "updated_at": { "type": ["string", "null"], "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$" }
   },
   "allOf": [
     {

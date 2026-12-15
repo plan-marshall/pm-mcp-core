@@ -157,7 +157,7 @@ class DispositionSeamTest {
 
     @Test
     @DisplayName("claim_refuted with an unresolvable job id or a malformed reference is refused")
-    void claimRefutedJobMustResolveAndBeCurrent() {
+    void claimRefutedJobMustResolveAndReferenceMustParse() {
         var finding = fresh();
         var missingId = "p-0123456789abcdef";
         var ports = unreplayedPorts();

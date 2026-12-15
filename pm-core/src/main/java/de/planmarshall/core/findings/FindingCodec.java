@@ -47,8 +47,9 @@ import de.planmarshall.core.findings.Finding.Security;
  * The writer produces one JSON object, UTF-8 encoded, with every member of the schema {@code FindingRecord} present and
  * in schema order; an absent value is written as a JSON {@code null}. The reader accepts one JSON object and nothing
  * else: only the declared members, each at most once, the members the schema requires, each with its one JSON type,
- * every enumeration's declared wire names, an RFC 3339 instant with an offset (normalized to an {@link Instant}) and the
- * schema's rules enforced by hand; the optional schema defaults {@code transmit_outcome}, {@code resolve_state} and
+ * every enumeration's declared wire names, an RFC 3339 instant with an offset (normalized to an {@link Instant}) and
+ * the schema's constraints enforced by hand (the codec is stricter than the JSON-schema validation on the date-time
+ * format and integer ranges); the optional schema defaults {@code transmit_outcome}, {@code resolve_state} and
  * {@code evidence.claim_refuted} apply when absent. Whatever does not parse is refused as an
  * {@link IllegalArgumentException} naming what is wrong.
  * <p>

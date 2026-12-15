@@ -22,7 +22,8 @@ The specification sections named are the single statement of what each task buil
 Built by PLAN-CL-51 (task 6, the findings write seam, in part): the finding record gains `rule_id` and `domain` and
 `DispositionSeam` derives the resolution and refuses a contradicting disposition over its evidence ports
 (`FindingCodecTest`, `DispositionSeamTest`); `evidence.class` stays the one-valued `none` (ADR `core-findings/003`).
-Still owed for task 6: the adapters of the four evidence ports and the wiring of the seam into the filing path
+Still owed for task 6: the adapters of the five evidence ports (including the standing-decision lookup) and the wiring
+of the seam into the filing path
 (`plan-marshall-mcp`), and the remainder of `PM-WATCH-STORE-31`; `PM-WATCH-PHASE-33` is deleted with its inbound
 reference and `PM-WATCH-STORE-4` is rewritten to its remainder.
 
