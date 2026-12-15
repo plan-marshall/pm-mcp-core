@@ -53,3 +53,28 @@ invoked on, so the fixture is their concatenation over the build's three project
 report states `plugins: Plugin collection` and `sourceSets: SourceSet container` and therefore names no
 plugin id and no source-set name, and the source-set names in the parser's value come from the
 configuration descriptions of the `dependencies` report ("for source set 'main'", "source set 'test'").
+
+gradle-described-root-output.txt
+--------------------------------
+Recorded, not generated in a test (PLAN-AR-06 deliverable 1: the described-root heading fixture).
+
+Tool: Gradle 8.14.3 (Gradle 9.9.4 prints the root heading without the description), run on JDK 21 with
+`--no-daemon --console=plain --offline`.
+Commands, one per project of the three-project fixture (`described-fixture` with `:app` and `:lib`):
+  gradle --no-daemon --console=plain --offline -p <project directory> properties dependencies tasks
+The fixture project declares `description = 'described root project'` in the root `build.gradle`, has
+`implementation project(':lib')` at the root and in `:app`, and `com.google.guava:guava:33.4.8-jre` in
+`:lib`. The three per-project recordings were temporary evidence of the PLAN-AR-06 run and are not
+retained; the fixture is their concatenation in the order app, lib, root, with these differences and no
+other change:
+
+  1. each recording is trimmed to its three reporting tasks and the welcome/daemon notices are dropped;
+  2. the `properties` reports keep three representative property lines; every kept line is verbatim;
+  3. the dependency sections keep `compileClasspath` and `runtimeClasspath` with their direct
+     dependencies; every kept line is verbatim;
+  4. the task sections keep the heading and the `assemble` entry; every kept line is verbatim;
+  5. one closing `BUILD SUCCESSFUL in 6s` line stands at the end.
+
+The root heading of the recording is `Root project 'described-fixture' - described root project`, the
+form GRADLE prints for a described root project; the root recording follows the subproject recordings,
+so attributing the root dependencies to the last subproject would show in `:lib`.

@@ -123,7 +123,7 @@ public final class GradleDiscoveryOutputParser {
         }
         if (state.heading) {
             state.heading = false;
-            var project = projectPath(line);
+            var project = projectPath(line, state.project);
             if (project.isPresent()) {
                 reading.project(project.get());
                 state.project = project.get();
@@ -182,12 +182,39 @@ public final class GradleDiscoveryOutputParser {
         return line.length() >= MINIMUM_DASHES && line.chars().allMatch(character -> DASH.charAt(0) == character);
     }
 
-    private static Optional<String> projectPath(String line) {
-        if (line.startsWith(ROOT_PROJECT) && line.endsWith(QUOTE)) {
-            return Optional.of(ROOT_PATH);
+    private static Optional<String> projectPath(String line, String currentProject) {
+        if (line.startsWith(ROOT_PROJECT)) {
+            return quotedName(line, ROOT_PROJECT).map(ignored -> ROOT_PATH);
         }
-        if (line.startsWith(PROJECT) && line.endsWith(QUOTE)) {
-            return Optional.of(line.substring(PROJECT.length(), line.length() - 1));
+        if (line.startsWith(PROJECT)) {
+            var expected = PROJECT + currentProject + QUOTE;
+            if (!ROOT_PATH.equals(currentProject) && line.startsWith(expected)
+                    && (line.length() == expected.length()
+                    || line.startsWith(CONFIGURATION_SEPARATOR, expected.length()))) {
+                return Optional.of(currentProject);
+            }
+            return quotedName(line, PROJECT);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Reads the quoted project name of a heading line; a heading may carry a description after the closing quote
+     * ({@code Root project 'x' - <description>}), and Gradle does not escape an apostrophe inside a project name. The
+     * line is a project heading only when a quote is followed by the end of the line or by a spaced dash and a
+     * non-empty description; the first such quote closes the name.
+     */
+    private static Optional<String> quotedName(String line, String prefix) {
+        var rest = line.substring(prefix.length());
+        for (int end = 1; end < rest.length(); end++) {
+            if (rest.charAt(end) != '\'') {
+                continue;
+            }
+            var suffix = rest.substring(end + 1);
+            if (suffix.isEmpty() || suffix.startsWith(CONFIGURATION_SEPARATOR)
+                    && suffix.length() > CONFIGURATION_SEPARATOR.length()) {
+                return Optional.of(rest.substring(0, end));
+            }
         }
         return Optional.empty();
     }
