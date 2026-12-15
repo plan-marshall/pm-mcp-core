@@ -31,8 +31,8 @@ Every repository checkout of an enrolled project contains a `.marshall/` directo
 │   │   └── <check>.json                 # dependencies.json: the dependency baseline; markers.json: the accepted marker kinds
 │   ├── recipes/                         # The project's recipes (git-tracked, Domain Extensions § A Recipe Is a Workflow)
 │   │   └── <recipe_id>.json, .md, .pmwf # Recipe descriptor, its document, and its workflow (type recipe)
-│   ├── skills/                          # Project skill directory: team extension skills (git-tracked, MCP Tools § Skill Extensions)
-│   │   └── <name>/                      # One skill: SKILL.md and its supporting files, served as skill://pm/ext/<name>/
+│   ├── skills/                          # Project skill directory: team skills, adopted into the kit by the operator (git-tracked)
+│   │   └── <name>/                      # One skill: SKILL.md and its supporting files; once adopted, served as skill://pm/ext/<name>/
 │   ├── project-architecture/            # Architecture module enrichment (git-tracked)
 │   │
 │   ├── epics/                           # Epics (git-tracked, edited only in the shared epic worktree)
