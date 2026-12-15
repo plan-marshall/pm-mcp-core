@@ -2644,6 +2644,50 @@ Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_examined_popul
 link:../pm-core/doc/developer/core-build.adoc#_the_untracked_side_state[Build Output Parsers Developer Guide § The untracked side state],
 link:../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR core-build/019]
 
+Implementation (build-neutral freshness derivation, plan evidence directory, failure gathering for class `build`, and
+uncovered changed lines of `pm-core` packages `core.build` and `core.store`: pure `FreshnessGate` and
+`FreshnessVerdict` with `BuildRowMembers`; `FailureEnvelope`, `FailureEnvelopeCodec`, `EvidenceDirectory`, and leaf lock
+`LockKey.evidenceFailures`; `ExcerptValidator`, `TailParser` (`unknown`), and `FailureGathering` across `compile`,
+`test`, `quality_gate`, `arch_gate`, and `unparsed`; per-file line records in `JacocoReportParser`,
+`CoberturaReportParser`, and `LcovReportParser` (`CoverageLineRecords`), `ChangedLineSet`, `UncoveredChanges` (`derived`
+ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`), and required `uncovered_changes` in
+`GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`: runtime settlement wiring in
+`PLAN-AR-11`, changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate`
+gatherings in `PLAN-CL-41`): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BuildRowMembers.java[BuildRowMembers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelope.java[FailureEnvelope],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelopeCodec.java[FailureEnvelopeCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EvidenceDirectory.java[EvidenceDirectory],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ExcerptValidator.java[ExcerptValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TailParser.java[TailParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FailureGathering.java[FailureGathering],
+link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageLineRecords.java[CoverageLineRecords],
+link:../pm-core/src/main/java/de/planmarshall/core/build/ChangedLineSet.java[ChangedLineSet],
+link:../pm-core/src/main/java/de/planmarshall/core/build/UncoveredChanges.java[UncoveredChanges],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/job-record.schema.json[job-record.schema.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/FreshnessGateTest.java[FreshnessGateTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java[FailureEnvelopeSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeBuilderContractTest.java[FailureEnvelopeBuilderContractTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java[EvidenceDirectoryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java[UncoveredChangesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/JobRecordSchemaParityTest.java[JobRecordSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/JacocoReportParserTest.java[JacocoReportParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParserTest.java[CoberturaReportParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/LcovReportParserTest.java[LcovReportParserTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_freshness_gate_failure_gathering_and_uncovered_changed_lines[Build Output Parsers Developer Guide § The Freshness Gate, Failure Gathering, and Uncovered Changed Lines],
+link:../pm-core/doc/developer/core-store.adoc#_plan_evidence_directory_and_failure_envelopes[Scope Stores Developer Guide § Plan Evidence Directory and Failure Envelopes],
+link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR core-build/020],
+link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
+link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
+
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
 [#PM-CRED-1]

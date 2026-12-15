@@ -95,6 +95,30 @@ public class MavenOutputParser {
     /** The shortest run of dots that separates a reactor row's name from its outcome. */
     private static final int REACTOR_DOTS = 3;
 
+    /** A Maven plugin execution banner: {@code [INFO] --- <artifact>:<version>:<goal> ...}. */
+    private static final Pattern PLUGIN_HEADER =
+            Pattern.compile("^\\[INFO]\\s+---\\s+([^:\\s]+):[^:\\s]+:([^:\\s]+)(?:\\s.*)?$");
+
+    /** Compiler output proving source files were actually compiled. */
+    private static final Pattern COMPILING_SOURCES =
+            Pattern.compile("^\\[INFO]\\s+Compiling\\s+\\d+\\s+source\\b.*");
+
+    private static final String NOTHING_TO_COMPILE = "Nothing to compile";
+
+    private static final String NO_SOURCES_TO_COMPILE = "No sources to compile";
+
+    private static final String NOT_COMPILING_MAIN = "Not compiling main sources";
+
+    private static final String NOT_COMPILING_TEST = "Not compiling test sources";
+
+    private static final String TESTS_SKIPPED = "Tests are skipped.";
+
+    private static final String COMPILATION_ERROR_BANNER = "COMPILATION ERROR";
+
+    private static final String COMPILATION_FAILURE = "Compilation failure";
+
+    private static final String TEST_BANNER = "T E S T S";
+
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern TESTS_RUN = Pattern.compile(
             "Tests run:\\s*(\\d+),\\s*Failures:\\s*(\\d+),\\s*Errors:\\s*(\\d+),\\s*Skipped:\\s*(\\d+)");
@@ -269,16 +293,21 @@ public class MavenOutputParser {
 
     /**
      * Reads the modules the log says it built: the lifecycle lines Maven prints per project and the reactor summary's
-     * rows. Both name a project by its Maven name, so the settlement maps that label to the module of the footprint. A
-     * row whose outcome is {@code SKIPPED} is no examined module — a resumed reactor ({@code -rf}) lists the modules it
-     * did not build that way — while a {@code FAILURE} row was built and examined. Maven's packaging lines
-     * ({@code Building jar: …}) are no module and are skipped; a log of a run whose projects printed neither kind of line
-     * names none, so the population is {@link ExaminedPopulation.Unknown}.
+     * rows, gated by evidence that the run actually compiled or tested code rather than executing {@code clean},
+     * {@code validate}, or {@code package -DskipTests} without compilation or test execution (ADR {@code core-build/019}).
+     * Both name a project by its Maven name, so the caller maps that label to the module of the footprint. A row whose
+     * outcome is {@code SKIPPED} is no examined module — a resumed reactor ({@code -rf}) lists the modules it did not
+     * build that way — while a {@code FAILURE} row was built and examined. Maven's packaging lines ({@code Building
+     * jar: …}) are no module and are skipped; a log with neither compiler nor surefire/failsafe evidence, or whose lines
+     * name no module, answers {@link ExaminedPopulation.Unknown}.
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
      */
     static List<String> examinedModules(List<String> lines) {
+        if (!hasCompileOrTestEvidence(lines)) {
+            return List.of();
+        }
         Set<String> modules = new LinkedHashSet<>();
         for (String line : lines) {
             String stripped = line.strip();
@@ -290,6 +319,89 @@ public class MavenOutputParser {
             reactorModule(stripped).ifPresent(modules::add);
         }
         return List.copyOf(modules);
+    }
+
+    private static boolean hasCompileOrTestEvidence(List<String> lines) {
+        var tracker = new CompileOrTestTracker();
+        for (String line : lines) {
+            tracker.accept(line.strip());
+        }
+        return tracker.hasEvidence();
+    }
+
+    private static final class CompileOrTestTracker {
+        private boolean compiled;
+        private boolean tested;
+        private boolean inCompilerBlock;
+        private boolean compilerNoOp;
+        private boolean inTestBlock;
+        private boolean testSkipped;
+
+        private void accept(String stripped) {
+            Matcher plugin = PLUGIN_HEADER.matcher(stripped);
+            if (plugin.matches()) {
+                closeOpenBlocks();
+                startPluginBlock(plugin.group(1), plugin.group(2));
+                return;
+            }
+            observeLineMarkers(stripped);
+        }
+
+        private void startPluginBlock(String artifact, String goal) {
+            inCompilerBlock = isCompilerGoal(artifact, goal);
+            compilerNoOp = false;
+            inTestBlock = isTestPluginGoal(artifact, goal);
+            testSkipped = false;
+        }
+
+        private void observeLineMarkers(String stripped) {
+            if (isCompileOutputLine(stripped)) {
+                compiled = true;
+            }
+            if (stripped.contains(NOTHING_TO_COMPILE) || stripped.contains(NO_SOURCES_TO_COMPILE)
+                    || stripped.contains(NOT_COMPILING_MAIN) || stripped.contains(NOT_COMPILING_TEST)) {
+                compilerNoOp = true;
+            }
+            if (TESTS_RUN.matcher(stripped).find() || TEST_BANNER.equals(stripped)) {
+                tested = true;
+            }
+            if (stripped.contains(TESTS_SKIPPED) || stripped.contains(NO_TESTS_MARKER)) {
+                testSkipped = true;
+            }
+        }
+
+        private void closeOpenBlocks() {
+            if (inCompilerBlock && !compilerNoOp) {
+                compiled = true;
+            }
+            if (inTestBlock && !testSkipped) {
+                tested = true;
+            }
+        }
+
+        private boolean hasEvidence() {
+            closeOpenBlocks();
+            return compiled || tested;
+        }
+
+        private static boolean isCompileOutputLine(String stripped) {
+            return COMPILING_SOURCES.matcher(stripped).matches()
+                    || stripped.contains(COMPILATION_ERROR_BANNER)
+                    || stripped.contains(COMPILATION_FAILURE);
+        }
+
+        private static boolean isCompilerGoal(String artifact, String goal) {
+            return ("compiler".equals(artifact) || "maven-compiler-plugin".equals(artifact))
+                    && ("compile".equals(goal) || "testCompile".equals(goal));
+        }
+
+        private static boolean isTestPluginGoal(String artifact, String goal) {
+            String runner = TEST_RUNNERS.get(artifact);
+            if (runner == null) {
+                return false;
+            }
+            return RUNNER_SUREFIRE.equals(runner) ? "test".equals(goal) : "integration-test".equals(goal);
+        }
     }
 
     /**

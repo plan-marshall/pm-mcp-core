@@ -124,7 +124,7 @@
     "gate_facts": {
       "type": ["object", "null"],
       "description": "Server-derived gate coverage facts of a build job whose result is a gate result (job-runtime.adoc Gate Honesty Verification, item 2); null for every other job. Only gate_coverage, degraded, and uncovered are rendered.",
-      "required": ["gate_coverage", "degraded", "empty_scope", "structural_limits", "uncovered", "parity_population", "skipped_tests", "side_state"],
+      "required": ["gate_coverage", "degraded", "empty_scope", "structural_limits", "uncovered", "parity_population", "skipped_tests", "side_state", "uncovered_changes"],
       "additionalProperties": false,
       "properties": {
         "gate_coverage": { "type": "string", "enum": ["COMPLETE", "PARTIAL", "UNKNOWN"] },
@@ -187,6 +187,39 @@
             "properties": {
               "dimension": { "type": "string", "minLength": 1 },
               "relation": { "type": "string", "enum": ["equal", "subset", "closed"] }
+            }
+          }
+        },
+        "uncovered_changes": {
+          "type": "object",
+          "required": ["status", "reason", "unresolved_files", "files"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "type": "string", "enum": ["derived", "not_derived"] },
+            "reason": { "type": ["string", "null"], "enum": ["file_not_reported", "no_line_data", "stale_report", null] },
+            "unresolved_files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "ranges"],
+                "additionalProperties": false,
+                "properties": {
+                  "file": { "type": "string", "minLength": 1 },
+                  "ranges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["start", "end"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "start": { "type": "integer", "minimum": 1 },
+                        "end": { "type": "integer", "minimum": 1 }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

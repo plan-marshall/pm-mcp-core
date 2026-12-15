@@ -65,6 +65,14 @@ public class JestOutputParser {
     /** Jest's verbose line for a test it skipped, {@code ○ skipped <name>}. */
     private static final String SKIPPED_MARKER = "○ skipped";
 
+    private static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
+
+    private static final String SUITE_FAILED_TO_RUN_LINE = TEST_MARKER + " " + SUITE_FAILED_TO_RUN;
+
+    private static final String EMPTY_SUITE_MARKER = "must contain at least one test";
+
+    private static final String PASS_PREFIX = "PASS";
+
     /** Jest's suite header, {@code PASS <path>}, optionally followed by its timing in parentheses. */
     private static final Pattern SUITE_HEADER = Pattern.compile("^\\s*(?:PASS|FAIL)\\s+(\\S+)(?:\\s+\\(.*\\))?\\s*$");
 
@@ -117,24 +125,106 @@ public class JestOutputParser {
     }
 
     /**
-     * Reads the modules the log says Jest examined: each {@code PASS} or {@code FAIL} suite header names the suite file,
-     * and its module label is the first non-empty path segment, the same derivation the skipped tests use (ADR {@code
-     * core-build/018}). A log with no suite header names no module, so the population is {@link
-     * ExaminedPopulation.Unknown}; a source-file inventory is not derivable from a Jest log and is not faked (ADR {@code
-     * core-build/019}).
+     * Reads the modules the log says Jest examined: each {@code PASS} suite header, and each {@code FAIL} suite header
+     * whose block did not fail to load/run before executing any test (never {@code Test suite failed to run},
+     * empty-suite errors, or a {@code FAIL} header with zero executed test evidence); each suite's module label is its
+     * first non-empty path segment via {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A log with no
+     * examined suite header names no module, so the population is {@link ExaminedPopulation.Unknown}; a source-file
+     * inventory is not derivable from a Jest log and is not faked (ADR {@code core-build/019}).
      *
      * @param lines the bounded log lines
      * @return the module labels the log named, in log order
      */
     static List<String> examinedModules(List<String> lines) {
         var modules = new ArrayList<String>();
+        var pending = new PendingFailState();
         for (String line : lines) {
+            String stripped = line.strip();
             Matcher header = SUITE_HEADER.matcher(line);
             if (header.matches()) {
-                modules.add(SkippedTest.moduleOf(header.group(1)));
+                pending.endSuite(modules);
+                String module = SkippedTest.moduleOf(header.group(1));
+                if (stripped.startsWith(PASS_PREFIX)) {
+                    modules.add(module);
+                } else {
+                    pending.start(module);
+                }
+                continue;
+            }
+            pending.observeBodyLine(stripped, modules);
+        }
+        pending.endSuite(modules);
+        return List.copyOf(modules);
+    }
+
+    private static final class PendingFailState {
+        private final List<String> unverifiedInRun = new ArrayList<>();
+        private @Nullable String module;
+        private boolean sawExecutedTest;
+        private boolean rejected;
+
+        private void start(String failedModule) {
+            module = failedModule;
+            sawExecutedTest = false;
+            rejected = false;
+        }
+
+        private void observeBodyLine(String stripped, List<String> modules) {
+            if (module != null && stripped.startsWith(TEST_MARKER)) {
+                if (!sawExecutedTest && SUITE_FAILED_TO_RUN_LINE.equals(stripped)) {
+                    rejected = true;
+                } else {
+                    sawExecutedTest = true;
+                }
+            } else if (module != null && !sawExecutedTest && isSuiteLoadErrorLine(stripped)) {
+                rejected = true;
+            } else if (stripped.startsWith(TESTS_PREFIX)) {
+                endSuite(modules);
+                if (hasExecutedFailedTests(stripped)) {
+                    modules.addAll(unverifiedInRun);
+                }
+                unverifiedInRun.clear();
+            } else if (module != null && stripped.startsWith(SUITES_PREFIX)) {
+                endSuite(modules);
             }
         }
-        return List.copyOf(modules);
+
+        private void endSuite(List<String> modules) {
+            if (module == null) {
+                return;
+            }
+            if (!rejected) {
+                if (sawExecutedTest) {
+                    modules.add(module);
+                } else {
+                    unverifiedInRun.add(module);
+                }
+            }
+            module = null;
+            sawExecutedTest = false;
+            rejected = false;
+        }
+
+        private static boolean isSuiteLoadErrorLine(String stripped) {
+            return SUITE_FAILED_TO_RUN.equals(stripped) || stripped.contains(EMPTY_SUITE_MARKER);
+        }
+
+        private static boolean hasExecutedFailedTests(String line) {
+            Matcher matcher = SUMMARY.matcher(line);
+            if (!matcher.find()) {
+                return false;
+            }
+            try {
+                long failed = parseCount(matcher.group(1));
+                long skipped = parseCount(matcher.group(2));
+                long passed = parseCount(matcher.group(3));
+                long total = parseCount(matcher.group(4));
+                return failed > 0 && skipped >= 0 && passed >= 0 && total > 0
+                        && Math.addExact(Math.addExact(passed, failed), skipped) == total;
+            } catch (ArithmeticException _) {
+                return false;
+            }
+        }
     }
 
     /**
