@@ -179,10 +179,38 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-server-id]]`server_id`
 |`^[a-z][a-z0-9]{0,15}$`, 1–16.
-|operator (`upstream_mcp.servers` of `machine-config.json`, through the operator's act `pm-operator upstream add` or its form in the web app, link:../store-schemas/12-machine-stores.adoc#upstream-servers[Store Schemas, Upstream MCP Servers]); a project's `upstream_mcp` names only a configured one
+|operator (an item of kind `server` of the kit's registry, through the operator's act `pm-operator kit add` or its form in the web app, link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]); a project's `kit` names only a registered one
 |Machine
 |Immutable while configured
-|Provenance `upstream_mcp:<server_id>`, credential key `mcp-<server_id>` link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools]
+|Provenance `upstream_mcp:<server_id>`, credential key `mcp-<server_id>`, the prefix of its tools offered to a worker (<<id-upstream-tool-name>>) link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools]
+
+|[[id-upstream-tool-name]]Upstream tool name
+|`pm_up_<server_id>_<tool>`, where `<tool>` is the server's tool name with every character outside `[a-z0-9_]` replaced by `_`, at most 64 in all; two tools of one server that map to one name are refused at the server's intake.
+|server (from the fetched tool list)
+|Worker generation
+|Stable while the server's tool list holds the tool
+|The tools of a task's kit offered through the job relay link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-server[MCP Tools, Kits: the Server Side]
+
+|[[id-kit-item]]Kit item id
+|`^[a-z][a-z0-9-]{1,47}$`, 2–48: for a skill its extension skill name (<<id-extension-skill-name>>), for a server its `server_id`, for a shipped skill `shipped:<domain>/<name>`.
+|operator (the intake's confirmation) or build (shipped)
+|Machine
+|Immutable while registered
+|link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]
+
+|[[id-kit-label]]Kit label
+|`^[a-z][a-z0-9-]{1,31}$`, one name of one axis of the vocabulary (`ecosystem`, `technology`, `concern`, `activity`); no name on two axes.
+|build (the compiled vocabulary), operator (a technology)
+|Machine
+|A compiled label changes only with a release; an operator's technology is immutable while an item carries it
+|link:../kits/03-labels-and-match.adoc#kit-label-vocabulary[Kits, The Label Vocabulary]
+
+|[[id-kit-provides]]`provides`
+|`^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$`: `<kind>:<subject>` (`standards:java-testing`, `browser:page-control`, `practice:testing`).
+|build (shipped items), operator (the intake's confirmation)
+|Each enabled set of a level: held by at most one item
+|Free; a `refines` names one of the layer above
+|link:../kits/03-labels-and-match.adoc#kit-provides[Kits, `provides`]
 
 |[[id-event-name]]Event name
 |`^[a-z][a-z_]*(\.[a-z][a-z_]*)*$`, at most 64 (for example `state.entered`, `runtime.upgrade_failed`, `reset`): one name of the closed event catalogue.
@@ -200,16 +228,16 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-skill-uri]]Skill URI
 |Document: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/SKILL\.md$`. Supporting file: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(md\|adoc\|json\|toon)$`. Skill reference (a skill, not a document) in descriptors: domain `^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$`, triage `^skill://pm/triage/[a-z0-9][a-z0-9-]*$`, recipe `^skill://pm/recipe/[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Each at most 256. The DSL clause `skill pm/<path>` maps to `skill://pm/<path>/SKILL.md`. The first path segment `ext` is reserved for extension skills: `skill://pm/ext/<name>/SKILL.md` and `skill://pm/ext/<name>/<file>` with <<id-extension-skill-name>>; no compiled skill lies under it.
-|build, or the skill directories for `pm/ext/`
-|Binary catalogue and the project's extension skills
-|Stable per binary; an extension skill's URI is stable while its directory exists; content changes are detected by digest
+|build, or the kit's registry for `pm/ext/`
+|Binary catalogue and the extension skills of the project's whitelist
+|Stable per binary; an extension skill's URI is stable while it is registered; content changes are detected by digest
 |`pm_skill`, `pm_skill_file`, resource templates link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools]; descriptors link:../domain-extensions.adoc[Domain Extensions]
 
 |[[id-extension-skill-name]]Extension skill name
-|`^[a-z][a-z0-9-]{1,47}$`, 2–48. The directory name of the skill in the machine skill directory `<PM_MCP_BASE>/skills/` or the project skill directory `.marshall/skills/`, equal to the `name` of its `SKILL.md` frontmatter; a directory whose name does not match is refused.
-|operator (machine skill directory) or team (project skill directory)
-|Project: the project skill replaces the machine skill of the same name
-|Free; a role artifact or a `skill` clause that names an absent or refused extension skill does not resolve (`skill_unresolved`)
+|`^[a-z][a-z0-9-]{1,47}$`, 2–48. The directory name of the registry's copy in the machine skill directory `<PM_MCP_BASE>/skills/`, equal to the `name` of its `SKILL.md` frontmatter; a skill whose name does not match is refused, and a second item of one name is refused at its intake (`name_taken`).
+|operator (the intake's confirmation)
+|Machine
+|Free; a role artifact or a `skill` clause that names an extension skill absent from the project's whitelist, or refused, does not resolve (`skill_unresolved`)
 |link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[MCP Tools, Skill Extensions]; `skills` of the role artifact link:../model-work/01-roles-and-configuration.adoc#role-artifact[Model Work, Roles & Configuration]; paths link:../filesystem-layout/03-project-store.adoc#role-sets[Filesystem Layout]
 
 |[[id-section-anchor]]Skill section anchor (`section`)
@@ -278,14 +306,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-domain-id]]`domain_id`
 |`^[a-z][a-z0-9-]{1,31}$`, 2–32.
-|build (the domains compiled into the binary)
-|Project's enabled domains
-|Immutable
-|link:../domain-extensions.adoc[Domain Extensions], Declarative Domain Descriptor Schema
+|build or operator (a record of the effective domain catalogue)
+|Effective domain catalogue of the project
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions.adoc[Domain Extensions], Declarative Domain Descriptor Schema; link:../domain-extensions/07-catalogues.adoc#catalogue-table[Domain Extensions, The Catalogues]
 
 |[[id-rule-id]]Applicability rule identifier (`rule_id`)
 |`^[a-z][a-z0-9-]{0,63}$`, 1–64.
-|build (the domains compiled into the binary)
+|build or operator (the domain record that declares it)
 |Domain descriptor (`applicability_rules[]`)
 |Immutable per descriptor version
 |`applicability_rules[].rule_id` link:../domain-extensions/01-four-axis-architecture.adoc[Domain Extensions], Declarative Domain Descriptor Schema
@@ -301,7 +329,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |`^(clean\|compile\|test-compile\|module-tests\|integration-tests\|e2e\|coverage\|benchmark\|mutation\|quality-gate\|arch-gate\|verify\|install\|clean-install\|package)$`, at most 17: exactly the link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Canonical Build Verb Set].
 |build
 |Binary
-|Closed; equal to `plan-marshall`'s `ALL_CANONICAL_COMMANDS`
+|Closed; `plan-marshall`'s `ALL_CANONICAL_COMMANDS` plus the server-only `mutation`
 |`pm_build.command` link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools]; canonical templates link:../domain-extensions.adoc[Domain Extensions]; budget keys link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets]
 
 |[[id-resolver-id]]Resolver and attributor identifier
@@ -313,10 +341,31 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-language-id]]`language_id`
 |`^[a-z][a-z0-9-]{0,31}$`, 1–32.
-|operator (enrolled language server key)
-|Project enrolment
-|Immutable while enrolled
-|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]
+|build or operator (a record of the effective language-server catalogue; the project enrolment binds it)
+|Effective language-server catalogue; the binding per project enrolment
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/07-catalogues.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
+
+|[[id-build-system-id]]`build_system_id`
+|`^[a-z][a-z0-9_]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
+|build or operator (a record of the effective build-system catalogue)
+|Effective build-system catalogue
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions, Build Systems]; the canonical templates of the enrolment link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; xref:01-general-rules-and-registry.adoc#id-budget-key[budget keys]
+
+|[[id-provider-id]]`provider_id`
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (shipped: `git`, `github`, `gitlab`, `forgejo`, `sonar`).
+|build or operator (a record of the effective provider catalogue, naming an implementation compiled into the binary)
+|Effective provider catalogue
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-providers[Domain Extensions, Providers]; `providers` of `machine-config.json` link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas, Machine Provider Defaults]; <<id-analysis-provider-id>>
+
+|[[id-template-id]]Server template identifier (`template_id`)
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32; a kit item names a template with its version as `template_id@version`.
+|build or operator (a record of the effective server-template catalogue, release and machine level only)
+|Effective server-template catalogue of the machine
+|Immutable; a retired id is listed in the shipped file's `retired[]`
+|link:../domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions, Local MCP Server Templates]; an item of kind `server` of the kit link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]
 
 |[[id-recipe-key]]`recipe_key` (`recipe_id`)
 |`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, 1–37, so that the recipe plan ID fits the `plan_id` bound. `recipe_id` is not a separate identifier: it is the name of `origin.source_ref`/`metadata.recipe_id` and of the descriptor file stem (`<recipe_id>.json`), and its value is the `recipe_key`.
@@ -334,14 +383,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 
 |[[id-bot-kind]]`bot_kind`
 |`^[a-z0-9][a-z0-9-]{0,31}$`, 1–32.
-|build (review-bot registry)
-|Registry
-|Immutable
+|build or operator (a record of the effective review-bot catalogue); a team file only names one
+|Effective review-bot catalogue of the project
+|Immutable; a retired kind is listed in the shipped file's `retired[]`
 |link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas, Review-Bot Registry]; the review findings and the missing evidence of a bot, remedied by the `retry` of `remediation.review-findings` link:../workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL, Remediation Policy Units]
 
 |[[id-analysis-provider-id]]Analysis provider identifier (`provider`)
-|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`, `codeql`).
-|build or operator (the project's configured code analysis providers)
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`): the <<id-provider-id,`provider_id`>> of a provider record whose implementation is a code analysis provider.
+|build or operator (a record of the effective provider catalogue the project configures as a code analysis provider)
 |Project
 |Immutable
 |`provider` of an analysis result and the `source` of its findings link:../store-schemas/03-findings-and-review-records.adoc#analysis-result[Store Schemas, Analysis Result]; `analysis_gate:<provider>` and `findings:<provider>` (<<id-waivable-gate>>); the plan's analysis overrides

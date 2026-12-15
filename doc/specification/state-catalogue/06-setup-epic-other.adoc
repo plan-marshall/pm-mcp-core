@@ -167,7 +167,7 @@ Declared in `project-setup.pmwf` (`scope subworkflow`, compiled only, never desi
 |`auto`
 |`setup.probe-build-map` (`in_sync`), `setup.reseed-build-map`, `setup.seed-build-map` (`reconcile`).
 |Finds the workflow units the project holds a copy of whose `derived_from` default revision is older than the binary's default revision; a unit the project holds no copy of follows the machine's or the default unit and needs no offer.
-|`current` -> `setup.probe-qualification`; `changed` -> `setup.offer-new-steps`.
+|`current` -> `setup.probe-checkout-skills`; `changed` -> `setup.offer-new-steps`.
 |link:../domain-extensions/06-configuration.adoc#config-upgrades[Domain Extensions Specification, Configuration Validation & Upgrades Before 1.0]
 
 |[[state-setup.offer-new-steps]]`setup.offer-new-steps`
@@ -175,13 +175,37 @@ Declared in `project-setup.pmwf` (`scope subworkflow`, compiled only, never desi
 |`call`
 |`setup.probe-new-steps` (`changed`).
 |`call decision`, one part per changed unit, carrying the three-way diff (hunks between the two default revisions, applied to the project's copy): `adopt` applies the hunks and advances `derived_from`, `decline` advances `derived_from` only. A declined change is never re-offered, and a step the team removed is never restored.
-|`answered` -> `setup.probe-qualification`; `withdrawn` -> this state (asked anew).
+|`answered` -> `setup.probe-checkout-skills`; `withdrawn` -> this state (asked anew).
 |link:../domain-extensions/06-configuration.adoc#config-upgrades[Domain Extensions Specification, Configuration Validation & Upgrades Before 1.0 (Upgrade Path)]
+
+|[[state-setup.probe-checkout-skills]]`setup.probe-checkout-skills`
+|`workspace`
+|`auto`
+|`setup.probe-new-steps` (`current`), `setup.offer-new-steps` (`answered`).
+|Lists the skills of the checkout's skill directories at the enrolled checkout's current commit that are not items of the project (link:../kits/04-levels-and-selection.adoc#kit-project-adoption[Kits Specification, The Project's Own Skills]); an adopted skill a later commit changed is shown `update_available` and changes only by `kit update`.
+|`none` -> `setup.probe-qualification`; `new_skills` -> `setup.checkout-skills`.
+|link:../kits/04-levels-and-selection.adoc#kit-project-adoption[Kits Specification, The Project's Own Skills]
+
+|[[state-setup.checkout-skills]]`setup.checkout-skills`
+|`workspace`
+|`operator_wait`
+|`setup.probe-checkout-skills` (`new_skills`); `setup.checkout-skill-intake` (`recorded`, `refused`, `rejected`).
+|The checkout's skills that are not items of the project, each with its harness and, where a `skills-lock.json` names it, its source; after an adoption its outcome, and for `refused` the reason. Links: `adopt` (one skill); `continue` (the others stay unadopted and are listed again by the next run). A recorded item is offered by the project's kit, which the operator changes by `kit_allow` or the aspect `operator_values`.
+|`adopt` -> `setup.checkout-skill-intake`; `continue` -> `setup.probe-qualification`.
+|link:../kits/04-levels-and-selection.adoc#kit-project-adoption[Kits Specification, The Project's Own Skills]
+
+|[[state-setup.checkout-skill-intake]]`setup.checkout-skill-intake`
+|`workspace`
+|`call`
+|`setup.checkout-skills` (`adopt`).
+|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>`.
+|`recorded`, `refused`, `rejected` -> `setup.checkout-skills`.
+|xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]
 
 |[[state-setup.probe-qualification]]`setup.probe-qualification`
 |`workspace`
 |`auto`
-|`setup.probe-merge-queue` (`not_needed`, `skipped`) (first run); `setup.probe-new-steps` (`current`), `setup.offer-new-steps` (reconcile run); `setup.entry` (`qualification`); `setup.needs-repair` (`retry`).
+|`setup.probe-merge-queue` (`not_needed`, `skipped`) (first run); `setup.probe-checkout-skills` (`none`), `setup.checkout-skills` (`continue`) (reconcile run); `setup.entry` (`qualification`); `setup.needs-repair` (`retry`).
 |Computes the roles to grade on every run, the first included: every role of the effective set without a valid qualification record for its qualification digest (over its effective harness, model, and effort, the enrolled harness major.minor included; a valid shipped record counts), minus `qualification.skip_roles` of `local-config.json`, and every quorum declaration the adjudication unit in force uses without a valid decision calibration record when `qualification.skip_decisions` is `false`; and the expected tokens of their grading.
 |`current` (nothing to grade) -> `setup.probe-enrichment` (aspect `qualification`: `setup.completed`); `grade` -> `setup.qualify-consent`.
 |link:../domain-extensions/04-setup-state-machine.adoc#setup-qualification[Domain Extensions Specification, Role Qualification at Install]

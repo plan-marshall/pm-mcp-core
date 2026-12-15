@@ -1,0 +1,76 @@
+= Kits Specification: Levels & Selection per Task
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../kits.adoc[Kits] » Levels & Selection per Task
+
+[#kit-levels]
+== The Levels
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+Each level picks from the level above and never adds to it, except that an epic's selection may also hold project skills the operator adopts at the epic's start for that epic alone (<<kit-epic>>). What the operator decides is an operator file, never a team file (link:../domain-extensions/06-configuration.adoc#config-split[Domain Extensions Specification, Configuration Split]).
+
+[cols="1,2,2,2",options="header"]
+|===
+|Level |Picks from |Written by |Stored in
+
+|Machine registry
+|Sources, through the intake
+|The operator's act in either client
+|The machine store, beside `machine-config.json` (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry])
+
+|Project whitelist
+|The registry's items of origin `shipped`, `machine`, and `project:<this project>`; per server the tools
+|The operator's act, in the project's setup and at its onboarding
+|`kit` of `local-config.json` (link:../store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas Specification, Operator Local Configuration])
+
+|Epic selection
+|The project's whitelist, and project items adopted at the epic's onboarding for the epic alone
+|The operator's act at the epic's onboarding or later on the epic
+|The epic's machine store `epics/<epic_id>/`, never the git-tracked ledger
+
+|Plan's kit
+|The set bound at the plan's start: the epic's selection, or the project's whitelist for a plan without an epic
+|The server: the bound set at the start, the union of the task kits after Phase 4
+|The plan instance, with the items' digests
+
+|Task's kit
+|The plan's kit
+|The server, by the match rule
+|The task record: `skills[]` and `tools[]`
+|===
+
+* *Machine*: the registry (xref:01-items-and-registry.adoc#kit-registry[The Machine Registry]). The operator can switch a shipped item off for the machine, which every project then lacks. The shipped items are the skills the shipped domain records list and the local servers of the shipped template records; a domain or template record the operator adds at a catalogue level (link:../domain-extensions/07-catalogues.adoc#catalogue-levels[Domain Extensions Specification, Catalogues as Data]) adds no item: a skill it names must already be an item, and a server of its template enters only through the intake.
+* [[kit-project]]*Project*: the whitelist names the items the project uses, and per MCP server the tools it allows. The project's setup proposes the registry items whose labels match the project's detected ecosystems and technologies and offers every other item of the machine's ecosystems; the project's onboarding writes `kit` when the operator confirms. While `kit` is absent, the whitelist is the proposal's default: the shipped items whose labels match the project's detected ecosystems and technologies; an item from outside the release is never in it without the operator's choice. The whitelist is checked for `provides` when it changes.
+* [[kit-epic]]*Epic*: the epic's selection narrows the project's whitelist for every plan of the epic, so that the plans of an initiative work with one kit. The start of an epic offers the project's whitelist with the items the epic's intent and sources suggest preselected, and the project's own skills not yet adopted (<<kit-project-adoption>>); a skill adopted there joins the project's whitelist or the epic's selection alone, as the operator chooses. A later change on the epic reaches its running plans through `config_drift` and `adopt`. Without a choice, the epic's selection is the project's whitelist.
+
+[#kit-project-adoption]
+=== The Project's Own Skills
+
+A project's checkout can hold skills for a harness (`.claude/skills/`, `.opencode/skills/`, `.agents/skills/`, the paths of the link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/01-harness-detection.adoc#harness-integration-table[Harness Integration Table]) and for `PM-MCP` (`.marshall/skills/`). A worker whose harness declares the capability `project_skill_isolation` loads none of them natively; a harness without it runs its `writer` and `read_only` workers with its project skill directories loaded, which `pm-operator roles show <role>` reports (link:../harness-profiles/01-profile-schema.adoc#project-skill-directories[Harness Profiles Specification, No Skill Directory of the Project]). None is included in the kit without the operator's choice:
+
+* *Discovery*: the project's onboarding (link:../../../../plan-marshall-documentation/doc/use-cases/04-projects.adoc#UC-PRJ-1[UC-PRJ-1]) and its setup run later list the skills of these directories in the enrolled checkout at its current commit, with the harness each belongs to and, where a `skills-lock.json` names it, the third-party source it was installed from.
+* *Choice*: the operator chooses which to adopt; each chosen skill runs the intake and becomes an item of origin `project:<project_id>` with the source `checkout:<path>@<commit>`. The same choice is offered at an epic's start (link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]).
+* *Change*: a later commit of the default branch that changes an adopted skill shows it as `update_available`; the item changes only by `kit update` with a new intake. A worker never reads the checkout's copy: it gets the registry's.
+* *Confined to its project*: a project item never becomes available to another project.
+
+[#kit-task]
+== Plan and Task: Automatic Selection
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+image::../../../../plan-marshall-documentation/doc/resources/kits-selection.svg[After the outline, each deliverable carries ecosystem and technologies derived from its module and files, concerns implied by them or added by the outline role, and each task adds its profile as activity; the server closes the set, matches it per axis against the set the plan bound at its start, checks provides and the bound, and delivers skills in the prompt and tools in the launch configuration of the worker, align=center]
+
+* *Deliverable labels*: every deliverable of the outline record gets labels per axis (link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#deliverable-labels[Phase Workflows Specification, Deliverable Labels]):
+** `ecosystem` and `technology`, derived by the server from the module record and the files: the module's ecosystems and detected technologies, a technology with file globs only where one of the deliverable's `affected_files` matches them, and the technology every affected file is attributed to with its ecosystem;
+** `concern`, implied by those technologies, plus concerns the role `outline` adds from an `enum`, with a short reason each;
+** a technology the deliverable introduces, such as a new dependency: the role `outline` may add a technology of the module's ecosystems from an `enum`, with a reason; the outline gate checks that the deliverable's `affected_files` hold the module's build file or a file of the technology's globs, and records a finding otherwise.
++
+The model never sets an ecosystem or an activity and never removes a derived label: what the files decide stays deterministic, and the model adds only what the intent shows, such as the concern `ui` of a Java change that renders a page.
+* *Task labels*: a task takes its deliverable's labels and its own `profile` as its activity, a task of a review state the activity `review`; a `verification` task takes none and gets the worker-protocol skills only.
+* *Resolution*: for every task the server computes the closed label set (parents and implied concerns added), matches it against the set the plan bound at its start (xref:03-labels-and-match.adoc#kit-match-rule[The Match Rule]), orders the matched skills by layer, and records `skills[]` and `tools[]` in the task record; the explanation per item (which label matched) is recorded beside it and shown by `kit explain --task <task_id>`.
+* *The plan's kit* is the union of its tasks' kits, recorded in the plan instance with the items' digests once Phase 4 has derived the tasks; the outline approval, where the plan has one, shows it as the outline gate's derivation dry-run computed it. Until then the plan instance holds only the set bound at the start.
+* *Bound*: the skill bytes and the resident tool-schema bytes of a task are bounded (link:../timeouts/03-retention-harness-config.adoc#task-kit-bound[Timeouts & Budgets Specification, Task Kit Bound]); a task above it is a finding of the outline gate that names the items and asks for the deliverable to be split.

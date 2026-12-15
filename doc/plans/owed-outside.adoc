@@ -954,6 +954,48 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `{{#idiom:<name>}}` span in the product's own canonical templates is model-facing content and is `plan-marshall-mcp`'s; the renderer and the notation are landed by PLAN-CL-71.
 |`plan-marshall-mcp`
 |none
+
+|The assembly's handling of the `UNSUPPORTED` outcome and the requiredness of `default:ci-verify`
+|landed `PLAN-PV-04` (`landings/PLAN-PV-04.md`, L3-17; ADR `provider-ci/022`)
+|The assembly's exhaustive switches over `Result.Outcome` name the new `UNSUPPORTED` outcome of the shared CI contract, and the requiredness read of the `default:ci-verify` gate is made there. Neither could be checked from this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The outcome types of the git contract
+|landed `PLAN-PV-10` (`landings/PLAN-PV-10.md`), `PLAN-PV-12`, `PLAN-PV-15`
+|The assembly's imports of the library's `GitResult` and `GitOutcome`, which the contract of `pm-provider-git` now speaks in place of its own types, and its reading of the outcomes the facade reports under a detail prefix: `capability refused: <token>` on `REFUSED_BY_POLICY` (also from `worktreeSha`, which answered `FAILED` "unavailable" until `PLAN-PV-15`; it stays non-`OK`), and the transport `REFUSED_BY_POLICY` that names no further class (ADR `provider-git/018`).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The library's `SystemReader` before any JGit use
+|landed `PLAN-PV-10` (`landings/PLAN-PV-10.md`, L3-4)
+|The embedding application installs the `git-core` library's `SystemReader` before any JGit use. The library documents that `RefusingFS` cannot stop JGit's process-wide `SystemReader` from running `git` once per JVM, so the claim of `pm-provider-git` that no operation starts a process holds only for an assembly that does so.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The Apache-2.0 notice of the redistributed `git-core` library
+|landed `PLAN-PV-10` (`landings/PLAN-PV-10.md`)
+|The notice the licence asks for, in what the assembly redistributes of `de.cuioss:git-core` and the libraries it brings.
+|`plan-marshall-mcp`
+|none
+
+|The range log against the command line
+|landed `PLAN-PV-13`, `PLAN-PV-15` (`landings/PLAN-PV-15.md`, L3-3); ADR `provider-git/023`
+|The host-level differential test of `git.log-range` against `git log <head> ^<base> -- <paths>`, recording the one exception the facade names (a clean merge of disjoint prefix changes, which the command line lists and the facade omits because the intersection of its per-parent diffs is empty); it also exercises a merge that is `TREESAME` to one parent while the other parent carries ahead commits, which no test of this repository shows. The assembly-level check of the stranded-change guard of `PLAN-CL-84` reads the same log. An on-disk stale-reservation integration check (`BRANCH_CHECKED_OUT`, release, `OK`) belongs with it; `PLAN-PV-15` runs that recovery against the library's real `worktreeAdd` in this repository.
+|`plan-marshall-mcp` (`pm-conformance`)
+|none
+
+|The App credential flow of the GitHub provider
+|landed `PLAN-PV-14` (`landings/PLAN-PV-14.md`, L3-5)
+|The wiring of the `InstallationTokens` minter into `GitHubCiProvider.forApp`, the registration of the new App credential flow, and the closing of the provider (it is `AutoCloseable`; its per-owner and per-repository clients and installation ids are never evicted before it is closed).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The binding of a provider's endpoint to its origin
+|landed `PLAN-PV-05` (`landings/PLAN-PV-05.md`, L3-4)
+|The registration of each provider (GitHub, GitLab, Forgejo) builds its `HttpClient` on the origin the provider validates repositories against; the provider does not check that the two agree, so a wiring that pairs origin A with a client on origin B would validate against A and send the token to B.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

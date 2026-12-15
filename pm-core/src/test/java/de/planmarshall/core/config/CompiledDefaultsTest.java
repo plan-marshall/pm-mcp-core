@@ -1,0 +1,135 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.store.QualificationSettings;
+
+/**
+ * Pins the compiled default table to the key flags and to its owners (Store Schemas 07; G15, R10).
+ */
+@DisplayName("Compiled default table")
+class CompiledDefaultsTest {
+
+    @Test
+    @DisplayName("Should hold exactly the hasCompiledDefault keys in both directions")
+    void shouldHoldExactlyTheCompiledDefaultKeys() {
+        var expected = EffectiveConfigKeys.all().stream().filter(EffectiveConfigKey::hasCompiledDefault)
+                .map(EffectiveConfigKey::key).collect(Collectors.toCollection(TreeSet::new));
+        var actual = CompiledDefaults.rows().stream().map(row -> row.key().key())
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertEquals(27, expected.size(), "The key table should mark 27 compiled defaults");
+        assertEquals(27, CompiledDefaults.rows().size(), "The table should hold 27 compiled default rows");
+        assertEquals(expected, actual, "The table keys should equal the compiled-default flags");
+        assertEquals(Set.of("review-bot-windows.floor_seconds"), CompiledDefaults.pinnedConstants().keySet(),
+                "The pinned part should hold the one floor constant");
+    }
+
+    @Test
+    @DisplayName("Should carry every owner value of the table")
+    void shouldCarryEveryOwnerValue() {
+        var expected = new LinkedHashMap<String, JsonNode>();
+        expected.put("project.branch_prefix", JsonNode.string("feature/"));
+        expected.put("project.issues.write_back", JsonNode.bool(false));
+        expected.put("project.review.currency", JsonNode.string("after_last_push"));
+        expected.put("project.review.operator_paths", JsonNode.array(List.of()));
+        expected.put("project.review.optional_bots", JsonNode.array(List.of()));
+        expected.put("workflow.plan.phase-1-init.minimum_lane", JsonNode.string("light"));
+        expected.put("workflow.plan.phase-2-refine.compatibility", JsonNode.string("breaking"));
+        expected.put("workflow.plan.phase-2-refine.simplicity", JsonNode.string("lean"));
+        expected.put("workflow.plan.phase-5-execute.per_deliverable_verbs",
+                JsonNode.array(List.of(JsonNode.string("compile"), JsonNode.string("module-tests"))));
+        expected.put("local-config.cleanup.plans_after_days", JsonNode.integer(30));
+        expected.put("local-config.cleanup.epics_after_days", JsonNode.integer(30));
+        expected.put("local-config.cleanup.logs_after_days", JsonNode.integer(30));
+        expected.put("local-config.upstream_mcp.servers.*.connect_timeout_seconds", JsonNode.integer(10));
+        expected.put("local-config.upstream_mcp.servers.*.read_timeout_seconds", JsonNode.integer(60));
+        expected.put("local-config.epic.auto_start", JsonNode.bool(true));
+        expected.put("local-config.epic.overlap_max_files", JsonNode.integer(0));
+        expected.put("local-config.epic.parallelization_scope", JsonNode.integer(1));
+        expected.put("local-config.qualification.agreement_level",
+                JsonNode.integer(QualificationSettings.DEFAULT_AGREEMENT_LEVEL));
+        expected.put("local-config.qualification.allowed_gap",
+                JsonNode.integer(QualificationSettings.DEFAULT_ALLOWED_GAP));
+        expected.put("local-config.qualification.skip_roles", JsonNode.array(List.of()));
+        expected.put("local-config.qualification.skip_decisions", JsonNode.bool(false));
+        expected.put("local-config.commit_trailer", JsonNode.object(Map.of("name", JsonNode.string("plan-marshall"),
+                "email", JsonNode.string("noreply@cuioss.de"))));
+        expected.put("local-config.envelope_budget_tokens", JsonNode.integer(400_000));
+        expected.put("local-config.retention.task_records_days", JsonNode.integer(5));
+        expected.put("local-config.retention.retired_lesson_bodies_days", JsonNode.integer(0));
+        expected.put("local-config.retention.arch_constraint_quiet_days", JsonNode.integer(90));
+        expected.put("local-config.retention.workspace_rows_days", JsonNode.integer(90));
+        var actual = new LinkedHashMap<String, JsonNode>();
+        CompiledDefaults.rows().forEach(row -> actual.put(row.key().key(), row.value()));
+
+        assertEquals(expected, actual, "Every table row should equal its owner value");
+        assertEquals(EffectiveRole.COMPILED_CONTEXT_BUDGET,
+                CompiledDefaults.valueOf("local-config.envelope_budget_tokens").orElseThrow().integerValue()
+                        .orElseThrow(),
+                "EffectiveRole's constant should equal the table row");
+        assertEquals(400_000, CompiledDefaults.valueOf("local-config.envelope_budget_tokens").orElseThrow()
+                .integerValue().orElseThrow(), "The envelope fallback should be 400000 tokens");
+    }
+
+    @Test
+    @DisplayName("Should hold the Timeouts row review-bot-windows literal 3600 floor")
+    void shouldHoldTheReviewRateWindowFloor3600() {
+        assertEquals(3600L, CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS,
+                "The floor constant should equal the Timeouts 3600 literal");
+        assertEquals(Map.of(CompiledDefaults.RATE_WINDOW_FLOOR_KEY, 3600L), CompiledDefaults.pinnedConstants(),
+                "The pinned table should hold only the floor constant");
+    }
+
+    @Test
+    @DisplayName("Should change the digest on a changed value but not on row reorder")
+    void shouldChangeDigestOnValueChangeAndNotOnReorder() {
+        var original = CompiledDefaults.rows();
+        var reversed = new ArrayList<>(original);
+        Collections.reverse(reversed);
+        var changed = new ArrayList<>(original);
+        changed.set(0, new CompiledDefaults.Row(original.getFirst().key(), JsonNode.string("trunk/"),
+                original.getFirst().owner()));
+
+        assertEquals(CompiledDefaults.digest(original), CompiledDefaults.digest(reversed),
+                "A reordered construction should keep the same digest");
+        assertNotEquals(CompiledDefaults.digest(original), CompiledDefaults.digest(changed),
+                "A changed default value should change the digest");
+        assertTrue(CompiledDefaults.digest().matches("[0-9a-f]{64}"), "The digest should be 64 hex digits");
+    }
+
+    @Test
+    @DisplayName("Should resolve a concrete wildcard key to its compiled default")
+    void shouldResolveAConcreteWildcardKey() {
+        var concrete = "local-config.upstream_mcp.servers.example.connect_timeout_seconds";
+
+        assertEquals(JsonNode.integer(10), CompiledDefaults.valueOf(concrete).orElseThrow(),
+                "A concrete wildcard key should resolve its row value");
+        assertTrue(CompiledDefaults.valueOf("project.base_branch").isEmpty(),
+                "A key without a compiled default should be absent");
+    }
+}

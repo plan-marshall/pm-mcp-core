@@ -85,9 +85,9 @@ Declared in `project-onboarding.pmwf` (compiled only, never designable), the one
 |[[state-project.operator]]`project.operator`
 |`workspace`
 |`operator_wait`
-|`project.setup` (`operator_values`: in the first run after `setup.check-operator-files`, and whenever an integration needs the operator); `project.models`, `project.roles` (`done`); `project.completed` (`aspect:operator_values`).
-|The operator's values of the project, each with the machine's value as the proposal and marked so: the model language, the diagram format in model text (`diagrams.format`), the speech transcription methods (`transcribe.methods`, offered only among the machine's methods, which the project may narrow and never widen), the allowed models, the role assignment, the method and asking axes, in a run from the project's settings (`aspect:operator_values`) also the optional posture (`plan_defaults.posture`, unset unless set, never asked in the first run), the integration variant and credential of each provider (proposed from the machine's provider defaults), the snippet provenance provider (`integrations.provenance`: off unless the operator enables it here, never proposed from a machine value, and enabling it shows what leaves the machine, the added lines of every plan of the project with their file paths, and to which origin, and records `consented_at`; link:../job-runtime/03-parsers-and-gates.adoc#provenance-provider[Job Runtime Specification, Provenance Provider]), and the commit identity (the machine's `project_defaults.commit_identity`, else the operator's global git identity, read once as a proposal), and the cleanup durations of its plans, epics, and logs (proposed from the machine's `cleanup`, link:../timeouts/03-retention-harness-config.adoc#cleanup-durations[Timeouts & Budgets Specification, Cleanup durations]); after `setup.operator-values` the integrations whose variant or credential needs the operator, with their findings. Links: `set` (values; only a changed value is recorded, in `local-config.json`); `models`; `roles`; `continue`.
-|`set` -> this state; `models` -> `project.models`; `roles` -> `project.roles`; `continue` -> `project.setup` (`integrations`; in an aspect run of the operator values: `project.completed`).
+|`project.setup` (`operator_values`: in the first run after `setup.check-operator-files`, and whenever an integration needs the operator); `project.models`, `project.roles` (`done`); `project.kit` (`set`, `back`); `project.completed` (`aspect:operator_values`).
+|The operator's values of the project, each with the machine's value as the proposal and marked so: the model language, the diagram format in model text (`diagrams.format`), the speech transcription methods (`transcribe.methods`, offered only among the machine's methods, which the project may narrow and never widen), the allowed models, the role assignment, the project's kit (`kit`, link:../kits/04-levels-and-selection.adoc#kit-project[Kits Specification, Project]), the method and asking axes, in a run from the project's settings (`aspect:operator_values`) also the optional posture (`plan_defaults.posture`, unset unless set, never asked in the first run), the integration variant and credential of each provider (proposed from the machine's provider defaults), the snippet provenance provider (`integrations.provenance`: off unless the operator enables it here, never proposed from a machine value, and enabling it shows what leaves the machine, the added lines of every plan of the project with their file paths, and to which origin, and records `consented_at`; link:../job-runtime/03-parsers-and-gates.adoc#provenance-provider[Job Runtime Specification, Provenance Provider]), and the commit identity (the machine's `project_defaults.commit_identity`, else the operator's global git identity, read once as a proposal), and the cleanup durations of its plans, epics, and logs (proposed from the machine's `cleanup`, link:../timeouts/03-retention-harness-config.adoc#cleanup-durations[Timeouts & Budgets Specification, Cleanup durations]); after `setup.operator-values` the integrations whose variant or credential needs the operator, with their findings. Links: `set` (values; only a changed value is recorded, in `local-config.json`); `models`; `roles`; `kit`; `continue`.
+|`set` -> this state; `models` -> `project.models`; `roles` -> `project.roles`; `kit` -> `project.kit`; `continue` -> `project.setup` (`integrations`; in an aspect run of the operator values: `project.completed`).
 |link:../store-schemas/08-project-configuration-local.adoc#project-levels[Store Schemas Specification, Project Values over Machine Values]
 
 |[[state-project.models]][[state-project.roles]]`project.models`, `project.roles`
@@ -97,6 +97,22 @@ Declared in `project-onboarding.pmwf` (compiled only, never designable), the one
 |`call catalogue`, `call roles` at the level `project`: the project's allowed models (replacing the machine's for the project) and the project's role assignment (a role it does not name keeps the machine's value) (xref:19-onboarding-aspects-models-providers.adoc#state-catalogue-catalogue[Models for the Work]; xref:19-onboarding-aspects-models-providers.adoc#state-catalogue-roles[Role Assignment]).
 |`done`, `stepped_out` -> `project.operator`.
 |link:../store-schemas/12-machine-stores.adoc#model-catalogue[Store Schemas Specification, Model Catalogue]; link:../model-work/01-roles-and-configuration.adoc#role-assignment[Model Work Specification, Role Assignment]
+
+|[[state-project.kit]]`project.kit`
+|`workspace`
+|`operator_wait`
+|`project.operator` (`kit`); `project.kit-intake` (`recorded`, `refused`, `rejected`).
+|The project's kit: the registry's items whose labels match the project's detected ecosystems and technologies preselected, every other item of the machine's ecosystems offered, per server its tools; the skills of the checkout's skill directories not yet adopted, each with its harness and, where a `skills-lock.json` names it, its source; after an adoption its outcome, and for `refused` the reason. Links: `set` (the items and per server the tools; writes `kit` of `local-config.json`, checked for `provides`); `adopt` (one skill of the checkout); `back` (nothing written: while `kit` is absent, the whitelist is the proposal's default).
+|`set`, `back` -> `project.operator`; `adopt` -> `project.kit-intake`.
+|link:../kits/04-levels-and-selection.adoc#kit-project-adoption[Kits Specification, The Project's Own Skills]
+
+|[[state-project.kit-intake]]`project.kit-intake`
+|`workspace`
+|`call`
+|`project.kit` (`adopt`).
+|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>` and is offered preselected.
+|`recorded`, `refused`, `rejected` -> `project.kit`.
+|xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]
 
 |[[state-project.setup]]`project.setup`
 |`workspace`

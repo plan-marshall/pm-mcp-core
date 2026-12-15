@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,7 +125,29 @@ class GitIdentityTest {
         try (var repository = CommitPathRefusals.open(repo)) {
             var resolved = GitIdentity.resolveCommit(repository, initial.id());
 
-            assertEquals(GitOutcome.AMBIGUOUS, resolved.outcome(), "a ref and an id is ambiguous");
+            assertAll("the ambiguous name",
+                    () -> assertEquals(GitOutcome.AMBIGUOUS, resolved.outcome(), "a ref and an id is ambiguous"),
+                    () -> assertEquals(initial.id(), resolved.detail(), "the ambiguous detail names the input"));
+        }
+    }
+
+    @Test
+    @DisplayName("an annotated tag object id resolves to its tagged commit and mismatches identity")
+    void annotatedTagIdIsIdentityMismatch() throws Exception {
+        String tagObjectId;
+        try (var jgit = Git.open(repo.toFile())) {
+            var tagRef = jgit.tag().setName(names.next()).setAnnotated(true).setMessage(names.next())
+                    .setTagger(new PersonIdent(author.name(), author.email())).call();
+            tagObjectId = tagRef.getObjectId().name();
+        }
+        try (var repository = CommitPathRefusals.open(repo)) {
+            var resolved = GitIdentity.resolveCommit(repository, tagObjectId);
+
+            assertAll("the peeled tag object id",
+                    () -> assertEquals(GitOutcome.IDENTITY_MISMATCH, resolved.outcome(),
+                            "a peeled tag object id is an identity mismatch"),
+                    () -> assertEquals("the pin " + tagObjectId + " reached " + initial.id(), resolved.detail(),
+                            "the detail names both the pin and the commit reached"));
         }
     }
 }

@@ -3,8 +3,11 @@
 
 == Status
 
-Accepted. The outcome names in this record are the pre-PLAN-PV-10 ones of this module's own enumeration; the contract
-now speaks `de.cuioss.git.document.core.GitOutcome`, whose names ADR 018 records.
+Accepted for the separate operation, base revision, and path-prefix rules; the merge-commit selection and diff rule is
+superseded by
+link:023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR 023]. The outcome names in this record
+are the pre-PLAN-PV-10 ones of this module's own enumeration; the contract now speaks
+`de.cuioss.git.document.core.GitOutcome`, whose names ADR 018 records.
 
 == Date
 
