@@ -23,10 +23,12 @@ import de.planmarshall.core.profile.VerificationStages;
  * could then not tell a lost session from a continued one; a resume of a session older than the chosen limit must fail at
  * once, never hang. The missing-session refusal is required only when the resume was measured; the stale refusal only
  * when the stale form was measured — a stale job that continued the session leaves the stale form not measured
- * ({@code stale_not_measured}) and is not required. A draft that declares the hold alone passes on the measured hold
- * ({@code hold_continued}) because it claims no resume. A draft that declares a resume form passes only on a measured
- * resume — including one whose harness carries no resume arguments — and a draft that declares no form at all is
- * {@code not_run} with {@code not_declared}.
+ * ({@code stale_not_measured}) and is not required. The evaluator passes a measured hold alone with
+ * {@code hold_continued} because it claims no resume ({@code StageEvaluationsTest.aHoldOnlyMeasurementPasses}); the stage
+ * {@code resumability} never measures the hold since PLAN-CL-70, so a hold-only draft run by the stage is {@code FAILED}
+ * with {@code form_not_measured}. A draft that declares a resume form passes only on a measured resume — including one
+ * whose harness carries no resume arguments — and a draft that declares no form at all is {@code not_run} with
+ * {@code not_declared}.
  *
  * @param hold                    what the stage measured of a worker holding its task for the answer
  * @param resume                  what the stage measured of a generation resumed from a stored session
