@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.EpicArchiveLandingPort;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -212,6 +213,8 @@ class EpicNextWorkTest {
         void archiveOutcomesServedWhileArchiving() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var next = new EpicNextWork(PROJECT, epicId, sink,
@@ -224,6 +227,144 @@ class EpicNextWorkTest {
                     () -> assertEquals(Outcome.ARCHIVE_LANDED, decision.outcome(),
                             "archive_landed is still served while archiving"),
                     () -> assertTrue(decision.started().isEmpty(), "no row starts with the archive flag set"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("the archive outcomes select in the pinned order while archiving")
+        void archiveOutcomesInPinnedOrder() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
+            replay(sink);
+            var header = header(epicId, Lifecycle.TERMINAL, AT);
+            var firstNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> true, Outcome.LEDGER_UNLANDED, () -> true,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
+            var secondNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> false, Outcome.LEDGER_UNLANDED, () -> true,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
+            var thirdNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> false, Outcome.LEDGER_UNLANDED, () -> false,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
+
+            var first = firstNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = secondNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var third = thirdNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the archive outcome order",
+                    () -> assertEquals(Outcome.ARCHIVE_UNCOMMITTED, first.outcome(),
+                            "archive_uncommitted comes first while archiving"),
+                    () -> assertEquals(Outcome.LEDGER_UNLANDED, second.outcome(),
+                            "ledger_unlanded follows archive_uncommitted"),
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, third.outcome(),
+                            "archive_landed follows ledger_unlanded"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("archive_landed selects only for completed and cancel_landed only for cancelled")
+        void landedOutcomeSelectsByTerminalReason() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(2);
+            replay(sink);
+            var completed = header(epicId, Lifecycle.TERMINAL, AT);
+            var cancelled = EpicHeader.builder()
+                    .formatVersion(completed.formatVersion()).epicId(completed.epicId()).title(completed.title())
+                    .createdAt(completed.createdAt()).sources(completed.sources())
+                    .workstreams(completed.workstreams()).parallelizationScope(completed.parallelizationScope())
+                    .autoStart(completed.autoStart()).overlapMaxFiles(completed.overlapMaxFiles())
+                    .lifecycle(Lifecycle.TERMINAL).terminalReason(EpicHeader.TerminalReason.CANCELLED)
+                    .archivedAt(AT).build();
+            var both = Map.<Outcome, BooleanSupplier>of(
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true);
+
+            var completedDecision = new EpicNextWork(PROJECT, epicId, sink, both)
+                    .run(runRequest(completed, new EpicSettings(2, true, 0), List.of()));
+            var cancelledDecision = new EpicNextWork(PROJECT, epicId, sink, both)
+                    .run(runRequest(cancelled, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the terminal reason chooses the landed outcome",
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, completedDecision.outcome(),
+                            "a completed archive selects archive_landed"),
+                    () -> assertEquals(Outcome.CANCEL_LANDED, cancelledDecision.outcome(),
+                            "a cancelled archive selects cancel_landed"),
+                    () -> assertEquals("epic.archived",
+                            EpicNextWork.terminalState(completed, Outcome.ARCHIVE_LANDED).orElseThrow(),
+                            "archive_landed reaches epic.archived"),
+                    () -> assertEquals("epic.aborted",
+                            EpicNextWork.terminalState(cancelled, Outcome.CANCEL_LANDED).orElseThrow(),
+                            "cancel_landed reaches epic.aborted"),
+                    () -> assertTrue(EpicNextWork.terminalState(cancelled, Outcome.ARCHIVE_LANDED).isEmpty(),
+                            "a mismatched reason reaches no terminal state"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("a stepped-out commit and a failing landing keep the epic non-terminal and resume")
+        void uncommittedAndUnlandedKeepNonTerminal() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
+            replay(sink);
+            var header = header(epicId, Lifecycle.TERMINAL, AT);
+            var steppedOut = new EpicNextWork(PROJECT, epicId, sink,
+                    EpicArchiveLedger.archivePredicates(header,
+                            new EpicArchiveLandingPort.ArchiveLanding(true, false)));
+            var unlanded = new EpicNextWork(PROJECT, epicId, sink,
+                    EpicArchiveLedger.archivePredicates(header,
+                            new EpicArchiveLandingPort.ArchiveLanding(false, false)));
+            var landed = new EpicNextWork(PROJECT, epicId, sink,
+                    EpicArchiveLedger.archivePredicates(header,
+                            new EpicArchiveLandingPort.ArchiveLanding(false, true)));
+
+            var first = steppedOut.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = unlanded.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var resumed = landed.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the non-terminal states and the resume",
+                    () -> assertEquals(Outcome.ARCHIVE_UNCOMMITTED, first.outcome(),
+                            "a commit that stepped out waits as archive_uncommitted"),
+                    () -> assertEquals(Outcome.LEDGER_UNLANDED, second.outcome(),
+                            "a failing landing waits as ledger_unlanded"),
+                    () -> assertTrue(EpicNextWork.terminalState(header, first.outcome()).isEmpty(),
+                            "the stepped-out commit stays non-terminal"),
+                    () -> assertTrue(EpicNextWork.terminalState(header, second.outcome()).isEmpty(),
+                            "the failed landing stays non-terminal"),
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, resumed.outcome(),
+                            "the next landed outcome resumes to archive_landed"),
+                    () -> assertEquals("epic.archived",
+                            EpicNextWork.terminalState(header, resumed.outcome()).orElseThrow(),
+                            "the resumed landed archive reaches epic.archived"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("epic.ended is handed to ReportSink once for the landed archive")
+        void epicEndedReportedOnce() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
+            replay(sink);
+            var header = header(epicId, Lifecycle.TERMINAL, AT);
+            var next = new EpicNextWork(PROJECT, epicId, sink,
+                    Map.of(Outcome.ARCHIVE_LANDED, () -> true));
+
+            var first = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+
+            assertAll("the once-only epic.ended report",
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, first.outcome(),
+                            "the landed archive selects archive_landed"),
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, second.outcome(),
+                            "the second run selects the same outcome"),
+                    () -> assertTrue(EpicNextWork.terminalState(header, first.outcome()).isPresent(),
+                            "the landed archive reaches its terminal state"));
             verify(sink);
         }
 

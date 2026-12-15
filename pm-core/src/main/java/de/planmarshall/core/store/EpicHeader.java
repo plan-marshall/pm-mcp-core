@@ -44,13 +44,14 @@ import org.jspecify.annotations.Nullable;
  * @param lifecycle            the coarse lifecycle of the epic
  * @param terminalReason       why the epic ended; set exactly when {@code lifecycle} is {@code terminal}
  * @param archivedAt           the archive flag; set by the archive, uncoupled from {@code lifecycle} by the record
+ * @param completionReview     the completion review's result, its instant and verdict; {@code null} until one ran
  * @since 0.1
  */
 @Builder
 public record EpicHeader(int formatVersion, String epicId, String title, Instant createdAt, List<Source> sources,
 @Nullable EpicIntent intent, List<Workstream> workstreams, int parallelizationScope, boolean autoStart,
 int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReason,
-@Nullable Instant archivedAt) {
+@Nullable Instant archivedAt, @Nullable CompletionReview completionReview) {
 
     /** The one format version of the epic header document. */
     public static final int FORMAT_VERSION = 1;
@@ -107,7 +108,8 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
      */
     public EpicHeader withSettings(int parallelizationScope, boolean autoStart, int overlapMaxFiles) {
         return new EpicHeader(formatVersion, epicId, title, createdAt, sources, intent, workstreams,
-                parallelizationScope, autoStart, overlapMaxFiles, lifecycle, terminalReason, archivedAt);
+                parallelizationScope, autoStart, overlapMaxFiles, lifecycle, terminalReason, archivedAt,
+                completionReview);
     }
 
     /**
@@ -119,7 +121,8 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
     public EpicHeader withDecomposition(@Nullable EpicIntent intent, List<Workstream> workstreams,
             Lifecycle lifecycle) {
         return new EpicHeader(formatVersion, epicId, title, createdAt, sources, intent, workstreams,
-                parallelizationScope, autoStart, overlapMaxFiles, lifecycle, terminalReason, archivedAt);
+                parallelizationScope, autoStart, overlapMaxFiles, lifecycle, terminalReason, archivedAt,
+                completionReview);
     }
 
     /**
@@ -129,7 +132,60 @@ int overlapMaxFiles, Lifecycle lifecycle, @Nullable TerminalReason terminalReaso
      */
     public EpicHeader terminated(TerminalReason terminalReason, @Nullable Instant archivedAt) {
         return new EpicHeader(formatVersion, epicId, title, createdAt, sources, intent, workstreams,
-                parallelizationScope, autoStart, overlapMaxFiles, Lifecycle.TERMINAL, terminalReason, archivedAt);
+                parallelizationScope, autoStart, overlapMaxFiles, Lifecycle.TERMINAL, terminalReason, archivedAt,
+                completionReview);
+    }
+
+    /**
+     * @param completionReview the completion review's result; {@code null} to leave the header without one
+     * @return this header with the completion review's record
+     */
+    public EpicHeader withCompletionReview(@Nullable CompletionReview completionReview) {
+        return new EpicHeader(formatVersion, epicId, title, createdAt, sources, intent, workstreams,
+                parallelizationScope, autoStart, overlapMaxFiles, lifecycle, terminalReason, archivedAt,
+                completionReview);
+    }
+
+    /**
+     * The completion review's result recorded in the epic header (Model Work § An Epic's Actions): when the review ran
+     * and its verdict. A {@code continue} verdict is no completion; only {@code complete} closes the through point.
+     *
+     * @param at      when the completion review ran
+     * @param verdict the review's verdict
+     * @since 0.1
+     */
+    public record CompletionReview(Instant at, Verdict verdict) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public CompletionReview {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(verdict, "verdict");
+        }
+    }
+
+    /**
+     * The verdict of a completion review (Model Work § Epic Workflow, {@code epic.review-completion}).
+     *
+     * @since 0.1
+     */
+    public enum Verdict {
+        /** The completion review found the epic complete. */
+        COMPLETE("complete"),
+        /** The completion review proposed rows; it is no completion. */
+        CONTINUE("continue");
+
+        private final String wireName;
+
+        Verdict(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the value in the schema file and the document */
+        public String wireName() {
+            return wireName;
+        }
     }
 
     /**
