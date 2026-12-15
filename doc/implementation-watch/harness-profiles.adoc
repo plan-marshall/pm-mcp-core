@@ -252,7 +252,10 @@ the `faults` stage credits a fault only where the runtime measured its detection
 `not_measured` and no profile becomes `worker.eligible`, because the eligibility gate requires the stage to pass. The
 assembly `plan-marshall-mcp` fills `StageHarness` and `StageFacts` with the session id the first job returned and the
 draft's declared `resume.argv` (link:../plans/owed-outside.adoc[the owed-outside register]), so that `resumability` measures the resume on the runtime's own clock; a first
-job whose result carries no session id leaves the resume unmeasured. A hold is credited only by a measured run on an
+job whose result carries no session id leaves the resume unmeasured. A stale job that fails at once is credited as a
+measured refusal; a harness whose own session limit is longer continues the session, so the stage leaves the stale form
+`not_measured` (`stale_not_measured`) and does not require a refusal it could not measure, passing on a measured resume
+and a refused missing session (PLAN-CL-92 deliverable 2, ADR `pm-runtime/doc/adr/runtime-worker/038`). A hold is credited only by a measured run on an
 operator host that asks a question, delivers an answer and sees the same generation continue; until then a profile
 that declares `hold: true` is reported `not_measured`. The observables the specification leaves a worker's statement
 (link:../specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
