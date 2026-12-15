@@ -1,0 +1,386 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.SortedMap;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.ScopeStepNow;
+import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
+
+/**
+ * The acts a hold offers (State Catalogue § Holds and Their Acts; PM-WF-23): each act is validated like every
+ * operator act, audited with its channel and device, and answered with the hold as it stands then — {@code released},
+ * or still held with its cause. An act on a scope whose hold is no longer the hold presented is answered
+ * {@code released} and never run.
+ * <p>
+ * The acts of {@code stalled} run through the step port and the worker end port; the assembly adapts the engine's
+ * step and the supervisor's end path to them. An integrity hold is derived here from the scope's stored condition;
+ * every other kind is read through {@link CurrentHold}, which the assembly supplies from the detectors and stores
+ * that derive those holds.
+ *
+ * @since 0.1
+ */
+public final class HoldActs {
+
+    /** The act name that steps a stalled scope at once. */
+    public static final String RETRY_NOW = "retry_now";
+    /** The act name that ends the worker of a stalled task. */
+    public static final String RECYCLE_WORKER = "recycle_worker";
+    /** The act name that accepts an edited store or enrolment file as it is. */
+    public static final String ACCEPT_EDIT = "accept-edit";
+    /** The act name that takes changed git metadata as the project's baseline. */
+    public static final String REBASELINE = "rebaseline";
+    /** The act name that ends the held scope. */
+    public static final String CANCEL = "cancel";
+
+    /**
+     * The holds the act surface does not derive itself, read fresh for the stale check and for the answer: the
+     * stalled detector's hold, a condition hold, a held item and a failed landing, derived by their owners.
+     */
+    @FunctionalInterface
+    public interface CurrentHold {
+
+        /**
+         * @param scopeType the type of the scope
+         * @param scopeId   the id of the plan or epic
+         * @return the hold that stands now; empty where the scope carries no such hold
+         */
+        Optional<Hold> currentHold(AuditRecord.Scope scopeType, String scopeId);
+    }
+
+    /**
+     * The end of the worker of a stalled task (PLAN-CL-17 D2): ends the generation through the supervisor's end
+     * path at the operator's cause, so its task is offered again within its re-offer budget. The assembly adapts
+     * the supervisor and its recycling to this port.
+     */
+    @FunctionalInterface
+    public interface StalledWorkerEnd {
+
+        /**
+         * @param generationId the worker generation of the stalled task
+         * @return whether the worker was ended within the re-offer budget; {@code false} where the budget refuses
+         */
+        boolean endStalledWorker(String generationId);
+    }
+
+    /**
+     * The re-baseline of an enrolment file the operator accepted (PLAN-CL-17 D3), through
+     * {@code Enrolments.rebaseline} in the assembly's wiring.
+     */
+    @FunctionalInterface
+    public interface EnrolmentRebaseline {
+
+        /** Re-baselines the project's enrolment file as it is. */
+        void rebaseline();
+    }
+
+    /**
+     * The git-metadata baseline of the project (PLAN-CL-17 D3): the current digests the {@code rebaseline} act
+     * shows and checks, and the baseline it moves.
+     */
+    public interface GitBaseline {
+
+        /** @return the current digest of every part of the project's git metadata, by part name */
+        SortedMap<String, String> currentDigests();
+
+        /** Takes the git metadata as it is as the project's baseline. */
+        void rebaseline();
+    }
+
+    /**
+     * One act taken on a hold.
+     *
+     * @param hold      the hold the operator acts on, as presented
+     * @param act       the act, by its wire name
+     * @param channel   the client of the act
+     * @param deviceId  the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param reason    the operator's reason of the act; never blank
+     * @param confirmed whether the operator confirmed an act that cannot be undone, where the act asks it
+     * @param arguments the arguments of the act, by name
+     * @param at        the instant of the act
+     * @since 0.1
+     */
+    @Builder
+    public record ActRequest(Hold hold, String act, ScopeEnd.Channel channel, @Nullable String deviceId,
+    String reason, boolean confirmed, Map<String, String> arguments, Instant at) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public ActRequest {
+            Objects.requireNonNull(hold, "hold");
+            Objects.requireNonNull(act, "act");
+            Objects.requireNonNull(channel, "channel");
+            Objects.requireNonNull(reason, "reason");
+            arguments = arguments == null ? Map.of() : Map.copyOf(arguments);
+            Objects.requireNonNull(at, "at");
+        }
+    }
+
+    /**
+     * What an act answered: the hold released, still held with its cause, or the act refused.
+     *
+     * @since 0.1
+     */
+    public sealed interface Outcome permits Outcome.Released, Outcome.StillHeld, Outcome.Refused {
+
+        /** The hold no longer stands. */
+        record Released() implements Outcome {
+        }
+
+        /**
+         * The hold stands as it stood after the act.
+         *
+         * @param hold  the hold as it stands now
+         * @param cause the cause it still carries
+         * @since 0.1
+         */
+        record StillHeld(Hold hold, Hold.Cause cause) implements Outcome {
+
+            /** @throws NullPointerException if a component is {@code null} */
+            public StillHeld {
+                Objects.requireNonNull(hold, "hold");
+                Objects.requireNonNull(cause, "cause");
+            }
+        }
+
+        /**
+         * The act was refused and nothing ran.
+         *
+         * @param refusal the closed refusal name
+         * @param detail  what the refusal names
+         * @since 0.1
+         */
+        record Refused(String refusal, String detail) implements Outcome {
+
+            /** @throws NullPointerException if a component is {@code null} */
+            public Refused {
+                Objects.requireNonNull(refusal, "refusal");
+                Objects.requireNonNull(detail, "detail");
+            }
+        }
+    }
+
+    private final Path base;
+    private final String projectId;
+    private final LockManager locks;
+    private final AuditSink audit;
+    private final Clock clock;
+    private final CurrentHold currentHolds;
+    private final ScopeStepNow stepNow;
+    private final StalledWorkerEnd workers;
+    private final ScopeEnd scopeEnd;
+    private final ReportSink reports;
+    private final EnrolmentRebaseline enrolments;
+    private final GitBaseline gitBaseline;
+
+    /**
+     * @param base          the base directory of the runtime, below which the scope stores lie
+     * @param projectId     the project whose holds the acts address
+     * @param locks         the lock manager of the runtime
+     * @param audit         where the record of an act is handed over
+     * @param clock         the clock of the act records
+     * @param currentHolds  the holds this surface does not derive itself
+     * @param stepNow       the port that steps a scope now
+     * @param workers       the port that ends the worker of a stalled task
+     * @param scopeEnd      the port that ends a plan or an epic (the cancel every hold offers)
+     * @param reports       where the report of a released hold is handed over, after the act's transaction
+     * @param enrolments    the re-baseline of the project's enrolment file
+     * @param gitBaseline   the git-metadata baseline of the project
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the act surface is built once by the assembly from its runtime seams; the
+    // seams stay explicit collaborators so no class of this module reaches into the engine or the assembly.
+    public HoldActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            CurrentHold currentHolds, ScopeStepNow stepNow, StalledWorkerEnd workers, ScopeEnd scopeEnd,
+            ReportSink reports, EnrolmentRebaseline enrolments, GitBaseline gitBaseline) {
+        this.base = Objects.requireNonNull(base, "base");
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.locks = Objects.requireNonNull(locks, "locks");
+        this.audit = Objects.requireNonNull(audit, "audit");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.currentHolds = Objects.requireNonNull(currentHolds, "currentHolds");
+        this.stepNow = Objects.requireNonNull(stepNow, "stepNow");
+        this.workers = Objects.requireNonNull(workers, "workers");
+        this.scopeEnd = Objects.requireNonNull(scopeEnd, "scopeEnd");
+        this.reports = Objects.requireNonNull(reports, "reports");
+        this.enrolments = Objects.requireNonNull(enrolments, "enrolments");
+        this.gitBaseline = Objects.requireNonNull(gitBaseline, "gitBaseline");
+    }
+
+    /**
+     * Takes one act on the presented hold: validates it like every operator act, re-reads the hold as it stands
+     * now, runs it once where its seam is built, audits it with its channel and device, and answers with the hold
+     * as it stands after it.
+     *
+     * @param request the act
+     * @return {@code released}, still held with its cause, or the refusal
+     * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
+     */
+    public Outcome act(ActRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.reason().isBlank()) {
+            throw new IllegalArgumentException("An act on a hold is the operator's and needs a reason");
+        }
+        PlanPauseRecord.requireSource(request.channel().wireName(), request.deviceId());
+        var presented = request.hold();
+        var standing = current(presented);
+        if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
+            return new Outcome.Released();
+        }
+        var outcome = dispatch(request, presented);
+        if (outcome instanceof Outcome.Refused) {
+            return outcome;
+        }
+        auditAct(request, presented);
+        if (outcome instanceof Outcome.StillHeld held) {
+            return held;
+        }
+        return answerAfter(presented);
+    }
+
+    /** Runs the act where its kind and seam are built; a kind whose seam is not built is refused as owed. */
+    private Outcome dispatch(ActRequest request, Hold presented) {
+        return switch (presented.kind()) {
+            case STALLED -> stalledAct(request, presented);
+            case INTEGRITY_HOLD -> integrityAct(request, presented);
+            case OVERDUE, CONDITION, HELD, LANDING_FAILED -> refused("seam_owed",
+                    "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam");
+        };
+    }
+
+    private Outcome stalledAct(ActRequest request, Hold presented) {
+        return switch (request.act()) {
+            case RETRY_NOW -> {
+                var scopeType = presented.scopeType().wireName();
+                var result = stepNow.stepNow(new ScopeStepNow.StepNow(scopeType, presented.scopeId(),
+                        request.reason(), request.channel(), request.deviceId()));
+                yield result instanceof ScopeStepNow.Refused refused
+                        ? refused("step_refused", refused.cause().wireName())
+                        : new Outcome.Released();
+            }
+            case RECYCLE_WORKER -> {
+                var generationId = request.arguments().get("generation_id");
+                if (generationId == null) {
+                    yield refused("invalid_link_args", "recycle_worker names its generation_id");
+                }
+                yield workers.endStalledWorker(generationId)
+                        ? new Outcome.Released()
+                        : new Outcome.StillHeld(presented, presented.cause());
+            }
+            default -> refused("act_not_offered",
+                    "a hold of kind stalled offers retry_now and recycle_worker, not " + request.act());
+        };
+    }
+
+    /** The acts of an integrity hold (D3); the dispatch lands with their seam. */
+    private Outcome integrityAct(ActRequest request, Hold presented) {
+        return refused("seam_owed", "the acts of an integrity hold are built with D3 of this plan");
+    }
+
+    /**
+     * @return the hold that stands now for the presented scope: derived from the stored condition for an integrity
+     *         hold, read through {@link CurrentHold} for every other kind
+     */
+    Optional<Hold> current(Hold presented) {
+        return presented.kind() == HoldKind.INTEGRITY_HOLD ? integrityHold(presented.scopeType(),
+                presented.scopeId()) : currentHolds.currentHold(presented.scopeType(), presented.scopeId());
+    }
+
+    /** @return the answer with the hold as it stands after the act ran */
+    private Outcome answerAfter(Hold presented) {
+        var standing = current(presented);
+        if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
+            return new Outcome.Released();
+        }
+        return new Outcome.StillHeld(standing.get(), standing.get().cause());
+    }
+
+    /** Audits the act with its channel and device, as every operator act is audited. */
+    private void auditAct(ActRequest request, Hold presented) {
+        audit.append(AuditEvent.holdActed(presented.scopeType().wireName(), presented.scopeId(),
+                presented.holdId(), presented.kind().wireName(), presented.cause().wireName(), request.act(),
+                request.channel().wireName(), request.deviceId(), request.reason(),
+                TransactionId.generate(clock).value()));
+    }
+
+    private static Outcome.Refused refused(String refusal, String detail) {
+        return new Outcome.Refused(refusal, detail);
+    }
+
+    /**
+     * Derives the integrity hold of a scope from its stored {@code integrity_breach} condition.
+     *
+     * @param scopeType the type of the scope
+     * @param scopeId   the id of the plan or epic
+     * @return the hold the condition carries, with every cause; empty where the scope carries no breach
+     */
+    Optional<Hold> integrityHold(AuditRecord.Scope scopeType, String scopeId) {
+        var scope = journalOf(scopeType, scopeId);
+        if (scope == null) {
+            return Optional.empty();
+        }
+        var found = new WorkflowStatusStore(scope).read();
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        var status = found.get();
+        // The condition kind of the integrity breach, the wire name the status store persists.
+        var condition = status.condition().filter(held -> "integrity_breach".equals(held.kind()));
+        if (condition.isEmpty()) {
+            return Optional.empty();
+        }
+        var held = condition.get();
+        var causes = held.integrities();
+        return Optional.of(Hold.builder()
+                .holdId("integrity_hold:" + scopeType.wireName() + ":" + scopeId + ":"
+                        + held.raisedAt().toEpochMilli())
+                .kind(HoldKind.INTEGRITY_HOLD)
+                .cause(Hold.Cause.ofIntegrityKind(causes.getFirst().kind()))
+                .integrityCauses(causes)
+                .since(held.raisedAt())
+                .tried(List.of())
+                .scopeType(scopeType)
+                .scopeId(scopeId)
+                .state(status.state())
+                .callPath(status.callStack().stream().map(WorkflowStatus.CallFrame::callerStateId).toList())
+                .instanceVersion(status.instanceVersion())
+                .facts(Map.of())
+                .build());
+    }
+
+    /** @return the journal scope of a plan or an epic; {@code null} for a scope type this surface does not hold */
+    private @Nullable JournalScope journalOf(AuditRecord.Scope scopeType, String scopeId) {
+        return switch (scopeType) {
+            case PLAN -> JournalScope.plan(base, projectId, scopeId);
+            case EPIC -> JournalScope.epic(base, projectId, scopeId);
+            default -> null;
+        };
+    }
+}
