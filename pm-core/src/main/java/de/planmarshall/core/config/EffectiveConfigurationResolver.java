@@ -154,31 +154,41 @@ public class EffectiveConfigurationResolver {
         Objects.requireNonNull(derived, "derived");
         Objects.requireNonNull(machine, "machine");
         Objects.requireNonNull(plan, "plan");
+        var team = usableTeam(teamFiles);
+        var entries = new ArrayList<EffectiveEntry>();
+        var findings = new ArrayList<ConfigFinding>();
+        for (var key : keys(team, operator, machine, plan)) {
+            addEntry(key, levels(key, team, operator.usable() ? operator : null, derived, machine, plan), entries,
+                    findings);
+        }
+        entries.sort((first, second) -> first.key().compareTo(second.key()));
+        return new Resolution(entries, findings);
+    }
+
+    private static Map<String, ConfigFileReader.Reading> usableTeam(List<ConfigFileReader.Reading> teamFiles) {
         var team = new LinkedHashMap<String, ConfigFileReader.Reading>();
         for (var reading : teamFiles) {
             if (reading.usable()) {
                 team.put(reading.kind().stem(), reading);
             }
         }
-        var entries = new ArrayList<EffectiveEntry>();
-        var findings = new ArrayList<ConfigFinding>();
-        for (var key : keys(team, operator, machine, plan)) {
-            var levels = levels(key, team, operator.usable() ? operator : null, derived, machine, plan);
-            if (levels.isEmpty()) {
-                continue;
-            }
-            var chosen = levels.getFirst();
-            var overrides = levels.size() > 1 ? levels.get(1).source().wireName() : null;
-            entries.add(EffectiveEntry.builder().key(key).value(chosen.value()).source(chosen.source())
-                    .file(chosen.file()).factState(chosen.factState()).overrides(overrides).build());
-            var next = levels.size() > 1 ? levels.get(1) : null;
-            if (next != null && (chosen.source() == Source.TEAM || chosen.source() == Source.PROJECT)
-                    && !REQUIRED_BOTS.equals(key) && chosen.value().equals(next.value())) {
-                findings.add(redundant(key, chosen.file()));
-            }
+        return team;
+    }
+
+    private static void addEntry(String key, List<Level> levels, List<EffectiveEntry> entries,
+            List<ConfigFinding> findings) {
+        if (levels.isEmpty()) {
+            return;
         }
-        entries.sort((first, second) -> first.key().compareTo(second.key()));
-        return new Resolution(entries, findings);
+        var chosen = levels.getFirst();
+        var next = levels.size() > 1 ? levels.get(1) : null;
+        var overrides = next == null ? null : next.source().wireName();
+        entries.add(EffectiveEntry.builder().key(key).value(chosen.value()).source(chosen.source())
+                .file(chosen.file()).factState(chosen.factState()).overrides(overrides).build());
+        if (next != null && (chosen.source() == Source.TEAM || chosen.source() == Source.PROJECT)
+                && !REQUIRED_BOTS.equals(key) && chosen.value().equals(next.value())) {
+            findings.add(redundant(key, chosen.file()));
+        }
     }
 
     private static Set<String> keys(Map<String, ConfigFileReader.Reading> team,
