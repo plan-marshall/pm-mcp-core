@@ -12,12 +12,12 @@ package de.planmarshall.provider.git;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.JGitRepositoryOperations;
+import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +28,7 @@ import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
 import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
 import de.planmarshall.provider.git.GitOperations.TreeEntry;
@@ -188,21 +189,30 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("the library's own limit carries no mapping prefix")
+    @DisplayName("the library's own read limit on a bare cache carries no mapping prefix")
     void libraryLimitCarriesNoMappingPrefix() throws Exception {
-        Files.write(repo.resolve("big.bin"),
+        Path source = temp.resolve("source");
+        git.init(source, branch);
+        Files.write(source.resolve("big.bin"),
                 new byte[(int) JGitRepositoryOperations.READ_FILE_LIMIT_BYTES + 1]);
-        commit(text());
-        var info = git.open(repo).value();
+        var committed = commitIn(source, text());
+        try (Git jgit = Git.open(source.toFile())) {
+            var config = jgit.getRepository().getConfig();
+            // the configuration key by which a remote serves any commit by its id
+            config.setBoolean("uploadpack", null, "allowAnySHA1InWant", true);
+            config.save();
+        }
+        Path cache = temp.resolve("cache.git");
+        assertTrue(git.initCache(cache).isOk(), "the bare cache is initialised");
+        assertTrue(git.fetchCommit(new FetchCommitInput(cache, source.toUri().toString(), committed.id(),
+                RemotePolicy.localOnly())).isOk(), "the oversized commit is fetched into the bare cache");
 
-        var blob = git.readFile(new ReadFileInput(info.commonDir(), info.head(), "big.bin"));
+        var blob = git.readFile(new ReadFileInput(cache, committed.id(), "big.bin"));
 
         assertAll(
                 () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, blob.outcome(), "the limit is a policy refusal"),
-                () -> assertFalse(String.valueOf(blob.detail()).startsWith("remote refused: "),
-                        "the limit is not a refused remote"),
-                () -> assertFalse(String.valueOf(blob.detail()).startsWith("capability refused: "),
-                        "the limit is not a missing capability"));
+                () -> assertEquals("path: larger than the limit of 16 MiB", blob.detail(),
+                        "the library limit passes through without a mapping prefix"));
     }
 
     @Test
