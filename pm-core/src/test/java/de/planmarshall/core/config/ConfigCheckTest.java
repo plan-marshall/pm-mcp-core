@@ -19,6 +19,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -68,6 +70,20 @@ class ConfigCheckTest {
     @DisplayName("Should treat a root without .marshall as valid")
     void shouldTreatARootWithoutMarshallAsValid() {
         assertTrue(ConfigCheck.check(root).isEmpty(), "A root without .marshall should have no finding");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should refuse a configuration file that leaves the checkout")
+    void shouldRefuseAFileThatLeavesTheCheckout(@TempDir Path outside) throws IOException {
+        Files.writeString(outside.resolve("project.json"), "{\"format_version\":1}", StandardCharsets.UTF_8);
+        Files.createDirectories(root.resolve(".marshall/config"));
+        Files.createSymbolicLink(root.resolve(".marshall/config/project.json"), outside.resolve("project.json"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> finding.reason().contains("leaves the checkout")),
+                "An outside symlink should be refused by canonical containment");
     }
 
     @Test

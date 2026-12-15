@@ -79,36 +79,54 @@ public final class ConfigCheck {
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(verifier, "verifier");
         var normalized = root.toAbsolutePath().normalize();
-        if (!Files.isDirectory(normalized.resolve(".marshall"))) {
+        var config = normalized.resolve(CONFIG_DIRECTORY);
+        if (!Files.exists(normalized.resolve(".marshall"))) {
             return List.of();
+        }
+        Path realRoot;
+        Path realConfig;
+        try {
+            realRoot = normalized.toRealPath();
+            realConfig = config.toRealPath();
+        } catch (IOException exception) {
+            return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
+                    "the checkout or its .marshall directory cannot be resolved").findings().getFirst());
+        }
+        if (!Files.isDirectory(realConfig) || !realConfig.startsWith(realRoot)) {
+            return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
+                    "the .marshall/config directory leaves the checkout").findings().getFirst());
         }
         var findings = new ArrayList<ConfigFinding>();
         for (var kind : List.of(ConfigFileReader.Kind.PROJECT, ConfigFileReader.Kind.WORKFLOW)) {
-            findings.addAll(read(normalized, kind).findings());
+            findings.addAll(read(realRoot, realConfig, kind).findings());
         }
-        findings.addAll(verifier.verify(normalized));
+        findings.addAll(verifier.verify(realRoot));
         return List.copyOf(findings);
     }
 
-    private static ConfigFileReader.Reading read(Path root, ConfigFileReader.Kind kind) {
-        var file = root.resolve(CONFIG_DIRECTORY + kind.fileName()).normalize();
-        if (!file.startsWith(root)) {
-            return ConfigFileReader.Reading.builder().kind(kind).file(kind.fileName())
-                    .status(ConfigFileReader.Status.INVALID)
-                    .values(Map.of())
-                    .findings(List.of(ConfigFinding.builder().file(kind.fileName()).pointer("")
-                            .code(ConfigFinding.Code.CONFIG_INVALID)
-                            .reason("config_invalid: the configuration file leaves the checkout")
-                            .consequenceClass(kind.consequenceClass()).build()))
-                    .build();
-        }
+    private static ConfigFileReader.Reading read(Path realRoot, Path realConfig, ConfigFileReader.Kind kind) {
+        var file = realConfig.resolve(kind.fileName());
         if (!Files.isRegularFile(file)) {
             return ConfigFileReader.read(kind, kind.fileName(), null);
         }
         try {
-            return ConfigFileReader.read(kind, kind.fileName(), Files.readString(file, StandardCharsets.UTF_8));
+            var realFile = file.toRealPath();
+            if (!realFile.startsWith(realRoot)) {
+                return outside(kind, kind.fileName(), "the configuration file leaves the checkout");
+            }
+            return ConfigFileReader.read(kind, kind.fileName(), Files.readString(realFile, StandardCharsets.UTF_8));
         } catch (IOException exception) {
             throw new UncheckedIOException("The configuration file should be readable at " + file, exception);
         }
+    }
+
+    private static ConfigFileReader.Reading outside(ConfigFileReader.Kind kind, String file, String detail) {
+        return ConfigFileReader.Reading.builder().kind(kind).file(file).status(ConfigFileReader.Status.INVALID)
+                .values(Map.of())
+                .findings(List.of(ConfigFinding.builder().file(file).pointer("")
+                        .code(ConfigFinding.Code.CONFIG_INVALID)
+                        .reason("%s: %s".formatted(ConfigFinding.Code.CONFIG_INVALID.wireName(), detail))
+                        .consequenceClass(kind.consequenceClass()).build()))
+                .build();
     }
 }
