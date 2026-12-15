@@ -15,8 +15,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,14 +23,15 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -195,11 +194,11 @@ class DecompositionCommitTest {
         return crashAt == null
                 ? new DecompositionCommit(ledgerDirectory, machineDirectory, epicLock, locks, CLOCK)
                 : new DecompositionCommit(ledgerDirectory, machineDirectory, epicLock, locks, CLOCK,
-                        step -> {
-                            if (step == crashAt) {
-                                throw new CommitCrash(step);
-                            }
-                        });
+                step -> {
+                    if (step == crashAt) {
+                        throw new CommitCrash(step);
+                    }
+                });
     }
 
     private Map<Path, byte[]> ledgerSnapshot() throws Exception {
@@ -233,7 +232,7 @@ class DecompositionCommitTest {
                 () -> assertEquals(Lifecycle.ACTIVE, header.lifecycle(), "the lifecycle becomes active"),
                 () -> assertEquals(2, rows.size(), "both rows are staged"),
                 () -> assertEquals(Set.of(planA, planB), rows.stream().map(EpicQueueRow::planId)
-                        .collect(java.util.stream.Collectors.toSet()), "the new rows are in the ledger"),
+                        .collect(Collectors.toSet()), "the new rows are in the ledger"),
                 () -> assertTrue(rows.stream().allMatch(row -> row.status() == Status.STAGED),
                         "the new rows are staged"),
                 () -> assertEquals(2, sections.size(), "both sections are written"),

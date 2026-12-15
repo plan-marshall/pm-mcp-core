@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -123,7 +124,7 @@ class EpicSpecTest {
     @Test
     @DisplayName("the deliverable count reads the numbered deliverables")
     void deliverableCount() {
-        var six = "### Deliverables\n\n" + String.join("\n", java.util.stream.IntStream.rangeClosed(1, 6)
+        var six = "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, 6)
                 .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList()) + "\n";
         var seven = six + "7. **The deliverable seven.**\n";
 

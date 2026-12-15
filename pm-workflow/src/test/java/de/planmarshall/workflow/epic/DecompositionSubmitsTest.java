@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,10 +38,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
-import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader.Workstream;
 import de.planmarshall.core.store.EpicIntent;
@@ -178,7 +181,7 @@ class DecompositionSubmitsTest {
         var draft = draft(Run.FIRST);
         var unreadable = refused(DecompositionSubmits.specSection(draft, planA,
                 "### Claim Labels\n\nprose where a list belongs\n", AT));
-        var seven = "### Deliverables\n\n" + String.join("\n", java.util.stream.IntStream.rangeClosed(1, 7)
+        var seven = "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, 7)
                 .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList())
                 + "\n\n### Claim Labels\n\n- OBSERVED: a claim\n";
         var tooLarge = refused(DecompositionSubmits.specSection(draft, planA, seven, AT));
@@ -227,7 +230,7 @@ class DecompositionSubmitsTest {
                         draft, stage(planB, "missing-anchor", "The row stage round-trips through the draft", FILE),
                         context, AT)).reason(), "a missing spec section is refused"),
                 () -> assertEquals(DecompositionSubmits.INVALID_DONE_WHEN, refused(DecompositionSubmits.stage(draft,
-                        stage(planA, planA, "too short", FILE), context, AT)).reason(),
+                                stage(planA, planA, "too short", FILE), context, AT)).reason(),
                         "a short done_when is refused"),
                 () -> assertEquals(DecompositionSubmits.INVALID_PREREQUISITE, refused(DecompositionSubmits.stage(
                         draft, Stage.builder().planId(planA).specSection(planA).surfacePaths(List.of(FILE))
@@ -235,7 +238,7 @@ class DecompositionSubmitsTest {
                                 .workstreamId("ws-one").doneWhen("The row stage round-trips through the draft")
                                 .build(), context, AT)).reason(), "an unknown prerequisite is refused"),
                 () -> assertEquals(DecompositionSubmits.SURFACE_UNDECLARED, refused(DecompositionSubmits.stage(
-                        draft, stage(planA, planA, "The row stage round-trips through the draft",
+                                draft, stage(planA, planA, "The row stage round-trips through the draft",
                                 "pm-core/does/not/exist.txt"), context, AT)).code(),
                         "an undeclared surface is refused"),
                 () -> assertEquals(DecompositionSubmits.SURFACE_OVERLAP, refused(DecompositionSubmits.stage(draft,
@@ -291,7 +294,7 @@ class DecompositionSubmitsTest {
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.drop(draft,
                         planA, "short", context, AT)).code(), "a short drop reason is refused"),
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.reorder(
-                        draft(Run.FIRST), planA, null, context, AT)).code(),
+                                draft(Run.FIRST), planA, null, context, AT)).code(),
                         "a reorder outside a recut is refused"));
     }
 
@@ -414,9 +417,7 @@ class DecompositionSubmitsTest {
                         .doneWhen("The instructed dropped plan is staged again").build(), context, AT));
 
         assertAll("the matched control",
-                () -> assertTrue(changed.row(planA).orElseThrow().doneWhen()
-                                .equals("The instructed criterion change is accepted"),
-                        "the instruction accepts the edited row's change"),
+                () -> assertEquals("The instructed criterion change is accepted", changed.row(planA).orElseThrow().doneWhen(), "the instruction accepts the edited row's change"),
                 () -> assertTrue(restaged.row(planC).isPresent(), "the instruction accepts the dropped plan"),
                 () -> assertFalse(restaged.operatorDropped().contains(planC),
                         "the re-staged plan is no longer recorded as dropped"));

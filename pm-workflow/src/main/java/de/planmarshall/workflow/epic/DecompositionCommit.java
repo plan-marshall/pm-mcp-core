@@ -9,13 +9,12 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -28,6 +27,7 @@ import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The agreement of a decomposition draft: writes the agreed intent and workstreams into the header in one
@@ -94,7 +94,7 @@ public final class DecompositionCommit {
     private final EpicHeaderStore headers;
     private final EpicQueueStore queue;
     private final DecompositionDraftStore drafts;
-    private final java.nio.file.Path specFile;
+    private final Path specFile;
     private final Clock clock;
     private final @Nullable CrashHook hook;
 
@@ -105,7 +105,7 @@ public final class DecompositionCommit {
      * @param lockManager           the lock manager of the runtime
      * @param clock                 the clock of the commit's instants
      */
-    public DecompositionCommit(java.nio.file.Path ledgerDirectory, java.nio.file.Path machineEpicDirectory,
+    public DecompositionCommit(Path ledgerDirectory, Path machineEpicDirectory,
             LockKey epicLock, LockManager lockManager, Clock clock) {
         this(ledgerDirectory, machineEpicDirectory, epicLock, lockManager, clock, null);
     }
@@ -118,7 +118,7 @@ public final class DecompositionCommit {
      * @param clock                the clock of the commit's instants
      * @param hook                 a hook called after each step, or {@code null}
      */
-    public DecompositionCommit(java.nio.file.Path ledgerDirectory, java.nio.file.Path machineEpicDirectory,
+    public DecompositionCommit(Path ledgerDirectory, Path machineEpicDirectory,
             LockKey epicLock, LockManager lockManager, Clock clock, @Nullable CrashHook hook) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
         Objects.requireNonNull(machineEpicDirectory, "machineEpicDirectory");
@@ -302,8 +302,8 @@ public final class DecompositionCommit {
                 && existing.doneWhen().equals(row.doneWhen());
     }
 
-    private static java.nio.file.Path queueFile(String planId) {
-        return java.nio.file.Path.of(planId + EpicQueueStore.FILE_SUFFIX);
+    private static Path queueFile(String planId) {
+        return Path.of(planId + EpicQueueStore.FILE_SUFFIX);
     }
 
     private void after(Step step) {

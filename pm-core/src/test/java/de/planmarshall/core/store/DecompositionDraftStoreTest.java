@@ -129,7 +129,7 @@ class DecompositionDraftStoreTest {
 
     @Test
     @DisplayName("an unreadable draft is refused, never read as empty")
-    void unreadableDraftIsRefused() throws IOException {
+    void unreadableDraftIsRefused() throws Exception {
         Files.writeString(file(), "{}", UTF_8);
 
         var refusal = assertThrows(StoreRefusal.class, () -> store.read(), "an unreadable draft is refused");

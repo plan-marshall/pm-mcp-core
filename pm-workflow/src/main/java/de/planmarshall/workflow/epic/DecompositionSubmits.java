@@ -11,14 +11,11 @@ package de.planmarshall.workflow.epic;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
@@ -30,6 +27,9 @@ import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.text.HiddenCharacters;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Validates the submits of the decompose entity and returns the changed decomposition draft — or, in a re-cut, the
@@ -117,7 +117,7 @@ public class DecompositionSubmits {
      */
     @Builder
     public record Context(String epicId, @Nullable String instruction, List<EpicQueueRow> committedRows,
-            WorkspaceView view) {
+    WorkspaceView view) {
 
         /** Validates the non-null components and copies the rows. */
         public Context {
@@ -141,7 +141,7 @@ public class DecompositionSubmits {
      */
     @Builder
     public record Stage(String planId, String specSection, List<String> surfacePaths, List<String> surfaceModules,
-            List<String> prerequisites, @Nullable String workstreamId, String doneWhen) {
+    List<String> prerequisites, @Nullable String workstreamId, String doneWhen) {
 
         /** Validates the required fields and copies the lists. */
         public Stage {
@@ -314,7 +314,7 @@ public class DecompositionSubmits {
         Objects.requireNonNull(stage, "stage");
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(at, "at");
-        for (var refusal : new Refused[] {hidden("plan_slug", stage.planId()),
+        for (var refusal : new Refused[]{hidden("plan_slug", stage.planId()),
                 hidden("spec_section", stage.specSection()),
                 hidden("done_when", stage.doneWhen()),
                 hidden("workstream_id", stage.workstreamId()),
@@ -357,10 +357,10 @@ public class DecompositionSubmits {
         if (committedRow != null && committedRow.status() != EpicQueueRow.Status.STAGED) {
             return refused(INVALID_LINK_ARGS, "plan_not_staged");
         }
-        var known = new java.util.HashSet<String>();
+        var known = new HashSet<String>();
         known.addAll(draft.rows().stream().map(Row::planId).toList());
         known.addAll(context.committedRows().stream().map(EpicQueueRow::planId).toList());
-        var seenPrerequisites = new java.util.HashSet<String>();
+        var seenPrerequisites = new HashSet<String>();
         for (var prerequisite : stage.prerequisites()) {
             if (!PLAN_ID.matcher(prerequisite).matches() || prerequisite.equals(stage.planId())
                     || !known.contains(prerequisite) || !seenPrerequisites.add(prerequisite)) {
@@ -575,7 +575,7 @@ public class DecompositionSubmits {
                 || !Objects.equals(existing.workstreamId(), stage.workstreamId())
                 || !existing.prerequisites().equals(stage.prerequisites())
                 || !existing.declaredSurface().equals(new DeclaredSurface(stage.surfacePaths(),
-                        stage.surfaceModules()));
+                stage.surfaceModules()));
     }
 
     private static boolean named(@Nullable String instruction, String planId) {
@@ -593,7 +593,7 @@ public class DecompositionSubmits {
 
     private static List<EpicQueueRow> population(DecompositionDraft draft, Context context) {
         var rows = new ArrayList<EpicQueueRow>();
-        var replaced = new java.util.HashSet<String>();
+        var replaced = new HashSet<String>();
         for (var row : draft.rows()) {
             if (row.replaces() != null) {
                 replaced.add(row.replaces());

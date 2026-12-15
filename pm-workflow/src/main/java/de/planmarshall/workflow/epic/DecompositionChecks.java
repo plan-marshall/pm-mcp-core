@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,9 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
@@ -28,6 +26,9 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicSpec;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The server's checks over a decomposition draft and its ready condition (Model Work § The Decomposition Is Reviewed,
@@ -53,7 +54,7 @@ public class DecompositionChecks {
     public static final String SURFACE_OVERLAP = EpicStagingCheck.SURFACE_OVERLAP;
 
     /** The finding of an undeclarable surface. */
-    public static final String SURFACE_UNDECLARED = de.planmarshall.workflow.epic.DeclaredSurface.SURFACE_UNDECLARED;
+    public static final String SURFACE_UNDECLARED = DeclaredSurface.SURFACE_UNDECLARED;
 
     /** The finding of a prerequisite cycle. */
     public static final String PREREQUISITE_CYCLE = "prerequisite_cycle";
@@ -90,7 +91,7 @@ public class DecompositionChecks {
      */
     @Builder
     public record Context(String epicId, @Nullable EpicHeader header, List<EpicQueueRow> committedRows,
-            WorkspaceView view) {
+    WorkspaceView view) {
 
         /** Validates the non-null components and copies the rows. */
         public Context {
@@ -327,7 +328,7 @@ public class DecompositionChecks {
         return rows;
     }
 
-    private static EpicQueueRow toQueueRow(Row row, java.time.Instant at) {
+    private static EpicQueueRow toQueueRow(Row row, Instant at) {
         return EpicQueueRow.builder()
                 .formatVersion(EpicQueueRow.FORMAT_VERSION)
                 .planId(row.planId())

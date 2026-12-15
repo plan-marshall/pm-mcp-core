@@ -33,6 +33,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,6 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.workflow.epic.RecutEvaluation.Applied;
-import de.planmarshall.workflow.epic.RecutEvaluation.Outcome;
 import de.planmarshall.workflow.epic.RecutEvaluation.Review;
 import de.planmarshall.workflow.epic.RecutEvaluation.RowWriteCrash;
 import de.planmarshall.workflow.testing.LockDoubles;
@@ -137,7 +138,7 @@ class RecutEvaluationTest {
         var header = EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION).epicId(epicId).title("Epic " + epicId).createdAt(AT)
                 .sources(List.of()).intent(intent()).workstreams(List.of(
-                        new Workstream("ws-one", "The first workstream", 1)))
+                new Workstream("ws-one", "The first workstream", 1)))
                 .parallelizationScope(4).autoStart(true).overlapMaxFiles(0).lifecycle(Lifecycle.ACTIVE)
                 .terminalReason(null).archivedAt(null).completionReview(null).build();
         new EpicHeaderStore(ledgerDirectory, epicLock, locks).create(header);
@@ -196,7 +197,7 @@ class RecutEvaluationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { true, false })
+    @ValueSource(booleans = {true, false})
     @DisplayName("a recut that only re-orders staged rows is applied without the review and reported once")
     void reorderApplied(boolean automatic) {
         if (!automatic) {
@@ -220,7 +221,7 @@ class RecutEvaluationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { true, false })
+    @ValueSource(booleans = {true, false})
     @DisplayName("a recut that only amends a surface or prerequisites is applied and reported once")
     void amendApplied(boolean automatic) {
         if (!automatic) {
@@ -246,7 +247,7 @@ class RecutEvaluationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { true, false })
+    @ValueSource(booleans = {true, false})
     @DisplayName("a recut that adds, drops or re-scopes waits for the review and reports none")
     void addDropRescopeWaitForReview(boolean automatic) {
         var header = new EpicHeaderStore(ledgerDirectory, epicLock, locks).read().orElseThrow();
@@ -329,7 +330,7 @@ class RecutEvaluationTest {
 
     @Test
     @DisplayName("decomposition pending holds for a draft awaiting review or a pending recut proposal only")
-    void decompositionPending() throws IOException {
+    void decompositionPending() throws Exception {
         var draft = proposal(List.of(), Map.of(), List.of());
         assertAll("the pending predicate",
                 () -> assertTrue(RecutEvaluation.decompositionPending(draft, false),

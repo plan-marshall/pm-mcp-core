@@ -80,7 +80,7 @@ class EpicIntentCodecTest {
                 () -> assertEquals(document(), new String(EpicIntentCodec.write(read), UTF_8),
                         "the codec writes the fixture back byte for byte"),
                 () -> assertEquals(List.of(new SourceClaim("The source claims land somewhere", "dropped",
-                        "Carried by a later epic")), read.sourceClaims(),
+                                "Carried by a later epic")), read.sourceClaims(),
                         "the fixture's source claim is read"));
     }
 
@@ -122,7 +122,7 @@ class EpicIntentCodecTest {
                 () -> assertTrue(refused(document().replace("The source claims land somewhere", "abcd"))
                         .getMessage().contains("source_claims"), "a claim below 5 characters is refused"),
                 () -> assertTrue(refused(document().replace("Carried by a later epic",
-                        "x".repeat(501))).getMessage().contains("source_claims"),
+                                "x".repeat(501))).getMessage().contains("source_claims"),
                         "a reason above 500 characters is refused"),
                 () -> assertTrue(refused(document().replace(
                         "[{\"claim\":\"The source claims land somewhere\",\"landed_in\":\"dropped\","

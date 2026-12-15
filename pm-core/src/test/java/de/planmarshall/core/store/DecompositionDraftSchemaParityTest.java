@@ -181,7 +181,7 @@ class DecompositionDraftSchemaParityTest {
 
         assertAll("the bounds",
                 () -> assertDoesNotThrow(() -> copyOf(valid)
-                        .instruction("x".repeat(SchemaParity.bound(instruction, "maxLength"))).build(),
+                                .instruction("x".repeat(SchemaParity.bound(instruction, "maxLength"))).build(),
                         "an instruction at the ceiling is accepted"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(valid).instruction("x".repeat(
@@ -198,12 +198,12 @@ class DecompositionDraftSchemaParityTest {
                         "a done_when above the ceiling is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(valid).workstreams(List.of(new Workstream(valid.workstreams().getFirst()
-                                .workstreamId(), "x".repeat(SchemaParity.bound(title, "maxLength") + 1),
+                                        .workstreamId(), "x".repeat(SchemaParity.bound(title, "maxLength") + 1),
                                 valid.workstreams().getFirst().order()))).build(),
                         "a workstream title above the ceiling is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copyOf(valid).workstreams(List.of(new Workstream(valid.workstreams().getFirst()
-                                .workstreamId(), valid.workstreams().getFirst().title(),
+                                        .workstreamId(), valid.workstreams().getFirst().title(),
                                 SchemaParity.bound(order, "maximum") + 1))).build(),
                         "a workstream order above the ceiling is refused"));
     }

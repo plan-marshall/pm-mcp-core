@@ -21,10 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,7 +50,6 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
-import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -86,7 +89,7 @@ class DecompositionChecksTest {
     }
 
     private static EpicIntent intent(String... landed) {
-        var claims = java.util.Arrays.stream(landed).map(in -> new SourceClaim("The source claim text", in,
+        var claims = Arrays.stream(landed).map(in -> new SourceClaim("The source claim text", in,
                 "dropped".equals(in) ? null : null)).toList();
         return new EpicIntent("The epic states where it ends clearly",
                 List.of("The first check passes", "The second check passes", "The third check passes"),
@@ -229,7 +232,7 @@ class DecompositionChecksTest {
                 List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
                 Map.of(planA, "### Claim Labels\n\n   \n"),
                 List.of(new Workstream("ws-one", "The first workstream", 1)));
-        var seven = "### Deliverables\n\n" + String.join("\n", java.util.stream.IntStream.rangeClosed(1, 7)
+        var seven = "### Deliverables\n\n" + String.join("\n", IntStream.rangeClosed(1, 7)
                 .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList())
                 + "\n\n" + PARSED;
         var tooLarge = draft(intent(planA, "No chat integration"),
@@ -238,16 +241,16 @@ class DecompositionChecksTest {
 
         assertAll("the section findings",
                 () -> assertEquals(planA, finding(DecompositionChecks.check(unreadable,
-                        context(unreadable, null)), DecompositionChecks.CLAIM_SECTION_UNREADABLE).planId(),
+                                context(unreadable, null)), DecompositionChecks.CLAIM_SECTION_UNREADABLE).planId(),
                         "the unreadable finding names the row"),
                 () -> assertEquals(planA, finding(DecompositionChecks.check(absent,
-                        context(absent, null)), DecompositionChecks.SECTION_ABSENT).planId(),
+                                context(absent, null)), DecompositionChecks.SECTION_ABSENT).planId(),
                         "the absent finding names the row"),
                 () -> assertEquals(planA, finding(DecompositionChecks.check(empty,
-                        context(empty, null)), DecompositionChecks.SECTION_EMPTY).planId(),
+                                context(empty, null)), DecompositionChecks.SECTION_EMPTY).planId(),
                         "the empty finding names the row"),
                 () -> assertEquals(planA, finding(DecompositionChecks.check(tooLarge,
-                        context(tooLarge, null)), DecompositionChecks.SECTION_TOO_LARGE).planId(),
+                                context(tooLarge, null)), DecompositionChecks.SECTION_TOO_LARGE).planId(),
                         "the too-large finding names the row"));
     }
 
@@ -264,9 +267,9 @@ class DecompositionChecksTest {
                 List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
                 Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
         var droppedWithReason = draft(new EpicIntent("The epic states where it ends clearly",
-                List.of("The first check passes", "The second check passes", "The third check passes"),
-                List.of("No chat integration"), List.of(),
-                List.of(new SourceClaim("The source claim text", "dropped", "Carried by another epic"))),
+                        List.of("The first check passes", "The second check passes", "The third check passes"),
+                        List.of("No chat integration"), List.of(),
+                        List.of(new SourceClaim("The source claim text", "dropped", "Carried by another epic"))),
                 List.of(row(planA, "ws-one", List.of(), planA, "The row check passes clearly", FILE_A)),
                 Map.of(planA, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)));
 
@@ -337,7 +340,7 @@ class DecompositionChecksTest {
                 () -> assertFalse(DecompositionChecks.check(unreadable, context(unreadable, null)).ready(),
                         "a draft with an unparsed section is not ready"),
                 () -> assertTrue(DecompositionChecks.check(noIntentInDraftWithHeader,
-                        context(noIntentInDraftWithHeader, committedIntent)).ready(),
+                                context(noIntentInDraftWithHeader, committedIntent)).ready(),
                         "the committed epic's intent makes the draft ready"));
         var refused = assertInstanceOf(Refused.class,
                 DecompositionSubmits.decompose(noIntent, null, AT), "the closing submit is refused");
