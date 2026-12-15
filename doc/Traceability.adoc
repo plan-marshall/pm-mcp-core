@@ -2265,7 +2265,9 @@ to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-rea
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
 (the detail of a refused path, blank paths included) and
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
-(the checked start point of a worktree addition).
+(the checked start point of a worktree addition) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR provider-git/024]
+(exposing `releaseBranchReservation` on the facade).
 
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
@@ -2300,7 +2302,7 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 
 Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, the merge commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, merge history simplification, the missing base, the ref spelling and the refusals),
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
 
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
@@ -2308,7 +2310,8 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-us
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR provider-git/014],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR provider-git/015],
-link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR provider-git/023]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the four reads beyond the project's own

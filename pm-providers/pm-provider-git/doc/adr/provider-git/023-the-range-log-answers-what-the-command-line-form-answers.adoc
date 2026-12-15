@@ -1,0 +1,69 @@
+= ADR provider-git 023: The Range Log Answers What the Command-Line Form Answers
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the merge-commit selection and first-parent diff rule of
+link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015].
+
+== Date
+
+2026-12-14
+
+== Context
+
+link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015] read every commit — merge commits included —
+against its first parent with no `RevWalk` tree filter, because the `mergeCommit` fixture expected a merge bringing a
+side branch's change under `.marshall/epics/` to be listed alongside that side commit.
+
+That rule breaks on the caller that `git.log-range` exists to serve: the stranded-change guard of the shared epic
+worktree (`PLAN-PV-09` and `doc/specification/filesystem-layout/01-repository-workspace.adoc`). When a local worktree
+merges an updated `origin/main` (or base) whose commits modified `.marshall/epics/`, the merge commit `M` has parents
+`(local tip, origin tip)`. Relative to its first parent `local tip`, `M` introduces the files `origin tip` changed, even
+though `M` is `TREESAME` to `origin tip` under `.marshall/epics/`. Reading only against `parent(0)` lists `M` as a local
+stranded change ahead of `origin tip` whenever `origin/main` moved `.marshall/epics/`, whereas
+`git log <head> ^<base> -- <prefixes>` answers an empty list.
+
+Re-checking the callers confirmed that no specification requires the first-parent-only merge rule; the `git.log-range`
+contract in `GitOperations.java`, `provider-git.adoc`, and ADR 015 were the only places that stated it.
+
+== Decision
+
+`git.log-range` answers what `git log <head> ^<base> -- <prefixes>` answers under git's default history simplification,
+filtered to substantive commits whose `changedPaths` are non-empty:
+
+1. `RevWalk` carries `AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF)` with
+   `setRewriteParents(false)`, pruning side branches and merges that are `TREESAME` to any parent under the prefixes
+   while keeping `CommitInfo.parents` equal to each commit's stored parent IDs.
+2. For each remaining commit, `changedPaths` computes the paths under the prefixes in which the commit differs from
+   *every* parent (and against the empty tree for a root commit), listing a commit when `changedPaths` is non-empty:
+   * A merge that is `TREESAME` to any parent has an empty intersection and is not listed.
+   * A clean merge that brings disjoint changes from two parents (for instance local changes on `local tip` and base
+     changes on `origin tip`) agrees with one parent on each path, so its own `changedPaths` is empty and only the
+     ahead commit that authored the local change is listed.
+   * A merge that differs from every parent on one or more paths (such as resolving a conflict under a prefix) is
+     listed with only the paths under the prefixes in which it differs from every parent, never paths merely carried
+     unchanged from one parent.
+
+== Alternatives Considered
+
+* *Keep first-parent diff without a `RevWalk` tree filter.* Refused: produces false positives in the stranded-change
+  guard whenever the base moves under `.marshall/epics/` and is merged into a head that touched nothing there.
+* *Apply `AndTreeFilter(PathFilterGroup, TreeFilter.ANY_DIFF)` alone without intersecting `changedPaths` across all
+  parents.* Refused: a clean merge uniting disjoint prefix changes from `local` and `base` is not `TREESAME` to either
+  parent, so `TreeRevFilter` emits the merge commit itself, and reading `changedPaths` against only `parent(0)` would
+  report the base parent's paths on the merge commit.
+
+== Consequences
+
+`git.log-range` matches `git log <head> ^<base> -- <prefixes>` for substantive commits (non-empty `changedPaths`) in both
+simple and complex merge histories, and clean merges of upstream epic changes no longer trigger false stranded-change
+blocks. `JGitOperationsRangeLogTest` now documents
+the hand-expected list for each merge case (`mergeCommit`, `mergeOfBaseIntoHeadWithOriginChangeIsNotListed`,
+`mergeOfCleanLocalAndOriginChangesListsOnlyLocalCommit`, `mergeWithResolvedConflictListsOnlyResolvedPath`,
+`mergeOfTheBaseSide`).
+
+== Source
+
+* `PLAN-PV-13` Deliverable 3
+* link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015]

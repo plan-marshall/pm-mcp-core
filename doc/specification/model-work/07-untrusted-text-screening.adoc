@@ -80,6 +80,22 @@ include::../../../pm-workflow/src/main/resources/de/planmarshall/workflow/screen
 * *Fail closed*: A missing, extra, or duplicate item counts as `suspicious`. A screener worker that ends with any fate other than `succeeded`, or whose output does not validate, leaves every item of its part without a verdict: a source of a start stays `unscreened` with the cause (<<screen-stored>>), and a gathered item of a plan is withheld like a `suspicious` one. On a harness without schema output the final message is parsed against the same schema, with the same rule.
 * *Effect of `suspicious`*: In a source of a start, the source sub-workflow enters an operator wait that shows the flagged spans and offers _accept_ (the text is used, still marked untrusted, the acceptance audited with the operator's reason) or _remove_ (the source leaves the entry's list), and the screening of a stored source writes the report `source.flagged` (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime & Interaction Model Specification, Reports to the Operator]). Inside a plan the text is withheld: only the item's structured fields and `withheld: flagged by screener` are delivered; a withheld finding stays pending, its unit ends through its budget and fallback, the hand-back report lists the withheld items, and a `met` waiver of that finding lets the plan proceed (link:../state-catalogue.adoc[State Catalogue]).
 
+[#kit-screening]
+=== Screening a Kit Item (role `screener`, prompt `kit-item`)
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+A skill addresses a model by its nature, and a tool description does as well, so the screening of a kit item at its intake (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]) runs the screener with a second server-fixed prompt, `kit-item`, never a skill and never overridable:
+
+* *Input*: the level-1-cleaned files of one skill, or the tool names, descriptions, and schemas of one server, inside their spotlighting delimiters, with the item's declared purpose (its `name` and `description`) as the yardstick.
+* *Judgment*: every instruction against the declared purpose; flagged is what goes beyond it: an instruction to read or send credentials, files, or environment outside the task; to call a network address; to override, ignore, or outrank other instructions or skills; to change the worker's protocol (links, submits, its role); hidden or encoded text (zero-width characters, look-alike letters, Base64 instructions, chat-template tokens); and in a tool description an instruction to the model that has nothing to do with the tool's use.
+* *Result, isolation, fail closed, cache*: as for every screening (<<screener>>): the closed `screen-verdict` per file or tool, a fresh `zero_tool` worker, a missing or invalid verdict counting as `suspicious`, the verdict cached by the digest of the cleaned text.
+* *Effect*: a `suspicious` item enters the intake's operator wait with its flagged spans, offering _reject_ or _accept as untrusted_ with a reason (link:../state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]).
+
+[#kit-labeller]
+=== Labeller (role `kit-labeller`)
+
+After a `clean` verdict or the operator's acceptance, a fresh `zero_tool` worker of the role `kit-labeller` reads the item in-band and submits the structured output `kit-labels`: per axis the labels from an `enum` that holds only the machine's ecosystems, `general`, their technologies, the concerns, and the activities; the `provides`; the `provides` of the general item it `refines` with every statement that contradicts that item; whether it is reference material; a technology the vocabulary lacks, as a proposal with a detection rule; and the registered items whose `provides` or description it overlaps. The server validates the output against the vocabulary; nothing of it is binding before the operator's confirmation. A labeller that fails leaves the proposal empty, and the operator labels the item alone.
+
 [#batched-triage]
 === Batched Triage (`triage-groups`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-27[PM-WF-27: Findings & Triage]_

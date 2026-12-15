@@ -70,4 +70,9 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 |`CLI`
 |13
 |link:specification/credentials-and-enrolment.adoc[Credentials & Enrolment Specification]
+
+|link:implementation-watch/kits.adoc[Kits]
+|`TOOL`
+|1
+|link:specification/kits.adoc[Kits Specification]
 |===

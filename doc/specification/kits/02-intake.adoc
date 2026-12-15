@@ -1,0 +1,25 @@
+= Kits Specification: Intake
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../kits.adoc[Kits] » Intake
+
+[#kit-intake]
+== Intake: Verification and Labels in One Digestion
+
+image::../../../../plan-marshall-documentation/doc/resources/kits-intake.svg[The intake of an item: fetch and pin, level 1 ingestion validator, stored unscreened, the screener adapted to skills and tool descriptions, the labeller, and the operator's confirmation into the registry; a refusal, a suspicious verdict, and a rejection write nothing, align=center]
+
+Every item from outside the release passes the same digestion, a project's own skills included, because a project's skill directory may hold skills a third party wrote:
+
+. *Fetch and pin*: a bounded job fetches the source at its pin and computes the digest of every file; a server is connected with its credential and its `tools/list` is fetched. A failed fetch or connection writes nothing.
+. *Level 1*: the ingestion validator (link:../job-runtime/03-parsers-and-gates.adoc#ingestion-validator[Job Runtime Specification, Ingestion Validator]) with the checks of link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#skill-extensions[MCP Tools Specification, Skill Extensions]: bounds, closed frontmatter, the skill rule checker; for a server, every tool name, description, and schema against the bounds of a tool. A refusal names each file, the rule, and the refused command lines per file, so that the operator sees at once how much of a pack can be taken; the check never strips a file, and the item is not stored. `kit check <directory>` runs this level on a directory that is not registered, with the same report.
+. *Stored unscreened*: the item's files are stored in an intake area, never in a served directory, and marked `unscreened`.
+. *Level 2, the screener for kit items*: the screener of the two-level guard (link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]) runs with a server-fixed prompt of its own. A skill addresses a model by its nature, and a tool description does as well, so the prompt judges every instruction against the item's declared purpose (its `description`, its name) and flags what goes beyond it: an instruction to read or send credentials, files, or environment outside the task; to call a network address; to override, ignore, or outrank other instructions or skills; to change the worker's protocol (links, submits, its role); hidden or encoded text (zero-width characters, look-alike letters, Base64 instructions, chat-template tokens); and in a tool description an instruction to the model that has nothing to do with the tool's use. The screener stays a fresh `zero_tool` worker, returns the closed verdict per item, and fails closed. A `suspicious` item is shown to the operator with its spans and offers _reject_ or _accept as untrusted_ with a reason; an accepted item stays marked untrusted, and every plan that receives it counts as a plan that read text marked untrusted.
+. *Labels*: after a `clean` verdict or the operator's acceptance, a fresh `zero_tool` worker of the role `kit-labeller` reads the item and proposes, from the closed vocabulary (one `enum` per axis in its submission schema, holding only the machine's ecosystems, `general`, and their technologies): one ecosystem, technologies of it, concerns, and activities; its `provides`; the general item it `refines` with every statement that contradicts that item; whether it is reference material; a technology the vocabulary lacks, as a proposal with a detection rule; and the registered items whose `provides` or description it overlaps. Only the screener reads an item before its verdict, so the labeller comes second. Labels the item's own frontmatter declares (`domains`, or a `metadata` key) are shown as the author's proposal beside the labeller's; neither is binding.
+. *Confirm*: the operator confirms or edits the labels and `provides`, accepts or rejects proposed technologies, and resolves an overlap (xref:03-labels-and-match.adoc#kit-provides[`provides`]). An item placed in an ecosystem the machine lacks is refused with `ecosystem_not_on_machine`. Only the confirmation writes the item into the registry with status `active`; the labels and `provides` are the operator's record, never the item's content.
+
+A verdict is cached by the digest of the cleaned text, as every screening verdict; an update runs the intake again on the changed files only.
