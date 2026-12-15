@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/decomposition-draft.json",
   "title": "EpicDecompositionDraft",
   "type": "object",
-  "required": ["format_version", "run", "instruction", "intent", "rows", "sections", "workstreams", "dropped", "updated_at"],
+  "required": ["format_version", "run", "instruction", "intent", "rows", "sections", "workstreams", "dropped", "operator_dropped", "updated_at"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -34,6 +34,7 @@
     "sections": { "type": "object", "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$" }, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 65536 }, "description": "Staged plan sections of spec.md by anchor, as the spec_section submits or the operator's edits wrote them." },
     "workstreams": { "type": "array", "items": { "type": "object", "required": ["workstream_id", "title", "order"], "additionalProperties": false, "properties": { "workstream_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$" }, "title": { "type": "string", "minLength": 3, "maxLength": 200 }, "order": { "type": "integer", "minimum": 1, "maximum": 999 } } } },
     "dropped": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }, "description": "A later run: committed staged rows the draft drops." },
+    "operator_dropped": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }, "description": "The plan ids the operator dropped in the review; drafting again keeps them dropped unless the instruction names them." },
     "updated_at": { "type": "string", "format": "date-time" }
   }
 }

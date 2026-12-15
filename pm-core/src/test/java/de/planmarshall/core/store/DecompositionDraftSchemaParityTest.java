@@ -64,7 +64,7 @@ class DecompositionDraftSchemaParityTest {
     }
 
     private static Pattern itemPattern(String member, String itemMember) {
-        return Pattern.compile(String.valueOf(itemSchema(member).get(itemMember)));
+        return Pattern.compile(String.valueOf(SchemaParity.member(itemSchema(member), itemMember).get("pattern")));
     }
 
     private static DecompositionDraft draft() {
