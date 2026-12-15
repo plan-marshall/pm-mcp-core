@@ -46,11 +46,14 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `CredentialsProvider` for every call the library takes one for, and every outcome the library does not name onto its
   nearest constant with a detail that opens with the lost class — `unknown revision` and a missing path on `NOT_FOUND`,
   the ambiguous name on `AMBIGUOUS`, the pin that reached another commit on `IDENTITY_MISMATCH`, a refused capability on
-  `REFUSED_BY_POLICY` with `capability refused:` across every operation (`status`, `commit`, `worktreeAdd`, `worktreeList`,
+  `REFUSED_BY_POLICY` with `capability refused:` across every operation that can reach `RefusingFS` (`worktreeSha`,
+  `status`, `commit`, `captureSnapshot`) and the delegated library operations (`worktreeAdd`, `worktreeList`,
   `worktreeRemove`, `releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`,
-  `readFile`, `captureSnapshot` — both when
+  `readFile` — both when
   `CapabilityRefusedException` is caught locally and when a library call returns one of `RefusingFS`'s two closed
-  reason tokens, `repository_hook` or `process_execution`), two
+  reason tokens, `repository_hook` or `process_execution`; pure object- and ref-store reads `mergeBase`, `readTreeAt`,
+  `blame`, `mergePreview`, `diff`, `logRange` and `captureRefWrite` start no process and cannot raise a capability
+  refusal), two
   unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a
   binary file, a refused line range, an unborn head and an unavailable digest on `FAILED` with `binary file:`, `range
   refused:`, `unborn head:` and `unavailable:` respectively. A `REFUSED_BY_POLICY` of `fetch`, `push` and `fetchCommit`

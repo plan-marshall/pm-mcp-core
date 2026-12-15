@@ -187,4 +187,31 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
                 () -> assertEquals("capability refused: process_execution", result.detail(),
                         "captureSnapshot carries the capability prefix"));
     }
+
+    @Test
+    @DisplayName("refuses a worktreeSha status check that triggers a clean filter under the capability class")
+    void worktreeShaCapabilityRefused() throws Exception {
+        var filter = names.next();
+        var tracked = names.next() + ".txt";
+        var initial = text();
+        var modified = initial.substring(0, initial.length() - 1) + (initial.endsWith("x") ? "y" : "x");
+        write(".gitattributes", "*.txt filter=" + filter + "\n");
+        write(tracked, initial);
+        commit(text());
+        // equal byte length forces JGit status to hash via the clean filter instead of short-circuiting on size
+        write(tracked, modified);
+        try (Git jgit = Git.open(repo.toFile())) {
+            StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("filter", filter, "clean", "cat");
+            config.save();
+        }
+
+        var result = git.worktreeSha(repo);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, result.outcome(),
+                        "a clean filter on worktreeSha is refused"),
+                () -> assertEquals("capability refused: process_execution", result.detail(),
+                        "worktreeSha carries the capability prefix"));
+    }
 }

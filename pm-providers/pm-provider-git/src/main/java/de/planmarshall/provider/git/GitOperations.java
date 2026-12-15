@@ -43,7 +43,8 @@ public interface GitOperations {
      * Working-Tree Hash, version {@value WorktreeSha#CURRENT_VERSION}).
      *
      * @param root the worktree root
-     * @return {@code OK} with the digest, or {@code FAILED} naming the failing step (the digest is fail-closed)
+     * @return {@code OK} with the digest, {@code REFUSED_BY_POLICY} when a capability is refused, or {@code FAILED}
+     *         naming the failing step (the digest is fail-closed)
      */
     GitResult<WorktreeSha> worktreeSha(Path root);
 

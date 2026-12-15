@@ -48,9 +48,11 @@ into five groups:
 is reported under its nearest constant with a detail that opens with the lost class, mapped in one place,
 link:{src}/GitCoreMapping.java[`GitCoreMapping`]: `NOT_FOUND` for an unknown revision and a missing path, `AMBIGUOUS`,
 `IDENTITY_MISMATCH`, `REFUSED_BY_POLICY` for a refused capability (`capability refused:`, from `RefusingFS`'s
-closed reason tokens, on every operation — `status`, `commit`, `worktreeAdd`, `worktreeList`, `worktreeRemove`,
-`releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`, `readFile`,
-`captureSnapshot`) — while a `REFUSED_BY_POLICY` of
+closed reason tokens, on the local worktree operations that can reach `RefusingFS` — `worktreeSha`, `status`, `commit`,
+`captureSnapshot` — and the library-delegated operations routed through `withoutValue` — `worktreeAdd`, `worktreeList`,
+`worktreeRemove`, `releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`, `initCache`,
+`readFile`; pure object- and ref-store reads `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`, `logRange` and
+`captureRefWrite` start no process and cannot raise a capability refusal) — while a `REFUSED_BY_POLICY` of
 `fetch`, `push` and `fetchCommit` (a remote outside the policy, a non-URL remote, the push-destination limit, a
 redirect) names no class, so read the detail — `CONFLICT` for two histories
 without a common ancestor, and `FAILED` for a binary file (`binary file:`), a refused line range (`range refused:`), an
@@ -456,7 +458,7 @@ the index, `HEAD` and the ref list byte-equal, a clean tree, the capture ref wri
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
 outcomes, the remote policy and the credential's equality.
 link:{test}/JGitOperationsCapabilityTest.java[`JGitOperationsCapabilityTest`]:: the library's `RefusingFS` proving that a
-hook or a filter driver is `REFUSED_BY_POLICY`, paired with
+hook or a filter driver is `REFUSED_BY_POLICY` (including `worktreeSha`), paired with
 link:{test}/JGitOperationsMockCapabilityTest.java[`JGitOperationsMockCapabilityTest`] for delegated facade capability
 prefixing.
 link:{test}/WorktreeShaDigestTest.java[`WorktreeShaDigestTest`]:: the framing of the digest input — file, link and deleted

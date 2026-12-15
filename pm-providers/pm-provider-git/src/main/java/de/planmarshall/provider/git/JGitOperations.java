@@ -59,10 +59,16 @@ import org.jspecify.annotations.Nullable;
  * no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
- * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: every operation prefixes a
- * capability refusal with {@code capability refused:} (whether caught locally as {@link CapabilityRefusedException} or
- * returned by the library under {@code RefusingFS}'s closed reason tokens), while a {@code REFUSED_BY_POLICY} of
- * {@code fetch}, {@code push} and {@code fetchCommit} names no remote-refused class; read the detail.
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: the local operations that can
+ * reach {@link RefusingFS} ({@code worktreeSha}, {@code status}, {@code commit}, {@code captureSnapshot}) and the
+ * delegated library operations ({@code init}, {@code open}, {@code log}, {@code worktreeAdd}, {@code worktreeList},
+ * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
+ * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught
+ * locally as {@link CapabilityRefusedException} or returned by the library under {@code RefusingFS}'s closed reason
+ * tokens), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
+ * {@code mergePreview}, {@code diff}, {@code logRange}, {@code captureRefWrite}) start no process and cannot raise a
+ * capability refusal; a {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit} names no
+ * remote-refused class, so read the detail.
  *
  * @since 0.1
  */
@@ -131,6 +137,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
         } catch (NoWorkTreeException _) {
             return GitCoreMapping.unavailable(step + ": no worktree");
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitCoreMapping.unavailable(step + ": " + e.getClass().getName());
         }
