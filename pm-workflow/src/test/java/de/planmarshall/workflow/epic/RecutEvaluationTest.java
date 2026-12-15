@@ -177,7 +177,7 @@ class RecutEvaluationTest {
     }
 
     private ReportSink reportOnce() {
-        var reports = createMock(ReportSink.class);
+        ReportSink reports = createMock(ReportSink.class);
         expect(reports.report(eq(ReportKind.EPIC_RECUT_APPLIED), eq(ReportFrom.epic(projectId, epicId)),
                 anyObject(Map.class), anyObject(Map.class), anyObject())).andReturn(null);
         expectLastCall().once();
@@ -186,7 +186,7 @@ class RecutEvaluationTest {
     }
 
     private ReportSink reportNone() {
-        var reports = createMock(ReportSink.class);
+        ReportSink reports = createMock(ReportSink.class);
         replay(reports);
         return reports;
     }

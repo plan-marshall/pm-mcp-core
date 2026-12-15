@@ -25,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.EpicHeader;
-import de.planmarshall.core.store.EpicHeader.Workstream;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicSpec;
@@ -160,6 +159,22 @@ public class DecompositionChecks {
         checkSurfaces(draft, context, findings);
         checkSourceClaims(draft, context.header(), findings);
         return new Checks(findings, ready(draft, context.header()));
+    }
+
+    /**
+     * Runs the two checks a re-cut is applied on: the prerequisite cycle and the surface disjointness.
+     *
+     * @param draft   the merged proposal
+     * @param context the committed rows, header and workspace
+     * @return the failing checks, empty when the proposal may be applied
+     */
+    public static List<Finding> recutFindings(DecompositionDraft draft, Context context) {
+        Objects.requireNonNull(draft, "draft");
+        Objects.requireNonNull(context, "context");
+        var findings = new ArrayList<Finding>();
+        checkPrerequisites(draft, context, findings);
+        checkSurfaces(draft, context, findings);
+        return List.copyOf(findings);
     }
 
     /**

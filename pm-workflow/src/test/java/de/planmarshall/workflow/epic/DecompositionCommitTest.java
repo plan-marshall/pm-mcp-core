@@ -331,10 +331,10 @@ class DecompositionCommitTest {
             for (var directory : List.of(cleanLedger, crashLedger, cleanMachine, crashMachine)) {
                 Files.createDirectories(directory);
             }
-            var cleanLocks = createMock(LockManager.class);
+            LockManager cleanLocks = createMock(LockManager.class);
             expect(cleanLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
             replay(cleanLocks);
-            var crashLocks = createMock(LockManager.class);
+            LockManager crashLocks = createMock(LockManager.class);
             expect(crashLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
             replay(crashLocks);
             var baseHeader = header(Lifecycle.DECOMPOSING, null);

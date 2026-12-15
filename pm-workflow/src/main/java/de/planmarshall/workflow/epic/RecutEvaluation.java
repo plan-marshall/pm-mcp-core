@@ -1,0 +1,412 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.store.DecompositionDraft;
+import de.planmarshall.core.store.DecompositionDraft.Row;
+import de.planmarshall.core.store.DecompositionDraft.Run;
+import de.planmarshall.core.store.DecompositionDraftStore;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The return evaluation of {@code epic.recut} (Model Work § The Decomposition Is Reviewed, *Applied without the review*;
+ * State Catalogue § Epic Workflow).
+ * <p>
+ * A proposal that only re-orders staged rows or amends a staged row's declared surface or prerequisites is applied once
+ * the staging check and the dependency cycle check pass (outcome {@link Applied}), the re-order rewriting each moved
+ * row's {@code position} row by row through {@link EpicQueueStore#replace} so a crash resumes row by row; the report
+ * {@code epic.recut_applied} is handed to {@link ReportSink} once after the writes, outside the transaction. A proposal
+ * that adds, drops or re-scopes a plan (a changed section) is routed to the review (outcome {@link Review}) with no
+ * write and no report, whatever the epic's automatic mode.
+ * <p>
+ * {@link #decompositionPending(DecompositionDraft, boolean)} answers the predicate of the outcome
+ * {@code decomposition_pending} of {@code epic.next-work}: a draft waits for its review, or a recut proposal is
+ * pending.
+ *
+ * @since 0.1
+ */
+public final class RecutEvaluation {
+
+    /** A test hook called after each re-order row write, to inject a crash mid-write. */
+    @FunctionalInterface
+    public interface RowWriteHook {
+
+        /**
+         * @param index  the zero-based order of the write in this evaluation
+         * @param planId the row just moved
+         */
+        void afterRow(int index, String planId);
+    }
+
+    /** The crash a {@link RowWriteHook} throws to interrupt the re-order between two rows. */
+    public static final class RowWriteCrash extends RuntimeException {
+
+        private final int index;
+        private final String planId;
+
+        /**
+         * @param index  the zero-based order of the write
+         * @param planId the row that was just moved
+         */
+        public RowWriteCrash(int index, String planId) {
+            super("crash after row " + index + ": " + planId);
+            this.index = index;
+            this.planId = Objects.requireNonNull(planId, "planId");
+        }
+
+        /** @return the zero-based order of the write */
+        public int index() {
+            return index;
+        }
+
+        /** @return the row that was just moved */
+        public String planId() {
+            return planId;
+        }
+    }
+
+    /**
+     * The outcome of the return evaluation.
+     *
+     * @since 0.1
+     */
+    public sealed interface Outcome permits Applied, Review, Refused {
+    }
+
+    /**
+     * The proposal was applied without the review and reported once.
+     *
+     * @param amendedRows   the rows whose surface or prerequisites were amended
+     * @param reorderedRows the rows whose position was rewritten
+     * @since 0.1
+     */
+    public record Applied(int amendedRows, int reorderedRows) implements Outcome {
+    }
+
+    /**
+     * The proposal waits for the operator's review.
+     *
+     * @param reason why it was routed to the review
+     * @since 0.1
+     */
+    public record Review(String reason) implements Outcome {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public Review {
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * The proposal failed the staging or the cycle check and was not applied.
+     *
+     * @param findings the failing checks
+     * @since 0.1
+     */
+    public record Refused(List<DecompositionChecks.Finding> findings) implements Outcome {
+
+        /** Copies the findings. */
+        public Refused {
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
+    }
+
+    private final Path specFile;
+    private final EpicQueueStore queue;
+    private final EpicHeaderStore headers;
+    private final DecompositionDraftStore drafts;
+    private final ReportSink reports;
+    private final String projectId;
+    private final String epicId;
+    private final Clock clock;
+    private final @Nullable RowWriteHook hook;
+
+    /**
+     * @param ledgerDirectory      the epic's ledger directory
+     * @param machineEpicDirectory the epic's machine directory
+     * @param epicLock             the epic's lock key
+     * @param lockManager          the lock manager of the runtime
+     * @param reports              where the {@code epic.recut_applied} report is handed over
+     * @param projectId            the project of the epic
+     * @param clock                the clock of the row writes
+     */
+    public RecutEvaluation(Path ledgerDirectory, Path machineEpicDirectory, LockKey epicLock,
+            LockManager lockManager, ReportSink reports, String projectId, Clock clock) {
+        this(ledgerDirectory, machineEpicDirectory, epicLock, lockManager, reports, projectId, clock, null);
+    }
+
+    /**
+     * @param ledgerDirectory      the epic's ledger directory
+     * @param machineEpicDirectory the epic's machine directory
+     * @param epicLock             the epic's lock key
+     * @param lockManager          the lock manager of the runtime
+     * @param reports              where the report is handed over
+     * @param projectId            the project of the epic
+     * @param clock                the clock of the row writes
+     * @param hook                 a hook called after each re-order row write, or {@code null}
+     */
+    public RecutEvaluation(Path ledgerDirectory, Path machineEpicDirectory, LockKey epicLock,
+            LockManager lockManager, ReportSink reports, String projectId, Clock clock,
+            @Nullable RowWriteHook hook) {
+        Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
+        Objects.requireNonNull(machineEpicDirectory, "machineEpicDirectory");
+        Objects.requireNonNull(epicLock, "epicLock");
+        Objects.requireNonNull(lockManager, "lockManager");
+        this.queue = new EpicQueueStore(ledgerDirectory, epicLock, lockManager);
+        this.headers = new EpicHeaderStore(ledgerDirectory, epicLock, lockManager);
+        this.drafts = new DecompositionDraftStore(machineEpicDirectory, epicLock, lockManager);
+        this.specFile = ledgerDirectory.resolve("spec.md");
+        this.reports = Objects.requireNonNull(reports, "reports");
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
+        this.epicId = Objects.requireNonNull(epicLock.id(), "epicId");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.hook = hook;
+    }
+
+    /**
+     * Evaluates a re-cut proposal.
+     *
+     * @param proposal the proposal, of run {@code recut}
+     * @param view     the workspace the amended surfaces resolve against
+     * @return the outcome
+     */
+    public Outcome evaluate(DecompositionDraft proposal, WorkspaceView view) {
+        Objects.requireNonNull(proposal, "proposal");
+        Objects.requireNonNull(view, "view");
+        if (proposal.run() != Run.RECUT) {
+            return new Review("not_a_recut");
+        }
+        if (!proposal.dropped().isEmpty()) {
+            return new Review("drop");
+        }
+        if (proposal.rows().isEmpty()) {
+            return new Review("empty");
+        }
+        var committedRows = queue.list().rows();
+        var byId = new HashMap<String, EpicQueueRow>();
+        for (var row : committedRows) {
+            byId.put(row.planId(), row);
+        }
+        var currentSections = EpicSpec.read(specFile);
+        for (var row : proposal.rows()) {
+            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+                return new Review("add");
+            }
+            var committed = byId.get(row.planId());
+            if (committed == null) {
+                return new Review("add");
+            }
+            if (committed.status() != EpicQueueRow.Status.STAGED) {
+                return new Review("non_staged");
+            }
+            if (!row.specSection().equals(committed.specSection())) {
+                return new Review("rescope");
+            }
+            var proposedSection = proposal.sections().get(row.specSection());
+            if (proposedSection != null && !proposedSection.equals(currentSections.get(row.specSection()))) {
+                return new Review("rescope");
+            }
+            if (!Objects.equals(row.workstreamId(), committed.workstreamId())
+                    || !row.doneWhen().equals(committed.doneWhen())) {
+                return new Review("amendment_not_allowed");
+            }
+        }
+        var header = headers.read().orElse(null);
+        var merged = merged(proposal, committedRows, byId, currentSections, header);
+        var findings = DecompositionChecks.recutFindings(merged,
+                new DecompositionChecks.Context(epicId, header, committedRows, view));
+        if (!findings.isEmpty()) {
+            return new Refused(findings);
+        }
+        var now = clock.instant();
+        var amended = amend(proposal, byId, now);
+        var reordered = reorder(proposal, committedRows, now);
+        reports.report(ReportKind.EPIC_RECUT_APPLIED, ReportFrom.epic(projectId, epicId),
+                Map.of("epic_id", epicId), Map.of("epic_id", epicId),
+                ReportKind.EPIC_RECUT_APPLIED.detailPath("/api/v1/epics/" + epicId));
+        return new Applied(amended, reordered);
+    }
+
+    private DecompositionDraft merged(DecompositionDraft proposal, List<EpicQueueRow> committedRows,
+            Map<String, EpicQueueRow> byId, Map<String, String> currentSections, @Nullable EpicHeader header) {
+        var ordered = new ArrayList<Row>();
+        var seen = new HashSet<String>();
+        for (var proposalRow : proposal.rows()) {
+            var committed = byId.get(proposalRow.planId());
+            if (committed != null && committed.status() == EpicQueueRow.Status.STAGED) {
+                ordered.add(proposalRow);
+                seen.add(proposalRow.planId());
+            }
+        }
+        for (var committed : stagedByPosition(committedRows)) {
+            if (seen.add(committed.planId())) {
+                ordered.add(rowOf(committed));
+            }
+        }
+        var sections = new LinkedHashMap<>(currentSections);
+        sections.putAll(proposal.sections());
+        var workstreams = header == null ? List.<EpicHeader.Workstream>of() : header.workstreams();
+        var allWorkstreams = new ArrayList<>(workstreams);
+        for (var workstream : proposal.workstreams()) {
+            if (allWorkstreams.stream().noneMatch(existing ->
+                    existing.workstreamId().equals(workstream.workstreamId()))) {
+                allWorkstreams.add(workstream);
+            }
+        }
+        return DecompositionDraft.builder()
+                .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .run(Run.RECUT)
+                .instruction(proposal.instruction())
+                .intent(null)
+                .rows(ordered)
+                .sections(sections)
+                .workstreams(allWorkstreams)
+                .dropped(List.of())
+                .operatorDropped(List.of())
+                .updatedAt(proposal.updatedAt())
+                .build();
+    }
+
+    private int amend(DecompositionDraft proposal, Map<String, EpicQueueRow> byId, Instant now) {
+        var amended = 0;
+        for (var row : proposal.rows()) {
+            var committed = byId.get(row.planId());
+            if (committed.declaredSurface().equals(row.declaredSurface())
+                    && committed.prerequisites().equals(row.prerequisites())) {
+                continue;
+            }
+            var updated = new EpicQueueRow(committed.formatVersion(), committed.planId(), committed.ordinal(),
+                    committed.position(), committed.workstreamId(), committed.status(), committed.held(),
+                    row.prerequisites(), row.declaredSurface(), committed.specSection(), committed.doneWhen(),
+                    committed.intake(), committed.followUp(), committed.disposition(), committed.stagedAt(),
+                    committed.startedAt(), now);
+            queue.replace(updated);
+            amended++;
+        }
+        return amended;
+    }
+
+    private int reorder(DecompositionDraft proposal, List<EpicQueueRow> committedRows, Instant now) {
+        var staged = stagedByPosition(committedRows);
+        if (staged.isEmpty()) {
+            return 0;
+        }
+        var proposedOrder = new ArrayList<String>();
+        for (var row : proposal.rows()) {
+            if (staged.stream().anyMatch(committed -> committed.planId().equals(row.planId()))
+                    && !proposedOrder.contains(row.planId())) {
+                proposedOrder.add(row.planId());
+            }
+        }
+        for (var row : staged) {
+            if (!proposedOrder.contains(row.planId())) {
+                proposedOrder.add(row.planId());
+            }
+        }
+        var currentOrder = staged.stream().map(EpicQueueRow::planId).toList();
+        if (currentOrder.equals(proposedOrder)) {
+            return 0;
+        }
+        var occupied = new HashSet<Integer>();
+        for (var row : queue.list().rows()) {
+            if (row.status() != EpicQueueRow.Status.STAGED) {
+                occupied.add(row.position());
+            }
+        }
+        var targets = new ArrayList<Integer>();
+        for (var candidate = 0; targets.size() < staged.size(); candidate++) {
+            if (!occupied.contains(candidate)) {
+                targets.add(candidate);
+            }
+        }
+        var reordered = 0;
+        var writeIndex = 0;
+        for (var index = 0; index < proposedOrder.size(); index++) {
+            var planId = proposedOrder.get(index);
+            var current = queue.read(planId).orElseThrow();
+            var target = targets.get(index);
+            if (current.position() == target) {
+                continue;
+            }
+            queue.replace(current.withPosition(target, now));
+            if (hook != null) {
+                hook.afterRow(writeIndex, planId);
+            }
+            writeIndex++;
+            reordered++;
+        }
+        return reordered;
+    }
+
+    private static List<EpicQueueRow> stagedByPosition(List<EpicQueueRow> rows) {
+        return rows.stream()
+                .filter(row -> row.status() == EpicQueueRow.Status.STAGED)
+                .sorted(Comparator.comparingInt(EpicQueueRow::position).thenComparing(EpicQueueRow::planId))
+                .toList();
+    }
+
+    private static Row rowOf(EpicQueueRow committed) {
+        return Row.builder().planId(committed.planId()).replaces(committed.planId())
+                .workstreamId(committed.workstreamId()).prerequisites(committed.prerequisites())
+                .declaredSurface(committed.declaredSurface()).specSection(committed.specSection())
+                .doneWhen(committed.doneWhen()).editedByOperator(false).build();
+    }
+
+    /**
+     * @param openDraft           the open decomposition draft, or {@code null}
+     * @param recutProposalPending whether a recut proposal is pending
+     * @return whether the outcome {@code decomposition_pending} holds
+     */
+    public static boolean decompositionPending(@Nullable DecompositionDraft openDraft, boolean recutProposalPending) {
+        return openDraft != null || recutProposalPending;
+    }
+
+    /**
+     * @param drafts               the draft store
+     * @param recutProposalPending the owner's predicate of a pending recut proposal
+     * @return the predicate of the {@code decomposition_pending} outcome of {@code epic.next-work}
+     */
+    public static BooleanSupplier decompositionPendingPredicate(DecompositionDraftStore drafts,
+            BooleanSupplier recutProposalPending) {
+        Objects.requireNonNull(drafts, "drafts");
+        Objects.requireNonNull(recutProposalPending, "recutProposalPending");
+        return () -> {
+            try {
+                return decompositionPending(drafts.read().orElse(null), recutProposalPending.getAsBoolean());
+            } catch (StoreRefusal _) {
+                return true;
+            }
+        };
+    }
+}

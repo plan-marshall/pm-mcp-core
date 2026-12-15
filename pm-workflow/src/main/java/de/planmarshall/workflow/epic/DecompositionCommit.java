@@ -1,0 +1,314 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.DecompositionDraft;
+import de.planmarshall.core.store.DecompositionDraft.Row;
+import de.planmarshall.core.store.DecompositionDraftStore;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The agreement of a decomposition draft: writes the agreed intent and workstreams into the header in one
+ * {@link EpicHeaderStore#update} write, then the new and amended rows through {@link EpicQueueStore}, the dropped
+ * staged rows as retired, the staged sections into {@code spec.md}, and deletes the draft last (Model Work § The
+ * Decomposition Is Reviewed; R14).
+ * <p>
+ * The order is crash-resumable: every step is idempotent, a row already equal to the draft's is read as written, and
+ * the draft is the record deleted last, so a process stopped between two writes resumes the same commit to the same
+ * ledger. A later run changes staged rows only: a row whose committed state is not {@code staged} is left untouched and
+ * a draft that would change it is refused. The same intent and decomposition are written in the one header write; a run
+ * with no intent keeps the committed intent, so a plan revision never changes it.
+ * <p>
+ * A later run over an ended epic is refused by {@link EpicActGuard} before anything is drafted
+ * ({@link #decomposeAgainRefusal}).
+ *
+ * @since 0.1
+ */
+public final class DecompositionCommit {
+
+    /** The writes of the commit, in their crash-resumable order. */
+    public enum Step {
+        /** The header document, with the intent, workstreams and lifecycle. */
+        HEADER,
+        /** The new and amended queue rows. */
+        QUEUE_ROWS,
+        /** The dropped staged rows retired. */
+        DROPPED_ROWS,
+        /** The staged sections into {@code spec.md}. */
+        SECTIONS,
+        /** The draft deletion last. */
+        DRAFT_DELETE
+    }
+
+    /** A test hook called after each step, to inject a crash between two writes. */
+    @FunctionalInterface
+    public interface CrashHook {
+
+        /**
+         * @param step the step that just finished
+         */
+        void after(Step step);
+    }
+
+    /** The crash a {@link CrashHook} throws to stop the commit between two writes. */
+    public static final class CommitCrash extends RuntimeException {
+
+        private final Step step;
+
+        /**
+         * @param step the step after which the crash was injected
+         */
+        public CommitCrash(Step step) {
+            super("crash after " + step);
+            this.step = Objects.requireNonNull(step, "step");
+        }
+
+        /** @return the step after which the crash was injected */
+        public Step step() {
+            return step;
+        }
+    }
+
+    private final EpicHeaderStore headers;
+    private final EpicQueueStore queue;
+    private final DecompositionDraftStore drafts;
+    private final java.nio.file.Path specFile;
+    private final Clock clock;
+    private final @Nullable CrashHook hook;
+
+    /**
+     * @param ledgerDirectory       the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
+     * @param machineEpicDirectory  the epic's machine directory, {@code epics/<epic_id>/} of the project store
+     * @param epicLock              the epic's lock key
+     * @param lockManager           the lock manager of the runtime
+     * @param clock                 the clock of the commit's instants
+     */
+    public DecompositionCommit(java.nio.file.Path ledgerDirectory, java.nio.file.Path machineEpicDirectory,
+            LockKey epicLock, LockManager lockManager, Clock clock) {
+        this(ledgerDirectory, machineEpicDirectory, epicLock, lockManager, clock, null);
+    }
+
+    /**
+     * @param ledgerDirectory      the epic's ledger directory
+     * @param machineEpicDirectory the epic's machine directory
+     * @param epicLock             the epic's lock key
+     * @param lockManager          the lock manager of the runtime
+     * @param clock                the clock of the commit's instants
+     * @param hook                 a hook called after each step, or {@code null}
+     */
+    public DecompositionCommit(java.nio.file.Path ledgerDirectory, java.nio.file.Path machineEpicDirectory,
+            LockKey epicLock, LockManager lockManager, Clock clock, @Nullable CrashHook hook) {
+        Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
+        Objects.requireNonNull(machineEpicDirectory, "machineEpicDirectory");
+        Objects.requireNonNull(epicLock, "epicLock");
+        Objects.requireNonNull(lockManager, "lockManager");
+        this.headers = new EpicHeaderStore(ledgerDirectory, epicLock, lockManager);
+        this.queue = new EpicQueueStore(ledgerDirectory, epicLock, lockManager);
+        this.drafts = new DecompositionDraftStore(machineEpicDirectory, epicLock, lockManager);
+        this.specFile = ledgerDirectory.resolve("spec.md");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.hook = hook;
+    }
+
+    /**
+     * @param header               the epic's header
+     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @return the refusal code when the epic is ended, empty while it offers decompose again
+     */
+    public static Optional<String> decomposeAgainRefusal(EpicHeader header, @Nullable String machineTerminalReason) {
+        Objects.requireNonNull(header, "header");
+        return EpicActGuard.offers(header, machineTerminalReason, EpicAct.DECOMPOSE_AGAIN)
+                ? Optional.empty() : Optional.of(EpicActGuard.ACT_NOT_AVAILABLE);
+    }
+
+    /**
+     * Commits the agreed draft to the ledger and deletes the draft last.
+     *
+     * @param draft the agreed decomposition draft
+     * @return the header as written
+     * @throws IllegalStateException if the draft is not ready, the epic is ended, or a row is not staged
+     * @throws StoreRefusal          if the header or a row is absent or unreadable
+     */
+    public EpicHeader commit(DecompositionDraft draft) {
+        Objects.requireNonNull(draft, "draft");
+        var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
+                EpicHeader.FORMAT_VERSION));
+        if (!DecompositionChecks.ready(draft, current)) {
+            throw new IllegalStateException(DecompositionSubmits.DECOMPOSITION_NOT_READY);
+        }
+        validateRows(draft);
+        var now = clock.instant();
+        var written = writeHeader(draft);
+        after(Step.HEADER);
+        writeRows(draft, now);
+        after(Step.QUEUE_ROWS);
+        dropRows(draft, now);
+        after(Step.DROPPED_ROWS);
+        writeSections(draft);
+        after(Step.SECTIONS);
+        drafts.delete();
+        after(Step.DRAFT_DELETE);
+        return written;
+    }
+
+    private void validateRows(DecompositionDraft draft) {
+        for (var row : draft.rows()) {
+            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+                throw new IllegalArgumentException("A row amends its own plan id: " + row.planId());
+            }
+            var existing = queue.read(row.planId());
+            if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
+                throw new IllegalStateException("Only a staged row can be changed: " + row.planId());
+            }
+            if (row.replaces() != null && existing.isEmpty()) {
+                throw new IllegalStateException("A replaced row does not exist: " + row.planId());
+            }
+        }
+        for (var planId : draft.dropped()) {
+            var existing = queue.read(planId);
+            if (existing.isEmpty() || existing.get().status() != EpicQueueRow.Status.STAGED
+                    && existing.get().status() != EpicQueueRow.Status.RETIRED) {
+                throw new IllegalStateException("Only a staged row can be dropped: " + planId);
+            }
+        }
+    }
+
+    private EpicHeader writeHeader(DecompositionDraft draft) {
+        return headers.update(current -> {
+            if (current.lifecycle() == EpicHeader.Lifecycle.TERMINAL) {
+                throw new IllegalStateException(EpicActGuard.ACT_NOT_AVAILABLE);
+            }
+            var intent = draft.intent() != null ? draft.intent() : current.intent();
+            var workstreams = draft.workstreams().isEmpty() ? current.workstreams() : draft.workstreams();
+            var lifecycle = current.lifecycle() == EpicHeader.Lifecycle.DECOMPOSING && !draft.rows().isEmpty()
+                    ? EpicHeader.Lifecycle.ACTIVE : current.lifecycle();
+            return current.withDecomposition(intent, workstreams, lifecycle);
+        });
+    }
+
+    private void writeRows(DecompositionDraft draft, Instant now) {
+        for (var row : draft.rows()) {
+            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+                throw new IllegalArgumentException("A row amends its own plan id: " + row.planId());
+            }
+            if (row.replaces() != null) {
+                amend(row, now);
+            } else {
+                create(row, now);
+            }
+        }
+    }
+
+    private void create(Row row, Instant now) {
+        var existing = queue.read(row.planId());
+        if (existing.isPresent()) {
+            if (existing.get().status() != EpicQueueRow.Status.STAGED) {
+                throw new IllegalStateException("A non-staged row exists: " + row.planId());
+            }
+            if (!sameFields(existing.get(), row)) {
+                throw new IllegalStateException("A different row exists for " + row.planId());
+            }
+            return;
+        }
+        queue.create(position -> desiredNew(row, position, now));
+    }
+
+    private void amend(Row row, Instant now) {
+        var existing = queue.read(row.planId()).orElseThrow(() -> StoreRefusal.absent(
+                queueFile(row.planId()), EpicQueueRow.FORMAT_VERSION));
+        if (existing.status() != EpicQueueRow.Status.STAGED) {
+            throw new IllegalStateException("Only a staged row can be amended: " + row.planId());
+        }
+        if (sameFields(existing, row)) {
+            return;
+        }
+        var updated = new EpicQueueRow(existing.formatVersion(), existing.planId(), existing.ordinal(),
+                existing.position(), row.workstreamId(), existing.status(), existing.held(), row.prerequisites(),
+                row.declaredSurface(), row.specSection(), row.doneWhen(), existing.intake(), existing.followUp(),
+                existing.disposition(), existing.stagedAt(), existing.startedAt(), now);
+        queue.replace(updated);
+    }
+
+    private void dropRows(DecompositionDraft draft, Instant now) {
+        for (var planId : draft.dropped()) {
+            var existing = queue.read(planId).orElseThrow(() -> StoreRefusal.absent(
+                    queueFile(planId), EpicQueueRow.FORMAT_VERSION));
+            if (existing.status() == EpicQueueRow.Status.RETIRED) {
+                continue;
+            }
+            if (existing.status() != EpicQueueRow.Status.STAGED) {
+                throw new IllegalStateException("Only a staged row can be dropped: " + planId);
+            }
+            queue.replace(existing.withStatus(EpicQueueRow.Status.RETIRED, now));
+        }
+    }
+
+    private void writeSections(DecompositionDraft draft) {
+        var sections = new LinkedHashMap<>(EpicSpec.read(specFile));
+        sections.putAll(draft.sections());
+        EpicSpec.write(specFile, sections);
+    }
+
+    private EpicQueueRow desiredNew(Row row, int position, Instant now) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(row.planId())
+                .ordinal("PLAN-" + row.planId())
+                .position(position)
+                .workstreamId(row.workstreamId())
+                .status(EpicQueueRow.Status.STAGED)
+                .held(null)
+                .prerequisites(row.prerequisites())
+                .declaredSurface(row.declaredSurface())
+                .specSection(row.specSection())
+                .doneWhen(row.doneWhen())
+                .intake(null)
+                .followUp(null)
+                .disposition(null)
+                .stagedAt(now)
+                .startedAt(null)
+                .updatedAt(now)
+                .build();
+    }
+
+    private static boolean sameFields(EpicQueueRow existing, Row row) {
+        return existing.planId().equals(row.planId())
+                && Objects.equals(existing.workstreamId(), row.workstreamId())
+                && existing.prerequisites().equals(row.prerequisites())
+                && existing.declaredSurface().equals(row.declaredSurface())
+                && existing.specSection().equals(row.specSection())
+                && existing.doneWhen().equals(row.doneWhen());
+    }
+
+    private static java.nio.file.Path queueFile(String planId) {
+        return java.nio.file.Path.of(planId + EpicQueueStore.FILE_SUFFIX);
+    }
+
+    private void after(Step step) {
+        if (hook != null) {
+            hook.after(step);
+        }
+    }
+}
