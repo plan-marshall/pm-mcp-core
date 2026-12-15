@@ -704,7 +704,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         if (!fetched.isOk()) {
-            return transportFailure(fetched);
+            return withoutValue(fetched);
         }
         return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
@@ -721,7 +721,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value())))
-                : transportFailure(pushed);
+                : withoutValue(pushed);
     }
 
     @Override
@@ -738,7 +738,7 @@ public final class JGitOperations implements GitOperations {
                 .commit(input.commit())
                 .policy(input.policy())
                 .build());
-        return fetched.isOk() ? fetched : transportFailure(fetched);
+        return fetched.isOk() ? fetched : withoutValue(fetched);
     }
 
     @Override
@@ -861,20 +861,6 @@ public final class JGitOperations implements GitOperations {
         return outcome == GitOutcome.REFUSED_BY_POLICY
                 ? GitCoreMapping.refusedByPolicy(detail)
                 : GitResult.of(outcome, detail);
-    }
-
-    /**
-     * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch},
-     * {@code push} and {@code fetchCommit} names no remote-refused class; read the detail (capability refusals whose
-     * detail is one of the reason tokens {@code RefusingFS} emits at the resolved library version carry
-     * {@code capability refused:}, and every other policy refusal passes the library's detail through un-prefixed).
-     *
-     * @param failed a non-success of the library
-     * @param <V>    the value type of the caller
-     * @return the same outcome and detail, with {@code capability refused:} only for a library capability reason
-     */
-    private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
-        return withoutValue(failed);
     }
 
     private static String detailOf(GitResult<?> failed) {

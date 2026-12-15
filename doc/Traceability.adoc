@@ -2248,7 +2248,7 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
 served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
 `fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
-`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+`worktreeList`, `worktreeRemove` and `releaseBranchReservation` — together with the hardened file system, the remote policy, the identity rules and
 the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
 GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
 one mapping class in
@@ -2257,13 +2257,19 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 runtime reference and the shared revision helper) and
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
 (the one opening point); verified by
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsCapabilityTest.java[JGitOperationsCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsMockCapabilityTest.java[JGitOperationsMockCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest]
 and
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
-documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
-to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsWorktreeTest.java[JGitOperationsWorktreeTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR provider-git/018],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR provider-git/019],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
-(the detail of a refused path, blank paths included) and
+(the detail of a refused path, blank paths included),
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
 (the checked start point of a worktree addition) and
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR provider-git/024]
@@ -2302,8 +2308,8 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 
 Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, merge history simplification, the missing base, the ref spelling and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, merge history simplification, clean disjoint merge pinning, three-parent merge, two-prefix commit, root commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, tracked gitlink directory replacement, the untouched index and refs, the capture ref and the unborn head)
 
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
