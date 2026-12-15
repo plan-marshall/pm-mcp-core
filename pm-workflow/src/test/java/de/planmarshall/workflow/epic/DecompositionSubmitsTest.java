@@ -351,6 +351,42 @@ class DecompositionSubmitsTest {
     }
 
     @Test
+    @DisplayName("a reorder touching an operator-dropped plan is refused unless the instruction names it")
+    void reorderOperatorDroppedGuard() {
+        var base = draft(Run.RECUT);
+        var operatorDropped = DecompositionDraft.builder()
+                .formatVersion(base.formatVersion()).run(base.run()).instruction(null)
+                .intent(base.intent()).rows(base.rows()).sections(base.sections())
+                .workstreams(base.workstreams()).dropped(base.dropped())
+                .operatorDropped(List.of(planA)).updatedAt(base.updatedAt()).build();
+        var context = context(operatorDropped, committed(planA, Status.STAGED, List.of(), FILE),
+                committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+        var named = DecompositionDraft.builder()
+                .formatVersion(base.formatVersion()).run(base.run())
+                .instruction("Please update " + planA)
+                .intent(base.intent()).rows(base.rows()).sections(base.sections())
+                .workstreams(base.workstreams()).dropped(base.dropped())
+                .operatorDropped(List.of(planA)).updatedAt(base.updatedAt()).build();
+        var namedContext = context(named, committed(planA, Status.STAGED, List.of(), FILE),
+                committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+
+        var movingRefusal = refused(DecompositionSubmits.reorder(operatorDropped, planA, null, context, AT));
+        var afterRefusal = refused(DecompositionSubmits.reorder(operatorDropped, planB, planA, context, AT));
+        var restored = accepted(DecompositionSubmits.reorder(named, planA, planB, namedContext, AT));
+
+        assertAll("the operator-dropped reorder guard",
+                () -> assertEquals(DecompositionSubmits.OPERATOR_DROPPED, movingRefusal.reason(),
+                        "reordering a dropped plan is refused"),
+                () -> assertEquals(DecompositionSubmits.OPERATOR_DROPPED, afterRefusal.reason(),
+                        "reordering after a dropped plan is refused"),
+                () -> assertEquals(List.of(planB, planA),
+                        restored.rows().stream().map(Row::planId).toList(),
+                        "the instruction restores the dropped plan row"),
+                () -> assertTrue(restored.operatorDropped().isEmpty(),
+                        "the restored row is no longer operator-dropped"));
+    }
+
+    @Test
     @DisplayName("no submit changes the ledger bytes")
     void noSubmitChangesTheLedger() throws Exception {
         var ledger = base.resolve("ledger").resolve(epicId);

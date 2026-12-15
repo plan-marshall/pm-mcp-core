@@ -386,8 +386,9 @@ public class DecompositionSubmits {
                 return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
             }
         }
-        if (draft.operatorDropped().contains(stage.planId()) && !named(draft.instruction(), stage.planId())) {
-            return new Refused(OPERATOR_DROPPED, OPERATOR_DROPPED, null, null);
+        var operatorDropRefusal = operatorDropRefusal(draft, stage.planId());
+        if (operatorDropRefusal.isPresent()) {
+            return operatorDropRefusal.get();
         }
         var existingIndex = indexOfRow(draft, stage.planId());
         var existingRow = existingIndex < 0 ? null : draft.rows().get(existingIndex);
@@ -531,6 +532,16 @@ public class DecompositionSubmits {
         if (after != null && (!PLAN_ID.matcher(after).matches() || after.equals(planId))) {
             return refused(INVALID_LINK_ARGS, "invalid_after");
         }
+        var planDropRefusal = operatorDropRefusal(draft, planId);
+        if (planDropRefusal.isPresent()) {
+            return planDropRefusal.get();
+        }
+        if (after != null) {
+            var afterDropRefusal = operatorDropRefusal(draft, after);
+            if (afterDropRefusal.isPresent()) {
+                return afterDropRefusal.get();
+            }
+        }
         var rows = effectiveOrder(draft, context);
         var moving = rowFor(draft, context, planId);
         if (moving.isEmpty()) {
@@ -554,7 +565,17 @@ public class DecompositionSubmits {
         }
         var dropped = new ArrayList<>(draft.dropped());
         dropped.removeIf(rowIds::contains);
-        return new Accepted(copyOf(draft).rows(rows).dropped(dropped).updatedAt(at).build());
+        var operatorDropped = new ArrayList<>(draft.operatorDropped());
+        operatorDropped.removeIf(rowIds::contains);
+        return new Accepted(copyOf(draft).rows(rows).dropped(dropped).operatorDropped(operatorDropped)
+                .updatedAt(at).build());
+    }
+
+    private static Optional<Refused> operatorDropRefusal(DecompositionDraft draft, String planId) {
+        if (draft.operatorDropped().contains(planId) && !named(draft.instruction(), planId)) {
+            return Optional.of(new Refused(OPERATOR_DROPPED, OPERATOR_DROPPED, null, null));
+        }
+        return Optional.empty();
     }
 
     private static List<Row> effectiveOrder(DecompositionDraft draft, Context context) {
