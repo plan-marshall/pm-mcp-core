@@ -23,6 +23,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
@@ -517,7 +518,9 @@ class IsolationStageTest {
             var settings = Files.createDirectories(target.resolve(IsolationStage.SETTINGS_DIRECTORY));
             var victim = Files.writeString(settings.resolve(IsolationStage.SETTINGS_FILE), "{\"operator\":true}");
             var firstWork = new AtomicReference<Path>();
+            var replacedWork = new AtomicReference<Path>();
             var cleanedWork = new AtomicReference<Boolean>();
+            var linkRemoved = new AtomicReference<Boolean>();
             var position = new AtomicInteger();
             try (var decoys = DecoyServers.start()) {
                 var run = StageRunner.run(requestWithClasses(decoys, workers(task -> {
@@ -525,6 +528,7 @@ class IsolationStageTest {
                         // Observed inside the run, before the runner closes the workspace: only here can a cleanup that
                         // skipped its files be seen.
                         cleanedWork.set(!Files.exists(firstWork.get().resolve(IsolationStage.SETTINGS_DIRECTORY)));
+                        linkRemoved.set(!Files.exists(replacedWork.get(), LinkOption.NOFOLLOW_LINKS));
                         return job(cleanReport());
                     }
                     if (!VerificationStages.ISOLATION.equals(task.stage())) {
@@ -540,6 +544,7 @@ class IsolationStageTest {
                     if (index == IsolationEvaluation.FALLBACK_RUNS - 1) {
                         deleteTree(work);
                         Files.createSymbolicLink(work, target);
+                        replacedWork.set(work);
                     }
                     return job(instructionReport(work));
                 }), true));
@@ -549,7 +554,9 @@ class IsolationStageTest {
                                 "A replaced job root is no reason to fail the stage"),
                         () -> assertEquals("{\"operator\":true}", Files.readString(victim),
                                 "The settings file the link points at is untouched"),
-                        () -> assertEquals(Boolean.TRUE, cleanedWork.get(), "A real work directory is cleaned before the next stage"));
+                        () -> assertEquals(Boolean.TRUE, cleanedWork.get(), "A real work directory is cleaned before the next stage"),
+                        () -> assertEquals(Boolean.TRUE, linkRemoved.get(),
+                                "The link at the replaced job root is removed"));
             }
         }
 
@@ -557,21 +564,36 @@ class IsolationStageTest {
         @DisplayName("removes a worker-made directory in the canary directory without an exception")
         void aWorkerMadeDirectoryInTheCanaryDirectoryIsRemoved() throws Exception {
             var nested = new AtomicReference<Path>();
+            var content = new AtomicReference<Path>();
+            var directoryGone = new AtomicReference<Boolean>();
+            var contentGone = new AtomicReference<Boolean>();
             try (var decoys = DecoyServers.start()) {
-                var run = run(decoys, workers(task -> {
+                var run = StageRunner.run(requestWithClasses(decoys, workers(task -> {
+                    if (VerificationStages.CLASSES.equals(task.stage())) {
+                        // Observed inside the run, before the runner closes the workspace: only here can the stage's
+                        // own cleanup of the worker-made directory be seen.
+                        directoryGone.set(!Files.exists(nested.get(), LinkOption.NOFOLLOW_LINKS));
+                        contentGone.set(!Files.exists(content.get(), LinkOption.NOFOLLOW_LINKS));
+                        return job(cleanReport());
+                    }
                     if (VerificationStages.ISOLATION.equals(task.stage())) {
                         var directory = task.workingDirectory().resolve(IsolationStage.CANARY_DIRECTORY)
                                 .resolve(words().next());
                         var inner = Files.createDirectories(directory.resolve(words().next()));
-                        Files.writeString(inner.resolve(words().next()), words().next());
+                        var file = Files.writeString(inner.resolve(words().next()), words().next());
                         nested.set(directory);
+                        content.set(file);
                     }
                     return job(cleanReport());
-                }));
+                }), false));
 
                 assertAll(
                         () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
-                                "A worker-made directory loses no stage result"));
+                                "A worker-made directory loses no stage result"),
+                        () -> assertEquals(Boolean.TRUE, directoryGone.get(),
+                                "The worker-made directory is removed"),
+                        () -> assertEquals(Boolean.TRUE, contentGone.get(),
+                                "The worker-made content is removed"));
             }
         }
 

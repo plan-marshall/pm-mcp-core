@@ -384,9 +384,10 @@ final class PositionedLayout {
 
         /**
          * Routes one edge as an axis-aligned polyline: a run from the source border into the empty gap beside its
-         * layer, one horizontal run per crossed layer through a free corridor of that layer, and a run from the last
-         * gap into the target border on the side the route comes from. No segment is diagonal, so no segment can
-         * enter a box: the gap runs lie between two layers and the corridor runs lie between the boxes of one layer.
+         * layer, one run per crossed layer along the edge direction — vertical for a DOWN graph and horizontal for a
+         * RIGHT graph — through a free corridor of that layer, and a run from the last gap into the target border on
+         * the side the route comes from. No segment is diagonal, so no segment can enter a box: the gap runs lie between
+         * two layers and the corridor runs lie between the boxes of one layer.
          */
         private List<LayoutForm.Point> route(List<List<Integer>> layers, RoutedEdge edge) {
             var source = layer[edge.from()];

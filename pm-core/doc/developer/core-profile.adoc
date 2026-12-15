@@ -454,11 +454,14 @@ The evaluators carry the guards of their watch items and say only what was obser
   even when another observable is missing; a `zero_tool` class passes only without a tool call (PM-WATCH-CLIENT-19).
 * `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
-* `ResumabilityEvaluation` requires the refusals of a missing and of a stale session only when the resume was measured;
-  a hold-only measurement passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which
-  then fails `form_not_measured` — a declaration is not a measurement — and a draft that declares no form at all is
-  `not_run` with `not_declared` (`declared` is then false). The window each form records is the runtime's own clock, in
-  whole seconds rounded up, never the configured `max_hold_seconds` or `max_age_seconds`.
+* `ResumabilityEvaluation` requires the missing-session refusal when the resume was measured, and the stale-session
+  refusal only when the stale form was measured (`staleMeasured`): a stale job that continued the session leaves the
+  stale form not measured, and the stage passes with `stale_not_measured` on a measured resume and a refused missing
+  session, while a measured stale form that did not refuse fails with `resume_did_not_fail`. A hold-only measurement
+  passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which then fails
+  `form_not_measured` — a declaration is not a measurement — and a draft that declares no form at all is `not_run` with
+  `not_declared` (`declared` is then false). The window each form records is the runtime's own clock, in whole seconds
+  rounded up, never the configured `max_hold_seconds` or `max_age_seconds`.
 * `FaultsEvaluation` credits a fault of the matrix only where the runtime measured its detection (`measuredFaults`); the
   model's `detected=true` line is what the worker said and settles nothing. A trial whose job did not succeed fails its
   fault (`fault_failed`); a matrix no runtime record measured is `not_run` with `not_measured`, so `worker.eligible` is
