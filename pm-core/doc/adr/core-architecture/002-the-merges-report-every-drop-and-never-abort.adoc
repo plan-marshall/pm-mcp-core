@@ -37,20 +37,27 @@ axis.
 
 The reporting rules are as the specification states them: a dropped candidate is a `merge: ` note appended to the
 producer's own notes (never mixed into them), a producer that throws becomes an `ERROR` report with zero results and a
-sanitised note (simple class name and message, line breaks collapsed, 200 characters, never a stack trace) that still
-counts as dispatched, and every map is a `TreeMap` with the merged edges sorted by `(from, to)`, the reports by resolver
-or attributor id, and the claims by descending prefix length, so two runs over the same input serialise byte-identically
+sanitised note (simple class name and message, every control, separator and format character collapsed to one space,
+bounded to 200 characters without cutting a surrogate pair, never a stack trace) that still counts as dispatched, and
+every map is a `TreeMap` (never `Map.copyOf`), with the merged edges sorted by `(from, to)`, the reports by resolver or
+attributor id, and the claims by descending prefix length, so two runs over the same input serialise byte-identically
 while the producer ids are unique. A duplicate id keeps the first registration, so the caller's order decides which of
 two colliding registrations survives — the one place the result depends on it.
+
+The failure isolation names the unchecked failure too: a producer that throws an unchecked `RuntimeException` is
+caught by the named last-resort handler with its `@SuppressWarnings` reason and never `Throwable` (ADR
+core-architecture/004); a `null` result and a mismatched resolver id are `ERROR` under the called id (ADR
+core-architecture/005); and a result's status and non-run reason are coherent by construction in
+`ResolverExecutionResult` (ADR core-architecture/006).
 
 The path collision has no winner: `PathClaimCollision(normalizedPrefix, producersByTargetModule)` records the contested
 prefix with every contending module and its producers, no `ActivePathClaim` is produced for it, and each contending
 attributor receives a `merge: ` note naming all contenders. Identical claims (same prefix, same module) merge into one
 claim carrying the sorted union of producers; differently scoped prefixes are not a collision.
 
-The Axis-C `permits` clause is not part of this decision: `EdgeDerivationAxis` stays unsealed here and PLAN-AR-06 seals it
-with its eight resolvers (ADR core-domain/004). Because the merges invoke `ResolverCall`, that sealing changes nothing of
-`DerivationMerge` or of its tests.
+The Axis-C `permits` clause is not part of this decision: `EdgeDerivationAxis` is sealed with its eight resolvers by
+ADR core-domain/004. Because the merges invoke `ResolverCall`, that sealing changes nothing of `DerivationMerge` or of
+its tests.
 
 == Alternatives Considered
 
@@ -81,5 +88,8 @@ link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_e
 Extensions § Edge Derivation Merge];
 link:../../../../doc/specification/domain-extensions/02-merge-algorithms.adoc#_path_attribution_merge_collision_rejection_pathattributionmerge[Domain
 Extensions § Path Attribution Merge & Collision Rejection];
-link:../core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004]; the operator's
-answers of the grilling of 2026-12-11.
+link:../core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR core-architecture/004],
+link:005-a-null-result-is-an-error.adoc[ADR core-architecture/005],
+link:006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006];
+the operator's answers of the grilling of 2026-12-11.

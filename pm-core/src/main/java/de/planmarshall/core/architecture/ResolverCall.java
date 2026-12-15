@@ -16,11 +16,11 @@ import de.planmarshall.core.domain.WorkspaceDiscoveryContext;
 /**
  * One Axis-C resolver as the edge derivation merge invokes it (Domain Extensions § Edge Derivation Merge, rules 1 and 5).
  * <p>
- * The interface is the merge's seam, not the axis: {@link de.planmarshall.core.domain.EdgeDerivationAxis} is the contract
- * a resolver implements, while this call carries the resolver id beside the invocation, so a producer that has to fail
- * can be supplied as a call without implementing an axis. That is also why the type is unsealed — the merge's failing
- * fixture is a call, and it survives the sealing of the eight resolvers in PLAN-AR-06 unchanged. The dispatch that runs
- * an axis adapts it to this call.
+ * The interface is the merge's seam, not the axis: {@link de.planmarshall.core.domain.EdgeDerivationAxis} is the sealed
+ * contract the eight resolvers implement, while this call carries the resolver id beside the invocation, so a producer
+ * that has to fail can be supplied as a call without implementing the axis. That is also why the type stays unsealed:
+ * the merge's failing fixture is a call, never an implementation of a sealed interface. The dispatch that runs an axis
+ * adapts it to this call.
  *
  * @since 0.1
  */

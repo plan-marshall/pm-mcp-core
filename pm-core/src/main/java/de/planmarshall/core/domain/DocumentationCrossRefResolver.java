@@ -52,8 +52,13 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
         var staticNotes = new ArrayList<String>();
         for (var module : documentationModules) {
             var moduleDocuments = CrossRefDocuments.documentationDocuments(root, module);
-            documents.addAll(moduleDocuments);
             if (moduleDocuments.isEmpty()) {
+                return ResolverSupport.notRun(RESOLVER_ID, NonRunReason.ABSENT,
+                        DiagnosticText.sanitize("the documentation module directory of " + module.moduleId()
+                                + " is missing or escapes the repository root"));
+            }
+            documents.addAll(moduleDocuments.get());
+            if (moduleDocuments.get().isEmpty()) {
                 addComponentReferences(module, modules, staticEdges, staticNotes);
             }
         }
@@ -68,8 +73,8 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
             if (!target.isEmpty()) {
                 var targetModule = CrossRefDocuments.moduleOf(modules, target);
                 if (targetModule.isEmpty()) {
-                    staticNotes.add("component_refs: dropped reference " + target
-                            + " (no module owns the target)");
+                    staticNotes.add(DiagnosticText.sanitize("component_refs: dropped reference " + target
+                            + " (no module owns the target)"));
                 } else if (!targetModule.get().equals(module.moduleId())) {
                     staticEdges.add(new CrossRefDocuments.StaticEdge(module.moduleId(), targetModule.get(),
                             "component_refs: " + target, target));

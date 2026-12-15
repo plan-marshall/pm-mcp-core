@@ -24,6 +24,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.AttributorException;
+import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.PathClaimSet;
 import de.planmarshall.core.domain.PathOwnershipClaim;
 
@@ -320,17 +321,20 @@ public final class PathAttributionMerge {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (AttributorException exception) {
             statusById.put(id, AttributorStatus.ERROR);
-            notesById.put(id, new ArrayList<>(List.of(MERGE_NOTE + "claimPaths() failed: " + sanitize(exception))));
+            notesById.put(id, new ArrayList<>(
+                    List.of(DiagnosticText.sanitize(MERGE_NOTE + "claimPaths() failed: " + sanitize(exception)))));
             return;
         } catch (RuntimeException failure) {
             statusById.put(id, AttributorStatus.ERROR);
             notesById.put(id, new ArrayList<>(
-                    List.of(MERGE_NOTE + "claimPaths() failed: " + MergeDiagnostics.sanitize(failure))));
+                    List.of(DiagnosticText.sanitize(MERGE_NOTE + "claimPaths() failed: "
+                            + MergeDiagnostics.sanitize(failure)))));
             return;
         }
         if (declared == null) {
             statusById.put(id, AttributorStatus.ERROR);
-            notesById.put(id, new ArrayList<>(List.of(MERGE_NOTE + "claimPaths() returned null")));
+            notesById.put(id, new ArrayList<>(
+                    List.of(DiagnosticText.sanitize(MERGE_NOTE + "claimPaths() returned null"))));
             return;
         }
         statusById.put(id, AttributorStatus.OK);

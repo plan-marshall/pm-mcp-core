@@ -460,6 +460,7 @@ public final class GradleDiscoveryOutputParser {
             var outputs = new LinkedHashMap<String, DiscoveryJobOutput>();
             facts.forEach((project, entry) -> outputs.put(project, DiscoveryJobOutput.builder()
                     .outcome(DiscoveryJobOutput.Outcome.RAN)
+                    .reported(true)
                     .plugins(entry.plugins)
                     .sourceSets(List.copyOf(entry.sourceSets))
                     .moduleDependencies(List.copyOf(entry.moduleDependencies))

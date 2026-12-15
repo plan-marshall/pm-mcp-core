@@ -10,6 +10,10 @@
 package de.planmarshall.core.domain;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -198,6 +203,29 @@ class DomainOverridesReaderTest {
             var overrides = DomainOverridesReader.read(projectRoot, catalog(domainId()));
 
             assertTrue(overrides.domains().isEmpty(), "An empty domains object overrides nothing");
+        }
+    }
+
+    @Nested
+    @DisplayName("bounded read")
+    class BoundedRead {
+
+        @Test
+        @DisplayName("requests at most the bound plus one byte from the stream")
+        void requestsAtMostBoundPlusOneByte() throws Exception {
+            InputStream stream = createMock(InputStream.class);
+            expect(stream.readNBytes(DescriptorReader.MAX_BYTES + 1))
+                    .andReturn(new byte[DescriptorReader.MAX_BYTES + 1]);
+            replay(stream);
+
+            var refusal = assertThrows(Refusal.class, () -> DomainOverridesReader.readBounded(stream),
+                    "An oversized stream is refused");
+
+            assertAll("The bounded read",
+                    () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "The oversized stream is unreadable"),
+                    () -> assertTrue(refusal.detail().contains("override file"),
+                            "The refusal names the override file"));
+            verify(stream);
         }
     }
 

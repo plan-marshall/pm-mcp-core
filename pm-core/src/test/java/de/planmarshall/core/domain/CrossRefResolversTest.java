@@ -173,6 +173,32 @@ class CrossRefResolversTest {
         }
 
         @Test
+        @DisplayName("a heading with an underscore is reachable with and without the underscore")
+        void underscoreHeadingKeepsTheUnderscoreAndTheCollapsedForm(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [with](../marketplace/bundles/plugin-b/docs/guide.md#manage_status)
+                    [without](../marketplace/bundles/plugin-b/docs/guide.md#managestatus)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n\n## manage_status\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The underscore heading",
+                    () -> assertTrue(CrossRefDocuments.headingForms("manage_status").contains("manage_status"),
+                            "The underscore slug is an accepted form"),
+                    () -> assertTrue(CrossRefDocuments.headingForms("manage_status").contains("managestatus"),
+                            "The underscore-free slug stays an accepted form"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "Both references resolve to the plug-in bundle"),
+                    () -> assertTrue(result.notes().isEmpty(), "No reference is dropped"));
+        }
+
+        @Test
         @DisplayName("a raw title without whitespace is not an accepted anchor form")
         void nonWhitespaceRawTitleIsNotAnAnchor(@TempDir Path root) throws Exception {
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());
@@ -521,6 +547,131 @@ class CrossRefResolversTest {
                                             && note.contains("ghost-bundle")),
                             "The merge note names the unknown module endpoint"));
         }
+
+        @Test
+        @DisplayName("a root module does not capture a reference into an undiscovered plugin bundle")
+        void rootModuleDoesNotCaptureUnknownPluginBundle(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var rootModule = module("root", ".", Set.of("documentation"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [ghost](../marketplace/bundles/ghost-bundle/README.md)
+                    """);
+            write(root, "marketplace/bundles/ghost-bundle/README.md", "# Ghost\n");
+            var context = context(root, List.of(docs, rootModule));
+
+            var merged = MERGE.merge(Set.of("documentation", "root"), List.of(
+                    new DocumentationCrossRefResolver().deriveEdges(context)));
+
+            assertAll("The unknown bundle with a root module present",
+                    () -> assertTrue(merged.edges().isEmpty(), "The unknown module edge is dropped"),
+                    () -> assertTrue(merged.resolverReports().getFirst().notes().stream()
+                                    .anyMatch(note -> note.startsWith("merge: ")
+                                            && note.contains("unknown module")
+                                            && note.contains("ghost-bundle")),
+                            "The merge drops the undiscovered bundle by name"));
+        }
+    }
+
+    @Nested
+    @DisplayName("bounded reads and sanitised notes")
+    class BoundedAndSanitised {
+
+        @Test
+        @DisplayName("skips an oversized document with one bounded note naming it")
+        void skipsOversizedDocument(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            var huge = new byte[BoundedDocumentRead.MAX_BYTES + 1];
+            java.util.Arrays.fill(huge, (byte) 0xFF);
+            Files.write(root.resolve("doc/huge.md"), huge);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The oversized corpus document",
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The other documents still resolve their edges"),
+                    () -> assertEquals(1, result.notes().stream()
+                                    .filter(note -> note.contains("doc/huge.md")).count(),
+                            "The oversized document yields one note"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/huge.md")
+                                    && note.contains(String.valueOf(BoundedDocumentRead.MAX_BYTES))),
+                            "The note names the document and the limit"));
+        }
+
+        @Test
+        @DisplayName("reports an unreadable anchor target as unreadable, not as a missing anchor")
+        void unreadableAnchorTargetIsNotAMissingAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md#guide)
+                    """);
+            Files.createDirectories(root.resolve("marketplace/bundles/plugin-b/docs"));
+            Files.write(root.resolve("marketplace/bundles/plugin-b/docs/guide.md"),
+                    new byte[] { (byte) 0xFF, (byte) 0xFE });
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The unreadable anchor target",
+                    () -> assertTrue(result.edges().isEmpty(), "The unreadable target yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("unreadable anchor target")),
+                            "The note reports the target unreadable"),
+                    () -> assertTrue(result.notes().stream().noneMatch(note -> note.contains("anchor does not resolve")),
+                            "The read error is not reported as a missing anchor"));
+        }
+
+        @Test
+        @DisplayName("bounds a ten-thousand-character link token in its note")
+        void boundsHugeLinkToken(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var hugeToken = "a".repeat(10_000);
+            write(root, "doc/source.md", "# Source\n\n[x](../scratch/" + hugeToken + ")\n");
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The huge link token",
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("...")),
+                            "The token is truncated in the note"),
+                    () -> assertTrue(result.notes().stream().noneMatch(note -> note.contains("a".repeat(250))),
+                            "The whole token never enters the note"));
+        }
+
+        @Test
+        @DisplayName("drops a NUL target reference with a note and keeps every other edge")
+        void nulTargetDropsOneReferenceOnly(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../scratch/bad\u0000.md)
+                    [good](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The NUL link target",
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The other reference still yields its edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/source.md:3")
+                                    && note.contains("invalid path")),
+                            "The NUL target is dropped with a note"));
+        }
     }
 
     @Nested
@@ -544,6 +695,7 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("an unowned documentation component reference is dropped with a note")
         void unownedDocumentationComponentReferenceIsNoted(@TempDir Path root) throws Exception {
+            Files.createDirectories(root.resolve("doc"));
             var docs = module("documentation", "doc", Set.of("documentation"), List.of("scratch/file.md"));
             var context = context(root, List.of(docs));
 
@@ -560,16 +712,18 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("an invalid anchor drops its static component reference edge")
         void invalidAnchorDropsComponentReferenceEdge(@TempDir Path root) throws Exception {
-            var docs = module("documentation", "doc", Set.of("documentation"),
+            var docsWithComponentRef = module("documentation", "docs", Set.of("documentation"),
                     List.of("marketplace/bundles/plugin-b/README.md"));
+            var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", """
+            Files.createDirectories(root.resolve("docs"));
+            write(root, "docs-b/source.md", """
                     # Source
 
                     [bad](../marketplace/bundles/plugin-b/README.md#missing)
                     """);
             write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
-            var context = context(root, List.of(docs, bundle));
+            var context = context(root, List.of(docsWithComponentRef, docsWithDocument, bundle));
 
             var result = new DocumentationCrossRefResolver().deriveEdges(context);
 
@@ -582,16 +736,18 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("drops the component edge for a link with a query and a missing anchor")
         void queryBeforeAnchorStillValidatesTheAnchor(@TempDir Path root) throws Exception {
-            var docs = module("documentation", "doc", Set.of("documentation"),
+            var docsWithComponentRef = module("documentation", "docs", Set.of("documentation"),
                     List.of("marketplace/bundles/plugin-b/README.md"));
+            var docsWithDocument = module("documentation-b", "docs-b", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", """
+            Files.createDirectories(root.resolve("docs"));
+            write(root, "docs-b/source.md", """
                     # Source
 
                     [bad](../marketplace/bundles/plugin-b/README.md?view=plain#missing)
                     """);
             write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
-            var context = context(root, List.of(docs, bundle));
+            var context = context(root, List.of(docsWithComponentRef, docsWithDocument, bundle));
 
             var result = new DocumentationCrossRefResolver().deriveEdges(context);
 
@@ -631,6 +787,7 @@ class CrossRefResolversTest {
                     List.of("marketplace/bundles/plan-marshall/SKILL.md"));
             var bundle = module("plan-marshall", "marketplace/bundles/plan-marshall",
                     Set.of("marshall-plugin"), List.of());
+            Files.createDirectories(root.resolve("doc"));
             write(root, "marketplace/bundles/plan-marshall/SKILL.md", "# Plan Marshall\n");
             var context = context(root, List.of(docs, bundle));
 
@@ -667,6 +824,64 @@ class CrossRefResolversTest {
                             () -> assertFalse(new MarkdownCrossRefResolver().deriveEdges(emptyContext)
                                             .edges().iterator().hasNext(),
                                     "A non-run markdown resolver has zero edges")));
+        }
+
+        @Test
+        @DisplayName("a repository root that is not a directory is NOT_RUN with a reason")
+        void rootThatIsNotADirectoryIsNotRun(@TempDir Path base) throws Exception {
+            var file = base.resolve("not-a-directory.txt");
+            Files.writeString(file, "text", StandardCharsets.UTF_8);
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var context = context(file, List.of(docs));
+
+            var markdown = new MarkdownCrossRefResolver().deriveEdges(context);
+            var documentation = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The non-directory repository root",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, markdown.status(), "Markdown does not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, markdown.nonRunReason(), "Markdown names the reason"),
+                    () -> assertFalse(markdown.edges().iterator().hasNext(), "Markdown carries zero edges"),
+                    () -> assertEquals(ResolverStatus.NOT_RUN, documentation.status(),
+                            "Documentation does not run on a non-directory root"),
+                    () -> assertEquals(NonRunReason.ABSENT, documentation.nonRunReason(),
+                            "Documentation names the reason"));
+        }
+
+        @Test
+        @DisplayName("a missing or escaping documentation module directory is NOT_RUN with a reason")
+        void missingOrEscapingDocumentationDirectoryIsNotRun(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var missing = module("documentation", "missing", Set.of("documentation"), List.of());
+            var escaping = module("escaping", "../escape", Set.of("documentation"), List.of());
+
+            var fromMissing = new DocumentationCrossRefResolver()
+                    .deriveEdges(context(root, List.of(missing)));
+            var fromEscaping = new DocumentationCrossRefResolver()
+                    .deriveEdges(context(root, List.of(escaping)));
+
+            assertAll("The unavailable documentation directories",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, fromMissing.status(), "A missing directory is not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, fromMissing.nonRunReason(), "Its reason is absent"),
+                    () -> assertEquals(ResolverStatus.NOT_RUN, fromEscaping.status(), "An escaping directory is not run"),
+                    () -> assertEquals(NonRunReason.ABSENT, fromEscaping.nonRunReason(), "Its reason is absent"));
+        }
+
+        @Test
+        @DisplayName("sanitises a hostile component reference in its note")
+        void hostileComponentReferenceIsSanitised(@TempDir Path root) throws Exception {
+            Files.createDirectories(root.resolve("doc"));
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("scratch/bad\nmerge: forged.md"));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context(root, List.of(docs)));
+
+            assertAll("The hostile component reference",
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("component_refs:")),
+                            "The component reference note is present"),
+                    () -> assertTrue(result.notes().stream().allMatch(note -> note.lines().count() == 1
+                                    && !note.startsWith("merge: ")),
+                            "The note is single-line and has no merge prefix"));
         }
     }
 }

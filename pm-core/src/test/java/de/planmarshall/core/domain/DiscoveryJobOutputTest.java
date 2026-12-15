@@ -41,6 +41,7 @@ class DiscoveryJobOutputTest {
     void refusesFactsOnAJobThatDidNotRun(DiscoveryJobOutput.Outcome outcome) {
         var builder = DiscoveryJobOutput.builder()
                 .outcome(outcome)
+                .reported(false)
                 .moduleDependencies(List.of(COORDINATE));
 
         var exception = assertThrows(IllegalArgumentException.class, builder::build,
@@ -54,6 +55,7 @@ class DiscoveryJobOutputTest {
     void keepsTheFactsOfAJobThatRan() {
         var output = assertDoesNotThrow(() -> DiscoveryJobOutput.builder()
                 .outcome(DiscoveryJobOutput.Outcome.RAN)
+                .reported(true)
                 .moduleDependencies(List.of(COORDINATE))
                 .build(), "A job that ran states its facts");
 
@@ -64,8 +66,8 @@ class DiscoveryJobOutputTest {
     @Test
     @DisplayName("answers empty lists for a job output that states none")
     void answersEmptyListsForAbsentLists() {
-        var output = new DiscoveryJobOutput(DiscoveryJobOutput.Outcome.TIMEOUT, null, null, null, null, null, null,
-                null);
+        var output = new DiscoveryJobOutput(DiscoveryJobOutput.Outcome.TIMEOUT, false, null, null, null, null, null,
+                null, null);
 
         assertEquals(List.of(), output.moduleDependencies(), "An absent list is the empty one");
     }

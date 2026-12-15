@@ -41,7 +41,8 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
  * two resolvers carries both ids through {@link DerivationMerge}.
  * <p>
  * The fixture ids, paths, coordinates and expected edges are the fixture's contract; the expected values come from
- * {@code ported/architecture/build-system-cases.txt}, derived from the originals at record commit.
+ * {@code ported/architecture/build-system-cases.txt}: Maven, npm and pyproject are ported from the originals, Gradle is
+ * derived by hand because no original Gradle resolver exists.
  */
 @DisplayName("Build-system edge resolvers")
 class BuildSystemEdgeResolversTest {
@@ -114,6 +115,7 @@ class BuildSystemEdgeResolversTest {
     private static DiscoveryJobOutput jobOutput(List<String> moduleDependencies) {
         return DiscoveryJobOutput.builder()
                 .outcome(Outcome.RAN)
+                .reported(true)
                 .moduleDependencies(moduleDependencies)
                 .build();
     }
@@ -212,8 +214,8 @@ class BuildSystemEdgeResolversTest {
         }
 
         @Test
-        @DisplayName("reads the bare template name of a job fact as well")
-        void readsTheBareTemplateName() {
+        @DisplayName("does not read the bare template key as a discovery output")
+        void bareTemplateKeyIsNotRead() {
             var modules = List.of(mavenModule("core-module", "com.example:core-module", List.of()),
                     mavenModule("app", "com.example:app", List.of()));
             var jobFacts = Map.of(
@@ -222,8 +224,10 @@ class BuildSystemEdgeResolversTest {
 
             var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
-            assertEquals(List.of("app->core-module"), edgeStrings(result),
-                    "The bare modules template key is read too");
+            assertAll("The bare modules key",
+                    () -> assertEquals(ResolverStatus.NOT_RUN, result.status(), "The bare key is no output"),
+                    () -> assertEquals(NonRunReason.ABSENT, result.nonRunReason(), "The output is absent"),
+                    () -> assertTrue(result.edges().isEmpty(), "No edge is derived from a bare key"));
         }
     }
 
@@ -232,8 +236,8 @@ class BuildSystemEdgeResolversTest {
     class Gradle {
 
         @Test
-        @DisplayName("derives the ported expected edges from the discovery job output")
-        void derivesThePortedEdges() {
+        @DisplayName("derives the hand-derived expected edges from the discovery job output")
+        void derivesTheHandDerivedEdges() {
             var modules = List.of(
                     module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of()),
                     module("app", "app", Set.of("gradle"), Map.of("gradle", "app"), List.of()),
@@ -246,11 +250,11 @@ class BuildSystemEdgeResolversTest {
 
             var result = new GradleEdgeResolver().deriveEdges(context);
 
-            assertAll("The gradle join over the ported fixture",
+            assertAll("The gradle join over the hand-derived fixture",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
                     () -> assertEquals(value("gradle.id"), result.resolverId(), "The resolver id is gradle"),
                     () -> assertEquals(caseEdges("gradle"), edgeStrings(result),
-                            "The edges are the ported expected edges"));
+                            "The edges are the hand-derived expected edges"));
         }
 
         @Test
@@ -375,11 +379,40 @@ class BuildSystemEdgeResolversTest {
             };
             var modules = List.of(mavenModule("app", "com.example:app", List.of()));
             var jobFacts = Map.of("app", Map.of("maven.modules",
-                    DiscoveryJobOutput.builder().outcome(outcome).build()));
+                    DiscoveryJobOutput.builder().outcome(outcome).reported(false).build()));
 
             var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
             assertNotRun(result, expected, "The outcome maps to its explicit reason");
+        }
+
+        @Test
+        @DisplayName("treats a subproject reported false by a root-only Gradle run as absent")
+        void unreportedGradleSubprojectIsNotRunAbsent() {
+            var modules = List.of(
+                    module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of()),
+                    module("app", "app", Set.of("gradle"), Map.of("gradle", "app"), List.of()));
+            var jobFacts = Map.of(
+                    "root", Map.of("gradle.modules", jobOutput(List.of())),
+                    "app", Map.of("gradle.modules", DiscoveryJobOutput.builder()
+                            .outcome(Outcome.RAN).reported(false).build()));
+
+            var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
+
+            assertNotRun(result, NonRunReason.ABSENT, "A module the output did not report is absent");
+        }
+
+        @Test
+        @DisplayName("gives empty collections when the builder omits job facts or edge resolver jobs")
+        void builderOmittingCollectionsGivesEmptyOnes() {
+            var context = WorkspaceDiscoveryContext.builder()
+                    .repositoryRoot(Path.of("."))
+                    .modules(List.of())
+                    .build();
+
+            assertAll("The omitted collections",
+                    () -> assertTrue(context.jobFacts().isEmpty(), "The job facts are an empty map"),
+                    () -> assertTrue(context.edgeResolverJobs().isEmpty(), "The edge resolver jobs are empty"));
         }
 
         @Test

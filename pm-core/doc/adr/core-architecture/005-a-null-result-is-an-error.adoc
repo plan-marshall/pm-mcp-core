@@ -1,0 +1,46 @@
+= ADR core-architecture/005: A Null Producer Result Is an ERROR
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+A resolver (`ResolverCall.deriveEdges`) or an attributor (`AttributorCall.claimPaths`) returns a result record. A
+producer that returns `null` would otherwise make the merge throw a `NullPointerException` while reading it and abort the
+whole merge. The edge merge also compares the result's `resolverId` with the called id; a result of another resolver id
+would be filed under the wrong id or dropped as a duplicate.
+
+== Decision
+
+`DerivationMerge.invoke` treats a `null` result and a result whose `resolverId` differs from the called id as `ERROR`
+under the called resolver id, with zero edges and the `merge: ` notes `deriveEdges() returned null` and
+`deriveEdges() returned result of resolver id '<returned>' instead of '<called>'` (both ids passed through
+`MergeDiagnostics.echo`). `PathAttributionMerge.register` treats a `null` `PathClaimSet` as `ERROR` with zero claims
+and the note `claimPaths() returned null`. Both count as dispatched, contribute nothing and let siblings contribute;
+neither returns a clean empty result.
+
+== Alternatives Considered
+
+* *Let the `NullPointerException` escape.* Not taken: it aborts the merge and loses the siblings' contributions.
+* *Treat a null result as an empty ran result.* Not taken: an absent answer is not a clean scan; the specification
+  forbids a synthetic positive and requires the failure to be visible on the report.
+* *File a mismatched result under its own id.* Not taken: a second result under that id would look like a duplicate and
+  hide that the called resolver answered under the wrong identity.
+
+== Consequences
+
+* A null or misidentified producer result is visible as `ERROR` with its note and never as a measured zero.
+* The merge can rely on a non-null result after `invoke` and never dereferences null.
+
+== Source
+
+PLAN-AR-06 deliverable 4 (merge hardening and diagnostics), placed as PLAN-AR-03 deliverable 6(c); Domain Extensions §
+Edge Derivation Merge rule 5 and § Path Attribution Merge rule 3
+(`doc/specification/domain-extensions/02-merge-algorithms.adoc`); Core Architecture Developer Guide
+(`pm-core/doc/developer/core-architecture.adoc`).

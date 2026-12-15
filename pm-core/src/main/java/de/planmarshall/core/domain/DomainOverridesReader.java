@@ -58,6 +58,7 @@ public final class DomainOverridesReader {
     /** The longest detection glob, the schema's {@code maxLength}. */
     static final int MAX_GLOB_LENGTH = 256;
 
+    private static final String NOT_READABLE = "not readable: %s";
     private static final String FORMAT_VERSION = "format_version";
     private static final String DOMAINS = "domains";
     private static final String ENABLED = "enabled";
@@ -106,7 +107,7 @@ public final class DomainOverridesReader {
         } catch (NoSuchFileException _) {
             return Optional.empty();
         } catch (IOException e) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, NOT_READABLE.formatted(e.getMessage()));
         }
     }
 
@@ -126,6 +127,22 @@ public final class DomainOverridesReader {
 
     private static byte[] read(Path document) {
         try (InputStream stream = Files.newInputStream(document)) {
+            return readBounded(stream);
+        } catch (IOException e) {
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, NOT_READABLE.formatted(e.getMessage()));
+        }
+    }
+
+    /**
+     * Reads at most one byte beyond the reader's bound from the stream, so an oversized document is refused without
+     * reading it whole.
+     *
+     * @param stream the document stream
+     * @return the content when it fits the bound
+     * @throws DomainOverrides.Refusal if the stream cannot be read or exceeds the bound
+     */
+    static byte[] readBounded(InputStream stream) {
+        try {
             var content = stream.readNBytes(DescriptorReader.MAX_BYTES + 1);
             if (content.length > DescriptorReader.MAX_BYTES) {
                 throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH,
@@ -134,7 +151,7 @@ public final class DomainOverridesReader {
             }
             return content;
         } catch (IOException e) {
-            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, "not readable: %s".formatted(e.getMessage()));
+            throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, NOT_READABLE.formatted(e.getMessage()));
         }
     }
 

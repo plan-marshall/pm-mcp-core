@@ -1,0 +1,4 @@
+= Trailing Whitespace Fixture
+
+A paragraph with trailing spaces.   
+A second paragraph with a trailing tab.	
