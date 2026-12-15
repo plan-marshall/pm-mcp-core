@@ -42,14 +42,19 @@ the uniform `capability refused:` prefixing of `REFUSED_BY_POLICY` reasons.
 == Consequences
 
 Callers and recovery flows gain facade access to `releaseBranchReservation` through `GitOperations` without weakening
-concurrent worktree serialization or relying on `git-core`'s internal file layout. Within this module's tests, calling
-`releaseBranchReservation` when no reservation is present returns `NOT_FOUND` (and keeps a checked-out branch blocked),
-an invalid branch name returns `REFUSED_BY_POLICY`, non-repository paths return `NOT_A_REPOSITORY`, and `EasyMock`
-verifies `OK` pass-through and `REFUSED_BY_POLICY` capability-prefix mapping; the underlying on-disk reservation creation,
-`BRANCH_CHECKED_OUT` collision on a left-behind reservation, and file deletion on release remain proved under the
-library's own `LinkedWorktreesTest` assumption (ADR provider-git/019).
+concurrent worktree serialization during normal `worktreeAdd` calls — provided callers invoke
+`releaseBranchReservation` only when no `worktreeAdd` of that branch is running, because the empty reservation file
+(`worktree-branch-<sha1 of refs/heads/<branch>>.lock` in the common directory) carries no owner PID and
+`releaseBranchReservation` deletes it unconditionally whoever created it (`GitOperations.releaseBranchReservation`).
+Within `JGitOperationsWorktreeTest`, testing against the resolved `de.cuioss:git-core:0.1.0-SNAPSHOT` library proves
+that a left reservation file makes `worktreeAdd` answer `BRANCH_CHECKED_OUT`, `releaseBranchReservation` returns `OK`
+with `"refs/heads/" + branch`, the next `worktreeAdd` succeeds, another branch's reservation remains untouched, a live
+checked-out registered worktree still answers `NOT_FOUND` and stays blocked, an invalid branch name answers
+`REFUSED_BY_POLICY`, and non-repository paths answer `NOT_A_REPOSITORY`. This relies on the deterministic
+`worktree-branch-<sha1>.lock` file naming convention of `git-core`'s `LinkedWorktrees`.
 
 == Source
 
 * `PLAN-PV-13` Deliverable 5
+* `PLAN-PV-15` Deliverable 2
 * link:019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019]

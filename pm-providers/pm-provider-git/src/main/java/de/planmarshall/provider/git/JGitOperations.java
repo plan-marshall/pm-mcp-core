@@ -55,14 +55,21 @@ import org.jspecify.annotations.Nullable;
  * {@code open}, {@code log}, {@code fetch}, {@code push}, {@code init}, {@code initCache}, {@code fetchCommit} and
  * {@code readFile} are served by {@link JGitRepositoryOperations}; the working trees, the commit with an explicit path
  * set, the worktree digest, the project reads and the capture operations stay local and obtain their repository
- * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's {@link RefusingFS}, so
- * no operation of this module starts a process.
+ * through the one opening point of {@link CommitPathRefusals}, which builds it on the library's
+ * {@link de.cuioss.git.document.core.RefusingFS}, so no operation of this module starts a process.
  * <p>
  * The results speak the library's {@link GitResult} and {@link GitOutcome}. The outcomes this module's local
- * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: every operation prefixes a
- * capability refusal with {@code capability refused:} (whether caught locally as {@link CapabilityRefusedException} or
- * returned by the library under {@code RefusingFS}'s closed reason tokens), while a {@code REFUSED_BY_POLICY} of
- * {@code fetch}, {@code push} and {@code fetchCommit} names no remote-refused class; read the detail.
+ * behaviour once named on its own are mapped in {@link GitCoreMapping}, in one place: the local operations that can
+ * reach {@link de.cuioss.git.document.core.RefusingFS} ({@code worktreeSha}, {@code status}, {@code commit},
+ * {@code captureSnapshot}) and the
+ * delegated library operations ({@code init}, {@code open}, {@code log}, {@code worktreeAdd}, {@code worktreeList},
+ * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
+ * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught
+ * locally as {@link CapabilityRefusedException} or returned by the library under the reason tokens {@code RefusingFS}
+ * emits at the resolved library version), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
+ * {@code mergePreview}, {@code diff}, {@code logRange}, {@code captureRefWrite}) start no process and cannot raise a
+ * capability refusal; a {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit} names no
+ * remote-refused class, so read the detail.
  *
  * @since 0.1
  */
@@ -131,6 +138,8 @@ public final class JGitOperations implements GitOperations {
             return GitResult.ok(new WorktreeSha(digest, WorktreeSha.CURRENT_VERSION));
         } catch (NoWorkTreeException _) {
             return GitCoreMapping.unavailable(step + ": no worktree");
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {
             return GitCoreMapping.unavailable(step + ": " + e.getClass().getName());
         }
@@ -696,7 +705,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         if (!fetched.isOk()) {
-            return transportFailure(fetched);
+            return withoutValue(fetched);
         }
         return GitResult.ok(Objects.requireNonNull(fetched.value()).stream().map(JGitOperations::toUpdate).toList());
     }
@@ -713,7 +722,7 @@ public final class JGitOperations implements GitOperations {
                         .credentials(GitCoreMapping.credentials(input.credential()))
                         .build());
         return pushed.isOk() ? GitResult.ok(toUpdate(Objects.requireNonNull(pushed.value())))
-                : transportFailure(pushed);
+                : withoutValue(pushed);
     }
 
     @Override
@@ -730,7 +739,7 @@ public final class JGitOperations implements GitOperations {
                 .commit(input.commit())
                 .policy(input.policy())
                 .build());
-        return fetched.isOk() ? fetched : transportFailure(fetched);
+        return fetched.isOk() ? fetched : withoutValue(fetched);
     }
 
     @Override
@@ -839,7 +848,8 @@ public final class JGitOperations implements GitOperations {
 
     /**
      * Re-types a failure of the library for a caller whose value type differs, keeping the outcome and the detail
-     * while prefixing capability refusals identified by {@code RefusingFS}'s closed reason tokens.
+     * while prefixing capability refusals identified by the reason tokens {@code RefusingFS} emits at the resolved
+     * library version.
      *
      * @param failed a non-success of the library
      * @param <V>    the value type of the caller
@@ -852,20 +862,6 @@ public final class JGitOperations implements GitOperations {
         return outcome == GitOutcome.REFUSED_BY_POLICY
                 ? GitCoreMapping.refusedByPolicy(detail)
                 : GitResult.of(outcome, detail);
-    }
-
-    /**
-     * Re-types a transport failure for a caller whose value type differs: a {@code REFUSED_BY_POLICY} of {@code fetch},
-     * {@code push} and {@code fetchCommit} names no remote-refused class; read the detail (capability refusals whose
-     * detail is one of {@code RefusingFS}'s closed reason tokens carry {@code capability refused:}, and every other
-     * policy refusal passes the library's detail through un-prefixed).
-     *
-     * @param failed a non-success of the library
-     * @param <V>    the value type of the caller
-     * @return the same outcome and detail, with {@code capability refused:} only for a library capability reason
-     */
-    private static <V> GitResult<V> transportFailure(GitResult<?> failed) {
-        return withoutValue(failed);
     }
 
     private static String detailOf(GitResult<?> failed) {

@@ -17,10 +17,19 @@ import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.MergeCommand;
+import org.eclipse.jgit.dircache.DirCache;
+import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +50,9 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
 
     /** The prefix of the stranded-change guard: a specification value, not test data. */
     private static final String PREFIX = ".marshall/epics/";
+
+    /** Second directory prefix for testing multi-prefix filtering: fixture contract path. */
+    private static final String SECOND_PREFIX = "docs/";
 
     /** The length of an abbreviated commit id: a boundary of the identity rule. */
     private static final int ABBREVIATED = 8;
@@ -132,7 +144,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("clean merge of disjoint prefix changes lists only the local commit")
+    @DisplayName("clean merge of disjoint prefix changes pins intersection rule listing only the local commit")
     void mergeOfCleanLocalAndOriginChangesListsOnlyLocalCommit() throws Exception {
         // fixture paths for the disjoint merge range
         var seed = commited(Map.of("seed.txt", text()));
@@ -304,6 +316,87 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
         assertEquals(GitOutcome.PATH_REFUSED, result.outcome(), "a range log without a prefix is refused");
     }
 
+    @Test
+    @DisplayName("a three-parent merge lists only paths differing from each parent")
+    void threeParentMergeListsOnlyPathsDifferingFromEachParent() throws Exception {
+        // fixture paths for the three-parent octopus merge range
+        var epicContent = text();
+        var p1Content = text();
+        var p2Content = text();
+        var p3Content = text();
+        var seed = commited(Map.of(PREFIX + "epic.md", epicContent));
+        var p1 = commitOn(seed, Map.of(PREFIX + "p1.md", p1Content));
+        var p2 = commitOn(seed, Map.of(PREFIX + "p2.md", p2Content));
+        var p3 = commitOn(seed, Map.of(PREFIX + "p3.md", p3Content));
+        var octopus = createCommitWithTree(
+                List.of(p1, p2, p3),
+                Map.of(
+                        PREFIX + "epic.md", text(),
+                        PREFIX + "p1.md", p1Content,
+                        PREFIX + "p2.md", p2Content,
+                        PREFIX + "p3.md", p3Content));
+
+        var result = range(octopus, p1, List.of(PREFIX), Generators.integers(5, 20).next());
+        // Hand-derived expectation: against p1, octopus differs on epic.md, p2.md, and p3.md; against p2 it differs
+        // on epic.md, p1.md, and p3.md; against p3 it differs on epic.md, p1.md, and p2.md. The intersection across
+        // all three parents is only epic.md. Ahead of base p1, octopus carries [epic.md], while p2 and p3 carry
+        // [p2.md] and [p3.md].
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "three-parent merge range is read"),
+                () -> assertTrue(ids(result.value()).containsAll(List.of(octopus, p2, p3)),
+                        "octopus merge and non-base parents are listed"),
+                () -> assertEquals(3, result.value().size(), "only octopus and non-base parents are listed"),
+                () -> assertEquals(octopus, result.value().getFirst().commit().id(),
+                        "octopus merge appears first in range"),
+                () -> assertEquals(List.of(PREFIX + "epic.md"), result.value().getFirst().changedPaths(),
+                        "octopus merge keeps only path differing from all"));
+    }
+
+    @Test
+    @DisplayName("a commit touching two prefixes lists paths under both prefixes")
+    void commitTouchingTwoPrefixesListsPathsUnderBothPrefixes() throws Exception {
+        // fixture paths for two-prefix range filtering
+        var base = commited(Map.of("seed.txt", text()));
+        var touching = commitOn(base, Map.of(
+                PREFIX + "epic.md", text(),
+                SECOND_PREFIX + "guide.adoc", text(),
+                "other/ignored.txt", text()));
+
+        var result = range(touching, base, List.of(PREFIX, SECOND_PREFIX), Generators.integers(5, 20).next());
+        // Hand-derived expectation: touching changes epic.md (under PREFIX), guide.adoc (under SECOND_PREFIX),
+        // and other/ignored.txt (outside both prefixes). Result lists [touching] with sorted [PREFIX + "epic.md",
+        // SECOND_PREFIX + "guide.adoc"].
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "two-prefix commit range is read"),
+                () -> assertEquals(List.of(touching), ids(result.value()), "touching commit is listed once"),
+                () -> assertEquals(List.of(PREFIX + "epic.md", SECOND_PREFIX + "guide.adoc"),
+                        result.value().getFirst().changedPaths(),
+                        "changed paths include both prefixes sorted"));
+    }
+
+    @Test
+    @DisplayName("a root commit lists paths under the prefixes against the empty tree")
+    void rootCommitListsPathsAgainstEmptyTree() throws Exception {
+        // fixture paths for root commit range filtering
+        var unrelatedBase = git.open(repo).value().head();
+        var rootCommit = createCommitWithTree(
+                List.of(),
+                Map.of(PREFIX + "root.md", text(), "outside.txt", text()));
+
+        var result = range(rootCommit, unrelatedBase, List.of(PREFIX), Generators.integers(5, 20).next());
+        // Hand-derived expectation: rootCommit has 0 parents, so changedPaths diffs rootCommit's tree against
+        // EmptyTreeIterator under PREFIX, keeping [PREFIX + "root.md"] and excluding "outside.txt".
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "root commit range log is read"),
+                () -> assertEquals(List.of(rootCommit), ids(result.value()),
+                        "root commit is listed against unrelated base"),
+                () -> assertEquals(List.of(PREFIX + "root.md"), result.value().getFirst().changedPaths(),
+                        "root commit lists only paths under prefix"));
+    }
+
     private GitResult<List<LoggedCommit>> range(String head, String base, List<String> prefixes, int maxCount) {
         return git.logRange(new LogRangeInput(repo, head, base, prefixes, maxCount));
     }
@@ -359,5 +452,40 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                     .setFastForward(MergeCommand.FastForwardMode.NO_FF).call();
         }
         return git.open(repo).value().head();
+    }
+
+    /** Creates a commit with explicit parent ids and full tree contents via JGit without starting a git process. */
+    private String createCommitWithTree(List<String> parentIds, Map<String, String> files) throws Exception {
+        try (var jgit = Git.open(repo.toFile())) {
+            var repository = jgit.getRepository();
+            try (var inserter = repository.newObjectInserter()) {
+                var inCore = DirCache.newInCore();
+                var builder = inCore.builder();
+                for (var entry : files.entrySet()) {
+                    var blobId = inserter.insert(Constants.OBJ_BLOB,
+                            entry.getValue().getBytes(StandardCharsets.UTF_8));
+                    var cacheEntry = new DirCacheEntry(entry.getKey());
+                    cacheEntry.setFileMode(FileMode.REGULAR_FILE);
+                    cacheEntry.setObjectId(blobId);
+                    builder.add(cacheEntry);
+                }
+                builder.finish();
+                var treeId = inCore.writeTree(inserter);
+                var commitBuilder = new CommitBuilder();
+                commitBuilder.setTreeId(treeId);
+                commitBuilder.setParentIds(parentIds.stream().map(ObjectId::fromString).toArray(ObjectId[]::new));
+                var ident = new PersonIdent(author.name(), author.email(),
+                        Generators.localDateTimes().next().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+                commitBuilder.setAuthor(ident);
+                commitBuilder.setCommitter(ident);
+                commitBuilder.setMessage(text());
+                var commitId = inserter.insert(commitBuilder);
+                inserter.flush();
+                var refUpdate = repository.updateRef("refs/heads/" + names.next());
+                refUpdate.setNewObjectId(commitId);
+                refUpdate.update();
+                return commitId.getName();
+            }
+        }
     }
 }
