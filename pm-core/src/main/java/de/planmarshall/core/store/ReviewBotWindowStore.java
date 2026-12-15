@@ -189,7 +189,7 @@ public final class ReviewBotWindowStore {
                 var updated = window == null
                         ? new Window(owner, now, now, attempts, null, null)
                         : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,
-                                window.answersTriggerId(), null);
+                        window.answersTriggerId(), null);
                 if (waitedFrom != null) {
                     var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
                     waitSlices.hand(handoverId, slice.orElseThrow());
