@@ -1018,12 +1018,13 @@ in `inbox.jsonl`; or it runs on the NFC copy only and lets a code point through 
 the character silently, so the task never learns that its text was changed.
 Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
 `invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
-`spec.md` byte-identical; a re-submit without the characters is written. Matched negative controls: an emoji sequence
-joined by U+200D and a `​` escape in a code block are written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
+`spec.md` byte-identical; a re-submit without the characters is written. Matched controls: an emoji sequence joined by U+200D is refused with the `hidden_characters` code, while a `​` escape in a code block is written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
 U+202E with the field and the position, writes nothing, and delivers the same texts without the characters;
-`HiddenCharactersTest` pins every class of the table with line feed and tab kept. Two halves stay open: the submit's own
-`hidden_characters` refusal (`PLAN-CL-57`), and the guard's ZWJ control, which the table as defined contradicts — U+200D
-is `Cf`, so an emoji sequence joined by it is refused; whether the table wants a ZWJ exception is the operator's decision.
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. One half stays open: the submit's own
+`hidden_characters` refusal (`PLAN-CL-57`). The guard's ZWJ control is recorded by the operator's decision of
+2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an emoji sequence joined by it is refused with
+`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary, and an emoji sequence that must be
+shown goes in a code block, which is written unchanged.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]

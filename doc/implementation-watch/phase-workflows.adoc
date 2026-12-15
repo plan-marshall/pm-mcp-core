@@ -1947,6 +1947,7 @@ Guard:: Scenario tests over a pull-request body, a review reply and a comment: `
 is removed, `[docs](https://attacker.example/a)` is sent as its text only, an HTML comment is removed, and each change
 is listed in the write's job record; a text holding U+200B is refused with `hidden_characters` naming the field and
 position, nothing is sent, and the task writes it again within its budget; a commit message composed from a model's
-text holding U+202E is refused before the commit. Matched negative controls: a link to the project's own repository on
-its provider is sent unchanged, and an emoji sequence joined by U+200D is sent unchanged.
+text holding U+202E is refused before the commit. Matched controls: a link to the project's own repository on its
+provider is sent unchanged, and an emoji sequence joined by U+200D is refused with `hidden_characters` (the operator's
+decision of 2026-12-14, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.
