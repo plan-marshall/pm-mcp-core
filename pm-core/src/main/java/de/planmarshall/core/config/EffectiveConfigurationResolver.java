@@ -310,7 +310,7 @@ public class EffectiveConfigurationResolver {
         return ConfigFinding.builder().file(file == null ? "local-config.json" : file)
                 .pointer("/" + key.substring(key.indexOf('.') + 1).replace('.', '/'))
                 .code(ConfigFinding.Code.REDUNDANT_CONFIG_KEY)
-                .reason("%s: '%s' equals its compiled default and can be removed"
+                .reason("%s: '%s' equals the next applicable level and can be removed"
                         .formatted(ConfigFinding.Code.REDUNDANT_CONFIG_KEY.wireName(), key))
                 .consequenceClass(ConfigConsequenceClass.ADVISORY).build();
     }

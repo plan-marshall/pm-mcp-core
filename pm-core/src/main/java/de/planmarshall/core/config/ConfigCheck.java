@@ -10,7 +10,6 @@
 package de.planmarshall.core.config;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -113,7 +112,7 @@ public class ConfigCheck {
 
     private static ConfigFileReader.Reading read(Path realRoot, Path realConfig, ConfigFileReader.Kind kind) {
         var file = realConfig.resolve(kind.fileName());
-        if (!Files.isRegularFile(file)) {
+        if (!Files.exists(file) && !Files.isSymbolicLink(file)) {
             return ConfigFileReader.read(kind, kind.fileName(), null);
         }
         try {
@@ -121,9 +120,12 @@ public class ConfigCheck {
             if (!realFile.startsWith(realRoot)) {
                 return outside(kind, kind.fileName(), "the configuration file leaves the checkout");
             }
+            if (!Files.isRegularFile(realFile)) {
+                return outside(kind, kind.fileName(), "the configuration entry is not a regular file");
+            }
             return ConfigFileReader.read(kind, kind.fileName(), Files.readString(realFile, StandardCharsets.UTF_8));
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The configuration file should be readable at " + file, exception);
+        } catch (IOException _) {
+            return outside(kind, kind.fileName(), "the configuration file cannot be resolved or read");
         }
     }
 
