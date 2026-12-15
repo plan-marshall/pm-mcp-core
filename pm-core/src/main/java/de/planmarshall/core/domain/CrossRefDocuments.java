@@ -68,9 +68,7 @@ final class CrossRefDocuments {
     private static final Pattern NON_WORD = Pattern.compile("(?U)[^\\w\\s-]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
     private static final Pattern HYPHEN_RUN = Pattern.compile("[\\s-]+");
-    private static final Pattern EDGE_HYPHENS = Pattern.compile("(?:^-+)|(?:-+$)");
     private static final Pattern NON_ALNUM_RUN = Pattern.compile("[^a-z0-9]+");
-    private static final Pattern EDGE_UNDERSCORES = Pattern.compile("(?:^_+)|(?:_+$)");
 
     /**
      * One document of the resolver corpus.
@@ -474,21 +472,33 @@ final class CrossRefDocuments {
         }
         var slugSource = NON_WORD.matcher(cleaned).replaceAll("");
         if (!slugSource.isEmpty()) {
-            var exact = EDGE_HYPHENS.matcher(WHITESPACE.matcher(slugSource).replaceAll("-")).replaceAll("");
+            var exact = stripEdges(WHITESPACE.matcher(slugSource).replaceAll("-"), "-");
             if (!exact.isEmpty()) {
                 forms.add(exact);
             }
-            var collapsed = EDGE_HYPHENS.matcher(HYPHEN_RUN.matcher(slugSource).replaceAll("-")).replaceAll("");
+            var collapsed = stripEdges(HYPHEN_RUN.matcher(slugSource).replaceAll("-"), "-");
             if (!collapsed.isEmpty()) {
                 forms.add(collapsed);
             }
         }
-        var autoId = EDGE_UNDERSCORES.matcher(NON_ALNUM_RUN.matcher(cleaned).replaceAll("_")).replaceAll("");
+        var autoId = stripEdges(NON_ALNUM_RUN.matcher(cleaned).replaceAll("_"), "_");
         if (!autoId.isEmpty()) {
             forms.add("_" + autoId);
             forms.add(autoId);
         }
         return Set.copyOf(forms);
+    }
+
+    private static String stripEdges(String text, String edge) {
+        var start = 0;
+        var end = text.length();
+        while (start < end && text.startsWith(edge, start)) {
+            start += edge.length();
+        }
+        while (end > start && text.startsWith(edge, end - edge.length())) {
+            end -= edge.length();
+        }
+        return text.substring(start, end);
     }
 
     private record EdgeKey(String from, String to) implements Comparable<EdgeKey> {

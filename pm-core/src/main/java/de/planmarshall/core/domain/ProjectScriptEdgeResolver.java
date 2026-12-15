@@ -46,7 +46,8 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
     public static final String RESOLVER_ID = "project-script";
 
     private static final int MAX_DETAIL_LENGTH = 200;
-    private static final Set<String> OUTPUT_MEMBERS = Set.of("format_version", "status", "summary", "facts",
+    private static final String FACTS = "facts";
+    private static final Set<String> OUTPUT_MEMBERS = Set.of("format_version", "status", "summary", FACTS,
             "findings", "diagnostics");
     private static final Set<String> EDGE_MEMBERS = Set.of("from", "to", "detail");
 
@@ -109,7 +110,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
      * @param edges  the edges of a contract-valid output
      * @param reason why the output is refused, or {@code null} when it is valid
      */
-    private record Validation(List<RawEdge> edges, String reason) {
+    private record Validation(List<RawEdge> edges, @Nullable String reason) {
 
         static Validation valid(List<RawEdge> edges) {
             return new Validation(List.copyOf(edges), null);
@@ -135,10 +136,10 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             if (headerFailure != null) {
                 return refused(headerFailure);
             }
-            return validateFacts(((JsonObject) members.get("facts")).members());
+            return validateFacts(((JsonObject) members.get(FACTS)).members());
         }
 
-        private static String headerFailure(Map<String, JsonValue> members) {
+        private static @Nullable String headerFailure(Map<String, JsonValue> members) {
             var undeclared = unknownMember(members.keySet(), OUTPUT_MEMBERS);
             if (undeclared != null) {
                 return "the output declares the undeclared member '" + undeclared + "'";
@@ -163,7 +164,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             if (!findings.isEmpty()) {
                 return "the output carries findings although an edge resolver leaves them empty";
             }
-            if (!(members.get("facts") instanceof JsonObject)) {
+            if (!(members.get(FACTS) instanceof JsonObject)) {
                 return "the output carries no facts object";
             }
             return null;
@@ -186,7 +187,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             return valid(edges);
         }
 
-        private static String addEdge(List<RawEdge> edges, JsonValue declaration) {
+        private static @Nullable String addEdge(List<RawEdge> edges, JsonValue declaration) {
             if (!(declaration instanceof JsonObject(var edgeMembers))) {
                 return "an edge entry is not a JSON object";
             }
