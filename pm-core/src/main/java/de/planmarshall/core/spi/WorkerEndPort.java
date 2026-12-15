@@ -12,6 +12,8 @@ package de.planmarshall.core.spi;
 import java.time.Instant;
 import java.util.Objects;
 
+import lombok.Builder;
+
 /**
  * The engine port that ends and fences the workers of a plan and cancels its running jobs (Runtime Lifecycle
  * § Pausing and Starting a Plan, the pause point {@code now}; PM-WORK-2). The operator's act on a plan lives in
@@ -59,6 +61,7 @@ public interface WorkerEndPort {
      * @param scope   whether the id names a plan or an epic
      * @since 0.1
      */
+    @Builder
     record EndRequest(String scopeId, String kind, Instant at, Scope scope) {
 
         /**
