@@ -21,10 +21,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
@@ -57,10 +59,8 @@ public final class AsciidocLinkChecker {
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
 
-    private static final Pattern ATTRIBUTE_UNSET = Pattern.compile("^:(?:!(\\w[\\w.-]*)|(\\w[\\w.-]*)!):");
-    private static final Pattern ATTRIBUTE_SET = Pattern.compile("^:(\\w[\\w.-]*):\\s*(.*)$");
     private static final Pattern XREF = Pattern.compile("xref:([^\\[\\n]+?)\\[[^\\]]*\\]");
-    private static final Pattern ANGLE = Pattern.compile("<<([^,>]+?)(?:,[^>]*)?>>");
+    private static final Pattern ANGLE = Pattern.compile("<<([^,>]+?)(?:,([^>]*))?>>");
     private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\[\\n]+?)\\[[^\\]]*\\]");
     private static final Pattern IMAGE = Pattern.compile("image::?([^\\[\\n]+?)\\[[^\\]]*\\]");
     private static final Pattern INCLUDE = Pattern.compile("(?<!\\\\)include::([^\\[\\n]+?)\\[[^\\]]*\\]");
@@ -72,8 +72,13 @@ public final class AsciidocLinkChecker {
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
     private static final Pattern NON_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-\\s]");
 
+    /**
+     * The intrinsic attributes Asciidoctor defines (Asciidoctor Document Attributes Reference); the compiled checker
+     * adds no Asciidoctor dependency and starts no process, so the list is maintained here.
+     */
     private static final Set<String> BUILT_IN_ATTRIBUTES = Set.of(
             "docname", "docfile", "docdir", "docdate", "doctime", "docdatetime", "docauthor", "author", "authors",
+            "docyear", "doctitle", "localdate", "localtime", "localdatetime", "localyear", "basebackend",
             "docfilesuffix", "outfilesuffix", "filetype", "email", "lang", "backend", "doctype", "safe-mode-name",
             "asciidoctor-version", "asciidoctor", "sectnums", "toc", "toclevels", "nofooter", "sectids",
             "source-highlighter", "compat-mode", "attribute-missing", "attribute-undefined", "empty", "sp", "nbsp",
@@ -84,48 +89,21 @@ public final class AsciidocLinkChecker {
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//");
 
-    private static final class Scan {
+    @Builder
+    private record Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
+    Map<String, String> defined, List<DocumentFinding> findings) {
 
-        private final WorkspaceRoots roots;
-        private final Path document;
-        private final String file;
-        private final AnchorCache anchors;
-        private final Map<String, String> defined;
-        private final List<DocumentFinding> findings;
-
-        private Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
-                Map<String, String> defined, List<DocumentFinding> findings) {
-            this.roots = roots;
-            this.document = document;
-            this.file = file;
-            this.anchors = anchors;
-            this.defined = defined;
-            this.findings = findings;
+        private Scan {
+            Objects.requireNonNull(roots, "roots");
+            Objects.requireNonNull(document, "document");
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(anchors, "anchors");
+            Objects.requireNonNull(defined, "defined");
+            Objects.requireNonNull(findings, "findings");
         }
+    }
 
-        private WorkspaceRoots roots() {
-            return roots;
-        }
-
-        private Path document() {
-            return document;
-        }
-
-        private String file() {
-            return file;
-        }
-
-        private AnchorCache anchors() {
-            return anchors;
-        }
-
-        private Map<String, String> defined() {
-            return defined;
-        }
-
-        private List<DocumentFinding> findings() {
-            return findings;
-        }
+    private record AttributeEntry(String name, String value, boolean unset) {
     }
 
     /**
@@ -156,12 +134,11 @@ public final class AsciidocLinkChecker {
             var stripped = raw.strip();
             var toggled = blocks.toggled(stripped);
             var commentLine = stripped.startsWith("//");
-            if (!blocks.inside() && !toggled && !commentLine) {
-                updateAttributes(scan, stripped);
-            }
+            var attribute = !blocks.inside() && !toggled && !commentLine ? parseAttribute(stripped)
+                    : Optional.<AttributeEntry>empty();
+            attribute.ifPresent(entry -> applyAttribute(scan, entry));
             var line = index + 1;
-            if (!toggled && !blocks.inside() && !commentLine && !ATTRIBUTE_UNSET.matcher(stripped).find()
-                    && !ATTRIBUTE_SET.matcher(stripped).matches()) {
+            if (!toggled && !blocks.inside() && !commentLine && attribute.isEmpty()) {
                 checkLine(scan, line, raw);
             }
             if (!blocks.commentBlock() && !commentLine && !stripped.startsWith("\\")) {
@@ -171,15 +148,48 @@ public final class AsciidocLinkChecker {
         return new Findings(List.copyOf(scan.findings()));
     }
 
-    private static void updateAttributes(Scan scan, String stripped) {
-        var unset = ATTRIBUTE_UNSET.matcher(stripped);
-        if (unset.find()) {
-            scan.defined().remove(unset.group(1) != null ? unset.group(1) : unset.group(2));
-            return;
+    private static Optional<AttributeEntry> parseAttribute(String stripped) {
+        if (!stripped.startsWith(":")) {
+            return Optional.empty();
         }
-        var set = ATTRIBUTE_SET.matcher(stripped);
-        if (set.matches()) {
-            scan.defined().put(set.group(1), set.group(2).strip());
+        var second = stripped.indexOf(':', 1);
+        if (second < 0) {
+            return Optional.empty();
+        }
+        var rawName = stripped.substring(1, second);
+        var unset = rawName.startsWith("!") || rawName.endsWith("!");
+        var name = rawName.startsWith("!") ? rawName.substring(1) : rawName;
+        if (name.endsWith("!")) {
+            name = name.substring(0, name.length() - 1);
+        }
+        if (!isAttributeName(name)) {
+            return Optional.empty();
+        }
+        return Optional.of(new AttributeEntry(name, stripped.substring(second + 1).strip(), unset));
+    }
+
+    private static boolean isAttributeName(String name) {
+        if (name.isEmpty() || !isWordCharacter(name.charAt(0))) {
+            return false;
+        }
+        for (int index = 1; index < name.length(); index++) {
+            var character = name.charAt(index);
+            if (!isWordCharacter(character) && character != '.' && character != '-') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isWordCharacter(char character) {
+        return Character.isLetterOrDigit(character) || character == '_';
+    }
+
+    private static void applyAttribute(Scan scan, AttributeEntry entry) {
+        if (entry.unset()) {
+            scan.defined().remove(entry.name());
+        } else {
+            scan.defined().put(entry.name(), entry.value());
         }
     }
 
@@ -235,10 +245,11 @@ public final class AsciidocLinkChecker {
             if (token.isEmpty() || isExternal(token)) {
                 continue;
             }
+            var labeled = match.group(2) != null;
             var hash = token.indexOf('#');
             if (hash == 0) {
                 checkSameDocumentAnchor(scan, line, token.substring(1).strip());
-            } else if (hash > 0 || token.contains(".adoc") || token.contains("/")) {
+            } else if (hash > 0 || !labeled && (token.contains(".adoc") || token.contains("/"))) {
                 checkTargetReference(scan, line, token);
             } else {
                 checkSameDocumentAnchor(scan, line, token);
@@ -390,7 +401,10 @@ public final class AsciidocLinkChecker {
                 addMatches(anchors, EXPLICIT_ANCHOR_MACRO.matcher(raw));
                 var heading = HEADING.matcher(stripped);
                 if (heading.matches()) {
-                    anchors.add(sectionId(heading.group(1)));
+                    var title = heading.group(1).strip();
+                    anchors.add(title);
+                    anchors.add(title.toLowerCase(Locale.ROOT));
+                    anchors.add(sectionId(title));
                 }
             }
         }

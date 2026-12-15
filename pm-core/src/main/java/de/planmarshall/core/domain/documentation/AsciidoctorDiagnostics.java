@@ -111,20 +111,20 @@ public final class AsciidoctorDiagnostics {
         }
         var file = body.substring(0, fileEnd);
         var remainder = body.substring(fileEnd + 2);
-        if (file.indexOf(' ') >= 0) {
-            return Optional.of(new DocumentFinding(fallbackFile, null, severity.get(), RULE, body));
-        }
-        if (remainder.startsWith("line ")) {
+        if (remainder.startsWith(LINE_MARKER)) {
             var located = withLine(file, remainder, severity.get());
             if (located.isPresent()) {
                 return located;
             }
         }
+        if (file.indexOf(' ') >= 0) {
+            return Optional.of(new DocumentFinding(fallbackFile, null, severity.get(), RULE, body));
+        }
         return Optional.of(new DocumentFinding(file, null, severity.get(), RULE, remainder));
     }
 
     private static Optional<DocumentFinding> withLine(String file, String remainder, Severity severity) {
-        var rest = remainder.substring("line ".length());
+        var rest = remainder.substring(LINE_MARKER.length());
         var separator = rest.indexOf(": ");
         if (separator <= 0) {
             return Optional.empty();

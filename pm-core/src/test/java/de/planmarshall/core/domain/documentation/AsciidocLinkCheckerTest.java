@@ -143,7 +143,7 @@ class AsciidocLinkCheckerTest {
         @DisplayName("resolves expanded attributes, bare local ids and the images directory")
         void attributesLocalIdsAndImagesDirectory(@TempDir Path root) throws IOException {
             Files.createDirectories(root.resolve("images"));
-            Files.writeString(root.resolve("images/logo.png"), "png");
+            Files.writeString(root.resolve("images/logo.png"), CoreGenerators.lowerCaseWords(1, 3).next());
             Files.writeString(root.resolve("target.adoc"), "= Target\n\n[[here]]\n== Section\n");
             Files.writeString(root.resolve("source.adoc"), """
                     = Source
@@ -151,8 +151,10 @@ class AsciidocLinkCheckerTest {
                     :imagesdir: images
 
                     [[here]]
+                    [[sec.adoc]]
                     == Local
-                    See xref:here[local], xref:{dest}[expanded], image::logo.png[logo], include::{dest}[].
+                    See xref:here[local], <<Local>>, <<sec.adoc,Local>>, xref:{dest}[expanded],
+                    image::logo.png[logo], include::{dest}[].
                     """);
 
             var findings = findings(root, "source.adoc");

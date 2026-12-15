@@ -88,7 +88,7 @@ public final class AsciidocFormatter {
                 removedLine = removed.line();
             }
         }
-        var formatted = content.isEmpty() ? "" : join(content) + "\n";
+        var formatted = content.isEmpty() ? "\n" : join(content) + "\n";
         if (!hasSingleFinalNewline(input) || removedLine != -1) {
             var finalLine = removedLine == -1 ? content.get(content.size() - 1).line() : removedLine;
             findings.add(new DocumentFinding(file, finalLine, Severity.WARNING,

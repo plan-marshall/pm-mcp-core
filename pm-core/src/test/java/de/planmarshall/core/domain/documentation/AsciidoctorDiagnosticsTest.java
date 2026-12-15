@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -74,7 +75,7 @@ class AsciidoctorDiagnosticsTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("diagnosticForms")
     @DisplayName("parses each diagnostic form into its finding")
-    void parsesDiagnosticForm(String stderr, Integer expectedLine, Severity expectedSeverity,
+    void parsesDiagnosticForm(String stderr, @Nullable Integer expectedLine, Severity expectedSeverity,
             String expectedMessage) {
         var finding = singleFinding(stderr, 0);
 

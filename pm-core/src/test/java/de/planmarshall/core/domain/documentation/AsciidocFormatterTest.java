@@ -99,6 +99,7 @@ class AsciidocFormatterTest {
         void crlfAndNewlineOnlyInputs() {
             var crlf = AsciidocFormatter.format("a  \r\n", "crlf.adoc");
             var newlineOnly = AsciidocFormatter.format("\n\n", "newline-only.adoc");
+            var whitespaceOnly = AsciidocFormatter.format(" \n", "whitespace-only.adoc");
 
             assertAll("The line-ending cases",
                     () -> assertEquals("a\n", crlf.text(), "The CRLF input yields an LF file"),
@@ -108,7 +109,9 @@ class AsciidocFormatterTest {
                             "A single CRLF final newline needs no finding"),
                     () -> assertEquals(1, findingsWithRule(newlineOnly.findings(), "format.final-newline").size(),
                             "A newline-only file reports the final newline rule"),
-                    () -> assertEquals("\n", newlineOnly.text(), "A newline-only file ends with one newline"));
+                    () -> assertEquals("\n", newlineOnly.text(), "A newline-only file ends with one newline"),
+                    () -> assertEquals("\n", whitespaceOnly.text(),
+                            "A whitespace-only file ends with one newline"));
         }
 
         @Test
