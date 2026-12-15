@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
@@ -181,36 +181,45 @@ public final class ReviewBotWindowStore {
             var window = before.windows().get(key);
             var decision = ReviewBotWindows.decideTrigger(window, attemptKey, rules, now);
             if (decision instanceof Refused) {
-                if (window != null && window.waitStartedAt() == null) {
-                    var waiting = new Window(window.owner(), window.claimedAt(), window.resetAt(),
-                            window.attempts(), window.answersTriggerId(), now, window.processedRefusals());
-                    write(transaction, before, key, waiting);
-                }
+                recordWaitStart(transaction, before, key, window, now);
                 return decision;
             }
             if (decision instanceof ReviewBotWindows.Allowed(int attempt)) {
-                var waitedFrom = window == null ? null : window.waitStartedAt();
-                Optional<PauseSlices.WaitSlice> slice = Optional.empty();
-                if (waitedFrom != null) {
-                    var sliceEnd = window.resetAt().isBefore(waitedFrom) ? waitedFrom : window.resetAt();
-                    slice = Optional.of(ReviewBotWindows.waitSlice(waitedFrom, sliceEnd));
-                }
-                var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of()
-                        : window.attempts());
-                attempts.put(attemptKey, attempt);
-                var updated = window == null
-                        ? new Window(owner, now, now, attempts, null, null, Map.of())
-                        : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,
-                        window.answersTriggerId(), null, window.processedRefusals());
-                if (waitedFrom != null) {
-                    var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
-                    waitSlices.hand(handoverId, slice.orElseThrow());
-                }
-                write(transaction, before, key, updated);
+                handWait(key, window);
+                write(transaction, before, key, allowedWindow(attemptKey, owner, window, attempt, now));
                 return decision;
             }
             return decision;
         }
+    }
+
+    private void recordWaitStart(LockTransaction transaction, Document before, WindowKey key, @Nullable Window window,
+            Instant now) {
+        if (window != null && window.waitStartedAt() == null) {
+            var waiting = new Window(window.owner(), window.claimedAt(), window.resetAt(), window.attempts(),
+                    window.answersTriggerId(), now, window.processedRefusals());
+            write(transaction, before, key, waiting);
+        }
+    }
+
+    private void handWait(WindowKey key, @Nullable Window window) {
+        if (window == null || window.waitStartedAt() == null) {
+            return;
+        }
+        var waitedFrom = window.waitStartedAt();
+        var sliceEnd = window.resetAt().isBefore(waitedFrom) ? waitedFrom : window.resetAt();
+        var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
+        waitSlices.hand(handoverId, ReviewBotWindows.waitSlice(waitedFrom, sliceEnd));
+    }
+
+    private static Window allowedWindow(AttemptKey attemptKey, String owner, @Nullable Window window, int attempt,
+            Instant now) {
+        var attempts = new LinkedHashMap<>(window == null ? Map.<AttemptKey, Integer>of() : window.attempts());
+        attempts.put(attemptKey, attempt);
+        return window == null
+                ? new Window(owner, now, now, attempts, null, null, Map.of())
+                : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,
+                window.answersTriggerId(), null, window.processedRefusals());
     }
 
     private void write(LockTransaction transaction, Document before, WindowKey key, Window window) {
