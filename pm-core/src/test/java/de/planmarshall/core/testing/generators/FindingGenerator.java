@@ -16,10 +16,10 @@ import java.util.List;
 
 import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.Finding.Reading;
 import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
-import de.planmarshall.core.findings.Finding.Reading;
 import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;

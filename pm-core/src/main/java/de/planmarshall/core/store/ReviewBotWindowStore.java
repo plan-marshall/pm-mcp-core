@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import de.planmarshall.core.service.InternalFaultException;
@@ -212,17 +213,17 @@ public final class ReviewBotWindowStore {
         return StoreSnapshot.read(storeFile.store()).content().map(this::decode).orElseGet(Document::empty);
     }
 
-    private java.util.Optional<PauseSlices.WaitSlice> openedWait(WindowKey key, Window window, Instant now) {
+    private Optional<PauseSlices.WaitSlice> openedWait(WindowKey key, Window window, Instant now) {
         var opened = openWaits.remove(key);
         if (opened != null) {
-            return handedWaits.add(key) ? java.util.Optional.of(ReviewBotWindows.waitSlice(opened, now))
-                    : java.util.Optional.empty();
+            return handedWaits.add(key) ? Optional.of(ReviewBotWindows.waitSlice(opened, now))
+                    : Optional.empty();
         }
         if (window != null && window.answersTriggerId() != null && !now.isBefore(window.resetAt())
                 && handedWaits.add(key)) {
-            return java.util.Optional.of(ReviewBotWindows.waitSlice(window.claimedAt(), now));
+            return Optional.of(ReviewBotWindows.waitSlice(window.claimedAt(), now));
         }
-        return java.util.Optional.empty();
+        return Optional.empty();
     }
 
     private Document read(LockTransaction transaction) {

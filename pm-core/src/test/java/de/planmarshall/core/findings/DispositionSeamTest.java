@@ -98,10 +98,10 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, "a reason"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, "a reason"), ports),
                 "a disposition contradicting the record is refused");
         var control = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.ACCEPT, null, null, "no change"), ports),
+                        submission(Disposition.ACCEPT, null, null, "no change"), ports),
                 "the consistent disposition is accepted");
 
         assertAll(
@@ -126,7 +126,7 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, jobId, "refuted"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, jobId, "refuted"), ports),
                 "the refuted claim is accepted");
 
         assertAll(
@@ -164,10 +164,10 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var missing = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, missingId, "x"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, missingId, "x"), ports),
                 "an unresolvable job is refused");
         var early = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, earlyId, "x"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, earlyId, "x"), ports),
                 "a job before the finding was raised is refused");
 
         assertAll(
@@ -187,10 +187,10 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var before = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(pending,
-                submission(Disposition.FIX, null, null, "fixed in the next commit"), ports),
+                        submission(Disposition.FIX, null, null, "fixed in the next commit"), ports),
                 "the FIX is accepted while pending");
         var after = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(fixed,
-                submission(Disposition.FIX, null, null, "fixed in the next commit"), ports),
+                        submission(Disposition.FIX, null, null, "fixed in the next commit"), ports),
                 "the FIX is accepted once fixed");
 
         assertAll(
@@ -209,7 +209,7 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, null, null, "dismissed"), ports),
+                        submission(Disposition.SUPPRESS, null, null, "dismissed"), ports),
                 "a SUPPRESS without a reason is refused");
 
         assertAll(
@@ -236,16 +236,16 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-2", "dup"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-2", "dup"), ports),
                 "the duplicate at the same place is accepted");
         var missing = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-3", "dup"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-3", "dup"), ports),
                 "a missing named finding is refused");
         var moved = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-4", "dup"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-4", "dup"), ports),
                 "a named finding elsewhere is refused");
         var itself = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-5", "dup"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.DUPLICATE, "F-5", "dup"), ports),
                 "a named duplicate is refused");
 
         assertAll(
@@ -275,10 +275,10 @@ class DispositionSeamTest {
                 submission(Disposition.SUPPRESS, SuppressReason.RULE_EXCEPTION, "skills/java.md#rule", "permitted"),
                 ports), "a non-permitted rule exception is refused");
         var generatedAccepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, "generated"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, "generated"), ports),
                 "a generated path is accepted");
         var generatedRefused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, "generated"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.GENERATED_CODE, null, "generated"), ports),
                 "a tracked path is refused");
 
         assertAll(
@@ -301,11 +301,11 @@ class DispositionSeamTest {
         replayAll(ports);
 
         var refused = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, " "), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, " "), ports),
                 "a tool limitation without reply text is refused");
         var accepted = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
-                submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null,
-                        "the tool cannot see the generated schema"), ports),
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null,
+                                "the tool cannot see the generated schema"), ports),
                 "a tool limitation with reply text is accepted");
 
         assertAll(

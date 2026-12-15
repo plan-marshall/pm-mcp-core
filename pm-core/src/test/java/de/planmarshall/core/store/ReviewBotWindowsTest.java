@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -178,7 +177,7 @@ class ReviewBotWindowsTest {
 
     @Test
     @DisplayName("the store sources hold no copy of the floor 3600")
-    void storeHoldsNoOwnFloorCopy() throws IOException {
+    void storeHoldsNoOwnFloorCopy() throws Exception {
         var sources = List.of(
                 Path.of("src/main/java/de/planmarshall/core/store/ReviewBotWindows.java"),
                 Path.of("src/main/java/de/planmarshall/core/store/ReviewBotWindowStore.java"),

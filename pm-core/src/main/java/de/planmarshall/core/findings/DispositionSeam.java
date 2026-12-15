@@ -216,12 +216,12 @@ public class DispositionSeam {
         }
         if (finding.evidence() != null && finding.evidence().claimRefuted()
                 && !(submission.disposition() == Disposition.SUPPRESS
-                        && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
+                && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
             return Optional.of("the record holds a refuted claim, so only claim_refuted is consistent");
         }
         if (finding.resolution() == Resolution.REJECTED
                 && !(submission.disposition() == Disposition.SUPPRESS
-                        && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
+                && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
             return Optional.of("the finding is recorded rejected, so only claim_refuted is consistent");
         }
         return Optional.empty();

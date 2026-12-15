@@ -101,7 +101,7 @@ class FindingCodecTest {
         var expected = schemaProperties().keySet().stream().map(String::valueOf).toList();
 
         assertAll(
-                () -> assertEquals(expected, FindingCodec.MEMBERS,
+                () -> assertEquals(FindingCodec.MEMBERS, expected,
                         "the codec member list matches the schema properties in order"),
                 () -> assertTrue(FindingCodec.MEMBERS.containsAll(FindingCodec.REQUIRED),
                         "the codec requires only declared members"));
@@ -109,7 +109,7 @@ class FindingCodecTest {
 
     @Test
     @DisplayName("a written document is valid and writes every member in schema order")
-    void writtenDocumentValidatesAndKeepsOrder() throws IOException {
+    void writtenDocumentValidatesAndKeepsOrder() throws Exception {
         var finding = CoreGenerators.findings().next();
         var document = new String(FindingCodec.write(finding), UTF_8);
 
@@ -180,7 +180,7 @@ class FindingCodecTest {
 
         assertAll(
                 () -> assertNotEquals(schemaText, schemaText.replace("\"required\": [\n    \"format_version\",",
-                        "\"required\": [\n    \"vendor_extra\",\n    \"format_version\","),
+                                "\"required\": [\n    \"vendor_extra\",\n    \"format_version\","),
                         "the schema fixture changed"),
                 () -> assertFalse(violations(changedSchema, document).isEmpty(),
                         "a changed schema rejects the current document"),

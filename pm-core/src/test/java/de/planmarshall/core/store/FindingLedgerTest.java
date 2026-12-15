@@ -22,12 +22,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingCodec;
 import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.service.AuditSink;
@@ -91,15 +91,15 @@ class FindingLedgerTest {
         assertAll(
                 () -> assertEquals(second, ledger.current(first.findingId()).orElseThrow(),
                         "the last version is current"),
-                () -> assertEquals(java.util.List.of(first, second), ledger.history(first.findingId()),
+                () -> assertEquals(List.of(first, second), ledger.history(first.findingId()),
                         "the history keeps every version in order"),
-                () -> assertEquals(java.util.List.of(first, second), ledger.all(),
+                () -> assertEquals(List.of(first, second), ledger.all(),
                         "all records are the ledger lines in order"));
     }
 
     @Test
     @DisplayName("an unreadable last line falls back to the previous readable record")
-    void unreadableLastLineFallsBack() throws IOException {
+    void unreadableLastLineFallsBack() throws Exception {
         var finding = CoreGenerators.findings().next();
         var first = ledger.append(finding, at(1), audit);
         var second = ledger.append(finding.toBuilder().status(FindingStatus.RESOLVED).build(), at(2), audit);
@@ -108,7 +108,7 @@ class FindingLedgerTest {
         assertAll(
                 () -> assertEquals(second, ledger.current(finding.findingId()).orElseThrow(),
                         "the previous readable record is current"),
-                () -> assertEquals(java.util.List.of(first, second), ledger.history(finding.findingId()),
+                () -> assertEquals(List.of(first, second), ledger.history(finding.findingId()),
                         "the unreadable line is no history record"));
     }
 
@@ -135,10 +135,10 @@ class FindingLedgerTest {
 
         assertAll(
                 () -> assertEquals(base.resolve("projects").resolve(projectId).resolve("plans").resolve(planId)
-                        .resolve("findings.jsonl").toAbsolutePath().normalize(), planLedger.store(),
+                                .resolve("findings.jsonl").toAbsolutePath().normalize(), planLedger.store(),
                         "the plan ledger is the plan's findings.jsonl"),
                 () -> assertEquals(base.resolve("projects").resolve(projectId).resolve("workspace")
-                        .resolve("findings.jsonl").toAbsolutePath().normalize(), workspaceLedger.store(),
+                                .resolve("findings.jsonl").toAbsolutePath().normalize(), workspaceLedger.store(),
                         "the workspace ledger is the workspace's findings.jsonl"));
     }
 
