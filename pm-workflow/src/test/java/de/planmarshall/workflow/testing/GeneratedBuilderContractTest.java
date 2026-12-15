@@ -119,7 +119,7 @@ class GeneratedBuilderContractTest {
         }
 
         var constructor = canonicalConstructor(candidate);
-        var arguments = arguments(candidate, false);
+        var arguments = arguments(candidate);
         var first = invoke(candidate, builderType, build, builderFactory.get(), constructor, arguments);
         if (first.fromConstructor().failure != null) {
             assertTrue(REFUSAL_EXCEPTIONS.containsKey(candidate.getName()),
@@ -141,7 +141,7 @@ class GeneratedBuilderContractTest {
             }
 
             var second = invoke(candidate, builderType, build, builderFactory.get(), constructor,
-                    arguments(candidate, true));
+                    withBooleansTrue(candidate, arguments));
             assertNull(second.fromConstructor().failure,
                     "the constructor accepts the all-true boolean placeholders");
             assertNull(second.fromBuilder().failure,
@@ -152,21 +152,25 @@ class GeneratedBuilderContractTest {
         }
     }
 
-    private static Object[] arguments(Class<?> candidate, boolean allTrue) {
+    private static Object[] arguments(Class<?> candidate) {
         var components = candidate.getRecordComponents();
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
             arguments[index] = placeholder(components[index].getGenericType(), index, 0);
         }
-        if (allTrue) {
-            for (var index = 0; index < components.length; index++) {
-                var type = components[index].getType();
-                if (type == boolean.class || type == Boolean.class) {
-                    arguments[index] = true;
-                }
+        return arguments;
+    }
+
+    private static Object[] withBooleansTrue(Class<?> candidate, Object[] arguments) {
+        var copy = arguments.clone();
+        var components = candidate.getRecordComponents();
+        for (var index = 0; index < components.length; index++) {
+            var type = components[index].getType();
+            if (type == boolean.class || type == Boolean.class) {
+                copy[index] = true;
             }
         }
-        return arguments;
+        return copy;
     }
 
     private static boolean hasBooleanComponent(Class<?> candidate) {
