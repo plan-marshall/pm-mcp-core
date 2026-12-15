@@ -19,6 +19,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +30,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
 import org.easymock.Capture;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -121,7 +123,7 @@ class ReviewBotWindowStoreTest {
                 "the second owner contends for the closed window");
 
         assertAll(
-                () -> assertEquals(ReviewBotWindows.WINDOW_CLOSED, refused.reason(), "the reason is named"),
+                () -> assertEquals(ReviewBotWindows.WINDOW_CLOSED, refused.reason(), "the refusal reason is named"),
                 () -> assertEquals("plan-a", refused.holder(), "the holder is the window owner"),
                 () -> assertEquals(80, refused.secondsRemaining(), "the remainder is computed from reset_at"),
                 () -> verify(port));
@@ -174,7 +176,7 @@ class ReviewBotWindowStoreTest {
     @DisplayName("re-reading the same refusal never restarts a window already waited out")
     void sameRefusalDoesNotRestartAWaitedOutWindow() {
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(org.easymock.EasyMock.anyObject(WaitSlice.class));
+        port.hand(EasyMock.anyObject(WaitSlice.class));
         expectLastCall().times(1);
         replay(port);
         var store = store(port);
@@ -187,7 +189,7 @@ class ReviewBotWindowStoreTest {
 
         assertAll(
                 () -> assertEquals(NOW.plusSeconds(60), reread.resetAt(), "the old reset instant is kept"),
-                () -> assertTrue(reread.marker() == null, "a re-read records no marker"),
+                () -> assertNull(reread.marker(), "a re-read records no marker"),
                 () -> assertEquals(NOW.plusSeconds(60), window.resetAt(), "the window was not restarted"),
                 () -> assertEquals(NOW, window.claimedAt(), "the claim instant is unchanged"),
                 () -> assertEquals("plan-a", window.owner(), "the owner is unchanged"),
@@ -277,7 +279,7 @@ class ReviewBotWindowStoreTest {
     @DisplayName("the codec round-trips the document and refuses an undeclared member")
     void codecIsStrict() {
         ReviewBotWaitSlices port = createMock(ReviewBotWaitSlices.class);
-        port.hand(org.easymock.EasyMock.anyObject(WaitSlice.class));
+        port.hand(EasyMock.anyObject(WaitSlice.class));
         expectLastCall().times(1);
         replay(port);
         var store = store(port);
