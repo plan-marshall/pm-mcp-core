@@ -21,11 +21,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.api.MachinePaths;
+import de.planmarshall.api.system.PostStopAction;
+import de.planmarshall.api.system.StopAction;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
@@ -49,9 +52,19 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * the cause as a {@link java.util.concurrent.CompletionException}, never a bare cancellation. The drain never touches a
  * lease store: merge-queue and review-bot leases are left in place for the next start.
  * <p>
+ * The drain carries the operator's ask: {@code when} is {@link StopAction#DRAIN} or {@link StopAction#NOW}, {@code
+ * then} is {@link PostStopAction#EXIT} or {@link PostStopAction#RESTART}, and {@code askedBy} names whether the
+ * operator, a signal or the service manager asked it. A stop with {@code now} is the drain with its wait cut to zero:
+ * what still runs is stopped and settled as after the drain timeout. A stop with {@code now} during a running drain
+ * cuts that drain's wait ({@link #cutNow()}). A drain the operator asked can be withdrawn while its wait runs:
+ * {@link #withdraw()} readmits work on every participant, returns the runtime to {@code running} and records the
+ * withdrawal; a drain asked by a signal or the service manager, and a drain whose stop has already begun, refuse with
+ * {@code not_withdrawable}.
+ * <p>
  * The drain runs once. The first call runs it; every further call, also a concurrent one, waits for that run and
- * returns its outcome. The draining flag is set atomically before any participant is called (the admission contract
- * of {@link DrainParticipant}).
+ * returns its outcome. A withdrawn drain resets the run, so the runtime is running again and a later drain may start.
+ * The draining flag is set atomically before any participant is called (the admission contract of
+ * {@link DrainParticipant}).
  *
  * @since 0.1
  */
@@ -62,12 +75,103 @@ public final class RuntimeDrain {
     /** The exit code of the runtime after a drain. */
     public static final int EXIT_DRAINED = 0;
 
+    /** The reason of a withdrawal the drain does not offer. */
+    public static final String NOT_WITHDRAWABLE = "not_withdrawable";
+
     private final MachinePaths paths;
     private final RuntimeLock lock;
     private final List<DrainParticipant> participants;
     private final Duration timeout;
     private final Clock clock;
     private final AtomicReference<CompletableFuture<Outcome>> run = new AtomicReference<>();
+    private final AtomicInteger withdrawals = new AtomicInteger();
+
+    /** Guards the drain's phase and the handshake between the drain, a withdrawal and a cut to now. */
+    private final Object monitor = new Object();
+
+    private volatile Ask ask;
+    private Phase phase = Phase.RUNNING;
+    private boolean cut;
+    private boolean stopBegun;
+    private boolean withdrawRequested;
+    private boolean withdrawnInRun;
+    private @Nullable Instant startedAt;
+    private @Nullable Instant deadline;
+    private CompletableFuture<Void> readmitted = new CompletableFuture<>();
+
+    /**
+     * Who asked the drain and what it does.
+     *
+     * @param when    {@link StopAction#DRAIN} or {@link StopAction#NOW}
+     * @param then    {@link PostStopAction#EXIT} or {@link PostStopAction#RESTART}
+     * @param askedBy who asked the drain
+     * @since 0.1
+     */
+    public record Ask(StopAction when, PostStopAction then, RuntimeLifecycle.AskedBy askedBy) {
+
+        /**
+         * Validates the ask.
+         *
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Ask {
+            Objects.requireNonNull(when, "when");
+            Objects.requireNonNull(then, "then");
+            Objects.requireNonNull(askedBy, "askedBy");
+        }
+
+        /**
+         * @return the ask of a signal: drain, exit, asked by the signal
+         */
+        public static Ask signal() {
+            return new Ask(StopAction.DRAIN, PostStopAction.EXIT, RuntimeLifecycle.AskedBy.SIGNAL);
+        }
+
+        /**
+         * @return the ask of the service manager: drain, exit, asked by the service manager
+         */
+        public static Ask serviceManager() {
+            return new Ask(StopAction.DRAIN, PostStopAction.EXIT, RuntimeLifecycle.AskedBy.SERVICE_MANAGER);
+        }
+
+        /**
+         * @param when what the operator asked: drain or now
+         * @param then what follows the drain: exit or restart
+         * @return the ask of the operator
+         */
+        public static Ask operator(StopAction when, PostStopAction then) {
+            return new Ask(when, then, RuntimeLifecycle.AskedBy.OPERATOR);
+        }
+    }
+
+    /**
+     * The answer to a withdrawal request.
+     *
+     * @param withdrawn whether the drain was withdrawn
+     * @param reason    {@value #NOT_WITHDRAWABLE} when the drain cannot be withdrawn, {@code null} otherwise
+     * @since 0.1
+     */
+    public record Withdrawal(boolean withdrawn, @Nullable String reason) {
+
+        /**
+         * @return the accepted withdrawal
+         */
+        public static Withdrawal accepted() {
+            return new Withdrawal(true, null);
+        }
+
+        /**
+         * @return the refusal with {@value #NOT_WITHDRAWABLE}
+         */
+        public static Withdrawal notWithdrawable() {
+            return new Withdrawal(false, NOT_WITHDRAWABLE);
+        }
+    }
+
+    /** The phase of the drain's state machine. */
+    private enum Phase {
+        RUNNING, DRAINING, STOPPING, DRAINED
+    }
 
     /**
      * What the drain did.
@@ -76,9 +180,11 @@ public final class RuntimeDrain {
      * @param ended      the participants that got quiet within the drain timeout
      * @param terminated what participants terminated and recorded {@code killed} after the drain timeout
      * @param failures   the failures of participants and file operations, each naming what failed
+     * @param withdrawn  whether the drain was withdrawn instead of ending the runtime
      */
     @Builder
-    public record Outcome(int exitCode, List<String> ended, List<String> terminated, List<String> failures) {
+    public record Outcome(int exitCode, List<String> ended, List<String> terminated, List<String> failures,
+            boolean withdrawn) {
 
         /**
          * Copies the lists.
@@ -87,6 +193,17 @@ public final class RuntimeDrain {
             ended = List.copyOf(ended);
             terminated = List.copyOf(terminated);
             failures = List.copyOf(failures);
+        }
+
+        /**
+         * @param exitCode   the exit code
+         * @param ended      the ended participants
+         * @param terminated the terminated work
+         * @param failures   the failures
+         * @return the outcome of a completed drain
+         */
+        public Outcome(int exitCode, List<String> ended, List<String> terminated, List<String> failures) {
+            this(exitCode, ended, terminated, failures, false);
         }
     }
 
@@ -100,11 +217,26 @@ public final class RuntimeDrain {
      */
     public RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
             Clock clock) {
+        this(paths, lock, participants, timeout, clock, Ask.signal());
+    }
+
+    /**
+     * @param paths        the machine paths
+     * @param lock         the singleton lock the runtime holds
+     * @param participants the participants, in the order they are closed; the web listener last
+     * @param timeout      the drain timeout ({@link DrainTimeout#read(Path)}), not negative
+     * @param clock        the clock of the drain timeout
+     * @param ask          who asked the drain and what it does
+     * @throws IllegalArgumentException if the timeout is negative
+     */
+    public RuntimeDrain(MachinePaths paths, RuntimeLock lock, List<DrainParticipant> participants, Duration timeout,
+            Clock clock, Ask ask) {
         this.paths = Objects.requireNonNull(paths, "paths");
         this.lock = Objects.requireNonNull(lock, "lock");
         this.participants = List.copyOf(participants);
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.ask = Objects.requireNonNull(ask, "ask");
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("negative drain timeout " + timeout);
         }
@@ -118,7 +250,42 @@ public final class RuntimeDrain {
     }
 
     /**
-     * Drains the runtime, or waits for the drain another call started.
+     * @return how many withdrawals this drain accepted
+     */
+    public int withdrawals() {
+        return withdrawals.get();
+    }
+
+    /**
+     * @return the lifecycle state of the runtime, with the given installed version
+     * @throws NullPointerException if the version is {@code null}
+     */
+    public RuntimeLifecycle lifecycle(String version) {
+        Objects.requireNonNull(version, "version");
+        var current = ask;
+        var currentPhase = phase;
+        if (currentPhase == Phase.RUNNING) {
+            return RuntimeLifecycle.running(version);
+        }
+        if (currentPhase == Phase.DRAINING) {
+            var start = startedAt;
+            var end = deadline;
+            if (start != null && end != null) {
+                return new RuntimeLifecycle(version, RuntimeLifecycle.State.DRAINING,
+                        RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
+                                .then(current.then()).startedAt(start).deadline(end).build());
+            }
+        }
+        return RuntimeLifecycle.stopping(version);
+    }
+
+    private synchronized boolean withdrawable() {
+        return phase == Phase.DRAINING && ask.askedBy() == RuntimeLifecycle.AskedBy.OPERATOR && !stopBegun && !cut
+                && !withdrawRequested;
+    }
+
+    /**
+     * Drains the runtime with the ask of this drain, or waits for the drain another call started.
      *
      * @return the outcome of the drain
      * @throws java.util.concurrent.CompletionException if the drain ended exceptionally; the runtime files are
@@ -126,9 +293,43 @@ public final class RuntimeDrain {
      *                                                  gets the same cause
      */
     public Outcome drain() {
+        return drain(ask);
+    }
+
+    /**
+     * Drains the runtime with the given ask, or waits for the drain another call started. A stop with
+     * {@link StopAction#NOW} during a running drain cuts that drain's wait instead of starting a second drain.
+     *
+     * @param requestedAsk who asked the drain and what it does
+     * @return the outcome of the drain
+     * @throws java.util.concurrent.CompletionException if the drain ended exceptionally; the runtime files are
+     *                                                  removed and the lock is released all the same, and every caller
+     *                                                  gets the same cause
+     */
+    public Outcome drain(Ask requestedAsk) {
+        Objects.requireNonNull(requestedAsk, "askedBy");
         var mine = new CompletableFuture<Outcome>();
-        if (!run.compareAndSet(null, mine)) {
-            return run.get().join();
+        CompletableFuture<Outcome> existing = null;
+        synchronized (monitor) {
+            existing = run.get();
+            if (existing == null) {
+                ask = requestedAsk;
+                phase = Phase.DRAINING;
+                cut = false;
+                stopBegun = false;
+                withdrawRequested = false;
+                withdrawnInRun = false;
+                startedAt = null;
+                deadline = null;
+                readmitted = new CompletableFuture<>();
+                run.set(mine);
+            }
+        }
+        if (existing != null) {
+            if (requestedAsk.when() == StopAction.NOW) {
+                cutNow();
+            }
+            return existing.join();
         }
         // The run is taken on the calling thread; an exceptional end completes the shared future with its cause, so
         // a concurrent caller is told the cause instead of waiting forever or seeing a bare cancellation
@@ -142,79 +343,249 @@ public final class RuntimeDrain {
         return mine.join();
     }
 
+    /**
+     * Starts the drain with the given ask on a virtual thread and returns the future of its outcome, for a caller
+     * that must answer the operator before the drain ends. The drain still runs once: a call while a drain runs waits
+     * for that run, and a stop with {@link StopAction#NOW} cuts its wait.
+     *
+     * @param requestedAsk who asked the drain and what it does
+     * @return the future of the drain outcome
+     * @throws NullPointerException if the ask is {@code null}
+     */
+    public CompletableFuture<Outcome> begin(Ask requestedAsk) {
+        Objects.requireNonNull(requestedAsk, "askedBy");
+        return CompletableFuture.supplyAsync(() -> drain(requestedAsk),
+                task -> Thread.ofVirtual().name("pm-runtime-drain").start(task));
+    }
+
+    /**
+     * Cuts the wait of a running drain to zero: what still runs is stopped and settled as after the drain timeout. A
+     * drain whose wait is already over is not affected.
+     *
+     * @return {@code true} when a running drain's wait was cut
+     */
+    public boolean cutNow() {
+        synchronized (monitor) {
+            if (phase != Phase.DRAINING || run.get() == null || cut) {
+                return false;
+            }
+            cut = true;
+            stopBegun = true;
+            monitor.notifyAll();
+            return true;
+        }
+    }
+
+    /**
+     * Withdraws a drain the operator asked while its wait runs: every participant readmits work, the runtime returns
+     * to {@code running} and one withdrawal is recorded. A drain asked by a signal or the service manager, and a drain
+     * whose stop has already begun, are refused with {@value #NOT_WITHDRAWABLE}.
+     *
+     * @return the accepted withdrawal or the refusal
+     */
+    public Withdrawal withdraw() {
+        CompletableFuture<Void> readmittedNow;
+        synchronized (monitor) {
+            if (!withdrawable()) {
+                return Withdrawal.notWithdrawable();
+            }
+            withdrawRequested = true;
+            withdrawals.incrementAndGet();
+            readmittedNow = readmitted;
+            monitor.notifyAll();
+        }
+        readmittedNow.join();
+        return Withdrawal.accepted();
+    }
+
     private Outcome runOnce() {
         LOGGER.info(INFO.RUNTIME_DRAIN_STARTED, timeout.toSeconds());
         var failures = new ArrayList<String>();
         var ended = new ArrayList<String>();
         var terminated = new ArrayList<String>();
+        var cleanup = true;
         try {
-            drainParticipants(failures, ended, terminated);
+            var start = clock.instant();
+            synchronized (monitor) {
+                startedAt = start;
+                deadline = saturatingDeadline(start, timeout);
+                monitor.notifyAll();
+            }
+            for (var participant : participants) {
+                call(participant, "stopAdmitting", () -> {
+                    participant.stopAdmitting();
+                    return Boolean.TRUE;
+                }, failures);
+                if (withdrawRequested()) {
+                    return finishWithdrawal(failures, ended, terminated);
+                }
+                call(participant, "endIdle", () -> {
+                    participant.endIdle();
+                    return Boolean.TRUE;
+                }, failures);
+                if (withdrawRequested()) {
+                    return finishWithdrawal(failures, ended, terminated);
+                }
+            }
+            List<DrainParticipant> remaining;
+            if (ask.when() == StopAction.NOW) {
+                remaining = List.copyOf(participants);
+            } else {
+                remaining = awaitQuiet(failures);
+                if (withdrawRequested()) {
+                    return finishWithdrawal(failures, ended, terminated);
+                }
+            }
+            synchronized (monitor) {
+                phase = Phase.STOPPING;
+                stopBegun = true;
+                monitor.notifyAll();
+            }
+            participants.stream().filter(p -> !remaining.contains(p)).map(DrainParticipant::name).forEach(ended::add);
+            if (!remaining.isEmpty()) {
+                if (!cut && ask.when() != StopAction.NOW) {
+                    LOGGER.warn(WARN.DRAIN_TIMEOUT_EXPIRED, timeout.toSeconds());
+                }
+                for (var participant : remaining) {
+                    var killed = call(participant, "terminateRemaining", participant::terminateRemaining, failures);
+                    if (killed.value() != null) {
+                        terminated.addAll(killed.value());
+                    }
+                }
+            }
+            for (var participant : participants) {
+                call(participant, "close", () -> {
+                    participant.close();
+                    return Boolean.TRUE;
+                }, failures);
+            }
+            LOGGER.info(INFO.RUNTIME_DRAINED, ended, terminated, EXIT_DRAINED);
+            return Outcome.builder().exitCode(EXIT_DRAINED).ended(ended).terminated(terminated).failures(failures)
+                    .build();
         } finally {
-            // Whatever happened to the participants, the runtime files go and the singleton lock is released
-            for (var file : List.of(paths.runtimeRecord(), paths.runtimeToken(), paths.socket())) {
-                remove(file, failures);
+            if (cleanup && !withdrawnInRun) {
+                // Whatever happened to the participants, the runtime files go and the singleton lock is released
+                for (var file : List.of(paths.runtimeRecord(), paths.runtimeToken(), paths.socket())) {
+                    remove(file, failures);
+                }
+                try {
+                    lock.close();
+                } catch (IOException e) {
+                    failures.add("release of the singleton lock: " + e.getMessage());
+                }
             }
-            try {
-                lock.close();
-            } catch (IOException e) {
-                failures.add("release of the singleton lock: " + e.getMessage());
-            }
-        }
-        LOGGER.info(INFO.RUNTIME_DRAINED, ended, terminated, EXIT_DRAINED);
-        return Outcome.builder()
-                .exitCode(EXIT_DRAINED)
-                .ended(ended)
-                .terminated(terminated)
-                .failures(failures)
-                .build();
-    }
-
-    private void drainParticipants(List<String> failures, List<String> ended, List<String> terminated) {
-        for (var participant : participants) {
-            call(participant, "stopAdmitting", () -> {
-                participant.stopAdmitting();
-                return Boolean.TRUE;
-            }, failures);
-            call(participant, "endIdle", () -> {
-                participant.endIdle();
-                return Boolean.TRUE;
-            }, failures);
-        }
-        var remaining = awaitQuiet(failures);
-        participants.stream().filter(p -> !remaining.contains(p)).map(DrainParticipant::name).forEach(ended::add);
-        if (!remaining.isEmpty()) {
-            LOGGER.warn(WARN.DRAIN_TIMEOUT_EXPIRED, timeout.toSeconds());
-            for (var participant : remaining) {
-                var killed = call(participant, "terminateRemaining", participant::terminateRemaining, failures);
-                if (killed.value() != null) {
-                    terminated.addAll(killed.value());
+            if (!withdrawnInRun) {
+                synchronized (monitor) {
+                    phase = Phase.DRAINED;
                 }
             }
         }
-        for (var participant : participants) {
-            call(participant, "close", () -> {
-                participant.close();
-                return Boolean.TRUE;
-            }, failures);
+    }
+
+    private boolean withdrawRequested() {
+        synchronized (monitor) {
+            return withdrawRequested;
         }
     }
 
-    /** @return the participants that did not get quiet within the drain timeout */
+    private Outcome finishWithdrawal(List<String> failures, List<String> ended, List<String> terminated) {
+        for (var participant : participants) {
+            call(participant, "readmit", () -> {
+                participant.readmit();
+                return Boolean.TRUE;
+            }, failures);
+        }
+        synchronized (monitor) {
+            withdrawnInRun = true;
+            phase = Phase.RUNNING;
+            run.set(null);
+            stopBegun = false;
+            cut = false;
+            withdrawRequested = false;
+            startedAt = null;
+            deadline = null;
+            monitor.notifyAll();
+        }
+        readmitted.complete(null);
+        return Outcome.builder().exitCode(EXIT_DRAINED).ended(ended).terminated(terminated).failures(failures)
+                .withdrawn(true).build();
+    }
+
+    /** @return the participants that did not get quiet within the drain timeout, or were still waiting at a cut */
     private List<DrainParticipant> awaitQuiet(List<String> failures) {
         if (timeout.isZero()) {
-            return participants;
+            return List.copyOf(participants);
         }
-        var now = clock.instant();
-        // A deadline beyond the last representable instant is that instant: the drain never fails for its timeout
-        var deadline = timeout.compareTo(Duration.between(now, Instant.MAX)) > 0 ? Instant.MAX : now.plus(timeout);
+        Instant currentDeadline;
+        synchronized (monitor) {
+            currentDeadline = deadline == null ? saturatingDeadline(clock.instant(), timeout) : deadline;
+        }
         var remaining = new ArrayList<DrainParticipant>();
-        for (var participant : participants) {
-            var quiet = call(participant, "awaitQuiet", () -> participant.awaitQuiet(deadline), failures);
+        for (int index = 0; index < participants.size(); index++) {
+            var participant = participants.get(index);
+            if (isAborted()) {
+                remaining.add(participant);
+                remaining.addAll(participants.subList(index + 1, participants.size()));
+                return remaining;
+            }
+            var quiet = callAwaitQuiet(participant, currentDeadline, failures);
+            if (isAborted()) {
+                remaining.add(participant);
+                remaining.addAll(participants.subList(index + 1, participants.size()));
+                return remaining;
+            }
             if (!Boolean.TRUE.equals(quiet.value())) {
                 remaining.add(participant);
             }
         }
         return remaining;
+    }
+
+    private boolean isAborted() {
+        synchronized (monitor) {
+            return cut || withdrawRequested;
+        }
+    }
+
+    /**
+     * Runs {@link DrainParticipant#awaitQuiet(Instant)} on a virtual thread and waits for it on the drain thread,
+     * waking on a withdrawal or a cut to now so both reach a wait that runs synchronously on the calling thread.
+     */
+    private Attempt<Boolean> callAwaitQuiet(DrainParticipant participant, Instant deadline, List<String> failures) {
+        var result = new CompletableFuture<Attempt<Boolean>>();
+        result.whenComplete((ignoredValue, ignoredFailure) -> {
+            synchronized (monitor) {
+                monitor.notifyAll();
+            }
+        });
+        var helper = Thread.ofVirtual().unstarted(() -> result.complete(
+                CompletableFuture.supplyAsync(() -> attempt(() -> Boolean.valueOf(participant.awaitQuiet(deadline))),
+                        Runnable::run).exceptionally(thrown -> new Attempt<>(null, cause(thrown))).join()));
+        helper.start();
+        synchronized (monitor) {
+            while (!result.isDone() && !cut && !withdrawRequested) {
+                try {
+                    monitor.wait();
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        if (!result.isDone()) {
+            helper.interrupt();
+            return new Attempt<>(Boolean.FALSE, null);
+        }
+        var attempt = result.join();
+        if (attempt.failure() != null) {
+            failure(participant, "awaitQuiet", attempt.failure(), failures);
+        }
+        return attempt;
+    }
+
+    private static Instant saturatingDeadline(Instant start, Duration timeout) {
+        // A deadline beyond the last representable instant is that instant: the drain never fails for its timeout
+        return timeout.compareTo(Duration.between(start, Instant.MAX)) > 0 ? Instant.MAX : start.plus(timeout);
     }
 
     /**
@@ -223,7 +594,7 @@ public final class RuntimeDrain {
      *
      * @return the result of the phase; its value is {@code null} when the phase failed
      */
-    private static <T> Attempt<T> call(DrainParticipant participant, String phase, Phase<T> action,
+    private static <T> Attempt<T> call(DrainParticipant participant, String phase, PhaseAction<T> action,
             List<String> failures) {
         var attempt = CompletableFuture.supplyAsync(() -> attempt(action), Runnable::run)
                 .exceptionally(thrown -> new Attempt<>(null, cause(thrown)))
@@ -234,7 +605,7 @@ public final class RuntimeDrain {
         return attempt;
     }
 
-    private static <T> Attempt<T> attempt(Phase<T> action) {
+    private static <T> Attempt<T> attempt(PhaseAction<T> action) {
         try {
             return new Attempt<>(action.run(), null);
         } catch (InterruptedException e) {
@@ -265,7 +636,7 @@ public final class RuntimeDrain {
 
     /** One drain phase of a participant. */
     @FunctionalInterface
-    private interface Phase<T> {
+    private interface PhaseAction<T> {
 
         T run() throws IOException, InterruptedException;
     }

@@ -516,6 +516,11 @@ final class RuntimeChildProcess {
         }
 
         @Override
+        public void readmit() {
+            // this participant is never withdrawn
+        }
+
+        @Override
         public boolean awaitQuiet(Instant deadline) {
             markers.println(inside(DRAIN));
             return awaitKill();

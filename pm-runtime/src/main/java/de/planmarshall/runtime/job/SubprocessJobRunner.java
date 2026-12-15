@@ -1151,6 +1151,21 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
     }
 
+    /**
+     * Readmits jobs after a withdrawn drain: the runner admits new jobs again, and the jobs recorded {@code queued}
+     * during the drain are settled {@code killed} without a signal, so none stays queued without a drain to close it.
+     * The decision is taken under the admission lock, so a start admitted after this call is never queued.
+     */
+    public void readmit() {
+        admission.lock();
+        try {
+            draining = false;
+        } finally {
+            admission.unlock();
+        }
+        settleQueued();
+    }
+
     /** @return the jobs recorded {@code queued} and not settled yet */
     public Set<JobId> queuedJobs() {
         return Set.copyOf(queued.keySet());
@@ -1531,7 +1546,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     // java:S1181 does not apply: an Error of the signalling primitive is caught only so the process is destroyed
     // through its handle and the job can still be settled, not to swallow it; the failure is logged.
-    @SuppressWarnings("java:S1181") // last-resort: a signalling fault destroys the process by handle (Job Runtime § Process Termination & Cancellation Protocol)
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
     boolean terminateByHandle(JobId jobId, Launched launched) {
         var reached = false;
         var cancelBeforeGroup = false;
@@ -1545,7 +1560,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             // The failure can be a PID the protocol refuses, a failed signal call (ProcessGroupSignals), or an error of
-            // the primitive; this last-resort catch and the one of the descendant audit below are listed under
+            // the primitive; this last-resort catch and the one of the descendant audit below are recorded in ADR 035
+            // class (c) and listed under
             // PLAN-V2-94 (its residue)
             LOGGER.warn(e, WARN.JOB_TERMINATION_FAILED, jobId, e.getMessage());
         } finally {
@@ -1598,7 +1614,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     // java:S1181 does not apply: the audit sink is the caller's and a fault of it must not abort the settlement;
     // the failure is logged.
-    @SuppressWarnings("java:S1181") // last-resort: the audit sink must not abort the settlement (Job Runtime § Process Termination & Cancellation Protocol)
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
     void auditSurvivors(RunningJob job, List<ProcessTreeTracker.Survivor> survivors) {
         for (var survivor : survivors) {
             var details = new HashMap<String, Object>();
@@ -1857,7 +1873,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     // java:S1181 does not apply: an Error is caught only to settle the job from what was observed before it is passed
     // on, as the class contract requires; it is rethrown.
-    @SuppressWarnings("java:S1181") // last-resort: the job settles from the observation before the failure is rethrown (Job Runtime § Outcome Derivation)
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation is context only
     private void settleEnded(RunningJob job, Ended ended, long observedLength) {
         try {
             settle(job, ended, observedLength, true);
@@ -1886,9 +1902,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * job is not left {@code running} until the next runtime start. A write that fails here too is logged and left to
      * the recovery.
      */
-    // java:S1181 does not apply: the last-resort write is the final attempt to settle the job; an Error is logged and
-    // the record stays running for the recovery instead of aborting the settlement path.
-    @SuppressWarnings("java:S1181") // last-resort: the final settlement write is logged and left to recovery (Job Runtime § Outcome Derivation, Write order at job end)
+    // java:S1181 does not apply: the last-resort write recorded in ADR 035 class (c) is the final attempt to settle the
+    // job; an Error is logged and the record stays running for the recovery instead of aborting the settlement path.
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation, Write order at job end is context only
     private void lastResort(RunningJob job, Throwable failure) {
         var current = job.latest;
         var settled = job.pendingSettled != null ? job.pendingSettled
@@ -2058,7 +2074,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     // java:S1181 does not apply: the audit sink and the change sink are the caller's, and a fault of either must not
     // abort the settlement; the failure is logged.
-    @SuppressWarnings("java:S1181") // last-resort: the audit and change sinks must not abort the settlement (Job Runtime § Outcome Derivation)
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation is context only
     void reportChange(Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId, Set<String> parts) {
         var details = new HashMap<String, Object>();
         details.put(DETAIL_PROJECT, projectRoot.toString());
@@ -2282,7 +2298,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** Ends the remembered descendants still alive; nothing for a job without a tree. */
         // java:S1181 does not apply: a sweep that fails must not prevent the settlement; the failure is logged.
-        @SuppressWarnings("java:S1181") // last-resort: a sweep fault must not prevent the settlement (Job Runtime § Process Termination & Cancellation Protocol)
+        @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
         List<ProcessTreeTracker.Survivor> sweepTree() {
             var current = tree;
             if (current == null) {
