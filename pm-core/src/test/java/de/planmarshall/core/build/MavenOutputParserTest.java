@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link MavenOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -66,6 +70,150 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                         "a cut text's count is unmeasured"),
                 () -> assertInstanceOf(TestCounts.Measured.class, MavenOutputParser.parse(tail, false).testCounts(),
                         "an uncut text keeps its measured count"));
+    }
+
+    @Test
+    @DisplayName("clean and validate logs with lifecycle and reactor rows stay unknown")
+    void cleanAndValidateAreUnknown() {
+        var cleanLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- clean:3.3.2:clean (default-clean) @ pm-core ---
+                [INFO] Deleting /w/pm-core/target
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+        var validateLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- enforcer:3.5.0:enforce (enforce) @ pm-core ---
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var cleanBuild = MavenOutputParser.parse(cleanLog);
+        var validateBuild = MavenOutputParser.parse(validateLog);
+
+        assertAll(
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, cleanBuild.examinedPopulation(),
+                        "clean compiles and tests nothing"),
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, validateBuild.examinedPopulation(),
+                        "validate compiles and tests nothing"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        PopulationCheck.evaluate(cleanBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "clean fails closed as unknown verdict"));
+    }
+
+    @Test
+    @DisplayName("package -DskipTests without compiling stays unknown beside a matched test run")
+    void packageSkipTestsWithoutCompileStaysUnknownWithTestControl() {
+        var skipTestsLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                [INFO] Nothing to compile - all classes are up to date
+                [INFO] --- surefire:3.5.0:test (default-test) @ pm-core ---
+                [INFO] Tests are skipped.
+                [INFO] --- jar:3.4.2:jar (default-jar) @ pm-core ---
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.3 s]
+                [INFO] BUILD SUCCESS
+                """;
+        var testControlLog = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- surefire:3.5.0:test (default-test) @ pm-core ---
+                [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  1.1 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var skipBuild = MavenOutputParser.parse(skipTestsLog);
+        var testBuild = MavenOutputParser.parse(testControlLog);
+
+        assertAll(
+                () -> assertSame(ExaminedPopulation.Unknown.INSTANCE, skipBuild.examinedPopulation(),
+                        "skipTests with no compile is unknown"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        PopulationCheck.evaluate(skipBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "skipTests does not pass footprint"),
+                () -> assertEquals(PopulationCheck.Verdict.PASS,
+                        PopulationCheck.evaluate(testBuild.examinedPopulation(), List.of("pm-core")).verdict(),
+                        "matched test run passes footprint"));
+    }
+
+    @Test
+    @DisplayName("lifecycle header alone supplies the examined module when reactor summary is absent")
+    void lifecycleSourceAloneSuppliesModule() {
+        var logText = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                """;
+
+        var build = MavenOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
+                "lifecycle header covers module alone");
+    }
+
+    @Test
+    @DisplayName("reactor row alone supplies the examined module when lifecycle header is absent")
+    void reactorRowSourceAloneSuppliesModule() {
+        var logText = """
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  1.2 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var build = MavenOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("pm-core")).verdict(),
+                "reactor row covers module alone");
+    }
+
+    static Stream<Arguments> noExecutionEvidenceCases() {
+        return Stream.of(
+                Arguments.of("no-sources compile and No tests to run", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                        [INFO] No sources to compile
+                        [INFO] --- failsafe:3.5.4:integration-test (default) @ pm-core ---
+                        [INFO] No tests to run.
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.2 s]
+                        [INFO] BUILD SUCCESS
+                        """),
+                Arguments.of("standalone failsafe:verify without executed tests", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- failsafe:3.5.4:verify (default) @ pm-core ---
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                        [INFO] BUILD SUCCESS
+                        """),
+                Arguments.of("Not compiling main and test sources", """
+                        [INFO] Building pm-core 1.0-SNAPSHOT
+                        [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                        [INFO] Not compiling main sources
+                        [INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ pm-core ---
+                        [INFO] Not compiling test sources
+                        [INFO] --- surefire:3.5.2:test (default-test) @ pm-core ---
+                        [INFO] Tests are skipped.
+                        [INFO] Reactor Summary:
+                        [INFO] pm-core ............................................ SUCCESS [  0.1 s]
+                        [INFO] BUILD SUCCESS
+                        """));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("noExecutionEvidenceCases")
+    @DisplayName("runs without compile or test execution stay Unknown")
+    void noSourcesAndNoTestsStaysUnknown(String caseName, String logText) {
+        var build = MavenOutputParser.parse(logText);
+
+        assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                "non-executing Maven run yields Unknown");
     }
 
     @Override

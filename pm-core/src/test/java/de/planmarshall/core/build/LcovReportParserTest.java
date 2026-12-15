@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -444,6 +445,32 @@ class LcovReportParserTest {
                 () -> assertEquals(50.0, report.overall().branch(), "The overall branch is 4 of 8"),
                 () -> assertEquals(50.0, report.overall().function(), "The overall function is 2 of 4"),
                 () -> assertEquals(2, report.items().size(), "Both records are items"));
+    }
+
+    @Test
+    @DisplayName("extracts DA hit and miss lines while preserving empty line data for SF without DA")
+    void readsDaLineRecords() {
+        CoverageReport report = CoverageReportFixtures.reportOf(LcovReportParser.parse("""
+                SF:src/a.js
+                LF:3
+                LH:2
+                DA:1,1
+                DA:2,0
+                DA:3,5
+                end_of_record
+                SF:src/no-da.js
+                LF:4
+                LH:2
+                end_of_record
+                """));
+
+        var fileA = report.lineRecords().files().get("src/a.js");
+        var fileNoDa = report.lineRecords().files().get("src/no-da.js");
+
+        assertAll(
+                () -> assertEquals(Set.of(1, 3), fileA.coveredLines(), "lines 1 and 3 with hits > 0 are covered"),
+                () -> assertEquals(Set.of(2), fileA.uncoveredLines(), "line 2 with 0 hits is uncovered"),
+                () -> assertFalse(fileNoDa.hasLineData(), "SF without DA records no line data"));
     }
 
     /**

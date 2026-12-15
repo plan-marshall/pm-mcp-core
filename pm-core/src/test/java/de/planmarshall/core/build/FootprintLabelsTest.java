@@ -1,0 +1,246 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.build.FootprintLabels.BuildFamily;
+import de.planmarshall.core.build.FootprintLabels.ModuleInput;
+import de.planmarshall.core.build.FootprintLabels.Resolution;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * Verifies {@link FootprintLabels} mapping from module discovery facts to build-parser labels and fail-closed
+ * {@code UNKNOWN} verdicts on unmappable, underivable, or colliding modules (PLAN-AR-09 D6(b) operator decision).
+ *
+ * @since 0.1
+ */
+@EnableGeneratorController
+@DisplayName("FootprintLabels")
+class FootprintLabelsTest {
+
+    private static String randomHash() {
+        var alphabet = "0123456789abcdef";
+        var builder = new StringBuilder(64);
+        for (int i = 0; i < 64; i++) {
+            builder.append(alphabet.charAt(Generators.integers(0, 15).next()));
+        }
+        return builder.toString();
+    }
+
+    private static DiscoveredModuleFacts moduleFacts(String path, String system, Map<String, String> coords,
+            String buildFile) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId("mod-" + CoreGenerators.lowerCaseWords(3, 8).next())
+                .path(path)
+                .declaredDependencies(List.of())
+                .buildSystems(Set.of(system))
+                .testDirectoryPresent(true)
+                .files(Set.of(buildFile))
+                .coordinates(coords)
+                .componentRefs(List.of())
+                .descriptorHash(randomHash())
+                .build();
+    }
+
+    static Stream<Arguments> mappedPassCases() {
+        var mavenParsed = MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD SUCCESS
+                """);
+        var gradleParsed = GradleOutputParser.parse("""
+                > Task :app-core:test
+                BUILD SUCCESSFUL
+                """);
+        var jestParsed = JestOutputParser.parse("""
+                PASS tests/unit/client.test.ts
+                Tests:       1 passed, 1 total
+                """);
+        var pytestParsed = PyprojectOutputParser.parse("""
+                tests/unit/test_core.py::test_ok PASSED
+                1 passed in 0.05s
+                """);
+        var mavenModule = moduleFacts("modules/core", "maven", Map.of("maven", "de.example:core-engine"), "pom.xml");
+        var gradleModule = moduleFacts("subprojects/app-core", "gradle", Map.of("gradle", ":subprojects:app-core"),
+                "build.gradle.kts");
+
+        return Stream.of(
+                Arguments.of("Maven POM name", mavenParsed.examinedPopulation(),
+                        ModuleInput.fromDiscovery(mavenModule, BuildFamily.MAVEN, "Core Engine", null).orElseThrow()),
+                Arguments.of("Gradle last segment", gradleParsed.examinedPopulation(),
+                        ModuleInput.fromDiscovery(gradleModule, BuildFamily.GRADLE, null, null).orElseThrow()),
+                Arguments.of("Gradle colon coordinate", gradleParsed.examinedPopulation(),
+                        ModuleInput.gradle("subprojects:app-core")),
+                Arguments.of("Jest first test segment", jestParsed.examinedPopulation(),
+                        ModuleInput.jest("packages/client", "tests/unit/client.test.ts")),
+                Arguments.of("pytest first test segment", pytestParsed.examinedPopulation(),
+                        ModuleInput.pytest("src", "tests/unit/test_core.py")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("mappedPassCases")
+    @DisplayName("reaches PASS through mapped family labels rather than identical literals")
+    void reachesPassThroughMappedLabelsAcrossFamilies(String caseName, ExaminedPopulation examined, ModuleInput input) {
+        var result = FootprintLabels.evaluate(examined, List.of(input));
+
+        assertEquals(PopulationCheck.Verdict.PASS, result.verdict(), caseName + " passes via mapped label");
+    }
+
+    static Stream<Arguments> underivableInputs() {
+        return Stream.of(
+                Arguments.of("missing Maven POM name", ModuleInput.maven("modules/core", null)),
+                Arguments.of("blank Maven POM name", ModuleInput.maven("modules/core", "   ")),
+                Arguments.of("missing Jest test path", ModuleInput.jest("packages/client", null)),
+                Arguments.of("blank pytest test path", ModuleInput.pytest("src", "")),
+                Arguments.of("blank Gradle module path", ModuleInput.gradle("   ")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("underivableInputs")
+    @DisplayName("returns UNKNOWN when a footprint module's label cannot be derived")
+    void returnsUnknownWhenLabelCannotBeDerived(String caseName, ModuleInput input) {
+        var measured = ExaminedPopulation.of(List.of("pm-core"));
+
+        assertAll(caseName,
+                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(input)),
+                        "resolve yields Unknown for " + caseName),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        FootprintLabels.evaluate(measured, List.of(input)).verdict(),
+                        "evaluate yields UNKNOWN for " + caseName));
+    }
+
+    static Stream<Arguments> unmatchablePathArtifactInputs() {
+        return Stream.of(
+                Arguments.of("leading dot segment", ModuleInput.jest("src", "./x.test.js")),
+                Arguments.of("parent-dir segment", ModuleInput.pytest("src", "../x/y.py")),
+                Arguments.of("absolute path directory", ModuleInput.pytest("src", "/abs/x.py")),
+                Arguments.of("Windows backslash path", ModuleInput.jest("src", "C:\\repo\\x.test.js")),
+                Arguments.of("Windows forward-slash path", ModuleInput.jest("src", "C:/repo/x.test.js")),
+                Arguments.of("Windows drive-relative test path",
+                        ModuleInput.jest("packages/client", "C:repo/tests/client.test.js")),
+                Arguments.of("standalone dot", ModuleInput.gradle(".")),
+                Arguments.of("absolute module path", ModuleInput.maven("/abs/mod", "abs-mod")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unmatchablePathArtifactInputs")
+    @DisplayName("returns UNKNOWN for unmatchable path artifacts (., .., absolute, Windows)")
+    void returnsUnknownForUnmatchableLabels(String caseName, ModuleInput input) {
+        var measured = ExaminedPopulation.of(List.of("abs", "root", "pm-core", "C:repo"));
+
+        assertAll(caseName,
+                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(input)),
+                        "resolve fails closed as Unknown"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        FootprintLabels.evaluate(measured, List.of(input)).verdict(),
+                        "evaluate fails closed as UNKNOWN"));
+    }
+
+    @Test
+    @DisplayName("returns UNKNOWN when two distinct projects map to the same label (:a:core and :b:core)")
+    void returnsUnknownWhenDistinctProjectsCollideOnOneLabel() {
+        var measured = ExaminedPopulation.of(List.of("core", "packages"));
+        var aCore = ModuleInput.gradle(":a:core");
+        var bCore = ModuleInput.gradle(":b:core");
+        var pkgA = ModuleInput.jest("packages/a", "packages/a/a.test.ts");
+        var pkgB = ModuleInput.jest("packages/b", "packages/b/b.test.ts");
+
+        assertAll("colliding projects yield UNKNOWN",
+                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(aCore, bCore)),
+                        ":a:core and :b:core collide into Unknown"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        FootprintLabels.evaluate(measured, List.of(aCore, bCore)).verdict(),
+                        "colliding Gradle projects yield UNKNOWN verdict"),
+                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
+                        FootprintLabels.evaluate(measured, List.of(pkgA, pkgB)).verdict(),
+                        "colliding Jest packages yield UNKNOWN verdict"));
+    }
+
+    @Test
+    @DisplayName("resolves sorted distinct labels for empty or non-colliding module lists")
+    void resolvesEmptyAndDistinctLists() {
+        var emptyResolved = assertInstanceOf(Resolution.Resolved.class, FootprintLabels.resolve(List.of()),
+                "empty footprint resolves cleanly");
+        var multiResolved = assertInstanceOf(Resolution.Resolved.class,
+                FootprintLabels.resolve(List.of(
+                        ModuleInput.gradle("sub/beta"),
+                        ModuleInput.maven("mod/alpha", "Alpha Module"),
+                        ModuleInput.gradle(":sub:beta"))),
+                "non-colliding inputs resolve cleanly");
+
+        assertAll("resolved label lists",
+                () -> assertTrue(emptyResolved.labels().isEmpty(), "empty input produces empty label list"),
+                () -> assertEquals(List.of("Alpha Module", "beta"), multiResolved.labels(),
+                        "resolved labels are distinct and sorted"));
+    }
+
+    static Stream<Arguments> discoveryRootSentinelCases() {
+        var mavenRoot = moduleFacts(".", "maven", Map.of("maven", "de.example:root-pom"), "pom.xml");
+        var gradleRoot = moduleFacts(".", "gradle", Map.of("gradle", "."), "build.gradle.kts");
+        var jestRoot = moduleFacts(".", "npm", Map.of("npm", "."), "package.json");
+
+        return Stream.of(
+                Arguments.of("root Maven POM", "Root App",
+                        ModuleInput.fromDiscovery(mavenRoot, BuildFamily.MAVEN, "Root App", null).orElseThrow()),
+                Arguments.of("root Gradle '.' coordinate", "root",
+                        ModuleInput.fromDiscovery(gradleRoot, BuildFamily.GRADLE, null, null).orElseThrow()),
+                Arguments.of("root Jest test segment", "tests",
+                        ModuleInput.fromDiscovery(jestRoot, BuildFamily.JEST, null, "tests/app.test.ts")
+                                .orElseThrow()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("discoveryRootSentinelCases")
+    @DisplayName("accepts ModuleDiscovery root sentinel '.' across families")
+    void acceptsDiscoveryRootSentinelAcrossFamilies(String caseName, String expectedLabel, ModuleInput input) {
+        var verdict = FootprintLabels.evaluate(ExaminedPopulation.of(List.of(expectedLabel)), List.of(input)).verdict();
+
+        assertEquals(PopulationCheck.Verdict.PASS, verdict, "root sentinel resolves via family label");
+    }
+
+    @Test
+    @DisplayName("rejects literal '.' as derived label even when module path is '.'")
+    void rejectsLiteralDotAsDerivedLabel() {
+        assertAll(
+                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(ModuleInput.maven(".", "."))),
+                        "literal '.' as derived label still fails closed as Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(ModuleInput.maven(". ", "Root"))),
+                        "whitespace-padded root token '. ' is rejected as Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(
+                                ModuleInput.maven("mod/a", " A "),
+                                ModuleInput.maven(" mod/a ", "A"))),
+                        "distinct unstripped colliding paths yield Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(
+                                ModuleInput.gradle("app", "app"),
+                                ModuleInput.gradle(" app", " app"))),
+                        "whitespace-distinct Gradle paths collide as Unknown"));
+    }
+}

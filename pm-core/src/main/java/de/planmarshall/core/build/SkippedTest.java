@@ -91,12 +91,14 @@ public record SkippedTest(String module, String test, @Nullable String reason) {
      * absolute path whose first segment is empty names the segment after its separator ({@code /abs/x.py} is
      * {@code abs}). A path without a separator, or one whose only non-empty segment is a file name — a leading separator
      * and a file name alone, {@code /x.js} — names no module and is the root module {@code root}: a file name is no
-     * module, which is the label {@code TestScopeDivergence.moduleForPath} uses to read a module from a footprint path.
-     * An empty trailing segment names nothing, so {@code a/} answers {@code a} where the pre-ADR-018 code answered
-     * {@code root}; a path of several segments is unaffected ({@code a/b/} is {@code a}).
+     * module. An empty trailing segment names nothing, so {@code a/} answers {@code a} where the pre-ADR-018 code
+     * answered {@code root}; a path of several segments is unaffected ({@code a/b/} is {@code a}).
      * <p>
-     * The Jest and pytest parsers share this derivation, so their labels cannot diverge again (ADR {@code core-build/018},
-     * amended by PLAN-AR-10); {@code root} is the label the Gradle root-task fixture pins.
+     * This derivation intentionally differs from {@link TestScopeDivergence}'s internal {@code moduleForPath}:
+     * {@code moduleOf} always takes the first non-empty segment, whereas {@code moduleForPath} reads the segment after
+     * {@code marketplace/bundles/} or a registered test root and returns {@code null} otherwise (so {@code test/foo/x.py}
+     * is {@code test} here and {@code foo} there). The Jest and pytest parsers share this derivation, so their labels
+     * stay consistent (ADR {@code core-build/018}); {@code root} is the label the Gradle root-task fixture pins.
      *
      * @param path the path the log line names
      * @return the module label, never blank
