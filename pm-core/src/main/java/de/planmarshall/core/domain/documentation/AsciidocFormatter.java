@@ -77,7 +77,10 @@ public final class AsciidocFormatter {
         insertBlankLines(content, file, findings);
         var removedLine = -1;
         while (!content.isEmpty() && content.get(content.size() - 1).text().isEmpty()) {
-            removedLine = content.remove(content.size() - 1).line();
+            var removed = content.remove(content.size() - 1);
+            if (removedLine == -1) {
+                removedLine = removed.line();
+            }
         }
         var formatted = content.isEmpty() ? "" : join(content) + "\n";
         if (!hasSingleFinalNewline(text) || removedLine != -1) {

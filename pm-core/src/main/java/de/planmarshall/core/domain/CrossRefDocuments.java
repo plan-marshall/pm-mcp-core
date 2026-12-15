@@ -122,7 +122,8 @@ final class CrossRefDocuments {
     /**
      * @param root    the repository root
      * @param modules the discovered modules that own the documents
-     * @return all markdown documents below the root, in a deterministic order
+     * @return all markdown documents below the root, in a deterministic order; empty when the root is not a directory,
+     *         which the resolver reports as {@code NOT_RUN}/{@code ABSENT}, never a ran zero-edge scan
      * @throws ResolverException if the tree cannot be walked
      */
     static Optional<List<Document>> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules)
@@ -144,7 +145,9 @@ final class CrossRefDocuments {
     /**
      * @param root   the repository root
      * @param module the documentation module
-     * @return the documentation documents of that module, in a deterministic order
+     * @return the documentation documents of that module, in a deterministic order; empty when the module directory
+     *         escapes the root or is missing, which the resolver reports as {@code NOT_RUN}/{@code ABSENT}, never a
+     *         ran zero-edge scan
      * @throws ResolverException if the tree cannot be walked
      */
     static Optional<List<Document>> documentationDocuments(Path root, DiscoveredModuleFacts module)

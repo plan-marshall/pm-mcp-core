@@ -96,13 +96,15 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("removes a trailing blank line and reports the final newline rule")
+        @DisplayName("removes trailing blank lines and reports the final newline rule")
         void trailingBlankLineIsReported() {
             var result = AsciidocFormatter.format(fixture("trailing-blank-line.adoc"), "trailing-blank-line.adoc");
+            var findings = findingsWithRule(result.findings(), "format.final-newline");
 
-            assertAll("The trailing blank line",
-                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.final-newline").size(),
-                            "The trailing blank line breaks the final newline rule"),
+            assertAll("The trailing blank lines",
+                    () -> assertEquals(1, findings.size(),
+                            "The trailing blank lines break the final newline rule"),
+                    () -> assertEquals(3, findings.getFirst().line(), "The finding names the last line"),
                     () -> assertEquals("a\n", result.text(), "The formatted text keeps one final newline"));
         }
 
