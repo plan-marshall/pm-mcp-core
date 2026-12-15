@@ -88,7 +88,7 @@ public final class ConfigCheck {
         try {
             realRoot = normalized.toRealPath();
             realConfig = config.toRealPath();
-        } catch (IOException exception) {
+        } catch (IOException _) {
             return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
                     "the checkout or its .marshall directory cannot be resolved").findings().getFirst());
         }
