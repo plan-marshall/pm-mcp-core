@@ -640,27 +640,30 @@ final class CrossRefDocuments {
         }
 
         private boolean opens(String stripped, String rawLine) {
-            if (markdown) {
-                var indent = leadingSpaces(rawLine);
-                if (indent > 3) {
-                    return false;
-                }
-                var content = rawLine.substring(indent);
-                if (content.isEmpty()) {
-                    return false;
-                }
-                var candidate = content.charAt(0);
-                if (candidate != '`' && candidate != '~') {
-                    return false;
-                }
-                var run = runLength(content, candidate);
-                if (run < 3 || candidate == '`' && content.indexOf('`', run) >= 0) {
-                    return false;
-                }
-                marker = candidate;
-                length = run;
-                return true;
+            return markdown ? opensMarkdown(rawLine) : opensAsciiDoc(stripped);
+        }
+
+        private boolean opensMarkdown(String rawLine) {
+            var indent = leadingSpaces(rawLine);
+            if (indent > 3) {
+                return false;
             }
+            var content = rawLine.substring(indent);
+            if (content.isEmpty()) {
+                return false;
+            }
+            var candidate = content.charAt(0);
+            if (candidate != '`' && candidate != '~') {
+                return false;
+            }
+            var run = runLength(content, candidate);
+            if (run < 3 || (candidate == '`' && content.indexOf('`', run) >= 0)) {
+                return false;
+            }
+            return open(candidate, run);
+        }
+
+        private boolean opensAsciiDoc(String stripped) {
             if (stripped.isEmpty()) {
                 return false;
             }
@@ -670,12 +673,12 @@ final class CrossRefDocuments {
                 return false;
             }
             if (candidate == '`') {
-                if (run < 3) {
-                    return false;
-                }
-            } else if ((candidate != '-' && candidate != '.') || run < 4) {
-                return false;
+                return run >= 3 && open(candidate, run);
             }
+            return (candidate == '-' || candidate == '.') && run >= 4 && open(candidate, run);
+        }
+
+        private boolean open(char candidate, int run) {
             marker = candidate;
             length = run;
             return true;

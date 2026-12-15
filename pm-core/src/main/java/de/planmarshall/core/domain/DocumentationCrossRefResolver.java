@@ -53,17 +53,19 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
         for (var module : documentationModules) {
             var moduleDocuments = CrossRefDocuments.documentationDocuments(root, module);
             documents.addAll(moduleDocuments);
-            if (!moduleDocuments.isEmpty()) {
-                continue;
+            if (moduleDocuments.isEmpty()) {
+                addComponentReferences(module, modules, staticEdges, staticNotes);
             }
-            for (var reference : module.componentRefs()) {
-                var target = reference.strip();
-                while (target.startsWith("./")) {
-                    target = target.substring(2);
-                }
-                if (target.isEmpty()) {
-                    continue;
-                }
+        }
+        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, List.copyOf(documents),
+                List.copyOf(staticEdges), List.copyOf(staticNotes));
+    }
+
+    private static void addComponentReferences(DiscoveredModuleFacts module, List<DiscoveredModuleFacts> modules,
+            List<CrossRefDocuments.StaticEdge> staticEdges, List<String> staticNotes) {
+        for (var reference : module.componentRefs()) {
+            var target = normalizeTarget(reference);
+            if (!target.isEmpty()) {
                 var targetModule = CrossRefDocuments.moduleOf(modules, target);
                 if (targetModule.isEmpty()) {
                     staticNotes.add("component_refs: dropped reference " + target
@@ -74,7 +76,13 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
                 }
             }
         }
-        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, List.copyOf(documents),
-                List.copyOf(staticEdges), List.copyOf(staticNotes));
+    }
+
+    private static String normalizeTarget(String reference) {
+        var target = reference.strip();
+        while (target.startsWith("./")) {
+            target = target.substring(2);
+        }
+        return target;
     }
 }
