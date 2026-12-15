@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -329,5 +331,90 @@ class DecompositionSubmitsTest {
                         "the queue row bytes are unchanged"),
                 () -> assertArrayEquals(before.get(spec), Files.readAllBytes(spec),
                         "the spec bytes are unchanged"));
+    }
+
+    private DecompositionDraft operatorDraft(String instruction) {
+        var edited = Row.builder().planId(planA).replaces(null).workstreamId("ws-one")
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE), List.of()))
+                .specSection(planA).doneWhen("The operator edited criterion text").editedByOperator(true).build();
+        var other = Row.builder().planId(planB).replaces(null).workstreamId("ws-one")
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(OTHER_FILE), List.of()))
+                .specSection(planB).doneWhen("The second row criterion text").editedByOperator(false).build();
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(planA, section(planA));
+        sections.put(planB, section(planB));
+        sections.put(planC, section(planC));
+        return DecompositionDraft.builder()
+                .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .run(Run.AGAIN)
+                .instruction(instruction)
+                .intent(null)
+                .rows(List.of(edited, other))
+                .sections(sections)
+                .workstreams(List.of(new Workstream("ws-one", "The first workstream", 1)))
+                .dropped(List.of())
+                .operatorDropped(List.of(planC))
+                .updatedAt(AT)
+                .build();
+    }
+
+    @Test
+    @DisplayName("the draft hands the new decompose task the edited rows and the dropped plan ids")
+    void operatorFacts() {
+        var draft = operatorDraft("Draft again");
+
+        var facts = draft.operatorFacts();
+
+        assertAll("the operator facts",
+                () -> assertEquals(List.of(planA), facts.editedRows(), "the edited row is a fact"),
+                () -> assertEquals(List.of(planC), facts.droppedPlanIds(), "the dropped plan id is a fact"));
+    }
+
+    @Test
+    @DisplayName("drafting again refuses an edited row and a dropped plan and keeps the draft byte-identical")
+    void redraftKeepsOperatorWork() throws Exception {
+        var draft = operatorDraft("Draft the epic again with a better cut");
+        var machine = base.resolve("machine").resolve("epics").resolve(epicId);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(locks);
+        var store = new DecompositionDraftStore(machine, LockKey.epic(base, "project-" + suffix, epicId), locks);
+        store.write(draft);
+        var beforeBytes = Files.readAllBytes(store.store());
+        var context = context(draft);
+
+        var editedRefusal = refused(DecompositionSubmits.stage(draft,
+                stage(planA, planA, "The model rewrote the operator's criterion", FILE), context, AT));
+        var droppedRefusal = refused(DecompositionSubmits.stage(draft,
+                stage(planC, planC, "The model staged the dropped plan again", FILE), context, AT));
+
+        assertAll("the redraft refusals",
+                () -> assertEquals(DecompositionSubmits.OPERATOR_EDITED, editedRefusal.reason(),
+                        "the edited row is refused operator_edited"),
+                () -> assertEquals(DecompositionSubmits.OPERATOR_DROPPED, droppedRefusal.reason(),
+                        "the dropped plan is refused operator_dropped"),
+                () -> assertArrayEquals(beforeBytes, Files.readAllBytes(store.store()),
+                        "the draft is byte-identical after the refused task"),
+                () -> assertEquals(Optional.of(draft), store.read(), "the draft holds the operator's rows"));
+    }
+
+    @Test
+    @DisplayName("an instruction naming the row and the dropped plan accepts the changes")
+    void matchedControlNamesTheRowAndPlan() {
+        var draft = operatorDraft("Please update " + planA + " and include " + planC);
+        var context = context(draft);
+
+        var changed = accepted(DecompositionSubmits.stage(draft,
+                stage(planA, planA, "The instructed criterion change is accepted", FILE), context, AT));
+        var restaged = accepted(DecompositionSubmits.stage(changed,
+                stage(planC, planC, "The instructed dropped plan is staged again", FILE), context, AT));
+
+        assertAll("the matched control",
+                () -> assertTrue(changed.row(planA).orElseThrow().doneWhen()
+                                .equals("The instructed criterion change is accepted"),
+                        "the instruction accepts the edited row's change"),
+                () -> assertTrue(restaged.row(planC).isPresent(), "the instruction accepts the dropped plan"),
+                () -> assertFalse(restaged.operatorDropped().contains(planC),
+                        "the re-staged plan is no longer recorded as dropped"));
     }
 }
