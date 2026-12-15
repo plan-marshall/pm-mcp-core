@@ -145,6 +145,56 @@ class GitMetadataIncludeScanTest {
                 "a path git cannot resolve is the fail-closed part");
     }
 
+    @Test
+    @DisplayName("Should fail closed on a ~user include git expands to another home")
+    void shouldFailClosedOnAUserHomeInclude() throws Exception {
+        var root = repository();
+        var user = name();
+        var relative = "~" + user + "/extra.cfg";
+        var shadowed = Files.createDirectories(root.resolve(".git").resolve("~" + user));
+        Files.writeString(shadowed.resolve("extra.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+        Files.writeString(root.resolve(".git/config"), "[include]\n\tpath = " + relative + "\n");
+
+        var parts = GitMetadataDigest.of(root);
+
+        assertAll("A ~user include is unresolvable",
+                () -> assertTrue(parts.containsKey(GitMetadataDigest.UNREADABLE),
+                        "the ~user include is the fail-closed part"),
+                () -> assertFalse(parts.containsKey(".git/" + relative),
+                        "the local path named like ~user is not followed"));
+    }
+
+    @Test
+    @DisplayName("Should keep a resolvable sibling include covered beside a ~user include")
+    void shouldKeepASiblingIncludeBesideAUserHomeInclude() throws Exception {
+        var root = repository();
+        var user = name();
+        var relative = "~" + user + "/extra.cfg";
+        var shadowed = Files.createDirectories(root.resolve(".git").resolve("~" + user));
+        Files.writeString(shadowed.resolve("extra.cfg"), "[core]\n\tfsmonitor = " + name() + "\n");
+        var sibling = root.resolve(".git/safe.cfg");
+        Files.writeString(sibling, "[core]\n\tfsmonitor = " + name() + "\n");
+        Files.writeString(root.resolve(".git/config"),
+                "[include]\n\tpath = safe.cfg\n\tpath = " + relative + "\n");
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        guard.rebaseline(root, store);
+        Files.writeString(sibling, "[core]\n\tfsmonitor = " + name() + "\n");
+
+        var verdict = guard.verify(root, store);
+
+        var changed = assertInstanceOf(GitMetadataGuard.Changed.class, verdict,
+                "the accepted sibling include's edit is a difference");
+        assertAll("The sibling include stays covered beside a ~user include",
+                () -> assertTrue(GitMetadataDigest.of(root).containsKey(GitMetadataDigest.UNREADABLE),
+                        "the ~user include remains the fail-closed part"),
+                () -> assertTrue(GitMetadataDigest.of(root).containsKey(".git/safe.cfg"),
+                        "the resolvable sibling include is still digested"),
+                () -> assertTrue(changed.parts().contains(".git/safe.cfg"),
+                        "the edited sibling include is the named part"));
+    }
+
     private GitMetadataBaselineStore store() {
         return new GitMetadataBaselineStore(base.resolve("store").resolve(name()));
     }

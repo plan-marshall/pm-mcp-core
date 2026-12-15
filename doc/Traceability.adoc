@@ -2248,7 +2248,7 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
 served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
 `fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
-`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+`worktreeList`, `worktreeRemove` and `releaseBranchReservation` — together with the hardened file system, the remote policy, the identity rules and
 the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
 GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
 one mapping class in
@@ -2257,15 +2257,23 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 runtime reference and the shared revision helper) and
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
 (the one opening point); verified by
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsCapabilityTest.java[JGitOperationsCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsMockCapabilityTest.java[JGitOperationsMockCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest]
 and
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
-documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
-to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsWorktreeTest.java[JGitOperationsWorktreeTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR provider-git/018],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR provider-git/019],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
-(the detail of a refused path, blank paths included) and
+(the detail of a refused path, blank paths included),
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
-(the checked start point of a worktree addition).
+(the checked start point of a worktree addition) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR provider-git/024]
+(exposing `releaseBranchReservation` on the facade).
 
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
@@ -2300,15 +2308,16 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 
 Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, the merge commit, the missing base, the ref spelling and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, merge history simplification, clean disjoint merge pinning, three-parent merge, two-prefix commit, root commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, tracked gitlink directory replacement, the untouched index and refs, the capture ref and the unborn head)
 
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR provider-git/014],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR provider-git/015],
-link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR provider-git/023]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the four reads beyond the project's own
@@ -2533,7 +2542,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTe
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest]
 
-Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test-scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test_scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
 link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
 link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
@@ -4711,7 +4720,18 @@ compiled default exists — `project.base_branch` is no compiled default (its st
 compiles its 400000 fallback), and the parity test reads the machine-config schema by the module-relative path
 `../pm-runtime/...`, which Maven's module base directory resolves: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKey.java[EffectiveConfigKey],
-link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain]
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain];
+the effective configuration itself — the compiled default table, the closed readers of the three files, the resolver over
+each chain with its source, `config_hash` and the read model of `pm://project/config` (the Team and Operator bullets; the
+resource and the routes are owed to `pm-mcp-server` and `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/CompiledDefaults.java[CompiledDefaults],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFinding.java[ConfigFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigConsequenceClass.java[ConfigConsequenceClass],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigurationResolver.java[EffectiveConfigurationResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveEntry.java[EffectiveEntry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigHash.java[ConfigHash],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfiguration.java[EffectiveConfiguration],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigUnit.java[ConfigUnit]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactKindTest.java[DerivedFactKindTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactKeyTest.java[DerivedFactKeyTest],
@@ -4727,10 +4747,21 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactModelFacingT
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lock/DerivedFactStoreLockTest.java[DerivedFactStoreLockTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/DerivedFactGuardsTest.java[DerivedFactGuardsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysTest.java[EffectiveConfigKeysTest],
-link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsOwnerPinTest.java[CompiledDefaultsOwnerPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeBudgetTest.java[EnvelopeBudgetTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_derived_facts_store[Developer Guide § Derived Facts Store],
 link:../pm-core/doc/developer/core-config.adoc#_the_effective_configuration_key_table[Developer Guide § The Effective Configuration Key Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_compiled_default_table[Developer Guide § The Compiled Default Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
+link:../pm-core/doc/developer/core-config.adoc#_the_resolver[Developer Guide § The Resolver],
+link:../pm-core/doc/developer/core-config.adoc#config-hash-and-the-read-model[Developer Guide § config_hash and the Read Model],
 link:../pm-core/doc/adr/core-config/004-the-key-table-is-compiled-code-pinned-by-a-parity-test.adoc[ADR core-config/004],
 link:../pm-core/doc/adr/core-config/005-the-stems-are-the-three-configuration-files.adoc[ADR core-config/005],
 link:../pm-core/doc/adr/core-config/006-a-key-is-any-addressable-node.adoc[ADR core-config/006],
@@ -4783,15 +4814,22 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstanceUnits.ja
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceVersions.java[PlanInstanceVersions],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceResources.java[PlanInstanceResources],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord];
+the validation of a checkout (the engine side): the closed readers of `project.json` and `workflow.json` with their
+consequence class, and `ConfigCheck`, which takes the unit verification as a port and reads no machine level; the route
+`POST /api/v1/config/check` and the verb are owed to `pm-mcp-server` and `pm-mcp-clients`: link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigCheck.java[ConfigCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest] (the refusals `position_not_contained` and `invariant_failed`, and a refused version composing nothing),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceHeaderTest.java[PlanInstanceHeaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/HeaderSchemaCheckTest.java[HeaderSchemaCheckTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest] (a version the composer did not return is refused),
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest] (a server event of each kind in the entering transaction, an operator event from the next transition, the stored sub-unit text after a switch, the version's history line)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest] (a server event of each kind in the entering transaction, an operator event from the next transition, the stored sub-unit text after a switch, the version's history line),
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest] (the version and undeclared-key refusals, and the consequence class of each kind),
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest] (two invalid files, a clean checkout, no `.marshall/`, and the unit-verification port)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_persistence[Plan Instance Developer Guide § Persistence],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_version_in_force_and_its_resources[§ The Version in Force and Its Resources],
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_composition_events_and_the_version_in_force[Workflow Engine Developer Guide § Composition Events and the Version in Force],
@@ -4848,6 +4886,13 @@ link:../pm-core/doc/adr/core-architecture/001-the-enrichment-cost-is-a-compiled-
 link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide],
 link:../pm-workflow/doc/adr/workflow-setup/002-the-start-consults-the-gate-before-the-checkout.adoc[ADR workflow-setup/002],
 link:../pm-workflow/doc/adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR workflow-setup/003]
+
+[#PM-EXT-9]
+=== PM-EXT-9: Catalogues as Data
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+
+Not implemented yet. Specified in link:specification/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data] (the record contract, the levels, the merge, the owner classes per member, the validation, the catalogue table and the record members of every catalogue), with the stores and the readers of the catalogues: link:specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas § Review-Bot Registry Record], link:specification/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project Configuration] (the catalogue level files among the files, the catalogue digests in `config_hash`, `catalogues[]` of the published view), link:specification/store-schemas/11-enrolment-store.adoc#enrolment-field-semantics[Store Schemas § Field Semantics Beyond the Schema] (the default templates of a build-system record, the binding of the language servers), link:specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files], link:specification/store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas § Machine Provider Defaults] (the provider records), link:specification/store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store Schemas § Lock-Free Snapshot Reads, Transaction Locks & Leases] (`catalogues.lock`), link:specification/filesystem-layout/02-machine-runtime.adoc#machine-layout[Filesystem Layout § Machine-Wide Runtime Layout], link:specification/filesystem-layout/03-project-store.adoc[Filesystem Layout § Per-Project Machine Store], link:specification/identifiers/02-registry-stores-to-web.adoc#registry-configuration[Identifiers § Configuration & Extensions] (the keys of the records, generated by build or operator), link:specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review], link:specification/model-work/07-untrusted-text-screening.adoc#two-level-guard[Model Work § Two-Level Guard for External Text] (the review-bot members the guards depend on), link:specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows] (the compiled maxima of a record), and link:specification/workflow-dsl/09-plan-instance.adoc[Workflow DSL § Plan Instance] (a changed catalogue reaches a running plan through `config_drift`).
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

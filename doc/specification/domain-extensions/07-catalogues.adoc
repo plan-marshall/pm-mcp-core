@@ -1,0 +1,455 @@
+= Domain Extensions, Build Map & Configuration Split Specification: Catalogues as Data
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../domain-extensions.adoc[Domain Extensions, Build Map & Configuration Split Specification] » Catalogues as Data
+
+[#catalogues-as-data]
+== Catalogues as Data
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9: Catalogues as Data]_
+
+Every catalogue of external things the system knows — review bots, harness profiles, domain descriptors, build systems,
+language servers, local MCP server templates, and providers (git hosts, CI, code analysis, provenance) — is a list of
+records in a closed, versioned schema. The release ships the records, the operator adds, changes and switches off records
+at the levels of the machine and of a project, and a team file only selects. A record is data: the code it needs is
+compiled into the binary and chosen by an id. This part is the one statement of that contract; the specifications of
+the single catalogues link here and state only what is their own.
+
+[#catalogue-contract]
+=== The Record Contract
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-44[PM-WATCH-EXT-44]_
+
+. *Records in a closed schema*: a catalogue is a list of records, each identified by the catalogue's key member (such
+  as `bot_kind` or `build_system_id`, ids of the one name grammar of the identifier registry, link:../identifiers.adoc[Identifier Registry]).
+  A record is valid only against the closed schema of its catalogue (<<catalogue-validation>>).
+. *The release is the lowest level*: the records the release ships are read in place from the binary and never copied
+  into a level; a level holds only its deltas, so a new release reaches every record a level does not change.
+. *Code by id only*: a record chooses code only through its `implementation` member (or a member the catalogue declares
+  as an implementation member, such as the domain verbs of a domain descriptor), which names an id of a closed set of
+  implementations compiled into the binary. A record never carries code, a class name, a script or a path to one; a
+  script runs only as a `project_script` the operator enrolled (xref:05-recipes-and-extension-points.adoc#_out_of_process_project_script_jobs_project_script_domain_workers[Project Script Jobs]).
+  Several records may name one implementation (two GitLab instances, several review bots of the one comment-bot
+  recogniser).
+. [[catalogue-membership]]*Membership is not activation*: a record that gates something acts only when it is selected.
+  A review bot gates only when `review.required_bots` or `review.optional_bots` names it; a domain acts only when it is
+  detected or set `always_on`. A release that adds a record therefore never starts gating an existing project.
+. *Retired keys*: the shipped catalogue lists the keys it retired (`retired[]`). A level entry that names a retired key is
+  ignored and reported with the finding `retired_catalogue_record`; an entry that names a key no level and no release
+  ever held, and is not a complete record, is refused with `unknown_catalogue_record` (<<catalogue-merge>>).
+. *What is no catalogue*: the closed sets that bound the engine stay compiled, and no record widens them
+  (<<catalogue-compiled>>).
+
+*Catalogues that already conform*, each specified where it lives and named here so the list is complete: the role
+sets and the role assignments (link:../model-work/01-roles-and-configuration.adoc#role-sets[Model Work Specification, Role Sets]),
+the model catalogue (link:../store-schemas/12-machine-stores.adoc#model-catalogue[Store Schemas Specification, Model Catalogue]),
+the recipes (xref:05-recipes-and-extension-points.adoc#recipe-workflow[A Recipe Is a Workflow]), the workflow units and
+finalize steps (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL Specification, Designable Workflow Units]),
+the kit (link:../kits/04-levels-and-selection.adoc#kit-levels[Kits Specification, The Levels]), and the endpoint
+profiles (link:../harness-profiles/03-endpoint-harness.adoc#endpoint-harness[Harness Profiles Specification, Endpoint Harness]).
+The project copies of recipes and workflow units are designable content of the team, verified against the compiled
+invariants and bound to the operator's enrolment for everything they run; they keep their own level rules. Speech
+transcription is an operator value of `machine-config.json` `transcribe`, not a catalogue
+(link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work Specification, Speech Transcription]).
+
+[#catalogue-levels]
+=== Levels and Level Files
+
+[cols="1,3,2",options="header"]
+|===
+|Level |File |May
+
+|Release
+|`classpath:/catalogues/<catalogue>.json` (`{format_version, records[], retired[]}`); the harness profiles and the domain
+descriptors keep one resource per record and an index file (<<catalogue-table>>)
+|Define records
+
+|Machine
+|`<PM_MCP_BASE>/catalogues/<catalogue>.json`
+|Add, change and switch off records
+
+|Project (operator)
+|`<PM_MCP_BASE>/projects/<project_id>/catalogues/<catalogue>.json`
+|Add, change and switch off records, for this project only
+|===
+
+* *Level file*: a machine or project file carries `format_version`, the `revision` every operator file carries
+  (an act's write on an older `revision` is refused `409 conflict`), and `records[]`, the level's entries. Only the
+  levels a catalogue declares exist for it (<<catalogue-table>>); a file of a level the catalogue does not have is
+  refused whole.
+* *Found by name, never by listing*: a native image exposes no directory listing of its resources, so every shipped
+  catalogue is found through its file name or through an index file, never by listing a resource directory. The level
+  files are found by their names in the same way.
+* *Team files only select*: no git-tracked file adds or changes a record. A team file selects records and sets the
+  members a catalogue declares team-settable, in the team file the catalogue already uses: `domains.json` the detection
+  members `enabled`, `always_on`, `file_globs` and `disabled_profiles` of a domain; `project.json`
+  `review.required_bots` and `review.optional_bots` of the review bots; `project.json` the coordinates of a provider
+  (`integrations.<provider>`) and `ci_provider` (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]).
+  A team file selects only from the effective catalogue: a record an operator level switched off is not selectable,
+  and naming it is the finding the selection names for an unknown record (for the review bots `unregistered_kind`).
+* *No level below the project*: an epic and a plan hold no catalogue file. A plan narrows what it uses only through its
+  own values, the optional providers (code analysis, review bots) of its `overrides.json`
+  (link:../workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL Specification, Plan Overrides]), and an epic
+  narrows its plans' kit through its own selection
+  (link:../kits/04-levels-and-selection.adoc#kit-epic[Kits Specification, Epic]).
+
+[#catalogue-merge]
+=== Merge, Switch-Off and Provenance
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-45[PM-WATCH-EXT-45]_
+
+The effective record of a key is computed from the release upwards, level by level:
+
+. *Member patch*: a level entry whose key a lower level holds replaces the top-level members it names. An array or an
+  object is replaced whole; no list is merged element by element, so a level that wants one more pattern restates the
+  array. Members the entry does not name keep the lower level's value.
+. *Adding*: an entry whose key no lower level holds adds a record and must be complete against the record schema;
+  an incomplete entry of an unknown key is refused with `unknown_catalogue_record`.
+. *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and every level above
+  it until a higher operator level sets it `true` again; a record switched off is absent from the effective catalogue.
+. *Merge mode `replace`*: a catalogue whose records are bound to a content digest by verification or qualification
+  merges whole documents instead: a level's record replaces the lower record of its key as a whole, because a member
+  patch would void the verification. The harness profiles and the endpoint profiles, the role sets and the workflow
+  units merge this way.
+. *Provenance*: every effective member carries the level it comes from (`release`, `machine`, `project`), and
+  every effective record the levels that changed it.
+. *Digest*: the effective catalogue of a project has one canonical digest over its effective records
+  (<<catalogue-loading>>).
+
+[source,json]
+----
+{
+  "format_version": 1,
+  "revision": 4,
+  "records": [
+    { "bot_kind": "sourcery", "enabled": false },
+    { "bot_kind": "coderabbit", "refusal_patterns": ["^Review failed", "^Action not completed"] }
+  ]
+}
+----
+
+[#catalogue-owner-classes]
+=== Owner Classes per Member
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-46[PM-WATCH-EXT-46]_
+
+Each catalogue declares for every member whether it is *team-settable* or *operator-only*.
+
+* *Operator-only* are all members that decide what runs on the host (executables, argument vectors, environment,
+  wrappers, build templates), where data goes (origins, egress hosts, credential keys), or whose text or identity the
+  system trusts (a review bot's `author_login`, its `trigger_token` and trigger verbs, and the markers that take a bot's
+  text out of the ingestion and the screening), and every `implementation` member.
+* *Team-settable* are only the selection members a catalogue names (<<catalogue-levels>>); every other member is
+  operator-only.
+* *A team file naming an operator-only member* is invalid: `unknown_config_key`, consequence `refuse_lifecycle` like
+  every invalid team file (xref:06-configuration.adoc#config-file-kinds[Configuration File Kinds]).
+* *Host-deciding members are sealed*: a machine or project catalogue file that holds an operator-only member deciding
+  what runs on the host or where data goes carries an HMAC sidecar like `host-tools.json`
+  (link:../store-schemas/12-machine-stores.adoc#host-tools-tampered-file[Store Schemas Specification, Tampered Host Tools]),
+  written only by the act that sets the member (<<catalogue-operator-acts>>). A file whose sidecar does not match is
+  not used: the lower level's records stay in force, the file is reported with the reason `catalogue_tampered` and a
+  `security` audit record, and the act that wrote it re-baselines it.
+
+[#catalogue-validation]
+=== Validation
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-47[PM-WATCH-EXT-47]_
+
+* *Schema and validator*: each catalogue has a closed schema file of the module that reads it
+  (link:../../adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]) and a hand-written validator of the
+  *effective* record, pinned to the schema file by a parity test; no schema is loaded at run time. The validator
+  checks the merged record, so a level patch that is valid alone but yields an invalid record is refused.
+* *Implementation ids*: the assembly hands each validator the `ids()` of the registry the catalogue resolves against;
+  an `implementation` naming no registered id is refused with `unknown_implementation`.
+* *Shipped records*: a build test validates every shipped record, resolves every `implementation`, and checks that
+  every registered implementation is named by some shipped record; a finding fails the build.
+* *Machine and project level*: an invalid record is refused and reported with consequence class `degrade`, naming the
+  file, the JSON Pointer and the level (`catalogue_record_invalid`, `unknown_catalogue_record`,
+  `unknown_implementation`); the lower level's record of the key stays in force. A refusal is never silent: it is a
+  finding of `pm://project/config` and of both clients' configuration views.
+* *Team files*: a team file that selects or sets a member invalidly is `refuse_lifecycle` like every team file.
+* *Cross-record rules* run on the effective catalogue; a broken reference refuses the record that carries it.
+
+[#catalogue-loading]
+=== Loading and Running Plans
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-48[PM-WATCH-EXT-48]_
+
+* *Lazy*: no catalogue is loaded at the start of the runtime. The effective catalogue of a project is computed on its
+  first use and cached by the digests of its inputs (the shipped digest, fixed at build, and the digests of the level
+  files).
+* *Through `config_hash`*: the digest of every effective catalogue a plan acts on — review bots, domains, build systems,
+  language servers, server templates, providers — enters the project's `config_hash`
+  (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]),
+  so a change reaches a running plan only as `config_drift` at its next phase handshake, `adopt` or `keep`
+  (xref:06-configuration.adoc#config-snapshot[Plan Instance, Adoption]).
+* *Worker-launch catalogues*: the harness profiles, the role sets and the model catalogue keep their rule: a change
+  applies to the next worker, and qualification is the guard
+  (link:../harness-profiles/01-profile-schema.adoc#profile-override-hierarchy[Harness Profiles Specification, Profile Override Hierarchy]).
+
+[#catalogue-mechanism]
+=== One Mechanism
+
+One generic mechanism in `pm-core`, package `de.planmarshall.core.catalogue`, owns the levels, the key, the merge, the
+switch-off, the retired keys, the member provenance, the owner-class gating and the digest. Each catalogue contributes
+a descriptor (its key member, its members per owner class, its merge mode, its levels) and its validator. A shipped
+catalogue resource lives in the module whose content it is: public harness and forge facts in `pm-api` or in the
+module of their reader, records that name product skills in `pm-mcp-server`, which the assembly hands to `pm-core`.
+Every module that ships a catalogue resource registers it for the native image, and a test of the native binary in
+`pm-e2e` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-e2e[Module Structure Specification]) loads every catalogue once.
+
+[#catalogue-published-view]
+=== The Published View
+
+`pm://project/config` carries `catalogues[]`: per catalogue its digest, and per record its `key`, `enabled`, the level
+of every member, and the refused entries with their findings
+(link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]).
+The view is server-side: no model sees a catalogue record beyond what a task already receives from it.
+
+[#catalogue-operator-acts]
+=== Operator Acts
+
+`pm-operator catalogue <catalogue> show | set | unset | enable | disable`, and the same acts in the web app's settings,
+edit the machine and the project catalogue files
+(link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#operator-catalogues[CLI, Coordination & Security Specification, Catalogues]).
+A host-deciding member is set only through the verified act that owns it — the profile installation and verification,
+the enrolment, the kit's intake — or by the catalogue act, which writes the HMAC sidecar after showing the operator the
+member and its value. Team-settable members stay in their team files and are not set by these acts.
+
+[#catalogue-table]
+=== The Catalogues
+
+[cols="2,2,3,2,2,3,1,2,2",options="header"]
+|===
+|Catalogue |Key |Shipped resource |Levels |Team-settable |Operator-only |Merge |Implementations |Schema file
+
+|Review bots (<<catalogue-review-bots>>)
+|`bot_kind`
+|`classpath:/catalogues/review-bots.json` of `pm-core`
+|release, machine, project
+|selection: `project.json` `review.required_bots`, `review.optional_bots`
+|every record member
+|patch
+|the review-bot recognisers (`pr-comment-bot`)
+|`review-bot-registry.schema.json` of `pm-core` (`findings/`)
+
+|Harness profiles (link:../harness-profiles/01-profile-schema.adoc#profile-sets[Profile Sets])
+|`harness_id`
+|`classpath:/profiles/<harness_id>.json` of `pm-api`, index `META-INF/pm-api/profiles.index`
+|release, machine, project
+|none
+|every member; the connection keys also in `machine-config.json` `harness_profiles`
+|replace
+|the stream parsers of the closed output formats
+|`harness-profile-v1.schema.json` of `pm-core` (`profile/`)
+
+|Domain descriptors (link:01-four-axis-architecture.adoc#domain-records[Domain Records])
+|`domain_id`
+|`classpath:/domains/<domain_id>.json` of `pm-mcp-server`, index `classpath:/domains/domains.index`
+|release, machine, project
+|`domains.json`: `enabled`, `always_on`, `file_globs`, `disabled_profiles`
+|every other member
+|patch
+|domain verbs, edge resolvers, arch-gate engines
+|`domain-descriptor-v1.schema.json` of `pm-core` (`domain/`)
+
+|Build systems (<<catalogue-build-systems>>)
+|`build_system_id`
+|`classpath:/catalogues/build-systems.json` of `pm-core`
+|release, machine; the project's templates in its enrolment
+|none
+|every member
+|patch
+|discovery, build-log and coverage parsers
+|`build-system-v1.schema.json` of `pm-core` (`domain/`), to be created
+
+|Language servers (<<catalogue-language-servers>>)
+|`language_id`
+|`classpath:/catalogues/language-servers.json` of `pm-runtime`
+|release, machine; the project's binding in its enrolment
+|none
+|every member
+|patch
+|none: the one LSP client
+|`language-server-v1.schema.json` of `pm-runtime`, to be created
+
+|Local MCP server templates (<<catalogue-server-templates>>)
+|`template_id`
+|`classpath:/catalogues/server-templates.json` of `pm-runtime`
+|release, machine
+|none
+|every member
+|patch
+|none: the pool-process launcher
+|`server-template-v1.schema.json` of `pm-runtime`, to be created
+
+|Providers (<<catalogue-providers>>)
+|`provider_id`
+|`classpath:/catalogues/providers.json` of `pm-runtime`
+|release, machine, project
+|coordinates: `project.json` `integrations.<provider>`, `ci_provider`
+|every record member
+|patch
+|the provider implementations (`git`, `github`, `gitlab`, `forgejo`, `sonar`, …)
+|`provider-v1.schema.json` of `pm-runtime`, to be created
+|===
+
+The table is the one listing of the catalogues; a catalogue added to the runtime is added here in the same change.
+
+[#catalogue-review-bots]
+=== Review Bots
+
+The review-bot registry (link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_review_bot_registry[Phase Workflows Specification, Review-Bot Registry];
+record: link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas Specification, Review-Bot Registry Record])
+is the effective review-bot catalogue of the project, read through its digest in `config_hash`.
+
+* *Shipped records*: `coderabbit` and `sourcery`. Any other bot, such as `cuioss-review-bot`, is a record an operator
+  level adds.
+* *Selection only in the team file*: the team names bots in `review.required_bots` and `review.optional_bots`; it
+  defines no record (`project.json` has no `review.bot_registry`).
+* *`implementation`*: `pr-comment-bot`, the generic recogniser of a bot that publishes through pull-request comments,
+  reviews and check runs; every shipped record names it.
+* *Trust members*: `author_login`, `trigger_token`, `trigger_verbs`, and the markers that take a bot's text out of the
+  ingestion or the screening (`ignore_patterns`, `contentless_review_markers`, `refusal_wrapper_markers`,
+  `footer_patterns`) are operator-only by their class; they decide no host execution, so their file needs no HMAC
+  sidecar.
+* *Bounded members*: `trigger_token` and every trigger verb have the mention form `@<login> <verb>` with a compiled
+  length bound (link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas Specification, Review-Bot Registry Record]);
+  `attempt_ceiling` and `rate_interval_seconds` have compiled maxima
+  (link:../timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets Specification, Review-Bot Rate Windows]).
+* *No class of the no-new-commits notice*: the record has no `no_new_commits_class`. A bot without a `full` verb whose
+  no-new-commits notice is recognised resolves `refused` with mode `no_unreviewed_commit`.
+
+[#catalogue-build-systems]
+=== Build Systems
+
+A build system is the record that Axis B, the module discovery and the build jobs read
+(link:01-four-axis-architecture.adoc#four-axis-architecture[Four-Axis Architecture];
+link:03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Module Discovery]). The release
+ships `maven`, `gradle`, `npm` and `pyproject`.
+
+[cols="2,4",options="header"]
+|===
+|Member |Content
+
+|`build_system_id` |The key; the wire name of `build_systems` in a module record and of the build-map domain key.
+|`served_domain` |The domain key its routes are filed under in `build-map.json`.
+|`classify_globs` |The routes `{glob, role, build_class}` the build map is seeded from (link:03-module-discovery.adoc#build-map[Build Map]).
+|`wrappers` |The wrapper names an enrolment may pin at the tree's root (`mvnw`, `gradlew`, `pw`).
+|`canonical_templates` |The default argument template per canonical verb, in the form of the enrolled templates (xref:06-configuration.adoc#enrolled-argument-templates[Enrolled Argument Templates]).
+|`discovery_templates` |The default discovery job templates by name.
+|`discovery` |The implementation id of the descriptor parser and of the reading of the discovery job's output.
+|`log_parser` |The implementation id of the build-log parser, or `project-script`.
+|`coverage_parser` |The implementation id of the coverage report parser, or `null`.
+|`enabled` |The reserved switch.
+|===
+
+* *Levels*: the release, the machine, and per project the enrolment: `build.canonical_templates` and
+  `build.discovery_templates` of the enrolment replace the record's templates for that project, as an enrolled
+  template always has (link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas Specification, Project Enrolment Store]).
+* *Operator-only and sealed*: every member decides what a build job runs or which code parses its output; the machine
+  file carries the HMAC sidecar.
+* *A record the operator adds* names a compiled implementation for `discovery` and `coverage_parser`, and a compiled
+  parser or `project-script` for `log_parser`; `project-script` is bound per project by an enrolled script of
+  `worker_kind: log_parser` whose `target` is the build system
+  (xref:05-recipes-and-extension-points.adoc#log-parser-output[`log_parser` Output]). A new build tool that reads its
+  modules like a compiled one (a Maven-compatible launcher) is therefore a record, never code.
+* *Compiled checks*: the argument checks of a template — `{module}` the only placeholder, at most one module-argument
+  group, the forbidden free flags — are compiled and apply to every level's template alike.
+
+[#catalogue-language-servers]
+=== Language Servers
+
+[cols="2,4",options="header"]
+|===
+|Member |Content
+
+|`language_id` |The key; the language id of the LSP pool's instances and of `pm_lsp`.
+|`executable` |The name of the server's executable that the enrolment looks for in the operator's login `PATH`.
+|`args` |The default argument vector.
+|`install_hint` |The text the operator is shown when the executable is not found.
+|`file_globs` |The files the server serves.
+|`enabled` |The reserved switch.
+|===
+
+The release ships one record per language its domains serve; the machine level adds and changes records. A domain
+names its language servers by `language_id` (link:01-four-axis-architecture.adoc#domain-records[Domain Records]). The
+project's enrolment stays the binding: for each `language_id` of the project's active domains it proposes the record's
+executable as found in the operator's login `PATH`, and the operator's confirmation writes its absolute path, its
+SHA-256 digest and its arguments into `language_servers` of the enrolment, which is what the pool verifies before every
+launch (link:../job-runtime/01-pipeline-and-subprocesses.adoc[Job Runtime Specification, Warm Language Server Pool]).
+Every member is operator-only, and the machine file carries the HMAC sidecar.
+
+[#catalogue-server-templates]
+=== Local MCP Server Templates
+
+A local MCP server is started only from a record of this catalogue
+(link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_selective_upstream_mcp_proxy_meta_provenance_pm_svc_3[MCP Tools Specification, Selective Upstream MCP Proxy]),
+as a pool process like a warm language server: through `pm-exec`, with the confinement of a job of its project and
+the record's `egress_hosts`, and without a job record
+(link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime Specification, Warm Language Server Pool]).
+It ends with its owner: a `per_worker` server with its worker, a `shared` one when the worktree it serves is removed or
+after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#runtime-lifecycle[Timeouts & Budgets Specification, Runtime Lifecycle]).
+
+[cols="2,4",options="header"]
+|===
+|Member |Content
+
+|`template_id` |The key.
+|`version` |The version of the server the record starts.
+|`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest.
+|`argv` |The launch arguments, telemetry switched off.
+|`env` |The allowlist of environment variable names passed to the server.
+|`egress_hosts` |The hosts the server may reach.
+|`state` |`per_worker` or `shared`.
+|`tools_by_role_class` |The tools allowed per role class.
+|`enabled` |The reserved switch.
+|===
+
+The levels are the release and the machine; every member is operator-only and the machine file carries the HMAC
+sidecar. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
+When the effective record of that `template_id` carries another `version` or another pin, the item is
+`update_available` and is not started until `kit update` has run the intake on the effective record, whose screening of
+the server's tool descriptions applies to a shipped and to a machine record alike
+(link:../kits/01-items-and-registry.adoc#kit-shipped[Kits Specification, Shipped Items]).
+
+[#catalogue-providers]
+=== Providers
+
+[cols="2,4",options="header"]
+|===
+|Member |Content
+
+|`provider_id` |The key; the id the operator values and `ci_provider` name.
+|`implementation` |An id of the closed compiled set of provider implementations (`git`, `github`, `gitlab`, `forgejo`, `sonar`, and the others the release registers).
+|`cli_variant` |The host tool of the provider's CLI variant (`git`, `gh`, `glab`), or `null` for a provider without one.
+|`origins` |The origins of the provider's remote host; a remote of one of these origins derives this provider.
+|`display_name` |The name shown in both clients.
+|`enabled` |The reserved switch.
+|===
+
+The levels are the release, the machine and the project's operator level. The shipped records' origins are the
+built-in forge hosts (`github.com`, `gitlab.com`, `codeberg.org`). A record the operator adds names a compiled
+implementation with an origin of its own — a second GitLab instance — never a new protocol, so the closed outbound list
+stays a list of implementations, never of hosts
+(link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#outbound-https[Credentials & Enrolment Specification, Outbound HTTPS]).
+`implementation`, `cli_variant` and `origins` are operator-only and the file that sets them carries the HMAC sidecar;
+which variant an integration runs and which credential key it uses stay operator values of `machine-config.json`
+`providers` and `local-config.json` `integrations`
+(link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas Specification, Provider Defaults]), and a
+token is sent only to the origin of its credential entry's `url`
+(xref:06-configuration.adoc#config-split[Configuration Split], item 3). The team keeps the coordinates of a provider
+(`integrations.sonar.organization`, `project_key`) and selects the CI provider of a self-hosted remote with
+`ci_provider`.
+
+[#catalogue-compiled]
+=== What Stays Compiled
+
+The following are no catalogues: they bound what the engine does, and no record or level widens them.
+
+* the harness bundles with their deny and enforcement rules (link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-DIST-1[PM-DIST-1]);
+* the canonical verb set (link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Job Runtime Specification, Canonical Build Verb Set]), the job kinds and the consent kinds (link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent]);
+* the closed outbound list, a list of implementations (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#outbound-https[Outbound HTTPS]), and the credential locations;
+* the compiled invariants of the workflow units (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Designable Workflow Units, Levels & Compiled Invariants]) and the composition rules (link:../workflow-dsl/09-plan-instance.adoc#composition-rules[Composition Rules]);
+* the tuning constants and limits (link:../timeouts/03-retention-harness-config.adoc#configuration-keys[Configuration Keys]) and the key table of the effective configuration;
+* the sources of the verification corpus (link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work Specification, Corpus Sources]);
+* the argument checks of the build templates (<<catalogue-build-systems>>).

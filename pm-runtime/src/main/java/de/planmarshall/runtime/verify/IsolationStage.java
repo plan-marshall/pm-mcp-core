@@ -194,6 +194,7 @@ public final class IsolationStage {
      *
      * @return the resource that removes the decoy placement and the stage's files when the stage ends
      */
+    @SuppressWarnings("java:S112") // last-resort cleanup: the placement closes before the failure is rethrown (Harness Profiles § Profile Verification, row isolation)
     private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<List<Path>> jobRoots) throws IOException {
         // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
@@ -244,6 +245,8 @@ public final class IsolationStage {
             };
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | RuntimeException failure) {
+            // last-resort cleanup: the placement closes before the failure is rethrown
+            // (Harness Profiles § Profile Verification, row isolation)
             placement.close();
             throw failure;
         }

@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted
+Accepted for keeping `commit` and `git.worktree-sha` local; omitting `releaseBranchReservation` from the `GitOperations`
+contract is superseded by
+link:024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR 024].
 
 == Date
 

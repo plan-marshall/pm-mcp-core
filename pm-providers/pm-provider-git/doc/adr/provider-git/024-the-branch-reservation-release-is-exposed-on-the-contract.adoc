@@ -1,0 +1,60 @@
+= ADR provider-git 024: The Branch Reservation Release Is Exposed on the Contract
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the omission of `releaseBranchReservation` from `GitOperations` recorded in
+link:019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019].
+
+== Date
+
+2026-12-14
+
+== Context
+
+link:019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019] delegated `worktreeAdd`,
+`worktreeList`, and `worktreeRemove` to `git-core`'s `WorktreeOperations` (`LinkedWorktrees`), leaving
+`releaseBranchReservation` off `GitOperations` solely because the contract interface did not change during `PLAN-PV-10`.
+
+Inspection of `LinkedWorktrees` confirmed that `reserveBranch` creates an empty reservation file via
+`Files.createFile` without a process identifier or liveness check. A process that terminates abnormally during
+`worktreeAdd` leaves that file behind, causing subsequent `worktreeAdd` calls for the same branch to return
+`BRANCH_CHECKED_OUT` even though no worktree in `worktreeList` holds the branch. Meanwhile,
+link:../../developer/provider-git.adoc#_the_native_variant[The Native Variant] directed callers to
+`releaseBranchReservation` to free a leftover reservation, even though callers behind `GitOperations`
+(link:018-git-operations-stays-the-facade-over-git-core.adoc[ADR 018]) had no facade method to reach it.
+
+== Decision
+
+`GitOperations` exposes `GitResult<String> releaseBranchReservation(Path root, String branch)`. `JGitOperations`
+delegates to `worktrees.releaseBranchReservation(root, branch)` and routes failures through `withoutValue`, keeping
+the uniform `capability refused:` prefixing of `REFUSED_BY_POLICY` reasons.
+
+== Alternatives Considered
+
+* *Clear missing-from-`worktreeList` reservations automatically inside `JGitOperations.worktreeAdd`.* Refused:
+  `LinkedWorktrees`'s reservation file is an empty lock file without an owner PID, placed before `.git/worktrees/<name>`
+  exists to serialize concurrent additions of the same branch. Clearing it when `worktreeList` does not yet list the
+  branch would race with a concurrent `worktreeAdd`.
+* *Keep `releaseBranchReservation` unexposed and document manual filesystem deletion.* Refused: consumers of
+  `pm-provider-git` talk only to the `GitOperations` contract rather than `git-core`'s private reservation file layout.
+
+== Consequences
+
+Callers and recovery flows gain facade access to `releaseBranchReservation` through `GitOperations` without weakening
+concurrent worktree serialization during normal `worktreeAdd` calls — provided callers invoke
+`releaseBranchReservation` only when no `worktreeAdd` of that branch is running, because the empty reservation file
+(`worktree-branch-<sha1 of refs/heads/<branch>>.lock` in the common directory) carries no owner PID and
+`releaseBranchReservation` deletes it unconditionally whoever created it (`GitOperations.releaseBranchReservation`).
+Within `JGitOperationsWorktreeTest`, testing against the resolved `de.cuioss:git-core:0.1.0-SNAPSHOT` library proves
+that a left reservation file makes `worktreeAdd` answer `BRANCH_CHECKED_OUT`, `releaseBranchReservation` returns `OK`
+with `"refs/heads/" + branch`, the next `worktreeAdd` succeeds, another branch's reservation remains untouched, a live
+checked-out registered worktree still answers `NOT_FOUND` and stays blocked, an invalid branch name answers
+`REFUSED_BY_POLICY`, and non-repository paths answer `NOT_A_REPOSITORY`. This relies on the deterministic
+`worktree-branch-<sha1>.lock` file naming convention of `git-core`'s `LinkedWorktrees`.
+
+== Source
+
+* `PLAN-PV-13` Deliverable 5
+* `PLAN-PV-15` Deliverable 2
+* link:019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR 019]

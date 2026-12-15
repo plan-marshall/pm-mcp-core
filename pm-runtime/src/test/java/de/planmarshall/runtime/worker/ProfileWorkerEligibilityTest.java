@@ -267,8 +267,15 @@ class ProfileWorkerEligibilityTest {
         var incidentalReversed = machine(recordFor("").conforming().stage("identity", "failed")
                 .stage("limits", "failed").reversed());
 
+        var claimedFailed = machine(recordFor(ENFORCED_WRITER).conforming()
+                .stage("classes", "failed").stage("isolation", "failed"));
+        var claimedFailedReversed = machine(recordFor(ENFORCED_WRITER).conforming()
+                .stage("classes", "failed").stage("isolation", "failed").reversed());
+
         var refusal = refusalOf(claimed);
         var claimedRefusal = refusalOf(claimedReversed);
+        var claimedFailedRefusal = refusalOf(claimedFailed);
+        var claimedFailedReversedRefusal = refusalOf(claimedFailedReversed);
         var incidentalRefusal = refusalOf(incidental);
         var reversedRefusal = refusalOf(incidentalReversed);
 
@@ -279,6 +286,12 @@ class ProfileWorkerEligibilityTest {
                         "the reversed claim refuses for the same reason"),
                 () -> assertEquals(refusal.stage(), claimedRefusal.stage(),
                         "the reversed claim names the same stage"),
+                () -> assertEquals("classes", claimedFailedRefusal.stage(),
+                        "the claim order names the first failed claimed stage"),
+                () -> assertEquals(claimedFailedRefusal.reason(), claimedFailedReversedRefusal.reason(),
+                        "the reversed failed claim refuses for the same reason"),
+                () -> assertEquals(claimedFailedRefusal.stage(), claimedFailedReversedRefusal.stage(),
+                        "the reversed failed claim names the same stage"),
                 () -> assertEquals(incidentalRefusal.reason(), reversedRefusal.reason(),
                         "the reversed record refuses for the same reason"),
                 () -> assertEquals(incidentalRefusal.stage(), reversedRefusal.stage(),

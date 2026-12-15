@@ -1,0 +1,78 @@
+= ADR provider-git 023: The Range Log Answers What the Command-Line Form Answers
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the merge-commit selection and first-parent diff rule of
+link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015].
+
+== Date
+
+2026-12-14
+
+== Context
+
+link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015] read every commit — merge commits included —
+against its first parent with no `RevWalk` tree filter, because the `mergeCommit` fixture expected a merge bringing a
+side branch's change under `.marshall/epics/` to be listed alongside that side commit.
+
+That rule breaks on the caller that `git.log-range` exists to serve: the stranded-change guard of the shared epic
+worktree (`PLAN-PV-09` and `doc/specification/filesystem-layout/01-repository-workspace.adoc`). When a local worktree
+merges an updated `origin/main` (or base) whose commits modified `.marshall/epics/`, the merge commit `M` has parents
+`(local tip, origin tip)`. Relative to its first parent `local tip`, `M` introduces the files `origin tip` changed, even
+though `M` is `TREESAME` to `origin tip` under `.marshall/epics/`. Reading only against `parent(0)` lists `M` as a local
+stranded change ahead of `origin tip` whenever `origin/main` moved `.marshall/epics/`, whereas
+`git log <head> ^<base> -- <prefixes>` answers an empty list.
+
+Re-checking the callers confirmed that no specification requires the first-parent-only merge rule; the `git.log-range`
+contract in `GitOperations.java`, `provider-git.adoc`, and ADR 015 were the only places that stated it.
+
+== Decision
+
+The canonical rule is stated in `GitOperations.logRange` (`git.log-range`): `RevWalk` carries
+`AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF)` with
+`setRewriteParents(false)`, pruning side branches and merges `TREESAME` to any parent under the prefixes while
+preserving `CommitInfo.parents`, and for each remaining commit `changedPaths` keeps only the intersection of its
+per-parent diffs under the prefixes — the paths in which the commit differs from *each* of its parents (or against the
+empty tree for a root commit) — dropping any commit whose intersection is empty:
+
+* A merge `TREESAME` to any parent under the prefixes is not listed.
+* A clean merge that brings disjoint changes from two parents (for instance local parent `A` changes `Y` and base parent
+  `B` changes `X`, and the clean merge `M` holds both) agrees with one parent on each path, so the intersection of its
+  per-parent diffs is empty and `M` is omitted while `A` is listed with `Y`.
+* A merge whose per-parent intersection under the prefixes is non-empty (such as resolving a conflict under a prefix) is
+  listed with exactly those paths in which it differs from each parent, never paths merely carried unchanged from one
+  parent.
+
+*One exception to `git log <head> ^<base> -- <prefixes>`*: any merge that is `TREESAME` to no parent under the
+prefixes while the intersection of its per-parent diffs under the prefixes is empty — such as the clean disjoint merge
+above, or a merge resolving two paths by keeping one parent's version of one and another parent's version of the other
+— is listed by `git log <head> ^<base> -- <prefixes>`, whereas `git.log-range` omits it because it introduced no path
+differing from every parent; the assembly's differential test owed in `plan-marshall-mcp` is expected to record this
+empty-intersection case as an expected exception rather than a defect.
+
+== Alternatives Considered
+
+* *Keep first-parent diff without a `RevWalk` tree filter.* Refused: produces false positives in the stranded-change
+  guard whenever the base moves under `.marshall/epics/` and is merged into a head that touched nothing there.
+* *Apply `AndTreeFilter(PathFilterGroup, TreeFilter.ANY_DIFF)` alone without intersecting `changedPaths` across all
+  parents.* Refused: a clean merge uniting disjoint prefix changes from `local` and `base` is not `TREESAME` to either
+  parent, so `TreeRevFilter` emits the merge commit itself, and reading `changedPaths` against only `parent(0)` would
+  report the base parent's paths on the merge commit.
+* *List a clean merge of disjoint prefix changes with the union of its per-parent paths.* Refused: it lists paths the
+  merge author did not decide (including upstream paths already on the base side) and breaks the invariant that every
+  path in a listed commit's `changedPaths` is its own change relative to every parent.
+
+== Consequences
+
+`git.log-range` matches `git log <head> ^<base> -- <prefixes>` for substantive commits in simple and complex histories,
+except when a merge's per-parent changed-path intersection under the prefixes is empty while it is `TREESAME` to no
+parent, as documented above; clean merges of upstream epic changes never trigger false stranded-change blocks.
+`JGitOperationsRangeLogTest` documents and pins the hand-expected list for each merge case, including the clean
+disjoint merge, a three-parent merge, multiple prefixes, and a root commit.
+
+== Source
+
+* `PLAN-PV-13` Deliverable 3
+* `PLAN-PV-15` Deliverable 1
+* link:015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR 015]

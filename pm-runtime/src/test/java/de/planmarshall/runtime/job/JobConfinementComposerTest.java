@@ -349,6 +349,27 @@ class JobConfinementComposerTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a writer keeps an inside-worktree write_paths entry that is a link into the checkout")
+        void writerKeepsAnInsideWorktreeLinkEntry() throws Exception {
+            var job = new JobId(jobIds(JobId.Kind.LLM).next());
+            var worktree = planWorktree();
+            Files.createDirectories(worktree);
+            var target = Files.createDirectories(project.resolve("target-" + words().next()));
+            var link = Files.createSymbolicLink(worktree.resolve("link-" + words().next()), target);
+            var enrolment = ConfinementFixture.enrolment(project, null,
+                    List.of(cache.toString(), link.toString()), Map.of(), List.of());
+
+            var confinement = composer().forJob(enrolment, job, List.of(), RoleClass.WRITER, worktree, false);
+
+            // The current behaviour is pinned; whether a sandbox follows a link entry stays an open watch.
+            assertAll("An inside-worktree link entry is kept as it is",
+                    () -> assertTrue(confinement.writePaths().contains(link),
+                            "the inside-worktree link entry is kept"),
+                    () -> assertTrue(Files.isSymbolicLink(link), "the operator's link entry is untouched"));
+        }
+
+        @Test
         @DisplayName("a writer drops a write_paths entry inside the project root outside its worktree and temp")
         void writerDropsInsideRootEntry() {
             var job = new JobId(jobIds(JobId.Kind.LLM).next());

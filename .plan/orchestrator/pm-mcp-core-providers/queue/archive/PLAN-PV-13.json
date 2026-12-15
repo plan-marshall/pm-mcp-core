@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-13",
+  "slug": "git-facade-leftovers",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-13-git-facade-leftovers",
+  "pr": "945",
+  "landing": "landings/PLAN-PV-13.md",
+  "seq": 13
+}

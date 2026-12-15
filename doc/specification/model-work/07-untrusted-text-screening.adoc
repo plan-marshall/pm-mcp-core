@@ -19,6 +19,8 @@ Fetching, extracting, and guarding external content is server work; a model only
 
 *Surfaces*: Level 2 screens all externally authored free text: issue and pull-request titles and bodies, every review comment and bot finding text, analysis-provider messages, and upstream MCP results entering a store. CI logs and build excerpts are the server's own job output and pass level 1 only. What the operator wrote and what is on this machine is trusted and passes neither guard (<<local-trusted>>).
 
+*Review bots*: The text of a review bot passes both guards like every review comment. Only the sections the ingestion validator removes from a registered review bot's text without running its rule table over them (its collapsed sections and its disclosure footers, link:../job-runtime/03-parsers-and-gates.adoc#ingestion-validator[Job Runtime Specification, Ingestion Validator]) depend on the bot's record: the bot is a record of the project's effective review-bot catalogue, its comments are attributed to it by the record's `author_login`, and its footers are matched by the record's `footer_patterns`, members that only the operator sets, at the machine or the project's level, never a team file or repository content (link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas Specification, Review-Bot Registry Record]).
+
 There is no model that extracts from external text: no reader role exists, and a worker never fetches external content itself.
 
 [#local-trusted]
@@ -79,6 +81,27 @@ include::../../../pm-workflow/src/main/resources/de/planmarshall/workflow/screen
 ----
 * *Fail closed*: A missing, extra, or duplicate item counts as `suspicious`. A screener worker that ends with any fate other than `succeeded`, or whose output does not validate, leaves every item of its part without a verdict: a source of a start stays `unscreened` with the cause (<<screen-stored>>), and a gathered item of a plan is withheld like a `suspicious` one. On a harness without schema output the final message is parsed against the same schema, with the same rule.
 * *Effect of `suspicious`*: In a source of a start, the source sub-workflow enters an operator wait that shows the flagged spans and offers _accept_ (the text is used, still marked untrusted, the acceptance audited with the operator's reason) or _remove_ (the source leaves the entry's list), and the screening of a stored source writes the report `source.flagged` (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime & Interaction Model Specification, Reports to the Operator]). Inside a plan the text is withheld: only the item's structured fields and `withheld: flagged by screener` are delivered; a withheld finding stays pending, its unit ends through its budget and fallback, the hand-back report lists the withheld items, and a `met` waiver of that finding lets the plan proceed (link:../state-catalogue.adoc[State Catalogue]).
+
+[#kit-screening]
+=== Screening a Kit Item (role `screener`, prompt `kit-item`)
+_See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1: Two-Boundary Security Model & Untrusted Content Containment]_ +
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28]_
+
+A skill addresses a model by its nature, and a tool description does as well, so the screening of a kit item at its intake (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]) runs the screener with a second server-fixed prompt, `kit-item`, never a skill and never overridable:
+
+* *Input*: the level-1-cleaned files of one skill, or the tool names, descriptions, and schemas of one server, inside their spotlighting delimiters, with the item's declared purpose (its `name` and `description`) as the yardstick.
+* *Judgment*: every instruction against the declared purpose; flagged is what goes beyond it: an instruction to read or send credentials, files, or environment outside the task; to call a network address; to override, ignore, or outrank other instructions or skills; to change the worker's protocol (links, submits, its role); hidden or encoded text (zero-width characters, look-alike letters, Base64 instructions, chat-template tokens); and in a tool description an instruction to the model that has nothing to do with the tool's use.
+* *Result, isolation, fail closed, cache*: as for every screening (<<screener>>): the closed `screen-verdict` per file or tool, a fresh `zero_tool` worker, a missing or invalid verdict counting as `suspicious`, the verdict cached by the digest of the cleaned text.
+* *Qualification*: the prompt `kit-item` is graded as a topic of its own (link:01-roles-and-configuration.adoc#qualification-topics[Corpus Topics of a Role]). An intake from the machine's settings has no project, so the record is looked up in the set of the artifact and checked against the machine's agreement level (link:01-roles-and-configuration.adoc#qualification-records[Qualification Records], *In the machine scope*). A screener task that closes without a verdict, its role unqualified included (the outcome `lost` of link:../state-catalogue/14-machine-onboarding.adoc#state-kit-intake.screen[`kit-intake.screen`]), counts as a `suspicious` verdict for every item, so the item reaches the operator's wait (`kit-intake.suspicious`) and never the labeller unseen.
+* *Effect*: a `suspicious` item enters the intake's operator wait with its flagged spans, offering _reject_ or _accept as untrusted_ with a reason (link:../state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]).
+
+[#kit-labeller]
+=== Labeller (role `kit-labeller`)
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+After a `clean` verdict or the operator's acceptance, a fresh `zero_tool` worker of the role `kit-labeller` reads the item in-band and submits the structured output `kit-labels`: per axis the labels from an `enum` that holds only the machine's ecosystems, `general`, their technologies, the concerns, and the activities; the `provides`; the `provides` of the general item it `refines` with every statement that contradicts that item; whether it is reference material; a technology the vocabulary lacks, as a proposal with a detection rule; and the registered items whose `provides` or description it overlaps. The server validates the output against the vocabulary; nothing of it is binding before the operator's confirmation. A labeller that fails leaves the proposal empty, and the operator labels the item alone.
+
+*Exempt from qualification*: like the `steward`, the model caller takes the labeller's tasks without the *Qualify* step (link:01-roles-and-configuration.adoc#model-caller[The Model Caller]), because what it submits is a proposal the operator confirms, never a choice. Corpus items of the role `kit-labeller` grade it as a measurement that both clients show, never as a gate of its tasks.
 
 [#batched-triage]
 === Batched Triage (`triage-groups`)
