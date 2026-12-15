@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-07",
+  "slug": "domain-detect",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-07-domain-detect",
+  "pr": "932",
+  "landing": "landings/PLAN-AR-07.md",
+  "seq": 7
+}
