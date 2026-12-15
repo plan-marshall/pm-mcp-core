@@ -126,6 +126,24 @@ The link never changes the plan's state, scope or tasks: a `spec_amendment` to a
 Tests: `OutboxSendTest` pins the delivery, the two distinct ids over a restarted instance, the hidden-character refusal
 with an unchanged inbox, the bounds, and the three linkages the link is not offered under.
 
+== Through, the archive check and the completion review's record
+
+`EpicThrough` answers whether an epic is through (Model Work § Epic Workflow, _Next work_): every row is shipped or ended,
+no message is pending, every landing is analysed and the ledger is landed. Its `Action` is what the automatic mode does
+then: with `auto_start` on it runs `epic.review-completion` and reports `epic.through` once through `ReportSink`; with it
+off the epic rests at idle, reports once, and the completion review runs at the operator's archive before the check. Its
+predicate is the one handed to `EpicNextWork` for the outcome `through`; it holds only while automatic is on and no
+`complete` completion review ran since the rows last changed. The review result is the optional `completion_review`
+member of `EpicHeader`, recorded through `EpicHeaderStore.update` (link:../../../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]).
+
+`EpicArchiveCheck` is `epic.check-through`. It first asks `EpicActGuard` about the archive act, so an ended epic is
+refused `act_not_available`, and then holds only when no plan is running, pausing or paused; every row is shipped or
+ended; no finding is `open`; the ledger is landed; and a `complete` completion review ran since the rows last changed. It
+answers `through` or `not_through` with one `OpenItem` per offending plan, row, finding, the ledger or the review, and
+lists the kept findings and watches the archive carries. A `continue` review is no completion, and a `complete` review
+never archives by itself. Tests: `EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of
+`EpicHeaderCompletionReviewTest`.
+
 == The epic's settings and the launchable set
 
 `EpicSettings` carries the three coordination settings (`parallelization_scope`, `auto_start`, `overlap_max_files`)

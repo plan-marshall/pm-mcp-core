@@ -51,7 +51,8 @@ class EpicHeaderCodecTest {
                 + "\"intent\":null,"
                 + "\"workstreams\":[{\"workstream_id\":\"ws-1\",\"title\":\"A workstream\",\"order\":1}],"
                 + "\"parallelization_scope\":1,\"auto_start\":true,\"overlap_max_files\":0,"
-                + "\"lifecycle\":\"decomposing\",\"terminal_reason\":null,\"archived_at\":null}";
+                + "\"lifecycle\":\"decomposing\",\"terminal_reason\":null,\"archived_at\":null,"
+                + "\"completion_review\":null}";
     }
 
     private static EpicHeader read(String document) {
@@ -82,7 +83,7 @@ class EpicHeaderCodecTest {
         var header = new EpicHeader(generated.formatVersion(), generated.epicId(), generated.title(),
                 generated.createdAt(), generated.sources(), null, generated.workstreams(),
                 generated.parallelizationScope(), generated.autoStart(), generated.overlapMaxFiles(),
-                Lifecycle.TERMINAL, TerminalReason.COMPLETED, null);
+                Lifecycle.TERMINAL, TerminalReason.COMPLETED, null, null);
 
         var read = read(new String(EpicHeaderCodec.write(header), UTF_8));
 
@@ -203,7 +204,7 @@ class EpicHeaderCodecTest {
         var header = new EpicHeader(generated.formatVersion(), generated.epicId(), generated.title(),
                 generated.createdAt(), sources, generated.intent(), List.of(), generated.parallelizationScope(),
                 generated.autoStart(), generated.overlapMaxFiles(), generated.lifecycle(),
-                generated.terminalReason(), generated.archivedAt());
+                generated.terminalReason(), generated.archivedAt(), generated.completionReview());
 
         var first = EpicHeaderCodec.write(header);
         var read = EpicHeaderCodec.read(FILE, first);

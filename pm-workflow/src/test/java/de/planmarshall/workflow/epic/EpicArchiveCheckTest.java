@@ -35,6 +35,7 @@ import de.planmarshall.workflow.epic.EpicArchiveCheck.OpenItem;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Refused;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Request;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Through;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicArchiveCheck} is {@code epic.check-through} (Model Work § An Epic's Actions): the guard refuses an ended
@@ -92,7 +93,7 @@ class EpicArchiveCheckTest {
     }
 
     private static EpicRegisterItem finding(String itemId, EpicRegisterItem.Register register,
-            EpicRegisterItem.State state, EpicRegisterItem.@org.jspecify.annotations.Nullable String dropReason) {
+            EpicRegisterItem.State state, @Nullable String dropReason) {
         return EpicRegisterItem.builder()
                 .formatVersion(EpicRegisterItem.FORMAT_VERSION)
                 .itemId(itemId)

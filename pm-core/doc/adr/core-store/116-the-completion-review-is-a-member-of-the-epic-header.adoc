@@ -1,0 +1,51 @@
+= ADR 116: The Completion Review Is a Member of the Epic Header
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+The completion review of an epic (`epic.review-completion`, Model Work § An Epic's Actions) produces a time and a
+verdict: `complete` closes the through point and never archives, `continue` proposed rows and is no completion. The
+epic's archive check and its through predicate must read that result on every machine, so it has to live in the
+git-tracked epic ledger rather than in a machine-local draft. The epic header schema had no member for it.
+
+== Decision
+
+The completion review's result is the optional member `completion_review` of `epic.json`, carrying `at` and `verdict`
+(`complete` or `continue`). It is a record component of `EpicHeader`, written and read by `EpicHeaderCodec` in the
+schema file's order, and `EpicHeaderSchemaParityTest` holds the record, codec and file together. The schema file stays
+at format version 1, as the epic header did when it was written. `EpicHeader.withCompletionReview` changes only that
+member, and `EpicThrough.recordReview` writes it through `EpicHeaderStore.update`, the one read-modify-write of the
+header under the epic lock.
+
+== Alternatives Considered
+
+*A field in the epic's machine scope status.* Rejected: another machine adopting the ledger would not see the review,
+and the through point is a ledger fact like the header's settings and terminal reason.
+
+*A second ledger record file.* Rejected: the review is one small result of the epic's own state, and a new record kind
+would need its own codec, identity and archive handling without adding a fact the header cannot carry.
+
+*A boolean `completed`.* Rejected: the specification requires the result's time and verdict, and `continue` must remain
+distinguishable from a review that never ran.
+
+== Consequences
+
+* `EpicArchiveCheck` accepts the archive's completion-review condition only for a `complete` review recorded since the
+  rows last changed; a `continue` review never closes it.
+* The header codec writes `"completion_review": null` before a review ran and refuses a review document missing its
+  instant or verdict.
+* `EpicHeaderSchemaParityTest`, `EpicHeaderCodecTest` and `EpicHeaderCompletionReviewTest` pin the member, its bounds
+  and its round trip.
+
+== Source
+
+PLAN-CL-09 deliverable 1; Model Work § An Epic's Actions, § Epic Workflow, _Next work_; Store Schemas § Epic Header;
+`doc/Traceability.adoc` (`PM-WF-15`, `PM-WF-23`).

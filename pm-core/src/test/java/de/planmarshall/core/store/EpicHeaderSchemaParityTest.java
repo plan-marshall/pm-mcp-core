@@ -87,7 +87,8 @@ class EpicHeaderSchemaParityTest {
                 .overlapMaxFiles(header.overlapMaxFiles())
                 .lifecycle(header.lifecycle())
                 .terminalReason(header.terminalReason())
-                .archivedAt(header.archivedAt());
+                .archivedAt(header.archivedAt())
+                .completionReview(header.completionReview());
     }
 
     private static Pattern pattern(Map<?, ?> schema, String member) {

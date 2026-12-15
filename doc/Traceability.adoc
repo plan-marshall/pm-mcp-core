@@ -1057,6 +1057,19 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
 
+Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader] (`completion_review`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCompletionReviewTest.java[EpicHeaderCompletionReviewTest]
+
+Documentation (the through point and the archive check):
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_through_the_archive_check_and_the_completion_reviews_record[Epic Package Developer Guide § Through, the Archive Check and the Completion Review's Record],
+link:../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 

@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/epic.json",
   "title": "EpicHeader",
   "type": "object",
-  "required": ["format_version", "epic_id", "title", "created_at", "sources", "intent", "workstreams", "parallelization_scope", "auto_start", "overlap_max_files", "lifecycle", "terminal_reason", "archived_at"],
+  "required": ["format_version", "epic_id", "title", "created_at", "sources", "intent", "workstreams", "parallelization_scope", "auto_start", "overlap_max_files", "lifecycle", "terminal_reason", "archived_at", "completion_review"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -47,6 +47,21 @@
     "overlap_max_files": { "type": "integer", "minimum": 0, "description": "How many files a launchable row's declared surface may share with a running plan's declared surface and realized changes before the row waits for that plan (wait reason overlap); taken from the project's epic.overlap_max_files at creation (its default and compiled upper bound: store-schemas/08, settings epic)." },
     "lifecycle": { "type": "string", "enum": ["decomposing", "active", "terminal"], "description": "decomposing from creation; set to active by the transaction that writes the first decomposition the operator agreed (at least one staged row); set to terminal by epic.archive (epic.archive-ledger), together with terminal_reason and archived_at." },
     "terminal_reason": { "type": ["string", "null"], "enum": ["completed", "cancelled", null], "description": "Set iff lifecycle == terminal, by epic.archive: completed when the operator's archive passed its archive check, cancelled when the operator's cancel, the cancel of an integrity hold included, ended the epic (the reason text goes to the audit log, never into the header). The release of the project never writes the ledger: a released epic keeps its header as it was, and its terminal_reason released is recorded in the machine store only (store-schemas/02, terminal_reason)." },
-    "archived_at": { "type": ["string", "null"], "format": "date-time", "description": "The epic's archive flag: set by epic.archive in the transaction that moves the directory to .marshall/archived-epics/; while it is set, epic.next-work starts and serves nothing." }
+    "archived_at": { "type": ["string", "null"], "format": "date-time", "description": "The epic's archive flag: set by epic.archive in the transaction that moves the directory to .marshall/archived-epics/; while it is set, epic.next-work starts and serves nothing." },
+    "completion_review": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["at", "verdict"],
+          "additionalProperties": false,
+          "properties": {
+            "at": { "type": "string", "format": "date-time", "description": "When the completion review ran." },
+            "verdict": { "type": "string", "enum": ["complete", "continue"], "description": "The completion review's verdict; continue is a proposal of rows and is no completion." }
+          }
+        }
+      ],
+      "description": "The completion review's result, its instant and verdict: the last review that ran; complete closes the through point and never archives, continue is no completion."
+    }
   }
 }

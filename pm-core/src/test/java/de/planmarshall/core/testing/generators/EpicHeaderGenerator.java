@@ -59,6 +59,7 @@ public final class EpicHeaderGenerator implements TypedGenerator<EpicHeader> {
                 .lifecycle(EpicHeader.Lifecycle.ACTIVE)
                 .terminalReason(null)
                 .archivedAt(null)
+                .completionReview(null)
                 .build();
     }
 
