@@ -16,6 +16,7 @@ import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -24,7 +25,9 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
@@ -91,6 +94,7 @@ public final class EnrolmentCheck {
     private final EnrolmentKey key;
     private final EnrolmentFileCheck fileCheck;
     private final AuditSink auditSink;
+    private final Consumer<WorkflowStatus.Integrity> tamperRaise;
 
     /**
      * @param store     the enrolment store
@@ -99,10 +103,26 @@ public final class EnrolmentCheck {
      * @param auditSink where a refusal is recorded
      */
     public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink) {
+        this(store, key, fileCheck, auditSink, _ -> {
+            // no raiser wired: the refusal alone stands (the assembly wires the raise of PLAN-CL-17 D5)
+        });
+    }
+
+    /**
+     * @param store       the enrolment store
+     * @param key         the enrolment integrity key
+     * @param fileCheck   the per-use checks
+     * @param auditSink   where a refusal is recorded
+     * @param tamperRaise hands the {@code enrolment_tampered} cause of every tampered refusal to its raiser, which
+     *                    raises the condition {@code integrity_breach} on every plan of the project
+     */
+    public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink,
+            Consumer<WorkflowStatus.Integrity> tamperRaise) {
         this.store = Objects.requireNonNull(store, "store");
         this.key = Objects.requireNonNull(key, "key");
         this.fileCheck = Objects.requireNonNull(fileCheck, "fileCheck");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
+        this.tamperRaise = Objects.requireNonNull(tamperRaise, "tamperRaise");
     }
 
     /**
@@ -140,6 +160,7 @@ public final class EnrolmentCheck {
         var bytes = content.get();
         var sidecar = strictRead(sidecarFile, projectId, () -> store.decodeSidecar(projectId, sidecarContent.get()));
         if (!sidecar.matches(bytes)) {
+            tamperRaise.accept(enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
             throw tampered(file, projectId, DIGEST_MISMATCH);
         }
         var integrityKey = key.read();
@@ -147,6 +168,7 @@ public final class EnrolmentCheck {
             throw tampered(file, projectId, KEY_ABSENT);
         }
         if (!EnrolmentHmac.verify(integrityKey.get(), bytes, sidecar.hmac())) {
+            tamperRaise.accept(enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
             throw tampered(file, projectId, HMAC_MISMATCH);
         }
         return strictRead(file, projectId, () -> store.decode(projectId, bytes));
@@ -183,6 +205,19 @@ public final class EnrolmentCheck {
 
     private StoreRefusal tampered(Path file, String projectId, String reason) {
         return tampered(auditSink, file, projectId, reason);
+    }
+
+    /** @return the {@code enrolment_tampered} cause of the refused file, with the recorded and current size and digest */
+    private static WorkflowStatus.Integrity enrolmentCause(Path file, StoreDigest recorded, StoreDigest current) {
+        return WorkflowStatus.Integrity.builder()
+                .kind("enrolment_tampered")
+                .store(file.getFileName().toString())
+                .recordedSize(recorded.size())
+                .currentSize(current.size())
+                .recordedDigest(recorded.sha256())
+                .currentDigest(current.sha256())
+                .parts(java.util.List.of())
+                .build();
     }
 
     /**

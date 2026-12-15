@@ -480,15 +480,35 @@
         "kind": { "type": "string", "enum": ["integrity_breach", "footprint_violation", "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet"] },
         "remedy_attempts": { "type": "integer", "minimum": 0, "default": 0, "description": "Server retries of this condition instance (for job_incomplete: the re-offers of the state's tasks), bounded by the compiled condition budget (timeouts.adoc, Remediation Budgets); on exhaustion the state's conservative fallback, or the phase's fallback, is taken with the condition as the gap. Not counted for integrity_breach, which has no retry." },
         "integrity": {
-          "type": ["object", "null"],
-          "description": "integrity_breach only (required then): the breached store; the scope is paused without link until the operator accepts the edit (accept-edit re-baselines it and the engine re-verifies), or cancels the scope (the integrity abort: a plan ends aborted, an epic cancelled).",
-          "required": ["kind", "store", "recorded_digest", "current_digest"],
-          "additionalProperties": false,
-          "properties": {
-            "kind": { "type": "string", "enum": ["store_tampered", "enrolment_tampered"] },
-            "store": { "type": "string", "description": "Relative store path, or the enrolment file of the project." },
-            "recorded_digest": { "type": "string" },
-            "current_digest": { "type": ["string", "null"], "description": "null when the file is missing." }
+          "type": ["array", "null"],
+          "description": "integrity_breach only (required then, non-empty): every cause the breach carries; the scope is paused without link until the operator accepts each edit (accept-edit re-baselines its file and the engine re-verifies) or rebaselines the git metadata, or cancels the scope (the integrity abort: a plan ends aborted, an epic cancelled). An act clears only its own cause.",
+          "items": {
+            "type": "object",
+            "required": ["kind"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "type": "string", "enum": ["store_tampered", "enrolment_tampered", "git_metadata_changed"] },
+              "store": { "type": ["string", "null"], "description": "Relative store path, or the enrolment file of the project; null for git_metadata_changed." },
+              "recorded_size": { "type": ["integer", "null"], "minimum": 0, "description": "Recorded size in bytes; null where none is known and for git_metadata_changed." },
+              "current_size": { "type": ["integer", "null"], "minimum": 0, "description": "Current size in bytes; null when the file is missing or none is known." },
+              "recorded_digest": { "type": ["string", "null"], "description": "Recorded SHA-256; null for git_metadata_changed." },
+              "current_digest": { "type": ["string", "null"], "description": "Current SHA-256; null when the file is missing and for git_metadata_changed." },
+              "parts": {
+                "type": "array",
+                "description": "git_metadata_changed only: one entry per changed part of the project's git metadata; empty for the tampered-file kinds.",
+                "items": {
+                  "type": "object",
+                  "required": ["path"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": { "type": "string" },
+                    "recorded_digest": { "type": ["string", "null"], "description": "Digest the baseline records; null where the baseline holds no part." },
+                    "current_digest": { "type": ["string", "null"], "description": "Digest the part has now; null where it cannot be read or is gone." },
+                    "mode": { "type": ["string", "null"], "description": "Mode of a hook part; null for every other part." }
+                  }
+                }
+              }
+            }
           }
         },
         "facts": { "type": "object", "description": "Facts of the condition rendered into the representation (offending files, instance diff, reason)." },

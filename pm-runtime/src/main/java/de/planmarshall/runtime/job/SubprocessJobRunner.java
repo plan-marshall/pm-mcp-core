@@ -21,9 +21,11 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -59,6 +61,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
+import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Confinement;
@@ -68,10 +71,12 @@ import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
@@ -646,7 +651,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null));
+                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null,
+                            request.enrolment().projectId()));
         } finally {
             admission.unlock();
         }
@@ -1083,7 +1089,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
     SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
-    @Nullable String worktreeSubcommand) {
+    @Nullable String worktreeSubcommand, String projectId) {
     }
 
     /**
@@ -1313,7 +1319,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         if (projectRoot != null && parts != null) {
-            reportChange(projectRoot, GitMetadataChangeSink.Point.GIT_JOB, settled.jobId(), parts);
+            reportChange(request.request().projectId(), projectRoot, GitMetadataChangeSink.Point.GIT_JOB,
+                    settled.jobId(), parts);
         }
         return new JobRunner.StartResult.Refused(reason);
     }
@@ -1339,7 +1346,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            configurationSnapshot, worktreeSubcommand(request).orElse(null)));
+                            configurationSnapshot, worktreeSubcommand(request).orElse(null),
+                            verified.enrolment().projectId()));
         } finally {
             admission.unlock();
         }
@@ -2031,7 +2039,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return;
         }
         if (gitMetadataGuard.verify(root, job.gitBaseline.store()) instanceof GitMetadataGuard.Changed(var parts)) {
-            reportChange(root, GitMetadataChangeSink.Point.WORKER_END, settled.jobId(), parts);
+            reportChange(job.gitBaseline.projectId(), root, GitMetadataChangeSink.Point.WORKER_END,
+                    settled.jobId(), parts);
         }
     }
 
@@ -2080,7 +2089,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     // java:S1181 does not apply: the audit sink and the change sink are the caller's, and a fault of either must not
     // abort the settlement; the failure is logged.
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation is context only
-    void reportChange(Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId, Set<String> parts) {
+    void reportChange(String projectId, Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId,
+            Set<String> parts) {
         var details = new HashMap<String, Object>();
         details.put(DETAIL_PROJECT, projectRoot.toString());
         details.put(DETAIL_POINT, point.wireName());
@@ -2100,6 +2110,78 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+        }
+        raiseGitMetadataChanged(projectId, projectRoot, parts);
+    }
+
+    /**
+     * Raises the {@code git_metadata_changed} cause on every plan of the project (PLAN-CL-17 D5): each plan's status
+     * takes the cause in its own transaction under its lock, with the recorded digest of the baseline and the
+     * current digest of every changed part. A failure to raise on one plan is logged and never aborts the
+     * settlement or the refusal that reported the change; the next detection raises again.
+     *
+     * @param projectId   the project whose plans are held
+     * @param projectRoot the project root the metadata was compared at
+     * @param parts       the names of the parts that differ
+     */
+    // java:S1181 does not apply: the raise writes the caller's stores after the settlement is durable, and a fault
+    // of one plan's store must not abort the settlement or the refusal; the failure is logged.
+    @SuppressWarnings("java:S1181") // last-resort handler as in reportChange; the raise is owed again at the next detection
+    void raiseGitMetadataChanged(String projectId, Path projectRoot, Set<String> parts) {
+        if (parts.isEmpty()) {
+            return;
+        }
+        var cause = gitMetadataCause(projectId, projectRoot, parts);
+        var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
+        List<String> planIds;
+        try (var entries = Files.list(plans)) {
+            planIds = entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted()
+                    .toList();
+        } catch (IOException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            return;
+        }
+        for (var planId : planIds) {
+            try (var transaction = lockManager.openTransaction()) {
+                var scope = JournalScope.plan(base, projectId, planId);
+                transaction.acquire(scope.lockKey());
+                IntegrityBreachRaise.raise(transaction, scope, audit,
+                        Clock.fixed(clock.instant(), ZoneOffset.UTC), cause, clock.instant());
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException | Error e) {
+                LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            }
+        }
+    }
+
+    /** @return the {@code git_metadata_changed} cause of the changed parts, with recorded and current digests */
+    private WorkflowStatus.Integrity gitMetadataCause(String projectId, Path projectRoot, Set<String> parts) {
+        var recorded = GitMetadataBaselineStore.of(new ProjectStore(base, projectId)).read()
+                .map(baseline -> baseline.parts()).orElseGet(java.util.TreeMap::new);
+        var current = gitMetadataGuard.currentDigests(projectRoot);
+        var gitParts = new TreeSet<>(parts).stream()
+                .map(part -> new WorkflowStatus.Integrity.GitPart(part, recorded.get(part), current.get(part),
+                        hookMode(projectRoot, part)))
+                .toList();
+        return WorkflowStatus.Integrity.builder()
+                .kind(GIT_METADATA_CHANGED)
+                .parts(gitParts)
+                .build();
+    }
+
+    /** @return the mode of a hook part as it stands; {@code null} for every other part and where it cannot be read */
+    private static @Nullable String hookMode(Path projectRoot, String part) {
+        if (!part.contains("hooks/")) {
+            return null;
+        }
+        var gitDirectory = GitMetadataPaths.of(projectRoot).gitDirectory();
+        if (gitDirectory == null) {
+            return null;
+        }
+        try {
+            return PosixFilePermissions.toString(Files.getPosixFilePermissions(gitDirectory.resolve(part)));
+        } catch (IOException | UnsupportedOperationException e) {
+            return null;
         }
     }
 

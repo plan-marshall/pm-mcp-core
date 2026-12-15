@@ -31,6 +31,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -154,8 +155,13 @@ public class WorkflowStatusCodec {
     private static final String FACTS = "facts";
     private static final String RAISED_AT = "raised_at";
     private static final String STORE = "store";
+    private static final String RECORDED_SIZE = "recorded_size";
+    private static final String CURRENT_SIZE = "current_size";
     private static final String RECORDED_DIGEST = "recorded_digest";
     private static final String CURRENT_DIGEST = "current_digest";
+    private static final String PARTS = "parts";
+    private static final String PATH = "path";
+    private static final String MODE = "mode";
     private static final String RETRY_USED = "retry_used";
     private static final String FIX_USED = "fix_used";
     private static final String RENEWED_FROM = "renewed_from";
@@ -542,21 +548,51 @@ public class WorkflowStatusCodec {
         generator.writeObjectFieldStart(PENDING_CONDITION);
         generator.writeStringField(KIND, condition.kind());
         generator.writeNumberField(REMEDY_ATTEMPTS, condition.remedyAttempts());
-        var integrity = condition.integrity();
-        if (integrity == null) {
+        var integrities = condition.integrities();
+        if (integrities.isEmpty()) {
             generator.writeNullField(INTEGRITY);
         } else {
-            generator.writeObjectFieldStart(INTEGRITY);
-            generator.writeStringField(KIND, integrity.kind());
-            generator.writeStringField(STORE, integrity.store());
-            generator.writeStringField(RECORDED_DIGEST, integrity.recordedDigest());
-            writeNullableString(generator, CURRENT_DIGEST, integrity.currentDigest());
-            generator.writeEndObject();
+            generator.writeArrayFieldStart(INTEGRITY);
+            for (var integrity : integrities) {
+                writeIntegrity(generator, integrity);
+            }
+            generator.writeEndArray();
         }
         generator.writeFieldName(FACTS);
         generator.writeRawValue(condition.facts());
         writeInstant(generator, RAISED_AT, condition.raisedAt());
         generator.writeEndObject();
+    }
+
+    /** Writes one cause of the {@code integrity} list. */
+    private static void writeIntegrity(JsonGenerator generator, Integrity integrity) throws IOException {
+        generator.writeStartObject();
+        generator.writeStringField(KIND, integrity.kind());
+        writeNullableString(generator, STORE, integrity.store());
+        writeNullableNumber(generator, RECORDED_SIZE, integrity.recordedSize());
+        writeNullableNumber(generator, CURRENT_SIZE, integrity.currentSize());
+        writeNullableString(generator, RECORDED_DIGEST, integrity.recordedDigest());
+        writeNullableString(generator, CURRENT_DIGEST, integrity.currentDigest());
+        generator.writeArrayFieldStart(PARTS);
+        for (var part : integrity.parts()) {
+            generator.writeStartObject();
+            generator.writeStringField(PATH, part.path());
+            writeNullableString(generator, RECORDED_DIGEST, part.recordedDigest());
+            writeNullableString(generator, CURRENT_DIGEST, part.currentDigest());
+            writeNullableString(generator, MODE, part.mode());
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
+        generator.writeEndObject();
+    }
+
+    private static void writeNullableNumber(JsonGenerator generator, String field, @Nullable Long value)
+            throws IOException {
+        if (value == null) {
+            generator.writeNullField(field);
+        } else {
+            generator.writeNumberField(field, value.longValue());
+        }
     }
 
     private static void writeNullableString(JsonGenerator generator, String field, @Nullable String value) throws IOException {
@@ -994,7 +1030,7 @@ public class WorkflowStatusCodec {
         requireObject(parser, PENDING_CONDITION);
         @Nullable String kind = null;
         long remedyAttempts = 0;
-        @Nullable Integrity integrity = null;
+        var integrities = List.<Integrity>of();
         @Nullable String facts = null;
         @Nullable Instant raisedAt = null;
         var seen = new HashSet<String>();
@@ -1003,7 +1039,7 @@ public class WorkflowStatusCodec {
             switch (field) {
                 case KIND -> kind = string(parser, field);
                 case REMEDY_ATTEMPTS -> remedyAttempts = integer(parser, field);
-                case INTEGRITY -> integrity = isNull(parser) ? null : readIntegrity(parser);
+                case INTEGRITY -> integrities = isNull(parser) ? List.of() : readIntegrities(parser);
                 case FACTS -> {
                     requireObject(parser, field);
                     facts = raw(parser, document);
@@ -1013,7 +1049,7 @@ public class WorkflowStatusCodec {
             }
         }
         requireFields(seen, PENDING_CONDITION, KIND, FACTS, RAISED_AT);
-        return new PendingCondition(kind, remedyAttempts, integrity, facts, raisedAt);
+        return new PendingCondition(kind, remedyAttempts, integrities, facts, raisedAt);
     }
 
     /** Reads the member {@code pause}; a plan that runs carries {@code null} here. */
@@ -1040,25 +1076,72 @@ public class WorkflowStatusCodec {
         return new PlanPauseRecord(point, requestedAt, reachedAt, channel, deviceId);
     }
 
+    /** Reads the {@code integrity} member: the list of causes of a breach, refusal naming the member. */
+    private static List<Integrity> readIntegrities(JsonParser parser) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            throw unreadable("'%s' is an object, not a list of causes".formatted(INTEGRITY));
+        }
+        var causes = new ArrayList<Integrity>();
+        while (parser.nextToken() == JsonToken.START_OBJECT) {
+            causes.add(readIntegrity(parser));
+        }
+        return causes;
+    }
+
     private static Integrity readIntegrity(JsonParser parser) throws IOException {
-        requireObject(parser, INTEGRITY);
         @Nullable String kind = null;
         @Nullable String store = null;
+        @Nullable Long recordedSize = null;
+        @Nullable Long currentSize = null;
         @Nullable String recordedDigest = null;
         @Nullable String currentDigest = null;
+        var parts = List.<Integrity.GitPart>of();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
                 case KIND -> kind = string(parser, field);
-                case STORE -> store = string(parser, field);
-                case RECORDED_DIGEST -> recordedDigest = string(parser, field);
+                case STORE -> store = nullableString(parser, field).orElse(null);
+                case RECORDED_SIZE -> recordedSize = nullableNumber(parser, field);
+                case CURRENT_SIZE -> currentSize = nullableNumber(parser, field);
+                case RECORDED_DIGEST -> recordedDigest = nullableString(parser, field).orElse(null);
                 case CURRENT_DIGEST -> currentDigest = nullableString(parser, field).orElse(null);
+                case PARTS -> parts = readGitParts(parser);
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, INTEGRITY, KIND, STORE, RECORDED_DIGEST, CURRENT_DIGEST);
-        return new Integrity(kind, store, recordedDigest, currentDigest);
+        return new Integrity(kind, store, recordedSize, currentSize, recordedDigest, currentDigest, parts);
+    }
+
+    private static List<Integrity.GitPart> readGitParts(JsonParser parser) throws IOException {
+        if (parser.currentToken() != JsonToken.START_ARRAY) {
+            throw unreadable("'%s' is no list of parts".formatted(PARTS));
+        }
+        var parts = new ArrayList<Integrity.GitPart>();
+        while (parser.nextToken() == JsonToken.START_OBJECT) {
+            @Nullable String path = null;
+            @Nullable String recordedDigest = null;
+            @Nullable String currentDigest = null;
+            @Nullable String mode = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = nextField(parser, seen);
+                switch (field) {
+                    case PATH -> path = string(parser, field);
+                    case RECORDED_DIGEST -> recordedDigest = nullableString(parser, field).orElse(null);
+                    case CURRENT_DIGEST -> currentDigest = nullableString(parser, field).orElse(null);
+                    case MODE -> mode = nullableString(parser, field).orElse(null);
+                    default -> throw undeclared(field);
+                }
+            }
+            parts.add(new Integrity.GitPart(path, recordedDigest, currentDigest, mode));
+        }
+        return parts;
+    }
+
+    @Nullable
+    private static Long nullableNumber(JsonParser parser, String field) throws IOException {
+        return isNull(parser) ? null : integer(parser, field);
     }
 
     private static JournalScopeType scopeType(String wireName) {

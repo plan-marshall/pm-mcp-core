@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -54,6 +55,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Build;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -153,6 +155,44 @@ class EnrolmentCheckTest {
             Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, false)));
 
             assertTampered(refused(PROJECT), store.file(PROJECT), EnrolmentCheck.DIGEST_MISMATCH);
+        }
+
+        @Test
+        @DisplayName("a tampered file hands its enrolment_tampered cause to the raiser")
+        void editedFileRaisesCause() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, true)));
+
+            assertThrows(StoreRefusal.class, () -> {
+                try (var transaction = locks.openTransaction()) {
+                    raising.verify(transaction, PROJECT);
+                }
+            }, "the tampered file is refused as before");
+
+            assertAll(
+                    () -> assertEquals(1, causes.size(), "exactly one cause reaches the raiser"),
+                    () -> assertEquals("enrolment_tampered", causes.getFirst().kind(),
+                            "the cause kind is the enrolment tamper"),
+                    () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
+                            "the cause names the enrolment file"),
+                    () -> assertFalse(causes.getFirst().recordedDigest().equals(causes.getFirst().currentDigest()),
+                            "the recorded and current digests differ"));
+        }
+
+        @Test
+        @DisplayName("an untouched enrolment hands no cause to the raiser (matched control)")
+        void untouchedRaisesNothing() {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+
+            try (var transaction = locks.openTransaction()) {
+                raising.verify(transaction, PROJECT);
+            }
+
+            assertTrue(causes.isEmpty(), "a matching enrolment raises no cause at all");
         }
 
         @Test

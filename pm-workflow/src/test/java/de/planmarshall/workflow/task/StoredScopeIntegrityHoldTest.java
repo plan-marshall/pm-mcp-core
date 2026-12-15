@@ -151,7 +151,7 @@ class StoredScopeIntegrityHoldTest {
         return PendingCondition.builder()
                 .kind(INTEGRITY_BREACH)
                 .remedyAttempts(0)
-                .integrity(new Integrity("store_tampered", "mcp/status.json", RECORDED_DIGEST, CURRENT_DIGEST))
+                .integrities(List.of(new Integrity("store_tampered", "mcp/status.json", RECORDED_DIGEST, CURRENT_DIGEST)))
                 .facts(FACTS)
                 .raisedAt(AT)
                 .build();
@@ -161,7 +161,7 @@ class StoredScopeIntegrityHoldTest {
         return PendingCondition.builder()
                 .kind(CONFIG_DRIFT)
                 .remedyAttempts(0)
-                .integrity(null)
+                .integrities(List.of())
                 .facts(FACTS)
                 .raisedAt(AT)
                 .build();

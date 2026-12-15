@@ -45,6 +45,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -90,7 +91,14 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
@@ -251,6 +259,68 @@ class SubprocessJobRunnerTest {
     private JobRecord settled(JobId jobId) {
         return runner.awaitSettled(jobId, SETTLE_TIMEOUT)
                 .orElseThrow(() -> new AssertionError("job %s did not settle".formatted(jobId)));
+    }
+
+    @Test
+    @DisplayName("a git metadata change raises its cause on every plan of the project")
+    void gitMetadataChangeRaisesOnEveryPlan() throws Exception {
+        var planId = "plan-under-raise";
+        commitPlanStatus(planId);
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of("config"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertAll(
+                () -> assertEquals("integrity_breach", condition.kind(), "the breach is the raised condition"),
+                () -> assertEquals("git_metadata_changed", condition.integrities().getFirst().kind(),
+                        "the cause kind is the changed git metadata"),
+                () -> assertEquals("config", condition.integrities().getFirst().parts().getFirst().path(),
+                        "the cause names the changed part"));
+    }
+
+    @Test
+    @DisplayName("no changed part raises nothing (matched control)")
+    void noGitChangeRaisesNothing() throws Exception {
+        var planId = "plan-under-raise";
+        commitPlanStatus(planId);
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of());
+
+        assertTrue(new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).isEmpty(), "a clean comparison raises no condition");
+    }
+
+    /** Commits a status document of one plan of the fixture project, in its scope transaction. */
+    private void commitPlanStatus(String planId) throws Exception {
+        var at = Instant.parse("2026-12-15T10:00:00Z");
+        var scope = JournalScope.plan(fixture.base, fixture.project, planId);
+        Files.createDirectories(new ProjectStore(fixture.base, fixture.project)
+                .directory(ProjectStore.Directory.PLANS).resolve(planId));
+        Files.createDirectories(scope.journalFile().getParent());
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(planId)
+                .phase("phase-5-execute")
+                .state("execute.run")
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
+                .retained(Map.of())
+                .build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, fixture.sink, Clock.systemUTC());
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
     }
 
     @Test

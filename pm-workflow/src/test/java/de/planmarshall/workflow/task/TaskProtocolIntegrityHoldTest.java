@@ -359,9 +359,9 @@ class TaskProtocolIntegrityHoldTest {
         var condition = PendingCondition.builder()
                 .kind(kind)
                 .remedyAttempts(0)
-                .integrity(INTEGRITY_BREACH.equals(kind)
-                        ? new Integrity("store_tampered", "mcp/status.json", RECORDED_DIGEST, CURRENT_DIGEST)
-                        : null)
+                .integrities(INTEGRITY_BREACH.equals(kind)
+                        ? List.of(new Integrity("store_tampered", "mcp/status.json", RECORDED_DIGEST, CURRENT_DIGEST))
+                        : List.of())
                 .facts(FACTS)
                 .raisedAt(TaskFixtures.AT)
                 .build();

@@ -346,7 +346,7 @@ class StalledScopeDetectorTest {
                                 new TaskEntry(taskId, role, "leased", null, null))).build(), false,
                         false, false),
                 Arguments.of("a pending condition", planAt(localPlan, localAt).pendingCondition(
-                                new PendingCondition("job_incomplete", 0, null, "{}", localAt)).build(), false,
+                                new PendingCondition("job_incomplete", 0, List.of(), "{}", localAt)).build(), false,
                         false, false),
                 Arguments.of("an operator wait", planAt(localPlan, localAt).build(), true, false, false),
                 Arguments.of("a pause", planAt(localPlan, localAt).pause(pausedAt(localAt)).build(),

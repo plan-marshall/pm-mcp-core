@@ -24,7 +24,10 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +38,11 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
@@ -170,5 +178,68 @@ class JournalRollForwardStepTest {
     @DisplayName("a project without a journal scope has nothing to roll forward")
     void shouldReportNoScope() {
         assertEquals(new Outcome.Done("no journal scope"), run(), "the step must report no journal scope");
+    }
+
+    @Test
+    @DisplayName("a store edited outside a transaction raises its store_tampered cause on the scope")
+    void tamperedStoreRaisesBreach() throws Exception {
+        commitStatusAndStore();
+        var tampered = Generators.letterStrings(4, 20).next().getBytes(StandardCharsets.UTF_8);
+        Files.write(planA.resolve(STORE), tampered);
+
+        var outcome = run(planA);
+
+        var report = assertInstanceOf(Outcome.Done.class, outcome, "the step stays done").report();
+        var condition = new WorkflowStatusStore(planA).read().flatMap(WorkflowStatus::condition).orElseThrow();
+        assertAll(
+                () -> assertEquals("integrity_breach", condition.kind(), "the breach is the raised condition"),
+                () -> assertEquals(1, condition.integrities().size(), "exactly one cause is held"),
+                () -> assertEquals("store_tampered", condition.integrities().getFirst().kind(),
+                        "the cause kind is the tampered store"),
+                () -> assertEquals(STORE, condition.integrities().getFirst().store(),
+                        "the cause names the tampered store"),
+                () -> assertTrue(report.contains("integrity_breach raised for [" + STORE + "]"),
+                        "the report names the raised store"));
+    }
+
+    @Test
+    @DisplayName("a scope whose stores match raises nothing (matched control)")
+    void matchingStoresRaiseNothing() throws Exception {
+        commitStatusAndStore();
+
+        var outcome = run(planA);
+
+        assertInstanceOf(Outcome.Done.class, outcome, "the step stays done");
+        assertTrue(new WorkflowStatusStore(planA).read().flatMap(WorkflowStatus::condition).isEmpty(),
+                "a matching scope carries no condition");
+    }
+
+    /** Commits the store and a status document of plan A in scope transactions, as a running plan would. */
+    private void commitStatusAndStore() {
+        var at = Instant.parse("2026-12-15T10:00:00Z");
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(planAId)
+                .phase("phase-5-execute")
+                .state("execute.run")
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
+                .retained(Map.of())
+                .build();
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(planA.lockKey());
+            RecoveryStepFixtures.replace(transaction, planA, content, auditSink, null);
+            var write = ScopeTransaction.open(transaction, planA, auditSink, Clock.systemUTC());
+            new WorkflowStatusStore(planA).write(write, status);
+            write.commit();
+        }
     }
 }

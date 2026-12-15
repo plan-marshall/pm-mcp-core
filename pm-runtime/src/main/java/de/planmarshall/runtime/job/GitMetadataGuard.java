@@ -210,6 +210,17 @@ public final class GitMetadataGuard {
     }
 
     /**
+     * The digests the metadata of the project has now, in the baseline's vocabulary: the current side of a
+     * {@link Changed} verdict, for the facts of the cause the change raises.
+     *
+     * @param projectRoot the canonical enrolled project root
+     * @return the current digest of every part the digest walk reads, by part name
+     */
+    public SortedMap<String, String> currentDigests(Path projectRoot) {
+        return GitMetadataDigest.of(key(projectRoot));
+    }
+
+    /**
      * Moves the baseline to the metadata as it is now: the operator's act that ends a hold. An unreadable tree can be
      * accepted this way, which stores the fail-closed part as the baseline and ends the refusal.
      *
