@@ -1,0 +1,44 @@
+= ADR core-config/013: The Resolver Takes Its Levels as Inputs
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+Store Schemas 07 defines the chains: a team key resolves team file, derived value, machine value, compiled default; an
+operator key resolves `local-config.json`, the machine's value, compiled default; a plan's own value stands above both.
+The stores that hold those levels belong to different modules: the machine store is `pm-runtime`'s, the unit levels are
+`pm-workflow`'s, and the derived-facts store is `core.store`'s. `pm-core` may depend on no other module of the product.
+
+== Decision
+
+`EffectiveConfigurationResolver.resolve` takes the readers' results, the derived values by effective key, the machine's
+raw members and the plan's own values as parameters. It reads no store, as `PlanAxisLevels` does. The operator's decision
+of 2026-12-15 scoped the machine level to the caller's map: no read of `project_defaults` is added in this plan, and the
+current producers are `plan_defaults.landing` and the cleanup/retention values. `ConfigHash` takes the same inputs and
+computes the SHA-256 over their canonical serialization; the assembly wires the hash, this plan does not.
+
+== Alternatives Considered
+
+* *Let the resolver read `MachineConfigurationStore`*: not taken. `pm-core` may not depend on `pm-runtime`, and a resolver
+  that reads one store would still need injection for the others.
+* *Add a `project_defaults` reader in this plan*: not taken. No class reads `project_defaults` today; the caller reads the
+  machine's typed members, and the resolver's contract stays one map of raw values.
+
+== Consequences
+
+* The resolver is testable without a store, a lock or a file system.
+* Every caller owes the resolver the levels it read; a level absent is a deferral, never a silent default.
+* Wiring `config_hash` into the composition request and recomputing it at every phase handshake is the assembly's work.
+
+== Source
+
+Work package `doc/plans/configuration-model.adoc`; Store Schemas
+link:../../../../doc/specification/store-schemas/07-project-configuration.adoc#project-configuration-store[07 Project
+Configuration]; ADR core-config/010.
