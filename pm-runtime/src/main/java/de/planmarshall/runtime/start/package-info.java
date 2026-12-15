@@ -38,6 +38,25 @@
  * it are terminated and recorded {@code killed}, and every job still queued is settled {@code killed} without a signal
  * when the drain closes the participant.
  * <p>
+ * The drain carries the operator's ask ({@link de.planmarshall.runtime.start.RuntimeDrain.Ask}): {@code when}
+ * ({@code drain} or {@code now}), {@code then} ({@code exit} or {@code restart}) and who asked it ({@code operator},
+ * {@code signal} or {@code service_manager}). A stop with {@code now} cuts the wait to zero
+ * ({@link de.planmarshall.runtime.start.RuntimeDrain#cutNow()}), and a drain the operator asked can be withdrawn while
+ * its wait runs ({@link de.planmarshall.runtime.start.RuntimeDrain#withdraw()}): every participant readmits through
+ * {@link de.planmarshall.runtime.start.DrainParticipant#readmit()}, the runtime returns to {@code running} and one
+ * withdrawal is recorded; a signal, service-manager or already-stopping drain refuses with {@code not_withdrawable}.
+ * The drain maps its phase to {@link de.planmarshall.runtime.start.RuntimeLifecycle}, which also reads the installed
+ * version from {@code state/runtime.json}. {@link de.planmarshall.runtime.start.RuntimeRestart} finishes a
+ * {@code then: restart} drain: it starts the detached successor once through {@code OnDemandStart}, or under the
+ * service manager returns the exit code 75 for the caller to exit with. {@link de.planmarshall.runtime.start.RuntimeControl} is the logic of the
+ * operator's stop, withdraw and restart acts: it checks the operator-channel port, appends the operator audit record
+ * with the channel and announces the matching event once.
+ * <p>
+ * {@link de.planmarshall.runtime.start.RuntimeResponsiveness} is the status report "not responding":
+ * {@code statusOf(RuntimeSelfWatch)} carries the late heartbeat with its age or {@code running} with fresh
+ * heartbeats, and the pure classifier yields not running, not responding with the recorded pid, not responding with
+ * the heartbeat's age, or running from the values the client read.
+ * <p>
  * The per-project recovery ({@link de.planmarshall.runtime.start.ProjectRecovery}) runs after the bind, never
  * before: lazily on the first call addressing a project, which waits at most the project recovery wait of 10 seconds
  * and is then answered {@code runtime_recovering}, and for every enrolled project

@@ -228,6 +228,23 @@ class JobDrainParticipantTest {
     }
 
     @Test
+    @DisplayName("readmit admits jobs again and settles the jobs recorded queued during the drain")
+    void readmitAdmitsAgain() {
+        participant.stopAdmitting();
+        var queuedJob = start(longSleep());
+
+        participant.readmit();
+        var admitted = start(longSleep());
+
+        var settledQueued = storedRecord(queuedJob);
+        assertAll(
+                () -> assertTrue(runner.queuedJobs().isEmpty(), "no job stays queued after readmit"),
+                () -> assertEquals(Status.ENDED, settledQueued.status(), "the queued job must be settled"),
+                () -> assertEquals(Fate.KILLED, settledQueued.fate(), "the queued job must be settled killed"),
+                () -> assertTrue(runner.runningJobs().contains(admitted), "a new job must run after readmit"));
+    }
+
+    @Test
     @DisplayName("the participant is named jobs (the specified drain name), and a job is never idle")
     void nameAndIdle() {
         participant.endIdle();

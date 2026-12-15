@@ -129,13 +129,17 @@ link:../pm-core/doc/adr/core-store/100-the-scope-members-are-typed-and-the-termi
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7]
 
-Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below. Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the operator's lifecycle acts of the last bullet; the status report "not responding" of the runtime's self-watch (link:plans/runtime-control.adoc[`runtime-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
+Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below; the operator's lifecycle acts — the lifecycle state and lifecycle record with the installed version, the stop with `when` `drain`/`now` and `then` `exit`/`restart`, the withdrawable drain, the restart through `OnDemandStart` or exit `75` under the service manager, and the privileged, audited, announced operator acts — and the status report "not responding" with its pure classifier, while the routes, the operator-channel check implementation, the events' transport and the client round trip stay owed outside (link:plans/runtime-control.adoc[`runtime-control`], tasks 1 to 4, 7 and 8). Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the version state and upgrade of the lifecycle acts (the remainder of `runtime-control`, deferred): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceManager.java[ServiceManager],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StartupSequence.java[StartupSequence],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/AuditChainVerification.java[AuditChainVerification],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeDrain.java[RuntimeDrain],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainParticipant.java[DrainParticipant],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java[RuntimeLifecycle],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeRestart.java[RuntimeRestart],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java[RuntimeControl],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeResponsiveness.java[RuntimeResponsiveness],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainTimeout.java[DrainTimeout],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RelayVersionCheck.java[RelayVersionCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ProjectRecovery.java[ProjectRecovery],
@@ -159,6 +163,10 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstal
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StartupSequenceTest.java[StartupSequenceTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/BoundedVerificationKilledRuntimeIT.java[BoundedVerificationKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainTest.java[RuntimeDrainTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeLifecycleTest.java[RuntimeLifecycleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeRestartTest.java[RuntimeRestartTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeResponsivenessTest.java[RuntimeResponsivenessTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DrainTimeoutTest.java[DrainTimeoutTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainKilledRuntimeIT.java[RuntimeDrainKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RelayVersionCheckTest.java[RelayVersionCheckTest],
@@ -195,6 +203,8 @@ link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#drain
 link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#per-project-recovery[Concepts § Per-Project Recovery],
 link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#periodic-sweep[Concepts § Periodic Sweep],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Developer Guide § Runtime Lifecycle],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Developer Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
 link:../pm-runtime/doc/developer/runtime-lock.adoc#_the_stale_lease_sweep[Developer Guide § The Stale Lease Sweep],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#drain-timeout-seconds[User Guide § drain_timeout_seconds],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#what-a-drain-does[User Guide § What a Drain Does],
@@ -2960,7 +2970,10 @@ request is a typed member of the plan's status, at most one pending at a time an
 records the channel, the device and a decline's reason; an answer line of a question names its channel and, exactly for
 the web channel, its paired device, so a web answer without a device and a device on another channel are refused. The
 operator CLI and the paired web devices, their authentication and the local API of either channel, the withdrawal of a
-grant, the filing and announcement of a waiver request, and the prompt for an operator wait are not traced here):
+grant, the filing and announcement of a waiver request, and the prompt for an operator wait are not traced here; the
+runtime's privileged, audited, announced operator acts check the caller's privilege through the port the assembly
+implements, append the operator audit record with the channel and announce the matching runtime-wide event):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeControl.java[RuntimeControl],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecord.java[WaiverRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverLog.java[WaiverLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverConsumptionRecord.java[WaiverConsumptionRecord],
@@ -2971,7 +2984,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[Wor
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionChannel.java[QuestionChannel]
 
-Verified by (the operator's acts and their channel): link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverRecordCodecTest.java[WaiverRecordCodecTest],
+Verified by (the operator's acts and their channel): link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeControlTest.java[RuntimeControlTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverRecordCodecTest.java[WaiverRecordCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverLogTest.java[WaiverLogTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverConsumptionCodecTest.java[WaiverConsumptionCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WaiverConsumptionLogTest.java[WaiverConsumptionLogTest],
@@ -2980,7 +2994,9 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaPar
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTripTest.java[QuestionRecordRoundTripTest]
 
-Documentation: link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
+link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
 link:../pm-core/doc/developer/core-store.adoc#_waiver_requests[§ The Waiver Requests of a Plan],
 link:../pm-core/doc/adr/core-store/034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR core-store/034],
 link:../pm-core/doc/adr/core-store/035-waiver-requests-typed-in-the-status-document.adoc[ADR core-store/035],
@@ -3307,14 +3323,23 @@ Implementation (the service unit of the upgrade's rollback, as far as the librar
 yet wired into the runtime `pm-mcpd`: a reinstall keeps the service unit in force beside the unit before it writes the
 new one, restores and reloads it when the new one does not load, and a start restores what a reinstall left behind when
 its caller ended inside the load. The rest of the upgrade, the version authority, the fetch of a release and the switch
-of the links, is not implemented here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile]
+of the links, is not implemented here; the installed version of the lifecycle state is read from `runtime.json`
+through `RuntimeRecord`, and a restart exits `75` under the service manager whose unit restarts on failure):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeLifecycle.java[RuntimeLifecycle],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeRestart.java[RuntimeRestart]
 
-Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstallerTest.java[ServiceUnitInstallerTest]
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ServiceUnitInstallerTest.java[ServiceUnitInstallerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeLifecycleTest.java[RuntimeLifecycleTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeRestartTest.java[RuntimeRestartTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_previous_unit_of_a_failed_load[Runtime Start
 Developer Guide § The Previous Unit of a Failed Load],
-link:../pm-runtime/doc/adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR runtime-start/014]
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Runtime Start Developer
+Guide § The Operator's Control of the Runtime],
+link:../pm-runtime/doc/adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR runtime-start/014],
+link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029]
 
 == link:../../plan-marshall-documentation/doc/requirements/11-migration.adoc[Migration]
 

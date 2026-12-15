@@ -376,7 +376,7 @@ The `pr-author` task writes the prose of the pull-request body (xref:04-finalize
 |xref:08-dynamic-re-planning.adoc#dynamic-re-planning[Dynamic Re-Planning]
 
 |`## Surviving Mutants`
-|Every surviving mutant of the opt-in mutation step with its class, line, and mutator.
+|Every surviving mutant of the opt-in mutation step with its class, line, and mutator, and the changed code no mutant judged (`not_mutated`, by kind).
 |xref:03-q-gate-and-execute.adoc#mutation-step[Mutation Step]
 
 |`## Sanity Check`

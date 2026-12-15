@@ -46,6 +46,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.api.MachinePaths;
+import de.planmarshall.api.system.PostStopAction;
+import de.planmarshall.api.system.StopAction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -398,10 +400,168 @@ class RuntimeDrainTest {
                 "a negative drain timeout must be refused");
     }
 
+    @Test
+    @DisplayName("a stop with now skips the wait and terminates what runs at once")
+    void stopNowSkipsTheWait() {
+        var participant = new FakeParticipant(jobs, true, job1);
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.NOW, PostStopAction.EXIT));
+
+        var outcome = drain.drain();
+
+        assertAll(
+                () -> assertTrue(calls.stream().noneMatch(call -> call.contains("awaitQuiet")),
+                        "a stop with now must not wait for quiet"),
+                () -> assertEquals(List.of(job1), outcome.terminated(), "the running job must be terminated"),
+                () -> assertEquals(List.of(), outcome.ended(), "no participant ends within the wait"),
+                () -> assertFalse(outcome.withdrawn(), "a completed stop now is not withdrawn"));
+        assertFilesRemovedAndLockReleased();
+    }
+
+    @Test
+    @DisplayName("a withdrawable drain returns to running, readmits work and records one withdrawal")
+    void withdrawReadmitsWork() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                calls.add(name + " awaitQuiet");
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var outcome = new AtomicReference<RuntimeDrain.Outcome>();
+        var thread = Thread.ofVirtual().start(() -> outcome.set(drain.drain()));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        var withdrawal = drain.withdraw();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll(
+                () -> assertTrue(withdrawal.withdrawn(), "the operator drain must be withdrawable"),
+                () -> assertEquals(1, drain.withdrawals(), "one withdrawal must be recorded"),
+                () -> assertFalse(drain.isDraining(), "the runtime must return to running"),
+                () -> assertTrue(outcome.get().withdrawn(), "the drain outcome must name the withdrawal"),
+                () -> assertEquals(1, calls.stream().filter(call -> call.equals(jobs + " readmit")).count(),
+                        "every participant must readmit once"),
+                () -> assertFalse(calls.contains(jobs + " close"), "a withdrawn drain must not close participants"),
+                () -> assertTrue(Files.exists(paths.runtimeRecord()), "the runtime record must stay in place"),
+                () -> assertTrue(lock.isHeld(), "the singleton lock must stay held"),
+                () -> assertEquals(RuntimeDrain.NOT_WITHDRAWABLE, drain.withdraw().reason(),
+                        "a second withdrawal must be refused"));
+        release.countDown();
+    }
+
+    @Test
+    @DisplayName("a drain asked by signal or service manager refuses withdrawal as not_withdrawable")
+    void signalDrainIsNotWithdrawable() throws Exception {
+        var signal = blockedDrain(RuntimeDrain.Ask.signal());
+        var service = blockedDrain(RuntimeDrain.Ask.serviceManager());
+
+        var signalWithdrawal = signal.drain.withdraw();
+        var serviceWithdrawal = service.drain.withdraw();
+        signal.drain.cutNow();
+        service.drain.cutNow();
+        signal.thread.join(TimeUnit.SECONDS.toMillis(10));
+        service.thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll(
+                () -> assertFalse(signalWithdrawal.withdrawn(), "a signal drain cannot be withdrawn"),
+                () -> assertEquals(RuntimeDrain.NOT_WITHDRAWABLE, signalWithdrawal.reason(),
+                        "the signal refusal names not_withdrawable"),
+                () -> assertFalse(serviceWithdrawal.withdrawn(), "a service drain cannot be withdrawn"),
+                () -> assertEquals(RuntimeDrain.NOT_WITHDRAWABLE, serviceWithdrawal.reason(),
+                        "the service refusal names not_withdrawable"),
+                () -> assertEquals(0, signal.drain.withdrawals(), "a refused withdrawal records none"),
+                () -> assertEquals(0, service.drain.withdrawals(), "a refused withdrawal records none"));
+    }
+
+    @Test
+    @DisplayName("a drain whose stop has already begun refuses withdrawal as not_withdrawable")
+    void stoppingDrainIsNotWithdrawable() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var participant = new FakeParticipant(jobs, false, job1) {
+            @Override
+            public List<String> terminateRemaining() {
+                calls.add(name + " terminateRemaining");
+                entered.countDown();
+                awaitUninterruptibly(release);
+                return List.of(job1);
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), Duration.ZERO, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var thread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the termination");
+        var withdrawal = drain.withdraw();
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll(
+                () -> assertFalse(withdrawal.withdrawn(), "a stopping drain cannot be withdrawn"),
+                () -> assertEquals(RuntimeDrain.NOT_WITHDRAWABLE, withdrawal.reason(),
+                        "the refusal names not_withdrawable"),
+                () -> assertEquals(0, drain.withdrawals(), "a refused withdrawal records none"));
+    }
+
+    @Test
+    @DisplayName("a stop with now during a drain cuts that drain's wait")
+    void cutNowDuringDrainCutsTheWait() throws Exception {
+        var entered = new CountDownLatch(1);
+        var participant = new FakeParticipant(jobs, true, job1) {
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                calls.add(name + " awaitQuiet");
+                entered.countDown();
+                new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var outcome = new AtomicReference<RuntimeDrain.Outcome>();
+        var thread = Thread.ofVirtual().start(() -> outcome.set(drain.drain()));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        var cut = drain.cutNow();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll(
+                () -> assertTrue(cut, "the cut must reach the running drain"),
+                () -> assertEquals(List.of(job1), outcome.get().terminated(), "the running job must be terminated"),
+                () -> assertEquals(0, outcome.get().ended().size(), "no participant ends within the cut wait"),
+                () -> assertFalse(drain.withdraw().withdrawn(), "a cut drain is no longer withdrawable"));
+        assertFilesRemovedAndLockReleased();
+    }
+
+    private record Blocked(RuntimeDrain drain, Thread thread) {
+    }
+
+    private Blocked blockedDrain(RuntimeDrain.Ask ask) throws InterruptedException {
+        var entered = new CountDownLatch(1);
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                entered.countDown();
+                new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock, ask);
+        var thread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+        return new Blocked(drain, thread);
+    }
+
     /** A participant that notes every call in {@link #calls}. */
     private class FakeParticipant implements DrainParticipant {
 
-        private final String name;
+        final String name;
         private final boolean quiet;
         private final List<String> running;
 
@@ -427,7 +587,12 @@ class RuntimeDrainTest {
         }
 
         @Override
-        public boolean awaitQuiet(Instant deadline) {
+        public void readmit() {
+            calls.add(name + " readmit");
+        }
+
+        @Override
+        public boolean awaitQuiet(Instant deadline) throws InterruptedException {
             calls.add(name + " awaitQuiet " + deadline);
             return quiet;
         }
@@ -473,7 +638,7 @@ class RuntimeDrainTest {
         }
 
         @Override
-        public boolean awaitQuiet(Instant deadline) {
+        public boolean awaitQuiet(Instant deadline) throws InterruptedException {
             var quiet = super.awaitQuiet(deadline);
             failIn("awaitQuiet");
             return quiet;
