@@ -118,7 +118,7 @@ class RuntimeLifecycleTest {
 
     @Test
     @DisplayName("the installed version is that of state/runtime.json")
-    void versionComesFromRuntimeJson() throws IOException {
+    void versionComesFromRuntimeJson() throws Exception {
         writeRecord(version);
 
         assertEquals(Optional.of(version), RuntimeLifecycle.installedVersion(paths.runtimeRecord()),

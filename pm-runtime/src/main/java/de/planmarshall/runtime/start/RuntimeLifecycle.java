@@ -119,7 +119,7 @@ public record RuntimeLifecycle(String version, State state, @Nullable Draining d
      */
     @Builder
     public record Draining(AskedBy askedBy, boolean withdrawable, PostStopAction then, Instant startedAt,
-            Instant deadline) {
+    Instant deadline) {
 
         /**
          * Validates the drain details.

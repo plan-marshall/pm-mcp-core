@@ -184,7 +184,7 @@ public final class RuntimeDrain {
      */
     @Builder
     public record Outcome(int exitCode, List<String> ended, List<String> terminated, List<String> failures,
-            boolean withdrawn) {
+    boolean withdrawn) {
 
         /**
          * Copies the lists.

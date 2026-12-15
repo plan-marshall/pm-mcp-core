@@ -83,7 +83,7 @@ class RuntimeRestartTest {
 
     @Test
     @DisplayName("a restart under the service manager exits 75 and starts no successor")
-    void serviceManagerRestartExits75() throws IOException {
+    void serviceManagerRestartExits75() throws Exception {
         var ask = RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.RESTART);
         RuntimeStarter starter = createMock(RuntimeStarter.class);
         replay(starter);
@@ -103,7 +103,7 @@ class RuntimeRestartTest {
 
     @Test
     @DisplayName("a restart outside the service manager starts exactly one detached successor")
-    void outsideServiceManagerStartsOneSuccessor() throws IOException {
+    void outsideServiceManagerStartsOneSuccessor() throws Exception {
         var ask = RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.RESTART);
         RuntimeStarter starter = createMock(RuntimeStarter.class);
         starter.ensureRunning();
@@ -155,7 +155,7 @@ class RuntimeRestartTest {
 
     @Test
     @DisplayName("a drain with then exit starts no successor under the service manager either")
-    void exitStartsNoSuccessor() throws IOException {
+    void exitStartsNoSuccessor() throws Exception {
         var ask = RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT);
         RuntimeStarter starter = createMock(RuntimeStarter.class);
         replay(starter);
