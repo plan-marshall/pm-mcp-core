@@ -230,7 +230,8 @@ never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-c
 `spec_section` submit parses the claim section through `EpicSpec` and refuses `invalid_link_args` with
 `claim_section_unreadable` or `section_too_large`; `stage` checks the plan id's grammar and uniqueness, the spec
 section's existence, the done-when bound, the prerequisites against the rows of the same epic and the declared surface
-through `EpicStagingCheck` (`surface_overlap`, `surface_undeclared`, `foreign_population_row`). A submit that changes an
+through `EpicStagingCheck` (`surface_overlap`, `surface_undeclared`; a population carrying a row attributed to
+another epic is refused `foreign_population_row` by the check). A submit that changes an
 operator-edited row is refused `operator_edited`, and one that stages a plan id the operator dropped is refused
 `operator_dropped`, unless the operator's instruction names that row or plan; an accepted re-stage clears the dropped
 plan id. The closing `decompose` submit is refused `decomposition_not_ready` until `DecompositionChecks.ready` holds.
