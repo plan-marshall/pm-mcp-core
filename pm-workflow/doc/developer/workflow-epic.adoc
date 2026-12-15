@@ -222,3 +222,41 @@ row's staged section and stores that section as `epic-row.md` of kind `epic_row`
 Tests: `EpicSettingsActsTest`, `EpicAdmissionTest`, `EpicNextWorkTest`, `EpicPlanFollowTest` and
 `EpicRowSourceReadTest`; the design decisions are ADR `workflow-epic/005` (the closed outcome list and predicate
 ownership) and ADR `workflow-epic/006` (settings port and admission input values).
+
+== The decomposition, its checks, the commit and the re-cut
+
+`DecompositionSubmits` validates each submit of the decompose entity and returns the changed `DecompositionDraft`,
+never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-cut, `drop` and `reorder`. The
+`spec_section` submit parses the claim section through `EpicSpec` and refuses `invalid_link_args` with
+`claim_section_unreadable` or `section_too_large`; `stage` checks the plan id's grammar and uniqueness, the spec
+section's existence, the done-when bound, the prerequisites against the rows of the same epic and the declared surface
+through `EpicStagingCheck` (`surface_overlap`, `surface_undeclared`, `foreign_population_row`). A submit that changes an
+operator-edited row is refused `operator_edited`, and one that stages a plan id the operator dropped is refused
+`operator_dropped`, unless the operator's instruction names that row or plan; an accepted re-stage clears the dropped
+plan id. The closing `decompose` submit is refused `decomposition_not_ready` until `DecompositionChecks.ready` holds.
+
+`DecompositionChecks` checks a draft as the ledger would: the surface disjointness of every staged row against every
+other non-terminal row, prerequisites without a cycle and naming rows of the same epic, a workstream for every plan,
+every staged section parsing with at most six deliverables, and every source claim of the intent placed in a row, a
+non-goal or `dropped` with a reason. Each failing check is a `Finding(planId, cause, detail)`; the draft is never
+discarded. `ready` is `epic.decomposition-ready` (an intent in the draft or the committed header, at least one staged
+row, every staged row's section parsing); `agreeOffered` requires every check to pass and the draft to be ready. The
+checks are also the two checks a re-cut is applied on (`recutFindings`).
+
+`DecompositionCommit` writes the agreement in a crash-resumable order: the header through `EpicHeaderStore.update` with
+the intent (or the committed intent when the draft carries none), the workstreams and the lifecycle moving
+`decomposing` to `active` with the first agreed row; the new and amended rows through `EpicQueueStore` (idempotent: a
+row equal to the draft's is read as written); the dropped staged rows as `retired`; the sections through `EpicSpec`;
+and the draft's deletion last. It refuses a draft that is not ready and any change to a non-staged row before the first
+write. `decomposeAgainRefusal` answers `act_not_available` through `EpicActGuard` on an ended epic.
+
+`RecutEvaluation` is the return evaluation of `epic.recut`: a proposal that only re-orders staged rows or amends a
+staged row's declared surface or prerequisites passes `DecompositionChecks.recutFindings` and is applied (outcome
+`Applied`), amending rows through `EpicQueueStore.replace` and rewriting each moved row's `position` row by row so a
+crash leaves duplicate positions readable and the resume completes the order; `epic.recut_applied` is handed to
+`ReportSink` once after the writes. A proposal that adds, drops or re-scopes a plan returns `Review` with no write and
+no report, independent of `auto_start`. `decompositionPending` is the predicate value `EpicNextWork` takes for the
+`decomposition_pending` outcome. Tests: `DecompositionSubmitsTest`, `DecompositionChecksTest`, `DecompositionCommitTest`
+and `RecutEvaluationTest`; design decision
+link:../adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR
+workflow-epic/009].

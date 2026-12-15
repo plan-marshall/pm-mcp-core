@@ -1057,6 +1057,34 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
 
+Implementation (of the epic decomposition's intent source claims, draft record and store, staged specification, checks,
+agreement, later runs, re-cut evaluation and operator-work guards, PLAN-CL-10):
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntentCodec.java[EpicIntentCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraft.java[DecompositionDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraftCodec.java[DecompositionDraftCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraftStore.java[DecompositionDraftStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSpec.java[EpicSpec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionSubmits.java[DecompositionSubmits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java[DecompositionChecks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionCommit.java[DecompositionCommit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RecutEvaluation.java[RecutEvaluation]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIntentCodecTest.java[EpicIntentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderSchemaParityTest.java[EpicHeaderSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftSchemaParityTest.java[DecompositionDraftSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftStoreTest.java[DecompositionDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSpecTest.java[EpicSpecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionSubmitsTest.java[DecompositionSubmitsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionChecksTest.java[DecompositionChecksTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionCommitTest.java[DecompositionCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decomposition_draft_and_the_staged_specification[Scope Stores Developer Guide § The Decomposition Draft and the Staged Specification],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_checks_the_commit_and_the_re_cut[Epic Package Developer Guide § The Decomposition, Its Checks, the Commit and the Re-cut],
+link:../pm-core/doc/adr/core-store/117-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/117],
+link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
+
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
@@ -1547,6 +1575,16 @@ Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow E
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness Developer Guide],
 link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
+
+Implementation (of the decomposition review's server checks and the ready condition that refuses the closing submit
+before the operator agrees, PLAN-CL-10): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java[DecompositionChecks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionSubmits.java[DecompositionSubmits]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionChecksTest.java[DecompositionChecksTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/DecompositionSubmitsTest.java[DecompositionSubmitsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_checks_the_commit_and_the_re_cut[Epic Package Developer Guide § The Decomposition, Its Checks, the Commit and the Re-cut],
+link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
 
 [#PM-WF-21]
 === PM-WF-21: Reports to the Operator

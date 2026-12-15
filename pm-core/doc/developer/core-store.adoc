@@ -4028,3 +4028,32 @@ closed chat minting a new id, one record per subject and round trip, scope misma
 
 link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
 one record per subject at the transcript's location, with one mapping.
+
+== The Decomposition Draft and the Staged Specification
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
+
+`EpicIntent` carries `source_claims` beside its four original members: each `SourceClaim(claim, landedIn, reason)`
+names a load-bearing claim of the epic's sources and where it landed (a row's plan id, one of the `non_goals`, or
+`dropped` with a reason). The schema file `epic-intent-v1.schema.json`, `EpicIntentCodec` and
+`EpicHeaderSchemaParityTest` hold the member and its bounds together; `requiredClaims` keeps seeding a plan's claims
+from the row's `done_when` and the non-goals.
+
+`DecompositionDraft` is the record of `epics/<epic_id>/decomposition.json` of the per-project machine store: `run`
+(`first`, `again`, `recut`), the optional operator instruction, the intent, the staged rows (each with
+`edited_by_operator` and the committed row it `replaces`), the staged sections by anchor, the workstreams, the
+committed staged rows a later run drops (`dropped`) and the plan ids the operator dropped in the review
+(`operator_dropped`), plus `updated_at`. `DecompositionDraftCodec` reads and writes it strictly and
+`DecompositionDraftSchemaParityTest` holds it to `decomposition-draft.schema.json`; `operatorFacts()` hands a new
+decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine directory,
+the epic lock and the `LockManager`: its `read` is lock-free, `write` replaces the document by atomic rename under the
+epic lock, and `delete` removes it last. Every free text is checked against `HiddenCharacters` before a write.
+
+`EpicSpec` reads and writes the staged plan sections of `spec.md` by anchor: each section is a level-two heading
+`## <anchor>` with the Identifier Registry grammar, unique within the file, and the body runs to the next level-one or
+level-two heading. A claim section is the exact-case heading `Claim Labels`; its top-level `- ` claim bullets give
+`parsed`, a heading without content `empty`, and an absent heading `absent`; prose, a table or a heading that matches
+only case-insensitively is `unreadable`. The numbered deliverables under `Deliverables` are counted against the limit
+of six (`section_too_large`). The writer renders deterministically, replaces the file atomically and refuses a hidden
+character before writing.
+link:../adr/core-store/117-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/117]:
+the draft and the staged specification are `core.store` records, with `source_claims` on the intent.

@@ -1,0 +1,59 @@
+= ADR 117: The Decomposition Draft and the Staged Specification Are Core-Store Records
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The epic intent carries the source claims of the epic's sources, each landed in a row, a non-goal or `dropped` with a
+reason (Model Work § Epic Intent). The decomposition draft lives in the per-project machine store, never in the
+ledger, and the staged plan sections live in `spec.md` by anchor (Store Schemas § Decomposition Draft; Model Work §
+The Decomposition Is Reviewed). No Java type read or wrote the draft schema file, and no reader parsed the staged
+sections or their claim sections.
+
+== Decision
+
+`EpicIntent` gains `source_claims` as a required member of `epic-intent-v1.schema.json` and `EpicIntentCodec`, with
+`EpicIntent.SourceClaim` carrying the claim, where it landed and the optional reason. `requiredClaims` keeps seeding a
+plan's claims from the row's `done_when` and the non-goals.
+
+`DecompositionDraft`, `DecompositionDraftCodec` and `DecompositionDraftStore` are the record, strict codec and store of
+`epics/<epic_id>/decomposition.json`; the schema gains `operator_dropped` for the plan ids the operator dropped in the
+review. The store takes the epic's machine directory and the epic lock and writes through `AtomicStoreFile`; its read
+is lock-free and its delete is the last step of the ledger write. Every free text is checked against the central
+hidden-character table before a write.
+
+`EpicSpec` reads and writes the staged plan sections of `spec.md` by anchor (the Identifier Registry grammar, unique
+within the file) and parses each claim section into exactly one of `absent`, `empty`, `unreadable` or `parsed`, with
+the grammar stated in the specification first; more than six deliverables is `section_too_large`.
+
+== Alternatives Considered
+
+1. *Keep the source claims in a parallel file.* _Rejected_: the intent is one block of `epic.json` and the schema file
+   already includes it; a parallel file would split one agreement into two.
+2. *Hold the draft in the ledger.* _Rejected_: the specification keeps the draft in the machine store until the
+   agreement, so a restart resumes it and an operator's draft never dirties the ledger.
+3. *Parse `spec.md` by a free-form search for headings.* _Rejected_: anchors are the stable identity of a staged
+   section; a grammar with fenced-code suppression and exact-case claim headings is required for a fail-closed parse.
+
+== Consequences
+
+* `epic.json` written by the codec always carries `source_claims`; an older document without it is refused (format
+  version stays 1).
+* The draft round-trips and survives a restart; an unreadable draft is refused; the draft is deleted last by the
+  ledger write.
+* A claim section that does not parse fails closed as `unreadable` and blocks the start of its row.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-decomposition.adoc[`epic-decomposition`], PLAN-CL-10 deliverables 1 and 2
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-decomposition-draft[Store Schemas § Decomposition Draft]
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-intent[Model Work § Epic Intent]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java`, `EpicIntentCodec.java`,
+  `DecompositionDraft.java`, `DecompositionDraftCodec.java`, `DecompositionDraftStore.java`, `EpicSpec.java`
