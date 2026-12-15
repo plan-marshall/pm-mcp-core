@@ -17,8 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link JestOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -198,6 +202,91 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(TestCounts.from(1, 1, 2, null), build.testCounts(),
                         "The summary still supplies the counts"),
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The failing summary is still red"));
+    }
+
+    static Stream<Arguments> failHeaderAndSummaryEvidenceCases() {
+        return Stream.of(
+                Arguments.of("suite crash with no tests", """
+                        FAIL src/broken.test.ts
+                          ● Test suite failed to run
+
+                            Cannot find module './missing'
+
+                        Test Suites: 1 failed, 1 total
+                        Tests:       0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("crashed FAIL suite excluded beside PASS", """
+                        PASS app/ok.test.ts
+                        FAIL crashed/bad.test.ts
+                          ● Test suite failed to run
+
+                            SyntaxError
+
+                        Tests:       2 passed, 2 total
+                        """, ExaminedPopulation.of(List.of("app"))),
+                Arguments.of("FAIL header without test run", "FAIL empty/no_tests.test.ts\n",
+                        ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("earlier summary does not certify trailing FAIL without tests", """
+                        PASS other/b.test.js
+                        Tests:       1 passed, 1 total
+                        FAIL src/a.test.js
+                        """, ExaminedPopulation.of(List.of("other"))),
+                Arguments.of("FAIL without detail beside PASS with passing-only summary excludes FAIL module", """
+                        FAIL src/a.test.js
+                        PASS other/b.test.js
+                        Tests:       1 passed, 1 total
+                        """, ExaminedPopulation.of(List.of("other"))),
+                Arguments.of("inconsistent Tests summary total rejects pending FAIL fallback", """
+                        FAIL src/a.test.js
+                        Tests:       1 passed, 0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("all-skipped summary carries no executed test evidence", """
+                        FAIL src/a.test.js
+                        Tests:       1 skipped, 1 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("assertion text after ● keeps executed FAIL suite", """
+                        FAIL src/a.test.js
+                          ● Suite › throws validation message
+                            Expected substring: "Your test suite must contain at least one test"
+
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("src"))),
+                Arguments.of("test title containing suite-load-error phrase still counts as executed test", """
+                        FAIL src/title.test.js
+                          ● Suite › must contain at least one test
+
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("src"))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failHeaderAndSummaryEvidenceCases")
+    @DisplayName("excludes unexecuted FAIL suites, keeps per-run/validated summaries, and preserves assertion text")
+    void failHeaderWithoutExecutedTestsIsNotExamined(String caseName, String logText, ExaminedPopulation expected) {
+        var build = JestOutputParser.parse(logText);
+
+        assertEquals(expected, build.examinedPopulation(), "examined population matches expected modules");
+    }
+
+    @Test
+    @DisplayName("Jest names top-level segment for tests/unit and shared packages directory")
+    void jestTestsUnitAndSharedPackagesLabels() {
+        var logText = """
+                PASS tests/unit/core.test.ts
+                PASS packages/a/index.test.ts
+                PASS packages/b/index.test.ts
+                Tests:       3 passed, 3 total
+                """;
+
+        var build = JestOutputParser.parse(logText);
+
+        assertAll(
+                () -> assertEquals(List.of("packages", "tests"),
+                        ((ExaminedPopulation.Measured) build.examinedPopulation()).modules(),
+                        "Jest reads the first path segment"),
+                () -> assertEquals(List.of("src"),
+                        PopulationCheck.evaluate(build.examinedPopulation(), List.of("src")).missingModules(),
+                        "unmapped src misses tests label"));
     }
 
     @Override

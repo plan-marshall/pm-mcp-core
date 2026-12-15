@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.xml.stream.XMLStreamReader;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The native JaCoCo coverage report parser ({@code jacoco.xml}).
@@ -51,6 +52,16 @@ public class JacocoReportParser {
     private static final CoverageFormat FORMAT = CoverageFormat.JACOCO;
 
     private static final String REPORT = "report";
+
+    private static final String GROUP = "group";
+
+    private static final String PACKAGE = "package";
+
+    private static final String SOURCEFILE = "sourcefile";
+
+    private static final String SOURCEFILENAME = "sourcefilename";
+
+    private static final String LINE_ELEMENT = "line";
 
     private static final String CLASS = "class";
 
@@ -112,8 +123,14 @@ public class JacocoReportParser {
 
         private final Map<String, int[]> overall = new HashMap<>();
         private final List<CoverageItem> items = new ArrayList<>();
+        private final CoverageLineRecords.Collector lineRecords = CoverageLineRecords.collector();
+        private final Map<String, String> firstGroupByPath = new HashMap<>();
+        private final Set<String> crossGroupAmbiguousPaths = new HashSet<>();
+        private final Deque<String> groups = new ArrayDeque<>();
         private final Deque<String> path = new ArrayDeque<>();
         private ClassState current = ClassState.NONE;
+        private String currentPackage = "";
+        private @Nullable String currentSourceFile;
 
         @Override
         public void start(XMLStreamReader reader) {
@@ -122,17 +139,72 @@ public class JacocoReportParser {
             if (path.isEmpty() && !REPORT.equals(local)) {
                 throw new IllegalArgumentException("the root element is " + local + ", not a report");
             }
-            if (CLASS.equals(local)) {
-                if (current != ClassState.NONE) {
-                    throw new IllegalArgumentException("a class is nested in another class");
+            switch (local) {
+                case GROUP -> groups.push(CoverageXmlReader.attribute(reader, NAME).strip());
+                case PACKAGE -> currentPackage = CoverageXmlReader.attribute(reader, NAME).strip();
+                case CLASS -> startClass(reader);
+                case SOURCEFILE -> startSourceFile(reader);
+                case LINE_ELEMENT -> recordSourceLine(reader, parent);
+                case METHOD -> startMethod(reader);
+                case COUNTER -> counter(reader, parent);
+                default -> { /* other JaCoCo elements carry no state for this walk */
                 }
-                current = new ClassState(requiredName(reader));
-            } else if (METHOD.equals(local) && current != ClassState.NONE) {
-                current.startMethod(CoverageXmlReader.attribute(reader, NAME));
-            } else if (COUNTER.equals(local)) {
-                counter(reader, parent);
             }
             path.push(local);
+        }
+
+        private void startClass(XMLStreamReader reader) {
+            if (current != ClassState.NONE) {
+                throw new IllegalArgumentException("a class is nested in another class");
+            }
+            current = new ClassState(requiredName(reader));
+            String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
+            if (!sourceFilename.isBlank()) {
+                registerReportedSource(sourcePath(sourceFilename));
+            }
+        }
+
+        private void startMethod(XMLStreamReader reader) {
+            if (current != ClassState.NONE) {
+                current.startMethod(CoverageXmlReader.attribute(reader, NAME));
+            }
+        }
+
+        private void startSourceFile(XMLStreamReader reader) {
+            String sourcefileName = CoverageXmlReader.attribute(reader, NAME).strip();
+            if (!sourcefileName.isBlank()) {
+                currentSourceFile = sourcePath(sourcefileName);
+                registerReportedSource(currentSourceFile);
+            }
+        }
+
+        private void registerReportedSource(String sourcePath) {
+            String normalized = CoverageLineRecords.normalizePath(sourcePath);
+            String groupKey = currentGroupKey();
+            String priorGroup = firstGroupByPath.putIfAbsent(normalized, groupKey);
+            if (priorGroup != null && !priorGroup.equals(groupKey)) {
+                crossGroupAmbiguousPaths.add(normalized);
+            }
+            lineRecords.recordReportedFile(normalized);
+        }
+
+        private String currentGroupKey() {
+            if (groups.isEmpty()) {
+                return "";
+            }
+            return String.join("\0", groups);
+        }
+
+        private void recordSourceLine(XMLStreamReader reader, @Nullable String parent) {
+            if (currentSourceFile == null || !SOURCEFILE.equals(parent)) {
+                return;
+            }
+            int nr = count(reader, "nr");
+            if (nr >= 1) {
+                int coveredInstr = count(reader, "ci");
+                int coveredBranch = count(reader, "cb");
+                lineRecords.recordLine(currentSourceFile, nr, coveredInstr > 0 || coveredBranch > 0);
+            }
         }
 
         @Override
@@ -144,6 +216,12 @@ public class JacocoReportParser {
             } else if (CLASS.equals(local) && current != ClassState.NONE) {
                 current.item().ifPresent(items::add);
                 current = ClassState.NONE;
+            } else if (SOURCEFILE.equals(local)) {
+                currentSourceFile = null;
+            } else if (PACKAGE.equals(local)) {
+                currentPackage = "";
+            } else if (GROUP.equals(local) && !groups.isEmpty()) {
+                groups.pop();
             }
         }
 
@@ -160,7 +238,13 @@ public class JacocoReportParser {
                     .branch(percentage(BRANCH).orElse(null))
                     .function(percentage(METHOD_COUNTER).orElse(null))
                     .build();
-            return new CoverageParseResult.Parsed(new CoverageReport(FORMAT, metrics, items));
+            lineRecords.removeFiles(crossGroupAmbiguousPaths);
+            return new CoverageParseResult.Parsed(
+                    new CoverageReport(FORMAT, metrics, items, lineRecords.build()));
+        }
+
+        private String sourcePath(String sourcefileName) {
+            return currentPackage.isBlank() ? sourcefileName : currentPackage + "/" + sourcefileName;
         }
 
         private void counter(XMLStreamReader reader, String parent) {

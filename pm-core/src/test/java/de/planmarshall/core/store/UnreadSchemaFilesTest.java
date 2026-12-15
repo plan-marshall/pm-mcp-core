@@ -59,6 +59,7 @@ class UnreadSchemaFilesTest {
             QUALIFICATION + "/judge-check-record.schema.json",
             QUALIFICATION + "/qualification-record.schema.json",
             "de/planmarshall/core/store/build-timings.schema.json",
+            "de/planmarshall/core/store/failure-envelope.schema.json",
             "de/planmarshall/core/store/git-metadata-baseline.schema.json",
             "de/planmarshall/core/store/plan-overrides.schema.json");
 
@@ -71,7 +72,6 @@ class UnreadSchemaFilesTest {
             FINDINGS + "/review-participation.schema.json",
             "de/planmarshall/core/store/fact-cost-calibration.schema.json",
             "de/planmarshall/core/store/fact-module-discovery.schema.json",
-            "de/planmarshall/core/store/failure-envelope.schema.json",
             "de/planmarshall/core/store/gap-record.schema.json",
             "de/planmarshall/core/store/owed-item.schema.json",
             "de/planmarshall/core/store/policy-counter.schema.json",

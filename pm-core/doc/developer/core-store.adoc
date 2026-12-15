@@ -38,7 +38,9 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
 * the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
   that writes it under the epic lock (<<_the_epic_ledger_records>>);
 * the chat record `chat-<subject_kind>-<subject_id>.json` of a subject's chat directory, its codec and its store with
-  the one subject-to-directory mapping the transcript resolver reuses (<<_chat_records>>).
+  the one subject-to-directory mapping the transcript resolver reuses (<<_chat_records>>);
+* the plan evidence directory `plans/<plan_id>/evidence/`, the failure envelope record and strict codec, and the
+  validated excerpt writer (<<_plan_evidence_directory_and_failure_envelopes>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement
@@ -2633,7 +2635,7 @@ clears the persisted wait; an open wait hands none. The hand-over is at least on
 hand-over id, so a failed write or crash re-hands the same id without a second row; a failing port leaves the wait
 open for the retry. The persisted `wait_started_at` keeps the original start across a reopen. The adapter of that port
 onto `PLAN-CL-23` deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The decisions are
-link:../adr/core-store/117-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 117] and, for the floor constant,
+link:../adr/core-store/118-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 118] and, for the floor constant,
 link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR `core-config`
 012]. The re-review completion allowance and timeout are not built here.
 
@@ -2665,7 +2667,7 @@ A read takes no lock: `current(findingId)` returns the last readable line with t
 readable record when the last line is unreadable; `history(findingId)` returns every readable record of the finding in
 store order, and `all()` every readable record. Lines are decoded through `FindingCodec`; a refusal on one line never
 hides another. The decisions are
-link:../adr/core-store/116-the-findings-ledger-reads-the-last-readable-line.adoc[ADR 116] and, for the record's members
+link:../adr/core-store/119-the-findings-ledger-reads-the-last-readable-line.adoc[ADR 119] and, for the record's members
 and codec, link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] of
 `core-findings`; the codec and the schema pin are documented in
 link:core-findings.adoc#_testing[`core.findings` § Testing].
@@ -4102,3 +4104,24 @@ closed chat minting a new id, one record per subject and round trip, scope misma
 
 link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
 one record per subject at the transcript's location, with one mapping.
+
+== Plan Evidence Directory and Failure Envelopes
+
+`EvidenceDirectory` manages a plan's `plans/<plan_id>/evidence/` directory
+(link:../adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR `core-store/117`]):
+
+* `FailureEnvelope` holds all 15 payload fields of `failure-envelope.schema.json` alongside `format_version = 1`,
+  enforcing schema patterns (`FL-\d+`, `^[bcgp]-[0-9a-f]{16}$`, 64-hex `fingerprint`), single-line 400-code-point
+  `message` bound, `line >= 1`, closed `FailureClass`, and closed `BUILD_KINDS` (`compile`, `test`, `quality_gate`,
+  `arch_gate`, `unparsed`) for class `build`.
+
+* `FailureEnvelopeCodec` reads and writes one envelope line via `StrictJson`, always emitting required nullable
+  `gather_job_id`, defaulting optional `baseline` to `false` on read, and refusing duplicate, undeclared, or
+  missing-required fields.
+
+* `failures.jsonl` appends through `JsonlStoreFile` under the leaf lock `LockKey.evidenceFailures`, allocating monotonic
+  store-assigned `FL-<n>` ids across batches (`EpicLedgerIds`).
+
+* Untrusted tail excerpts written through `EvidenceDirectory.writeExcerpt` go under `evidence/excerpts/` with safe
+  single-segment names only, after ANSI stripping, `SecretRedactor` secret masking, UTF-8 byte bounding, and a caller
+  ingestion refusal check (`Predicate<String>`); refused excerpts never reach disk.

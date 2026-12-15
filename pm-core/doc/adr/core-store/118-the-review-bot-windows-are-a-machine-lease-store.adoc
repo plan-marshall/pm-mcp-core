@@ -1,4 +1,4 @@
-= ADR 117: The Review-Bot Rate Windows Are a Machine Lease Store Beside Their Pure Decisions
+= ADR 118: The Review-Bot Rate Windows Are a Machine Lease Store Beside Their Pure Decisions
 :nofooter:
 
 == Status

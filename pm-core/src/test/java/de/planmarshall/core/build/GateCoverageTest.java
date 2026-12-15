@@ -114,7 +114,8 @@ class GateCoverageTest {
                     .uncovered(new Uncovered(List.of(), List.of(), List.of()))
                     .parityPopulation(GateFacts.recordedParityPopulation())
                     .skippedTests(List.of())
-                    .sideState(GateFacts.SideState.none());
+                    .sideState(GateFacts.SideState.none())
+                    .uncoveredChanges(UncoveredChanges.emptyDerived());
 
             var thrown = assertThrows(IllegalArgumentException.class, builder::build,
                     "a COMPLETE verdict refuses a degraded dimension");

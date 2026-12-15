@@ -120,10 +120,105 @@ public class PyprojectOutputParser {
 
     private static final Pattern SKIPPED_COUNT = Pattern.compile("\\b(\\d+) skipped\\b");
 
-    /** A pytest short-summary skipped line, {@code SKIPPED [1] <path>[:<line>]: <reason>}. */
+    /** Pytest short-summary skipped line, {@code SKIPPED [1] <path>[:<line>]: <reason>}. */
     @SuppressWarnings("java:S8786") // ported short-summary shape; the fixtures pin its behaviour
     private static final Pattern SKIPPED_TEST =
             Pattern.compile("^SKIPPED(?:\\s+\\[\\d+\\])?\\s+(\\S+?)(?::(\\d+))?:\\s*(.*)$");
+
+    private static final String PASSED_TOKEN = "PASSED";
+
+    private static final String PYTEST_NODE_SEPARATOR = ".py::";
+
+    /**
+     * Parses Pytest verbose passing node lines without backtracking regex scans:
+     * {@code PASSED <path>.py::<node>} or {@code <path>.py::<node> PASSED [ <n>%]}.
+     * Prefers the trailing-verdict form so directories whose names begin with {@code PASSED } parse unambiguously.
+     */
+    private static Optional<String> passedNodePath(String stripped) {
+        Optional<String> trailing = trailingPassedNodePath(stripped);
+        if (trailing.isPresent()) {
+            return trailing;
+        }
+        return leadingPassedNodePath(stripped);
+    }
+
+    private static Optional<String> trailingPassedNodePath(String stripped) {
+        int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR);
+        if (nodeSep <= 0) {
+            return Optional.empty();
+        }
+        int afterSep = nodeSep + PYTEST_NODE_SEPARATOR.length();
+        if (afterSep >= stripped.length() || Character.isWhitespace(stripped.charAt(afterSep))) {
+            return Optional.empty();
+        }
+        return hasPassedPercentageTail(stripped, afterSep + 1)
+                ? Optional.of(stripped.substring(0, nodeSep + 3))
+                : Optional.empty();
+    }
+
+    private static Optional<String> leadingPassedNodePath(String stripped) {
+        if (stripped.startsWith(PASSED_TOKEN)) {
+            int pos = skipHorizontalWhitespace(stripped, PASSED_TOKEN.length());
+            if (pos > PASSED_TOKEN.length()) {
+                int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR, pos);
+                return nodeSep > pos ? Optional.of(stripped.substring(pos, nodeSep + 3)) : Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean hasPassedPercentageTail(String line, int searchFrom) {
+        int end = line.length();
+        if (line.endsWith("]") && end > searchFrom) {
+            int openBracket = line.lastIndexOf('[', end - 2);
+            if (openBracket <= searchFrom) {
+                return false;
+            }
+            String pct = line.substring(openBracket + 1, end - 1).strip();
+            if (!pct.endsWith("%") || pct.length() < 2 || !allAsciiDigits(pct, 0, pct.length() - 1)) {
+                return false;
+            }
+            end = trimTrailingHorizontalWhitespace(line, openBracket);
+            if (end == openBracket) {
+                return false;
+            }
+        }
+        int passedStart = end - PASSED_TOKEN.length();
+        return passedStart > searchFrom
+                && line.startsWith(PASSED_TOKEN, passedStart)
+                && Character.isWhitespace(line.charAt(passedStart - 1));
+    }
+
+    private static int skipHorizontalWhitespace(String text, int from) {
+        int index = from;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
+    private static int trimTrailingHorizontalWhitespace(String text, int exclusiveEnd) {
+        int index = exclusiveEnd;
+        while (index > 0 && Character.isWhitespace(text.charAt(index - 1))) {
+            index--;
+        }
+        return index;
+    }
+
+    private static boolean allAsciiDigits(String text, int from, int exclusiveEnd) {
+        for (int index = from; index < exclusiveEnd; index++) {
+            char ch = text.charAt(index);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return from < exclusiveEnd;
+    }
+
+    /** Pytest per-file progress line, {@code <path>.py .... [100%]}. */
+    @SuppressWarnings("java:S8786") // anchored line pattern bounded at MAX_LINE_LENGTH
+    private static final Pattern PYTEST_PROGRESS_LINE =
+            Pattern.compile("^(.+?\\.py)\\s+[.sFxXE]+(?:\\s+\\[\\s*\\d+%])?\\s*$");
 
     /**
      * The metacharacters that make a pattern of the original's Python table a regular expression rather than a literal.
@@ -221,11 +316,13 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Reads the module label of every path the pytest short summary names: its failures, its errors and its skips, with
-     * the same derivation the skipped tests use (ADR {@code core-build/018}).
+     * Reads the module label of every path pytest prints: verbose {@code PASSED} lines, per-file progress lines,
+     * {@code FAILED} lines, {@code ERROR} lines, and {@code SKIPPED} lines, each mapped by its first segment via
+     * {@link SkippedTest#moduleOf(String)} (ADR {@code core-build/018}). A quiet summary-only run carries no path and
+     * yields {@link ExaminedPopulation.Unknown}.
      *
      * @param lines the bounded log lines
-     * @return the module labels the summary named, in log order
+     * @return the module labels pytest named, in log order
      */
     private static List<String> pytestModules(List<String> lines) {
         var modules = new ArrayList<String>();
@@ -250,8 +347,17 @@ public class PyprojectOutputParser {
         if (error != null) {
             return Optional.of(SkippedTest.moduleOf(error.file()));
         }
-        Matcher skipped = SKIPPED_TEST.matcher(line.strip());
-        return skipped.matches() ? Optional.of(SkippedTest.moduleOf(skipped.group(1))) : Optional.empty();
+        String stripped = line.strip();
+        Matcher skipped = SKIPPED_TEST.matcher(stripped);
+        if (skipped.matches()) {
+            return Optional.of(SkippedTest.moduleOf(skipped.group(1)));
+        }
+        Optional<String> passed = passedNodePath(stripped);
+        if (passed.isPresent()) {
+            return Optional.of(SkippedTest.moduleOf(passed.get()));
+        }
+        Matcher progress = PYTEST_PROGRESS_LINE.matcher(stripped);
+        return progress.matches() ? Optional.of(SkippedTest.moduleOf(progress.group(1))) : Optional.empty();
     }
 
     /**
