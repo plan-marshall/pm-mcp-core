@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -453,6 +454,11 @@ class DecompositionCommitTest {
                 () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, "released").isPresent(),
                         "a released epic refuses decompose again"),
                 () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, null).isEmpty(),
-                        "an active epic offers decompose again"));
+                        "an active epic offers decompose again"),
+                () -> assertFalse(DecompositionCommit.firstDecompositionCommitted(
+                                header(Lifecycle.DECOMPOSING, null)),
+                        "no first decomposition is committed while decomposing"),
+                () -> assertTrue(DecompositionCommit.firstDecompositionCommitted(active),
+                        "the active epic with an intent has its first decomposition committed"));
     }
 }

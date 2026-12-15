@@ -247,8 +247,10 @@ checks are also the two checks a re-cut is applied on (`recutFindings`).
 the intent (or the committed intent when the draft carries none), the workstreams and the lifecycle moving
 `decomposing` to `active` with the first agreed row; the new and amended rows through `EpicQueueStore` (idempotent: a
 row equal to the draft's is read as written); the dropped staged rows as `retired`; the sections through `EpicSpec`;
-and the draft's deletion last. It refuses a draft that is not ready and any change to a non-staged row before the first
-write. `decomposeAgainRefusal` answers `act_not_available` through `EpicActGuard` on an ended epic.
+and the draft's deletion last, all under one epic lock transaction. It refuses a draft that fails any
+`DecompositionChecks` check or is not ready, and any change to a non-staged row, before the first write.
+`decomposeAgainRefusal` answers `act_not_available` through `EpicActGuard` on an ended epic, and
+`firstDecompositionCommitted` answers whether the first agreement has been written.
 
 `RecutEvaluation` is the return evaluation of `epic.recut`: a proposal that only re-orders staged rows or amends a
 staged row's declared surface or prerequisites passes `DecompositionChecks.recutFindings` and is applied (outcome
