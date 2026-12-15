@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -144,6 +145,25 @@ class WorkerDrainParticipantTest {
 
         assertFalse(supervisor.admitting(), "the supervisor stops admitting starts");
         assertTrue(outcomes.isEmpty(), "no worker starts while draining");
+    }
+
+    @Test
+    @DisplayName("readmit admits starts again after stopAdmitting")
+    void readmitAdmitsAgain() {
+        var participant = new WorkerDrainParticipant(supervisor, ending);
+        participant.stopAdmitting();
+        var stopped = supervisor.admitting();
+        participant.readmit();
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+
+        var outcomes = supervisor.start(List.of(fixture.freshRequest(role)));
+
+        assertAll(
+                () -> assertFalse(stopped, "the supervisor must stop admitting"),
+                () -> assertTrue(supervisor.admitting(), "readmit must admit starts again"),
+                () -> assertEquals(1, outcomes.size(), "a start must succeed after readmit"),
+                () -> assertInstanceOf(StartOutcome.Started.class, outcomes.getFirst(),
+                        "the start must yield a worker"));
     }
 
     @Test

@@ -214,13 +214,14 @@ public final class JobSettlement {
      * propagates so the runner's last-resort path can retry the record write; a store fault the fate step names is a
      * {@code Failed} step and the record stays for the recovery.
      * <p>
-     * The catch is this class's last-resort handler for the settlement of a job, required by the specification's
-     * fixed write order at job end (Job Runtime § Outcome Derivation, Write order at job end), under which the fate
-     * may already be durable, and a later step's fault must not hide the record from the settlement wait. It is a
-     * {@code RuntimeException} rather than {@code Throwable}: an {@code Error} is not contained, so no
+     * The catch is this class's last-resort handler for the settlement of a job, recorded in ADR 035 class (c). It is
+     * not one the specification names: the fixed write order at job end (Job Runtime § Outcome Derivation, Write order
+     * at job end) names no catch, last-resort handler or sink fault and is cited as context only — under that order
+     * the fate may already be durable, and a later step's fault must not hide the record from the settlement wait. It
+     * is a {@code RuntimeException} rather than {@code Throwable}: an {@code Error} is not contained, so no
      * {@code java:S1181} suppression is needed.
      */
-    @SuppressWarnings("java:S112") // last-resort handler: the settled fate must survive a later step's fault (Job Runtime § Outcome Derivation, Write order at job end)
+    @SuppressWarnings("java:S112") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation, Write order at job end is context only
     private static Outcome run(SettlementStep step, Settled settled) {
         try {
             return Objects.requireNonNull(step.run(settled), "outcome");
