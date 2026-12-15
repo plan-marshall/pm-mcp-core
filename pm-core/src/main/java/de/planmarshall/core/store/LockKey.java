@@ -59,6 +59,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
     private static final String ENROLMENTS = "enrolments";
     private static final String MACHINE = "machine";
     private static final String ONBOARDINGS = "onboardings";
+    private static final String PLAN_ID_PARAM = "planId";
 
     /** The id of the machine queue lock; it orders the key among the queue locks of the projects. */
     private static final String MACHINE_QUEUE_ID = "machine/queue";
@@ -94,7 +95,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      */
     public static LockKey plan(Path base, String projectId, String planId) {
         return new LockKey(LockLevel.PLAN,
-                projectLocks(base, projectId).resolve("plan-" + scopeIdentifier(planId, "planId") + LOCK_SUFFIX),
+                projectLocks(base, projectId).resolve("plan-" + scopeIdentifier(planId, PLAN_ID_PARAM) + LOCK_SUFFIX),
                 planId);
     }
 
@@ -363,7 +364,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * @throws IllegalArgumentException if the project or plan id is not an identifier, or the plan id is the entry form
      */
     public static LockKey mailbox(Path base, String projectId, String planId) {
-        var mailbox = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, "planId"))
+        var mailbox = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, PLAN_ID_PARAM))
                 .resolve("mcp").resolve("mailbox.jsonl");
         return new LockKey(LockLevel.LEAF, mailbox, planId);
     }
@@ -377,7 +378,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      * @throws IllegalArgumentException if the project or plan id is not an identifier, or the plan id is the entry form
      */
     public static LockKey evidenceFailures(Path base, String projectId, String planId) {
-        var failures = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, "planId"))
+        var failures = projectStore(base, projectId).resolve("plans").resolve(scopeIdentifier(planId, PLAN_ID_PARAM))
                 .resolve("evidence").resolve("failures.jsonl");
         return new LockKey(LockLevel.LEAF, failures, "evidence-failures/" + planId);
     }

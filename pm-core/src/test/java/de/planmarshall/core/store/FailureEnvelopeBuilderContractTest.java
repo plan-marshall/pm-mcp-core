@@ -49,11 +49,21 @@ class FailureEnvelopeBuilderContractTest {
                 .recordedAt(canonical.recordedAt())
                 .build();
 
+        String gatherJobId = canonical.gatherJobId();
+        String gatherStateId = canonical.gatherStateId();
+        FailureClass failureClass = canonical.failureClass();
+        String kind = canonical.kind();
+        String source = canonical.source();
+        String file = canonical.file();
+        Integer line = canonical.line();
+        String message = canonical.message();
+        String excerptUri = canonical.excerptUri();
+        boolean baseline = canonical.baseline();
+        String gate = canonical.gate();
+        boolean waivable = canonical.waivable();
         var fromConstructor = assertThrows(NullPointerException.class,
-                () -> new FailureEnvelope(null, canonical.gatherJobId(), canonical.gatherStateId(),
-                        canonical.failureClass(), canonical.kind(), canonical.source(), canonical.file(),
-                        canonical.line(), canonical.message(), canonical.fingerprint(), canonical.excerptUri(),
-                        canonical.baseline(), canonical.gate(), canonical.waivable(), canonical.recordedAt()),
+                () -> new FailureEnvelope(null, gatherJobId, gatherStateId, failureClass, kind, source, file, line,
+                        message, fingerprint, excerptUri, baseline, gate, waivable, recordedAt),
                 "constructor refuses an absent failure id");
         var incomplete = FailureEnvelope.builder()
                 .gatherJobId(canonical.gatherJobId())

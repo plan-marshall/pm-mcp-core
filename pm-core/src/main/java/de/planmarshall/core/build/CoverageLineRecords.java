@@ -55,6 +55,18 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
             return new FileLines(Collections.emptyNavigableSet(), Collections.emptyNavigableSet());
         }
 
+        private static TreeSet<Integer> validatedLines(NavigableSet<Integer> lines) {
+            var copy = new TreeSet<Integer>();
+            for (Integer line : lines) {
+                Objects.requireNonNull(line, "line");
+                if (line < 1) {
+                    throw new IllegalArgumentException("Line number must be >= 1: " + line);
+                }
+                copy.add(line);
+            }
+            return copy;
+        }
+
         /** @return {@code true} if the report carried at least one line record for this file */
         public boolean hasLineData() {
             return !coveredLines.isEmpty() || !uncoveredLines.isEmpty();
@@ -139,17 +151,5 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
             throw new IllegalArgumentException("Coverage line-record path must not be blank");
         }
         return result;
-    }
-
-    private static TreeSet<Integer> validatedLines(NavigableSet<Integer> lines) {
-        var copy = new TreeSet<Integer>();
-        for (Integer line : lines) {
-            Objects.requireNonNull(line, "line");
-            if (line < 1) {
-                throw new IllegalArgumentException("Line number must be >= 1: " + line);
-            }
-            copy.add(line);
-        }
-        return copy;
     }
 }

@@ -87,9 +87,9 @@ Instant recordedAt) {
     public static final Set<String> BUILD_KINDS = Set.of(KIND_COMPILE, KIND_TEST, KIND_QUALITY_GATE, KIND_ARCH_GATE,
             KIND_UNPARSED);
 
-    private static final Pattern FAILURE_ID = Pattern.compile("^FL-[0-9]+$");
-    private static final Pattern GATHER_JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
-    private static final Pattern FINGERPRINT = Pattern.compile("^[0-9a-f]{64}$");
+    private static final Pattern FAILURE_ID_PATTERN = Pattern.compile("^FL-\\d+$");
+    private static final Pattern GATHER_JOB_ID_PATTERN = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
+    private static final Pattern FINGERPRINT_PATTERN = Pattern.compile("^[0-9a-f]{64}$");
 
     /**
      * Closed failure classes declared by {@code failure-envelope.schema.json}.
@@ -146,33 +146,42 @@ Instant recordedAt) {
         Objects.requireNonNull(fingerprint, "fingerprint");
         Objects.requireNonNull(recordedAt, "recordedAt");
 
-        if (!FAILURE_ID.matcher(failureId).matches()) {
+        validateIdentifiers(failureId, gatherJobId, gatherStateId, failureClass, kind, source, fingerprint);
+        validateLocation(file, line);
+        validateMessage(message);
+        validateOptionalMarkers(excerptUri, gate);
+    }
+
+    private static void validateIdentifiers(String failureId, @Nullable String gatherJobId, String gatherStateId,
+            FailureClass failureClass, String kind, String source, String fingerprint) {
+        if (!FAILURE_ID_PATTERN.matcher(failureId).matches()) {
             throw new IllegalArgumentException("Invalid failureId (expected FL-<digits>): " + failureId);
         }
-        if (gatherJobId != null && !GATHER_JOB_ID.matcher(gatherJobId).matches()) {
+        if (gatherJobId != null && !GATHER_JOB_ID_PATTERN.matcher(gatherJobId).matches()) {
             throw new IllegalArgumentException("Invalid gatherJobId: " + gatherJobId);
         }
-        if (gatherStateId.isBlank()) {
-            throw new IllegalArgumentException("gatherStateId must not be blank");
-        }
-        if (kind.isBlank()) {
-            throw new IllegalArgumentException("kind must not be blank");
-        }
+        requireNonBlank(gatherStateId, "gatherStateId must not be blank");
+        requireNonBlank(kind, "kind must not be blank");
         if (failureClass == FailureClass.BUILD && !BUILD_KINDS.contains(kind)) {
             throw new IllegalArgumentException("Invalid build failure kind: " + kind);
         }
-        if (source.isBlank()) {
-            throw new IllegalArgumentException("source must not be blank");
+        requireNonBlank(source, "source must not be blank");
+        if (!FINGERPRINT_PATTERN.matcher(fingerprint).matches()) {
+            throw new IllegalArgumentException("Invalid fingerprint (expected 64 lowercase hex chars): " + fingerprint);
         }
+    }
+
+    private static void validateLocation(@Nullable String file, @Nullable Integer line) {
         if (file != null && file.isBlank()) {
             throw new IllegalArgumentException("file must not be blank when present");
         }
         if (line != null && line < 1) {
             throw new IllegalArgumentException("line must be >= 1 when present: " + line);
         }
-        if (message.isBlank()) {
-            throw new IllegalArgumentException("message must not be blank");
-        }
+    }
+
+    private static void validateMessage(String message) {
+        requireNonBlank(message, "message must not be blank");
         if (message.indexOf('\n') >= 0 || message.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("message must be a single line");
         }
@@ -180,14 +189,20 @@ Instant recordedAt) {
             throw new IllegalArgumentException(
                     "message exceeds " + MAX_MESSAGE_CODE_POINTS + " code points");
         }
-        if (!FINGERPRINT.matcher(fingerprint).matches()) {
-            throw new IllegalArgumentException("Invalid fingerprint (expected 64 lowercase hex chars): " + fingerprint);
-        }
+    }
+
+    private static void validateOptionalMarkers(@Nullable String excerptUri, @Nullable String gate) {
         if (excerptUri != null && excerptUri.isBlank()) {
             throw new IllegalArgumentException("excerptUri must not be blank when present");
         }
         if (gate != null && gate.isBlank()) {
             throw new IllegalArgumentException("gate must not be blank when present");
+        }
+    }
+
+    private static void requireNonBlank(String value, String errorMessage) {
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(errorMessage);
         }
     }
 }

@@ -268,7 +268,7 @@ public class PyprojectOutputParser {
         }
         Matcher passed = PASSED_NODE_LINE.matcher(stripped);
         if (passed.matches()) {
-            String path = passed.group(1) != null ? passed.group(1) : passed.group(2);
+            String path = passed.group(passed.group(1) != null ? 1 : 2);
             return Optional.of(SkippedTest.moduleOf(path));
         }
         Matcher progress = PYTEST_PROGRESS_LINE.matcher(stripped);

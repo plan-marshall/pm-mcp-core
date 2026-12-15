@@ -134,36 +134,52 @@ public class JacocoReportParser {
             if (path.isEmpty() && !REPORT.equals(local)) {
                 throw new IllegalArgumentException("the root element is " + local + ", not a report");
             }
-            if (PACKAGE.equals(local)) {
-                currentPackage = CoverageXmlReader.attribute(reader, NAME).strip();
-            } else if (CLASS.equals(local)) {
-                if (current != ClassState.NONE) {
-                    throw new IllegalArgumentException("a class is nested in another class");
+            switch (local) {
+                case PACKAGE -> currentPackage = CoverageXmlReader.attribute(reader, NAME).strip();
+                case CLASS -> startClass(reader);
+                case SOURCEFILE -> startSourceFile(reader);
+                case LINE_ELEMENT -> recordSourceLine(reader, parent);
+                case METHOD -> {
+                    if (current != ClassState.NONE) {
+                        current.startMethod(CoverageXmlReader.attribute(reader, NAME));
+                    }
                 }
-                current = new ClassState(requiredName(reader));
-                String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
-                if (!sourceFilename.isBlank()) {
-                    lineRecords.recordReportedFile(sourcePath(sourceFilename));
+                case COUNTER -> counter(reader, parent);
+                default -> { /* other JaCoCo elements carry no state for this walk */
                 }
-            } else if (SOURCEFILE.equals(local)) {
-                String sourcefileName = CoverageXmlReader.attribute(reader, NAME).strip();
-                if (!sourcefileName.isBlank()) {
-                    currentSourceFile = sourcePath(sourcefileName);
-                    lineRecords.recordReportedFile(currentSourceFile);
-                }
-            } else if (LINE_ELEMENT.equals(local) && currentSourceFile != null && SOURCEFILE.equals(parent)) {
-                int nr = count(reader, "nr");
-                if (nr >= 1) {
-                    int coveredInstr = count(reader, "ci");
-                    int coveredBranch = count(reader, "cb");
-                    lineRecords.recordLine(currentSourceFile, nr, coveredInstr > 0 || coveredBranch > 0);
-                }
-            } else if (METHOD.equals(local) && current != ClassState.NONE) {
-                current.startMethod(CoverageXmlReader.attribute(reader, NAME));
-            } else if (COUNTER.equals(local)) {
-                counter(reader, parent);
             }
             path.push(local);
+        }
+
+        private void startClass(XMLStreamReader reader) {
+            if (current != ClassState.NONE) {
+                throw new IllegalArgumentException("a class is nested in another class");
+            }
+            current = new ClassState(requiredName(reader));
+            String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
+            if (!sourceFilename.isBlank()) {
+                lineRecords.recordReportedFile(sourcePath(sourceFilename));
+            }
+        }
+
+        private void startSourceFile(XMLStreamReader reader) {
+            String sourcefileName = CoverageXmlReader.attribute(reader, NAME).strip();
+            if (!sourcefileName.isBlank()) {
+                currentSourceFile = sourcePath(sourcefileName);
+                lineRecords.recordReportedFile(currentSourceFile);
+            }
+        }
+
+        private void recordSourceLine(XMLStreamReader reader, @Nullable String parent) {
+            if (currentSourceFile == null || !SOURCEFILE.equals(parent)) {
+                return;
+            }
+            int nr = count(reader, "nr");
+            if (nr >= 1) {
+                int coveredInstr = count(reader, "ci");
+                int coveredBranch = count(reader, "cb");
+                lineRecords.recordLine(currentSourceFile, nr, coveredInstr > 0 || coveredBranch > 0);
+            }
         }
 
         @Override

@@ -235,15 +235,13 @@ List<FileRanges> files) {
             FileLines reported = resolveFileLines(lineRecords.files(), path);
             if (reported == null) {
                 fileNotReported.add(path);
-                continue;
-            }
-            if (!reported.hasLineData()) {
+            } else if (!reported.hasLineData()) {
                 noLineData.add(path);
-                continue;
-            }
-            List<LineRange> ranges = toRanges(entry.getValue(), reported.uncoveredLines());
-            if (!ranges.isEmpty()) {
-                derivedFiles.add(new FileRanges(path, ranges));
+            } else {
+                List<LineRange> ranges = toRanges(entry.getValue(), reported.uncoveredLines());
+                if (!ranges.isEmpty()) {
+                    derivedFiles.add(new FileRanges(path, ranges));
+                }
             }
         }
         if (!fileNotReported.isEmpty()) {

@@ -97,7 +97,7 @@ public class MavenOutputParser {
 
     /** A Maven plugin execution banner: {@code [INFO] --- <artifact>:<version>:<goal> ...}. */
     private static final Pattern PLUGIN_HEADER =
-            Pattern.compile("^\\[INFO]\\s+---\\s+(\\S+):[^:]+:(\\S+)\\b.*$");
+            Pattern.compile("^\\[INFO]\\s+---\\s+([^:\\s]+):[^:\\s]+:([^:\\s]+)(?:\\s.*)?$");
 
     /** Compiler output proving source files were actually compiled. */
     private static final Pattern COMPILING_SOURCES =
@@ -316,33 +316,40 @@ public class MavenOutputParser {
     }
 
     private static boolean hasCompileOrTestEvidence(List<String> lines) {
-        boolean compiled = false;
-        boolean tested = false;
-        boolean inCompilerBlock = false;
-        boolean compilerNoOp = false;
-        boolean inTestBlock = false;
-        boolean testSkipped = false;
+        var tracker = new CompileOrTestTracker();
         for (String line : lines) {
-            String stripped = line.strip();
+            tracker.accept(line.strip());
+        }
+        return tracker.hasEvidence();
+    }
+
+    private static final class CompileOrTestTracker {
+        private boolean compiled;
+        private boolean tested;
+        private boolean inCompilerBlock;
+        private boolean compilerNoOp;
+        private boolean inTestBlock;
+        private boolean testSkipped;
+
+        private void accept(String stripped) {
             Matcher plugin = PLUGIN_HEADER.matcher(stripped);
             if (plugin.matches()) {
-                if (inCompilerBlock && !compilerNoOp) {
-                    compiled = true;
-                }
-                if (inTestBlock && !testSkipped) {
-                    tested = true;
-                }
-                String artifact = plugin.group(1);
-                String goal = plugin.group(2);
-                inCompilerBlock = isCompilerGoal(artifact, goal);
-                compilerNoOp = false;
-                inTestBlock = isTestPluginGoal(artifact);
-                testSkipped = false;
-                continue;
+                closeOpenBlocks();
+                startPluginBlock(plugin.group(1), plugin.group(2));
+                return;
             }
-            if (COMPILING_SOURCES.matcher(stripped).matches()
-                    || stripped.contains(COMPILATION_ERROR_BANNER)
-                    || stripped.contains(COMPILATION_FAILURE)) {
+            observeLineMarkers(stripped);
+        }
+
+        private void startPluginBlock(String artifact, String goal) {
+            inCompilerBlock = isCompilerGoal(artifact, goal);
+            compilerNoOp = false;
+            inTestBlock = isTestPluginGoal(artifact);
+            testSkipped = false;
+        }
+
+        private void observeLineMarkers(String stripped) {
+            if (isCompileOutputLine(stripped)) {
                 compiled = true;
             }
             if (stripped.contains(NOTHING_TO_COMPILE)) {
@@ -355,13 +362,26 @@ public class MavenOutputParser {
                 testSkipped = true;
             }
         }
-        if (inCompilerBlock && !compilerNoOp) {
-            compiled = true;
+
+        private void closeOpenBlocks() {
+            if (inCompilerBlock && !compilerNoOp) {
+                compiled = true;
+            }
+            if (inTestBlock && !testSkipped) {
+                tested = true;
+            }
         }
-        if (inTestBlock && !testSkipped) {
-            tested = true;
+
+        private boolean hasEvidence() {
+            closeOpenBlocks();
+            return compiled || tested;
         }
-        return compiled || tested;
+    }
+
+    private static boolean isCompileOutputLine(String stripped) {
+        return COMPILING_SOURCES.matcher(stripped).matches()
+                || stripped.contains(COMPILATION_ERROR_BANNER)
+                || stripped.contains(COMPILATION_FAILURE);
     }
 
     private static boolean isCompilerGoal(String artifact, String goal) {
@@ -370,8 +390,8 @@ public class MavenOutputParser {
     }
 
     private static boolean isTestPluginGoal(String artifact) {
-        return "surefire".equals(artifact) || "maven-surefire-plugin".equals(artifact)
-                || "failsafe".equals(artifact) || "maven-failsafe-plugin".equals(artifact);
+        return RUNNER_SUREFIRE.equals(artifact) || "maven-surefire-plugin".equals(artifact)
+                || RUNNER_FAILSAFE.equals(artifact) || "maven-failsafe-plugin".equals(artifact);
     }
 
     /**

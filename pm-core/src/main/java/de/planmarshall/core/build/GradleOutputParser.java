@@ -84,7 +84,8 @@ public class GradleOutputParser {
      * the skipped-test context and the examined population, capturing the outcome suffix so {@code SKIPPED} and
      * {@code NO-SOURCE} tasks name no examined module (ADR {@code core-build/019}).
      */
-    private static final Pattern TASK_WITH_OUTCOME = Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+(\\S+))?.*$");
+    private static final Pattern TASK_WITH_OUTCOME =
+            Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+(\\S+)(?:\\s+.*)?)?$");
 
     /**
      * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,

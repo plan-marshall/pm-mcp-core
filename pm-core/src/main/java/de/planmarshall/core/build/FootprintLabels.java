@@ -249,8 +249,8 @@ public class FootprintLabels {
     public static PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<ModuleInput> modules) {
         Objects.requireNonNull(examined, "examined");
         Objects.requireNonNull(modules, "modules");
-        if (resolve(modules) instanceof Resolution.Resolved resolved) {
-            return PopulationCheck.evaluate(examined, resolved.labels());
+        if (resolve(modules) instanceof Resolution.Resolved(var labels)) {
+            return PopulationCheck.evaluate(examined, labels);
         }
         return PopulationCheck.evaluate(ExaminedPopulation.unknown(), List.of());
     }

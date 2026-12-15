@@ -139,9 +139,9 @@ class FreshnessGateTest {
             var buildHead = sha1();
             var buildRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), buildHead, List.of("README.md"));
             var input = baseInput(List.of(buildRow), sha256())
-                    .diffPathsSinceHead(head -> buildHead.equals(head)
-                            ? List.of("doc/architecture/overview.adoc")
-                            : List.of("pm-core/src/main/java/A.java"))
+                    .diffPathsSinceHead(head -> List.of(buildHead.equals(head)
+                            ? "doc/architecture/overview.adoc"
+                            : "pm-core/src/main/java/A.java"))
                     .dirtyPathsNow(List.of("doc/notes.md"))
                     .build();
 
@@ -361,8 +361,11 @@ class FreshnessGateTest {
                     .examinedPopulation(ExaminedPopulation.unknown())
                     .build();
 
+            List<String> emptyDirty = List.of();
+            Map<String, String> emptyTestFiles = Map.of();
+            var map = buildMap();
             assertThrows(IllegalArgumentException.class,
-                    () -> BuildRowMembers.derive("not-a-sha", List.of(), Map.of(), buildMap(), parsedBuild),
+                    () -> BuildRowMembers.derive("not-a-sha", emptyDirty, emptyTestFiles, map, parsedBuild),
                     "head must be a 40-hex SHA-1");
         }
 

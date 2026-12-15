@@ -17,6 +17,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.FreshnessVerdict.Basis;
 import de.planmarshall.core.build.FreshnessVerdict.Reason;
@@ -140,7 +141,7 @@ public class FreshnessGate {
     private static FreshnessVerdict evaluateRequired(Input input) {
         boolean anyBuildSucceeded = anySucceededBuild(input.ledgerRows());
         var modifyingPaths = new TreeSet<String>();
-        Reason nonDeltaReason = null;
+        @Nullable Reason nonDeltaReason = null;
         Basis aggregatedBasis = Basis.WORKTREE_SHA_MATCH;
 
         for (String notation : new TreeSet<>(input.requiredNotations())) {
@@ -149,10 +150,11 @@ public class FreshnessGate {
                 return verdict;
             }
             if (verdict.status() == Status.STALE) {
-                if (verdict.reason() == Reason.TREE_MODIFIED_SINCE_BUILD) {
+                Reason reason = Objects.requireNonNull(verdict.reason(), "stale verdict reason");
+                if (reason == Reason.TREE_MODIFIED_SINCE_BUILD) {
                     modifyingPaths.addAll(verdict.modifyingPaths());
                 } else {
-                    nonDeltaReason = higherPriority(nonDeltaReason, verdict.reason());
+                    nonDeltaReason = higherPriority(nonDeltaReason, reason);
                 }
             } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD) {
                 aggregatedBasis = Basis.BUILD_NEUTRAL_SINCE_BUILD;
@@ -214,8 +216,8 @@ public class FreshnessGate {
         return false;
     }
 
-    private static ChangeLedgerRecord latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
-        ChangeLedgerRecord latest = null;
+    private static @Nullable ChangeLedgerRecord latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
+        @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
             if (isGateCandidate(row) && notation.equals(row.gateKind())) {
                 latest = row;
@@ -251,7 +253,7 @@ public class FreshnessGate {
                 .toList();
     }
 
-    private static Reason higherPriority(Reason current, Reason candidate) {
+    private static Reason higherPriority(@Nullable Reason current, Reason candidate) {
         if (current == null) {
             return candidate;
         }

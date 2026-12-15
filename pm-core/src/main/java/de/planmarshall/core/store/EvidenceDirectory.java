@@ -243,7 +243,7 @@ public final class EvidenceDirectory {
         int index = 0;
         while (index < text.length()) {
             int cp = text.codePointAt(index);
-            int cpBytes = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : (cp <= 0xFFFF ? 3 : 4));
+            int cpBytes = utf8ByteLength(cp);
             if (bytes + cpBytes > maxBytes) {
                 return text.substring(0, index);
             }
@@ -251,6 +251,16 @@ public final class EvidenceDirectory {
             index += Character.charCount(cp);
         }
         return text;
+    }
+
+    private static int utf8ByteLength(int codePoint) {
+        if (codePoint <= 0x7F) {
+            return 1;
+        }
+        if (codePoint <= 0x7FF) {
+            return 2;
+        }
+        return codePoint <= 0xFFFF ? 3 : 4;
     }
 
     private static void ensureDirectory(Path dir) {

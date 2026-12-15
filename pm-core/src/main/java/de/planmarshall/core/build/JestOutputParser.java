@@ -136,44 +136,63 @@ public class JestOutputParser {
     static List<String> examinedModules(List<String> lines) {
         boolean hasExecutedTestsSummary = hasExecutedTestsSummary(lines);
         var modules = new ArrayList<String>();
-        @Nullable String pendingFailModule = null;
-        boolean failSawExecutedTest = false;
-        boolean failRejected = false;
+        var pending = new PendingFailState(hasExecutedTestsSummary);
         for (String line : lines) {
             String stripped = line.strip();
             Matcher header = SUITE_HEADER.matcher(line);
             if (header.matches()) {
-                if (pendingFailModule != null && !failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
-                    modules.add(pendingFailModule);
-                }
-                pendingFailModule = null;
-                failSawExecutedTest = false;
-                failRejected = false;
+                pending.flushInto(modules);
                 String module = SkippedTest.moduleOf(header.group(1));
                 if (stripped.startsWith(PASS_PREFIX)) {
                     modules.add(module);
                 } else {
-                    pendingFailModule = module;
+                    pending.start(module);
                 }
                 continue;
             }
-            if (pendingFailModule != null) {
-                if (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER)) {
-                    failRejected = true;
-                } else if (stripped.startsWith(TEST_MARKER)) {
-                    failSawExecutedTest = true;
-                } else if (stripped.startsWith(TESTS_PREFIX) || stripped.startsWith(SUITES_PREFIX)) {
-                    if (!failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
-                        modules.add(pendingFailModule);
-                    }
-                    pendingFailModule = null;
-                }
+            pending.observeBodyLine(stripped, modules);
+        }
+        pending.flushInto(modules);
+        return List.copyOf(modules);
+    }
+
+    private static final class PendingFailState {
+        private final boolean hasExecutedTestsSummary;
+        private @Nullable String module;
+        private boolean sawExecutedTest;
+        private boolean rejected;
+
+        private PendingFailState(boolean hasExecutedTestsSummary) {
+            this.hasExecutedTestsSummary = hasExecutedTestsSummary;
+        }
+
+        private void start(String failedModule) {
+            module = failedModule;
+            sawExecutedTest = false;
+            rejected = false;
+        }
+
+        private void observeBodyLine(String stripped, List<String> modules) {
+            if (module == null) {
+                return;
+            }
+            if (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER)) {
+                rejected = true;
+            } else if (stripped.startsWith(TEST_MARKER)) {
+                sawExecutedTest = true;
+            } else if (stripped.startsWith(TESTS_PREFIX) || stripped.startsWith(SUITES_PREFIX)) {
+                flushInto(modules);
             }
         }
-        if (pendingFailModule != null && !failRejected && (failSawExecutedTest || hasExecutedTestsSummary)) {
-            modules.add(pendingFailModule);
+
+        private void flushInto(List<String> modules) {
+            if (module != null && !rejected && (sawExecutedTest || hasExecutedTestsSummary)) {
+                modules.add(module);
+            }
+            module = null;
+            sawExecutedTest = false;
+            rejected = false;
         }
-        return List.copyOf(modules);
     }
 
     private static boolean hasExecutedTestsSummary(List<String> lines) {
