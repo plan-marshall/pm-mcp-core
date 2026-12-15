@@ -52,6 +52,12 @@ public class CoberturaReportParser {
 
     private static final String METHOD = "method";
 
+    private static final String LINE_ELEMENT = "line";
+
+    private static final String NUMBER = "number";
+
+    private static final String HITS = "hits";
+
     private static final String LINE_RATE = "line-rate";
 
     private static final String BRANCH_RATE = "branch-rate";
@@ -107,6 +113,7 @@ public class CoberturaReportParser {
     private static final class Walk implements CoverageXmlReader.Handler {
 
         private final List<CoverageItem> items = new ArrayList<>();
+        private final CoverageLineRecords.Collector lineRecords = CoverageLineRecords.collector();
         private final Deque<String> path = new ArrayDeque<>();
         private ClassState current = ClassState.NONE;
         private boolean rootSeen;
@@ -126,10 +133,20 @@ public class CoberturaReportParser {
                 if (current != ClassState.NONE) {
                     throw new IllegalArgumentException("a class is nested in another class");
                 }
-                current = new ClassState(requiredName(reader), file(reader).orElse(null),
+                @Nullable String file = file(reader).orElse(null);
+                if (file != null) {
+                    lineRecords.recordReportedFile(file);
+                }
+                current = new ClassState(requiredName(reader), file,
                         CoveragePercentages.percentageOfRate(requireRate(reader, LINE_RATE)), branchPercentage(reader));
             } else if (METHOD.equals(local) && current != ClassState.NONE) {
                 current.readMethod(CoverageXmlReader.attribute(reader, NAME), rate(reader, LINE_RATE).orElse(null));
+            } else if (LINE_ELEMENT.equals(local) && current != ClassState.NONE && current.file != null) {
+                Optional<Long> number = count(reader, NUMBER);
+                Optional<Long> hits = count(reader, HITS);
+                if (number.isPresent() && hits.isPresent() && number.get() >= 1 && number.get() <= Integer.MAX_VALUE) {
+                    lineRecords.recordLine(current.file, number.get().intValue(), hits.get() > 0);
+                }
             }
             path.push(local);
         }
@@ -153,7 +170,8 @@ public class CoberturaReportParser {
                     .line(lineRate)
                     .branch(branchRate)
                     .build();
-            return new CoverageParseResult.Parsed(new CoverageReport(FORMAT, metrics, items));
+            return new CoverageParseResult.Parsed(
+                    new CoverageReport(FORMAT, metrics, items, lineRecords.build()));
         }
 
         /**

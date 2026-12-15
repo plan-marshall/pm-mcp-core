@@ -60,6 +60,7 @@ public class GateFactsWriter {
             writeLimits(generator, facts.structuralLimits());
             writeUncovered(generator, facts.uncovered());
             writeParity(generator, facts);
+            writeUncoveredChanges(generator, facts.uncoveredChanges());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("the gate facts cannot be written", e);
@@ -133,6 +134,34 @@ public class GateFactsWriter {
         generator.writeObjectFieldStart("side_state");
         writeStrings(generator, "paths", state.paths());
         generator.writeNumberField("total", state.total());
+        generator.writeEndObject();
+    }
+
+    private static void writeUncoveredChanges(JsonGenerator generator, UncoveredChanges uncoveredChanges)
+            throws IOException {
+        generator.writeObjectFieldStart("uncovered_changes");
+        generator.writeStringField("status", uncoveredChanges.status().wireName());
+        if (uncoveredChanges.reason() == null) {
+            generator.writeNullField(REASON);
+        } else {
+            generator.writeStringField(REASON, uncoveredChanges.reason().wireName());
+        }
+        writeStrings(generator, "unresolved_files", uncoveredChanges.unresolvedFiles());
+        generator.writeArrayFieldStart("files");
+        for (UncoveredChanges.FileRanges fileRanges : uncoveredChanges.files()) {
+            generator.writeStartObject();
+            generator.writeStringField("file", fileRanges.file());
+            generator.writeArrayFieldStart("ranges");
+            for (UncoveredChanges.LineRange range : fileRanges.ranges()) {
+                generator.writeStartObject();
+                generator.writeNumberField("start", range.start());
+                generator.writeNumberField("end", range.end());
+                generator.writeEndObject();
+            }
+            generator.writeEndArray();
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
         generator.writeEndObject();
     }
 }

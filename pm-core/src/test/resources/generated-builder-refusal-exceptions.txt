@@ -4,10 +4,14 @@
 # validates its components and the placeholders are no valid value). Only refusal parity is proved for
 # these records; an entry here is not a substitute for the equality assertion of a record it carried.
 de.planmarshall.core.analysis.AnalysisResult=null
+de.planmarshall.core.build.BuildRowMembers$Derived=validated
+de.planmarshall.core.build.CoverageReport=null
+de.planmarshall.core.build.FreshnessVerdict=validated
 de.planmarshall.core.build.GateFacts=null
 de.planmarshall.core.build.ParsedBuild=validated
 de.planmarshall.core.build.TestCounts$Measured=validated
 de.planmarshall.core.build.TestScopeDivergence$Resolution=validated
+de.planmarshall.core.build.UncoveredChanges=validated
 de.planmarshall.core.config.Consent=validated
 de.planmarshall.core.config.EffectiveEntry=null
 de.planmarshall.core.config.EffectiveConfigurationResolver$Level=null
@@ -84,6 +88,7 @@ de.planmarshall.core.store.EpicQueueRow$FollowUp=validated
 de.planmarshall.core.store.EpicQueueRow$Intake=validated
 de.planmarshall.core.store.EpicQueueRow=validated
 de.planmarshall.core.store.EpicRegisterItem=validated
+de.planmarshall.core.store.FailureEnvelope=validated
 de.planmarshall.core.store.HarnessUsage=null
 de.planmarshall.core.store.IntentRecord$Assumption=validated
 de.planmarshall.core.store.IntentRecord$Constraint=validated

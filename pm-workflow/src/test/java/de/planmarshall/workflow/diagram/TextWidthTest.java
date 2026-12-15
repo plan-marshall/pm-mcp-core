@@ -130,8 +130,10 @@ class TextWidthTest {
         @Test
         @DisplayName("keeps a cut word with its ellipsis inside the maximum box width")
         void keepsTheEllipsisInsideTheMaximum() {
-            // The @ is 1015 thousandths of an em and 0 is 556: under the current cutoff 14 @ are kept, while the old
-            // cutoff keeps two more 0s, so this fixture tells the two cutoffs and the two advances apart.
+            // The @ is 1015 thousandths of an em and 0 is 556: the current cutoff keeps 14 @ and the ellipsis, while
+            // the old bound (MAX_BOX_WIDTH_PX + 1) * EM_UNITS - 1 = 220,999 keeps exactly one 0 more — 14 @, one 0 and
+            // the ellipsis, 15,766 units = 220,724 above 220,000 under the old bound — so this fixture tells the two
+            // cutoffs and the two advances apart.
             var lines = TextWidth.wrap("@".repeat(14) + "000", false);
 
             assertTrue(lines.stream().allMatch(line -> TextWidth.units(line, false) * TextWidth.FONT_SIZE_PX

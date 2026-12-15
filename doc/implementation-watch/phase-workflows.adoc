@@ -539,6 +539,41 @@ naming the plans of the cycle, nothing is applied, and the task continues; match
 (A on B, B on C) is accepted and each plan resumes when its prerequisite lands.
 Source:: design review (liveness guarantee).
 
+[#PM-WATCH-PHASE-134]
+=== PM-WATCH-PHASE-134: A re-planning never rewrites the criteria the operator reviewed
+
+Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Dynamic Re-Planning, Actions & Guards] (Reviewed criteria),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-17[PM-WF-17]
+Hazard:: The guard compares the revised intent with the current revision instead of the one current at the operator's
+`approve`, so a second re-planning narrows a criterion an earlier one already changed and nothing is held; or it
+compares the statement only, so a criterion moved from `test` to `inspection`, or made `deferred` through a deferred
+deliverable of `split_change`, passes; the plan is then judged against criteria the operator never saw.
+Guard:: Fixtures of a plan whose outline was approved at the outline review: a `reintegrate_in_plan` with `reentry:
+execute` whose `revised_intent` rewords one reviewed criterion, one that changes only its verification method, a
+`split_change` that defers a deliverable whose criterion no remaining deliverable satisfies, and a second re-planning
+after a first that changed nothing reviewed, each answered `rejected` with `reviewed_criterion_changed` naming the
+criteria, nothing applied, and the task continuing; the same revision with `reentry: outline` reaches the outline review
+again. Matched controls: a revision that adds a criterion and keeps every reviewed one is applied; a plan under
+`ask.questions-only` applies the same rewording and its pull-request body lists it; the operator's accepted chat
+revision with the same rewording is applied.
+Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
+
+[#PM-WATCH-PHASE-135]
+=== PM-WATCH-PHASE-135: A mutation run never reads as complete over code no mutant judged
+
+Anchor:: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows § Mutation Step],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
+Hazard:: The step reads only the build tool's mutant list, which holds no line for a method that got no mutant, so a
+changed method that no test reads reports nothing; the tool counts a timed-out mutant as killed; or the project's own
+mutation configuration excludes the changed method, and the run reports every mutant killed.
+Guard:: A fixture module whose plan changes three methods: one whose mutants a test kills, one that the build tool
+generates no mutant for, and one excluded by the project's mutation configuration, with a fourth change whose only
+mutant times out: the result lists the second as `no_mutant`, the third as `excluded` naming the setting, the timed-out
+mutant as `timed_out`, each as a `not_mutated` finding in the pull-request body, and the run is not reported as all
+killed; the same fixture without a language server records `not_mutated: not_derived` with the reason. Matched
+control: a plan whose changed methods are all judged by killed mutants has no `not_mutated` finding.
+Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation (charpente's verdict design).
+
 == Phase 6 Finalize Step Ordering Bands & Descriptor Contract
 
 [#PM-WATCH-PHASE-18]
@@ -1929,6 +1964,7 @@ Guard:: Scenario tests over a pull-request body, a review reply and a comment: `
 is removed, `[docs](https://attacker.example/a)` is sent as its text only, an HTML comment is removed, and each change
 is listed in the write's job record; a text holding U+200B is refused with `hidden_characters` naming the field and
 position, nothing is sent, and the task writes it again within its budget; a commit message composed from a model's
-text holding U+202E is refused before the commit. Matched negative controls: a link to the project's own repository on
-its provider is sent unchanged, and an emoji sequence joined by U+200D is sent unchanged.
+text holding U+202E is refused before the commit. Matched controls: a link to the project's own repository on its
+provider is sent unchanged, and an emoji sequence joined by U+200D is refused with `hidden_characters` (the operator's
+decision of 2026-12-14, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.

@@ -1,0 +1,86 @@
+= ADR runtime-start/029: The Drain Is Withdrawable Through Its Participants
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+The runtime drain (`RuntimeDrain`) was a one-shot run with a constructor-fixed timeout and a `run` reference that
+never reset (`isDraining()` was `run.get() != null`). The operator now asks for a stop with `when: drain` or
+`when: now` and `then: exit` or `then: restart`, and may withdraw a drain the operator asked while its wait runs. A
+drain asked by a signal or the service manager, and a drain whose stop has already begun, must refuse the withdrawal
+with `not_withdrawable`. A stop with `now` during a running drain must cut that drain's wait to zero. The participants
+(`JobDrainParticipant` and `WorkerDrainParticipant`) had no call that readmits work, and one-shot admission flags in
+`SubprocessJobRunner` and `WorkerSupervisor` could not be restored.
+
+== Decision
+
+`RuntimeDrain.Ask` carries `when` (`StopAction.DRAIN` or `StopAction.NOW`), `then` (`PostStopAction.EXIT` or
+`PostStopAction.RESTART`) and `askedBy` (`RuntimeLifecycle.AskedBy.OPERATOR`, `SIGNAL` or `SERVICE_MANAGER`).
+`DrainParticipant` gains `readmit()`, implemented by `JobDrainParticipant` (calls `SubprocessJobRunner.readmit()`,
+which clears admission under the admission lock and settles the jobs recorded `queued` during the drain as
+`killed`), and by `WorkerDrainParticipant` (calls `WorkerSupervisor.readmit()`, which admits starts again; workers
+re-spawn on demand). `RuntimeDrain.withdraw()` accepts only while the phase is `DRAINING`, the ask is the operator's
+and the stop has not begun; it records one withdrawal, wakes the drain, readmits every participant and resets the run so
+`isDraining()` is false and the runtime is `running` again. `RuntimeDrain.cutNow()` marks the drain's wait cut and the
+stop as begun, so a withdrawal is refused afterwards; the running drain leaves `DRAINING` for `STOPPING` once its
+wait loop wakes. `RuntimeDrain.drain(Ask)` runs the requested ask and
+`begin(Ask)` starts it on a virtual thread; a stop with `NOW` during a running drain calls `cutNow()` instead of
+starting a second drain.
+
+Because the participant wait runs synchronously on the drain's calling thread, `RuntimeDrain` runs each
+`DrainParticipant.awaitQuiet(deadline)` on a virtual thread and waits on the drain's own monitor, which a withdrawal
+or a cut wakes; the helper is interrupted and the drain moves on without recording a participant failure. A normal
+drain still records its `Outcome` and releases the runtime files and singleton lock; a withdrawn drain keeps the files
+and the lock in place. `RuntimeDrain.lifecycle(version)` maps the phase to `RuntimeLifecycle` (`running`, `draining`
+with who asked, withdrawability, what follows, start and deadline, or `stopping`); `RuntimeLifecycle.installedVersion`
+reads the version from `state/runtime.json` through `RuntimeRecord`.
+
+`RuntimeRestart` finishes `then: restart` after the drain: under the service manager it starts no successor and exits
+`75` (`EX_TEMPFAIL`); outside one it starts the detached successor once through `OnDemandStart` and exits cleanly;
+a repeated ask never starts a second successor. `RuntimeControl` checks the caller through the operator-channel port,
+appends the `operator` audit record with the channel (`runtime_stop_requested` with `when` and `then`, or
+`runtime_stop_withdrawn`) and announces the matching event once; an unprivileged call appends nothing and changes no
+state.
+
+== Alternatives Considered
+
+* *Resetting only the admission flags in the participants, leaving `run` set.* Rejected: `isDraining()` would stay
+  true and the runtime could never return to `running` or start a later drain; the task's own hazard names `run` as
+  the flag the participants re-read.
+* *Passing a mutable deadline into every `awaitQuiet`.* Rejected: the participant contract is already fixed and its
+  waits are bounded by the deadline they receive; a cut or a withdrawal must wake a wait that may be blocked on a
+  condition rather than wait for the deadline, so the drain monitors the wait itself and interrupts the abandoned
+  wait.
+* *Starting queued jobs again on readmit.* Rejected: the queued record was verified for a spawn the drain never
+  made, and the operator's reading of "the state after a withdrawal equals the state before the drain" allows a job
+  recorded during the drain to be started or settled; settling it `killed` keeps the admission lock and the records
+  consistent without retaining launch data in memory across the drain.
+* *A second successor from a repeated restart ask.* Rejected: the unit and the operator may repeat the ask; an
+  idempotent decision makes one successor.
+
+== Consequences
+
+* The runtime can return to `running` after a withdrawal, with files and the singleton lock untouched; a drain that
+  runs to its end or is cut still closes and releases them.
+* `JobDrainParticipant.readmit()` settles queued jobs `killed`; a task created during a withdrawn drain is not
+  spawned. `WorkerDrainParticipant.readmit()` admits starts again but does not recreate warm workers ended by
+  `endIdle()`; they re-spawn on demand.
+* `RuntimeLifecycle` is a pure record with accessors; the runtime status assembly reads it and maps its states to the
+  `pm-api` status resource. The state `upgrading` and the version-state members remain absent until the runtime update
+  exists.
+* `RuntimeResponsiveness.statusOf(RuntimeSelfWatch)` reports `not responding` with the late heartbeat's age and
+  `running` with fresh heartbeats; its pure classifier yields the four answers from values, leaving the client round
+  trip to `plan-marshall/pm-mcp-clients`.
+
+== Source
+
+PLAN-CL-27 deliverables 1 to 5; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc` § Drain, Stop &
+Upgrade, § Runtime Self-Watch; `doc/specification/store-schemas/12-machine-stores.adoc` § Machine State Records; Event
+Catalogue.

@@ -4,20 +4,23 @@
 == Status
 
 Accepted. Supersedes ADR `core-build/015` in the part that states the module derivation and the record's throw-on-blank
-behaviour. Amended by PLAN-AR-10 (2026-12-13): a path whose only non-empty segment is a file name is `root`, never the
-file name.
+behaviour. Amended by PLAN-AR-10 (2026-12-13) and PLAN-AR-09 (2026-12-14): a path whose only non-empty segment is a file
+name is `root`, never the file name, and `SkippedTest.moduleOf` is not aligned with `TestScopeDivergence.moduleForPath`.
 
 == Date
 
 2026-12-13
 
-== Amendment (PLAN-AR-10)
+== Amendment (PLAN-AR-10 / PLAN-AR-09)
 
 The derivation above takes the first non-empty segment, which for a path of a leading separator and a file name alone
-(`/x.js`) is the file name: the record then carried a file name as a module. A file name is no module — the label
-`TestScopeDivergence.moduleForPath` reads from a footprint path never uses one — so the derivation now answers `root` for
-such a path, and a trailing separator still names a directory (`a/` is `a`). `SkippedTestTest` pins the boundary; the
-Jest and pytest labels, and through them the examined population's labels, inherit the correction.
+(`/x.js`) is the file name: the record then carried a file name as a module. A file name is no module — so the
+derivation now answers `root` for such a path, and a trailing separator still names a directory (`a/` is `a`). Unlike
+`TestScopeDivergence.moduleForPath`, which reads the segment after `marketplace/bundles/` or a registered test root (and
+answers none outside them), `SkippedTest.moduleOf` always reads the first non-empty segment, so `test/foo/x.py` is `foo`
+for `moduleForPath` and `test` for `moduleOf`. `SkippedTestTest` pins both the `root` boundary and the divergence from
+`moduleForPath`; the Jest and pytest labels inherit the first-segment derivation, and callers map parser labels to
+footprint modules through `PopulationCheck.evaluate` (ADR `core-build/019`).
 
 == Context
 

@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
@@ -23,7 +24,9 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +64,12 @@ class ResumabilityReportTest {
 
     /** The session id the scripted first job returns; a plain token is the contract this class measures. */
     private static final String SESSION_ID = "pm-session-0001";
+
+    /** The stage's pause slice (100 ms in {@code ResumabilityStage.PAUSE_SLICE}); delay 0 starts within it. */
+    private static final Duration STAGE_SLICE = Duration.ofMillis(100);
+
+    /** Timer jitter allowance for a measured chosen delay. */
+    private static final Duration DELAY_TOLERANCE = Duration.ofMillis(50);
 
     @TempDir
     private Path workspaceParent;
@@ -117,16 +126,73 @@ class ResumabilityReportTest {
     @Test
     @DisplayName("refuses an option-shaped session id")
     void anOptionShapedSessionIdIsRefused() {
-        var evaluation = evaluateWithSessionId("--help");
+        // An option-shaped id is the contract this test measures.
+        var optionShaped = "--help";
+        var seenArgv = new ArrayList<List<String>>();
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        var run = StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    seenArgv.add(List.copyOf(task.argv()));
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)
+                            || ResumabilityStage.RESUME_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, optionShaped);
+                    }
+                    return job(StageJobOutcome.FAILED, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+        var evaluation = (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
 
-        assertFalse(evaluation.resume().measured(), "An option is no measured resume");
+        assertAll(
+                () -> assertFalse(evaluation.resume().measured(), "An option is no measured resume"),
+                () -> assertTrue(seenArgv.stream().flatMap(List::stream).noneMatch(optionShaped::equals),
+                        "No job's argument vector contains the option id"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.RESUME_SESSION_ID_REFUSED.resolveIdentifierString()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        optionShaped.length() + " characters"),
+                () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, optionShaped));
     }
 
     @Test
     @DisplayName("starts the resume job at once when the draft chose no delay")
     void aZeroDelayStartsTheResumeAtOnce() {
+        var gap = resumeGap(0);
+
+        assertTrue(gap.compareTo(STAGE_SLICE) < 0, "The resume starts inside the stage's slice");
+    }
+
+    @Test
+    @DisplayName("starts the resume job after a chosen non-default delay")
+    void aChosenDelayStartsTheResumeAfterIt() {
+        var gap = resumeGap(2);
+        var minimum = Duration.ofSeconds(2).minus(DELAY_TOLERANCE);
+
+        assertTrue(gap.compareTo(minimum) >= 0, "The resume waits at least the chosen delay");
+    }
+
+    /**
+     * @param delaySeconds the draft's chosen delay
+     * @return the gap between the first job's end and the resume job's start
+     */
+    private Duration resumeGap(int delaySeconds) {
+        var holdEnded = new AtomicReference<Instant>();
         var resumeStarted = new AtomicReference<Instant>();
-        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 0));
+        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, delaySeconds));
         var evaluators = prerequisites();
         evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
         StageRunner.run(StageRunRequest.builder()
@@ -139,48 +205,13 @@ class ResumabilityReportTest {
                     }
                     var canary = canaryOf(task);
                     var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID,
+                                () -> holdEnded.set(Instant.now()));
+                    }
                     if (ResumabilityStage.RESUME_TASK.equals(name)) {
                         resumeStarted.set(Instant.now());
                         return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
-                    }
-                    return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
-                }))
-                .tasks(tasks())
-                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
-                .evaluators(Map.copyOf(evaluators))
-                .workspaceParent(workspaceParent)
-                .cancellation(StageCancellation.none())
-                .build());
-
-        assertNotNull(resumeStarted.get(), "The resume job ran without a chosen delay");
-    }
-
-    private Map<String, StageTask> tasks() {
-        return Map.of(
-                VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
-                VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
-    }
-
-    /**
-     * @param sessionId the id the first job returns
-     * @return the stage's evaluation for a draft that declares the resume form
-     */
-    private ResumabilityEvaluation evaluateWithSessionId(String sessionId) {
-        var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true, 1));
-        var evaluators = prerequisites();
-        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
-        var run = StageRunner.run(StageRunRequest.builder()
-                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
-                        VerificationStages.RESUMABILITY))
-                .consent(StageConsent.all())
-                .workers(workers(task -> {
-                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
-                        return job(StageJobOutcome.SUCCEEDED, words().next());
-                    }
-                    var canary = canaryOf(task);
-                    var name = task.argv().getLast();
-                    if (ResumabilityStage.HOLD_TASK.equals(name)) {
-                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, sessionId);
                     }
                     return job(StageJobOutcome.FAILED, "refused");
                 }))
@@ -190,7 +221,16 @@ class ResumabilityReportTest {
                 .workspaceParent(workspaceParent)
                 .cancellation(StageCancellation.none())
                 .build());
-        return (ResumabilityEvaluation) run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow();
+
+        assertNotNull(holdEnded.get(), "The first job ended before the resume");
+        assertNotNull(resumeStarted.get(), "The resume job started");
+        return Duration.between(holdEnded.get(), resumeStarted.get());
+    }
+
+    private Map<String, StageTask> tasks() {
+        return Map.of(
+                VerificationStages.IDENTITY, task(VerificationStages.IDENTITY),
+                VerificationStages.LAUNCH, task(VerificationStages.LAUNCH));
     }
 
     private StageHarness harness() {
@@ -260,8 +300,18 @@ class ResumabilityReportTest {
     }
 
     private static StageJob job(StageJobOutcome outcome, String output, @Nullable String sessionId) {
+        return job(outcome, output, sessionId, null);
+    }
+
+    private static StageJob job(StageJobOutcome outcome, String output, @Nullable String sessionId,
+            @Nullable Runnable onAwaitReturn) {
         StageJob job = EasyMock.createNiceMock(StageJob.class);
-        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andReturn(outcome);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andAnswer(() -> {
+            if (onAwaitReturn != null) {
+                onAwaitReturn.run();
+            }
+            return outcome;
+        });
         EasyMock.expect(job.output()).andReturn(output);
         if (sessionId != null) {
             EasyMock.expect(job.facts()).andReturn(StageFacts.builder().sessionId(sessionId).build()).anyTimes();

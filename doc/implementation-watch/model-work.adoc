@@ -943,11 +943,17 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The check runs only on the submits of the epic's own tasks and misses a plan's `outbox:send`, whose body lands
 in `inbox.jsonl`; or it runs on the NFC copy only and lets a code point through that normalisation keeps; or it strips
 the character silently, so the task never learns that its text was changed.
-Guard:: Scenario test: a `spec_section` text holding U+200B or U+202E is refused `invalid_link_args` by the submit
-with the `detail` code `hidden_characters` naming field and position, leaving `spec.md` byte-identical; a re-submit
-without the characters is written. Matched negative control: a `​` escape in a code block is written unchanged. The
-control of an emoji sequence joined by U+200D contradicts the table, which refuses U+200D as `Cf`: the specification
-states whether the table takes a ZWJ exception before the control is written (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#ledger-zero-width-joiner[Open Questions, A Zero-Width Joiner in a Text for the Epic Ledger]).
+Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
+`invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
+`spec.md` byte-identical; a re-submit without the characters is written. Matched controls: an emoji sequence joined by U+200D is refused with the `hidden_characters` code, while an ASCII
+`\u200B` escape in a code block is written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
+U+202E with the field, names the summary and the body and asserts the summary character's position, writes nothing, and delivers the same texts without the characters;
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. One half stays open: the submit's own
+`hidden_characters` refusal (`PLAN-CL-57`). The guard's ZWJ control is recorded by the operator's decision of
+2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an emoji sequence joined by it is refused with
+`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary; an emoji sequence containing
+U+200D is refused whether or not it is in a code block, and the only form the guard accepts is an ASCII `\u200D` escape,
+which displays the escape text and not the emoji.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]
@@ -982,6 +988,24 @@ text `clean`, and no worker is launched on its head before `accept` with a reaso
 the same change in a pull request the operator authored, and one that changes only `src/` files, proceed on a clean
 verdict.
 Source:: `ai-dfir-toolkit`.
+
+[#PM-WATCH-DISP-89]
+=== PM-WATCH-DISP-89: A foreign pull request that changes a protected path waits for the operator before it is adopted
+
+Anchor:: link:../specification/model-work/07-untrusted-text-screening.adoc#pr-protected-paths[Model Work § A Pull Request That Changes a Protected Path],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
+Hazard:: The hold is wired to the plan's own commits only, so an adopted pull request merges its change to
+`.github/workflows/` by the plan's self-merge; or the screening matches its own list instead of the footprint check's
+families, so a family added there later (a new harness's settings) is missed here; or an accept is kept for the pull
+request, so a later push that changes the workflow again passes unasked.
+Guard:: Scenario tests over recorded pull requests by another author changing `.github/workflows/ci.yml`,
+`.GITHUB/workflows/ci.yml`, `.claude/settings.json`, `.vscode/tasks.json`, or `.husky/pre-commit`:
+each enters `source-pr.flagged` naming the paths and showing their diff although the
+screener judged its text `clean`, and no worker is launched and no `adopt` plan starts before `accept` with a reason;
+after an accept, a new head that changes the same workflow file differently is flagged again. Matched controls: the
+same change in a pull request the operator authored, and a foreign one that changes only `src/` and
+`.github/ISSUE_TEMPLATE/bug.md`, proceed on a clean verdict.
+Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
 
 [#PM-WATCH-DISP-76]
 === PM-WATCH-DISP-76: The fit step estimates tokens from bytes at the compiled ratio, never characters ÷ 4
