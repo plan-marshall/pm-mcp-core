@@ -10,5 +10,6 @@ de.planmarshall.runtime.endpoint.EndpointRequest=resultSchema has no placeholder
 de.planmarshall.runtime.job.JobEvidence$ParseResult=testCounts has no placeholder and null is accepted
 de.planmarshall.runtime.job.SubprocessJobRunner$GitBaseline=store has no placeholder and null is accepted
 de.planmarshall.runtime.launch.PromptComposer$PromptRequest=envelope has no placeholder and null is accepted
+de.planmarshall.runtime.question.PartAnswer=interpretation has no placeholder and null is accepted for a kind without one
 de.planmarshall.runtime.verify.StageRun=retainedWorkspace has no placeholder and null is accepted
 de.planmarshall.runtime.start.StoreResidueSweep$Row=line and storePath have no placeholder and null is accepted
