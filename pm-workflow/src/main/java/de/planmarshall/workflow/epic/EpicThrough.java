@@ -43,6 +43,8 @@ public final class EpicThrough {
 
     /** The subject argument naming the epic of the report. */
     private static final String EPIC_ID_ARGUMENT = "epic_id";
+    private static final String FACTS_ARGUMENT = "facts";
+    private static final String HEADER_ARGUMENT = "header";
 
     /**
      * The facts of one {@code epic.next-work} pass against the through predicate.
@@ -94,7 +96,7 @@ public final class EpicThrough {
      * @return whether the epic is through
      */
     public static boolean isThrough(Facts facts) {
-        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(facts, FACTS_ARGUMENT);
         var everyRowEnded = facts.rows().stream()
                 .allMatch(row -> row.status().partition() != EpicQueueRow.Partition.LIVE);
         return everyRowEnded && !facts.messagePending() && facts.unanalyzedLandings().isEmpty()
@@ -108,7 +110,7 @@ public final class EpicThrough {
      *         verdict never is a completion
      */
     public static boolean completionDoneSinceThrough(EpicHeader header, List<EpicQueueRow> rows) {
-        Objects.requireNonNull(header, "header");
+        Objects.requireNonNull(header, HEADER_ARGUMENT);
         Objects.requireNonNull(rows, "rows");
         var review = header.completionReview();
         if (review == null || review.verdict() != Verdict.COMPLETE) {
@@ -126,8 +128,8 @@ public final class EpicThrough {
      * @return the predicate
      */
     public static BooleanSupplier predicate(EpicHeader header, Facts facts) {
-        Objects.requireNonNull(header, "header");
-        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(header, HEADER_ARGUMENT);
+        Objects.requireNonNull(facts, FACTS_ARGUMENT);
         return () -> isThrough(facts) && header.autoStart()
                 && !completionDoneSinceThrough(header, facts.rows());
     }
@@ -141,8 +143,8 @@ public final class EpicThrough {
      * @return the action of the mode
      */
     public Action nextWork(EpicHeader header, Facts facts) {
-        Objects.requireNonNull(header, "header");
-        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(header, HEADER_ARGUMENT);
+        Objects.requireNonNull(facts, FACTS_ARGUMENT);
         if (!isThrough(facts)) {
             return Action.NOTHING;
         }

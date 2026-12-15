@@ -242,7 +242,6 @@ class EpicThroughTest {
             ReportSink reports = createMock(ReportSink.class);
             replay(reports);
             var header = header(epicId, true);
-            var through = new EpicThrough(projectId, epicId, reports);
             var next = new EpicNextWork(projectId, epicId, reports,
                     Map.of(EpicNextWork.Outcome.THROUGH, EpicThrough.predicate(header, throughFacts())));
 

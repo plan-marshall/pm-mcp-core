@@ -72,6 +72,9 @@ public final class EpicCancel {
     public static final String AUDIT_EVENT = "epic_cancelled";
 
     private static final String TERMINAL_REASON = "cancelled";
+    private static final String AUDIT_ARGUMENT = "audit";
+    private static final String WORKERS_ARGUMENT = "workers";
+    private static final String REASON_ARGUMENT = "reason";
 
     private final Path base;
     private final String projectId;
@@ -109,10 +112,10 @@ public final class EpicCancel {
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.epicId = Objects.requireNonNull(epicId, "epicId");
         this.locks = Objects.requireNonNull(locks, "locks");
-        this.audit = Objects.requireNonNull(audit, "audit");
+        this.audit = Objects.requireNonNull(audit, AUDIT_ARGUMENT);
         this.clock = Objects.requireNonNull(clock, "clock");
         this.protocol = Objects.requireNonNull(protocol, "protocol");
-        this.workers = Objects.requireNonNull(workers, "workers");
+        this.workers = Objects.requireNonNull(workers, WORKERS_ARGUMENT);
         this.planEnds = Objects.requireNonNull(planEnds, "planEnds");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.archiveLedger = new EpicArchiveLedger(base, projectId, epicId, locks, resolver, audit, clock);
@@ -158,17 +161,16 @@ public final class EpicCancel {
         var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL,
                 request.at())));
         var archived = archiveLedger.archive(TerminalReason.CANCELLED, request.at());
-        if (archived instanceof EpicArchiveLedger.Refused refusal) {
-            return new Refused(refusal.refusal());
+        if (archived instanceof EpicArchiveLedger.Archived(Path archivedDirectory, EpicHeader movedHeader)) {
+            var event = auditEvent("cancel", request.reason(), request.channel(), request.deviceId(),
+                    request.plans(), request.at(), cancelledPlans);
+            audit.append(event);
+            return new Cancelled(movedHeader, archivedDirectory, event, cancelledPlans, withdrawn, workersEnded);
         }
-        if (!(archived instanceof EpicArchiveLedger.Archived moved)) {
-            return new Refused(UNKNOWN_SCOPE);
+        if (archived instanceof EpicArchiveLedger.Refused(String refusal)) {
+            return new Refused(refusal);
         }
-        var event = auditEvent("cancel", request.reason(), request.channel(), request.deviceId(), request.plans(),
-                request.at(), cancelledPlans);
-        audit.append(event);
-        return new Cancelled(moved.header(), moved.archivedDirectory(), event, cancelledPlans, withdrawn,
-                workersEnded);
+        return new Refused(UNKNOWN_SCOPE);
     }
 
     /**
@@ -179,7 +181,7 @@ public final class EpicCancel {
      * @return the result of the cancel
      */
     public Result cancelForPort(String reason) {
-        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
         return cancel(Request.builder()
                 .reason(reason)
                 .plans(PlanDisposition.DETACH_PLANS)
@@ -198,7 +200,7 @@ public final class EpicCancel {
      * @return the direct end, or the refusal of an unknown or already ended scope
      */
     public Result integrityAbort(String reason) {
-        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(reason, REASON_ARGUMENT);
         var at = clock.instant();
         var scope = JournalScope.epic(base, projectId, epicId);
         var store = new WorkflowStatusStore(scope);
@@ -247,11 +249,9 @@ public final class EpicCancel {
         var details = new LinkedHashMap<String, Object>();
         details.put("epic_id", epicId);
         details.put("operation", operation);
-        details.put("reason", reason);
+        details.put(REASON_ARGUMENT, reason);
         details.put("terminal_reason", TERMINAL_REASON);
-        if (channel != null) {
-            details.put("channel", channel.wireName());
-        }
+        details.put("channel", channel.wireName());
         if (deviceId != null) {
             details.put("device_id", deviceId);
         }
@@ -303,7 +303,7 @@ public final class EpicCancel {
 
         /** Validates the component values and copies the plan list. */
         public Request {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON_ARGUMENT);
             if (reason.isBlank()) {
                 throw new IllegalArgumentException("The operator's cancel needs a reason");
             }
@@ -336,9 +336,9 @@ public final class EpicCancel {
         public Cancelled {
             Objects.requireNonNull(header, "header");
             Objects.requireNonNull(archivedDirectory, "archivedDirectory");
-            Objects.requireNonNull(audit, "audit");
+            Objects.requireNonNull(audit, AUDIT_ARGUMENT);
             cancelledPlans = List.copyOf(Objects.requireNonNull(cancelledPlans, "cancelledPlans"));
-            Objects.requireNonNull(workers, "workers");
+            Objects.requireNonNull(workers, WORKERS_ARGUMENT);
         }
     }
 
@@ -357,8 +357,8 @@ public final class EpicCancel {
         /** @throws NullPointerException if a component is {@code null} */
         public IntegrityEnded {
             Objects.requireNonNull(status, "status");
-            Objects.requireNonNull(audit, "audit");
-            Objects.requireNonNull(workers, "workers");
+            Objects.requireNonNull(audit, AUDIT_ARGUMENT);
+            Objects.requireNonNull(workers, WORKERS_ARGUMENT);
         }
     }
 

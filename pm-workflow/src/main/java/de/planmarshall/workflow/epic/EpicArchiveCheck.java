@@ -152,22 +152,42 @@ public final class EpicArchiveCheck {
             return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
         }
         var open = new ArrayList<OpenItem>();
-        for (var row : request.rows()) {
+        collectRowOpen(request.rows(), open);
+        var registers = request.register().current();
+        collectRegisterOpen(registers, open);
+        if (!request.ledgerLanded()) {
+            open.add(new OpenItem(LEDGER_UNLANDED, LEDGER_DETAIL));
+        }
+        if (!EpicThrough.completionDoneSinceThrough(request.header(), request.rows())) {
+            open.add(new OpenItem(COMPLETION_REVIEW_PENDING, REVIEW_DETAIL));
+        }
+        var keptFindings = new ArrayList<EpicRegisterItem>();
+        var watches = new ArrayList<EpicRegisterItem>();
+        collectCarried(registers, keptFindings, watches);
+        return open.isEmpty()
+                ? new Through(keptFindings, watches)
+                : new NotThrough(open, keptFindings, watches);
+    }
+
+    private static void collectRowOpen(List<EpicQueueRow> rows, List<OpenItem> open) {
+        for (var row : rows) {
             if (row.status().countsTowardParallelizationScope()) {
                 open.add(new OpenItem(PLAN_RUNNING, row.planId()));
             }
-        }
-        for (var row : request.rows()) {
             if (row.status().partition() == EpicQueueRow.Partition.LIVE) {
                 open.add(new OpenItem(ROW_NOT_TERMINAL, row.planId()));
             }
         }
-        var keptFindings = new ArrayList<EpicRegisterItem>();
-        var watches = new ArrayList<EpicRegisterItem>();
-        var registers = request.register().current();
+    }
+
+    private static void collectRegisterOpen(EpicRegisterStore.Listing registers, List<OpenItem> open) {
         for (var finding : registers.openFindings()) {
             open.add(new OpenItem(OPEN_FINDING, finding.itemId()));
         }
+    }
+
+    private static void collectCarried(EpicRegisterStore.Listing registers, List<EpicRegisterItem> keptFindings,
+            List<EpicRegisterItem> watches) {
         for (var item : registers.items()) {
             if (item.register() == EpicRegisterItem.Register.WATCHES) {
                 watches.add(item);
@@ -176,14 +196,5 @@ public final class EpicArchiveCheck {
                 keptFindings.add(item);
             }
         }
-        if (!request.ledgerLanded()) {
-            open.add(new OpenItem(LEDGER_UNLANDED, LEDGER_DETAIL));
-        }
-        if (!EpicThrough.completionDoneSinceThrough(request.header(), request.rows())) {
-            open.add(new OpenItem(COMPLETION_REVIEW_PENDING, REVIEW_DETAIL));
-        }
-        return open.isEmpty()
-                ? new Through(keptFindings, watches)
-                : new NotThrough(open, keptFindings, watches);
     }
 }

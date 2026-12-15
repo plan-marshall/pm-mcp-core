@@ -56,7 +56,7 @@ public final class EpicScopeEnd implements ScopeEnd {
         return switch (result) {
             case EpicCancel.Cancelled _ -> Result.ended();
             case EpicCancel.IntegrityEnded _ -> Result.ended();
-            case EpicCancel.Refused refused -> Result.refused(cause(refused.refusal()));
+            case EpicCancel.Refused(String refusal) -> Result.refused(cause(refusal));
         };
     }
 

@@ -94,7 +94,6 @@ class EpicCancelTest {
     private static final Instant AT = Instant.parse("2026-12-15T11:00:00Z");
     private static final String PROJECT = "project-a";
     private static final String REASON = "the operator closed the initiative";
-    private static final String DEVICE = "dev-0123456789ab";
 
     @TempDir
     Path base;
@@ -394,7 +393,7 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("refuses a terminal and a released epic and writes nothing")
-        void refusesEndedEpic() throws Exception {
+        void refusesEndedEpic() {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
             var cancelled = cancel(planEnds, null);
@@ -515,7 +514,7 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("the epic half refuses a cancel on an ended epic with already_ended")
-        void scopeEndRefusesEndedEpic() throws Exception {
+        void scopeEndRefusesEndedEpic() {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
             var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);

@@ -79,10 +79,12 @@ class EpicHeaderCompletionReviewTest {
     @Test
     @DisplayName("a review needs its instant and verdict")
     void reviewRefusesMissingValues() {
+        var instant = at();
+
         assertAll("the review's required values",
                 () -> assertThrows(NullPointerException.class, () -> new CompletionReview(null, Verdict.COMPLETE),
                         "a review needs the instant it ran"),
-                () -> assertThrows(NullPointerException.class, () -> new CompletionReview(at(), null),
+                () -> assertThrows(NullPointerException.class, () -> new CompletionReview(instant, null),
                         "a review needs its verdict"));
     }
 
@@ -92,8 +94,9 @@ class EpicHeaderCompletionReviewTest {
         var generated = CoreGenerators.epicHeaders().next();
         var header = generated.withCompletionReview(new CompletionReview(at(), Verdict.COMPLETE));
         var document = new String(EpicHeaderCodec.write(header), UTF_8).replace("\"verdict\":\"complete\"", "");
+        var bytes = document.getBytes(UTF_8);
 
-        assertThrows(StoreRefusal.class, () -> EpicHeaderCodec.read(FILE, document.getBytes(UTF_8)),
+        assertThrows(StoreRefusal.class, () -> EpicHeaderCodec.read(FILE, bytes),
                 "a completion review without verdict is refused");
     }
 }
