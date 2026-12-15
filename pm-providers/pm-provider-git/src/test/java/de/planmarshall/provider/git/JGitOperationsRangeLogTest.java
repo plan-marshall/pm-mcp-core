@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
 import de.cuioss.git.document.core.GitResult;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
@@ -63,12 +64,13 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("an untouched intermediate commit preserves the stored parent id on a later matching commit")
     void untouchedIntermediateCommitPreservesStoredParent() throws Exception {
+        // fixture paths for the intermediate-commit range
         var seed = commited(Map.of("seed.txt", text()));
         var first = commitOn(seed, Map.of(PREFIX + "one.md", text()));
         var untouching = commitOn(first, Map.of("src/a.txt", text()));
         var second = commitOn(untouching, Map.of(PREFIX + "two.md", text()));
 
-        var result = range(second, seed, List.of(PREFIX), 10);
+        var result = range(second, seed, List.of(PREFIX), Generators.integers(5, 20).next());
 
         assertAll(result.detail(),
                 () -> assertEquals(GitOutcome.OK, result.outcome(), "the range with intermediate skip is read"),
@@ -114,12 +116,13 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("merging a moving base into a head without prefix changes answers empty")
     void mergeOfBaseIntoHeadWithOriginChangeIsNotListed() throws Exception {
+        // fixture paths for the upstream merge range
         var seed = commited(Map.of("seed.txt", text()));
         var originTip = commitOn(seed, Map.of(PREFIX + "epic.md", text()));
         var localTip = commitOn(seed, Map.of("src/a.txt", text()));
         var merged = merge(localTip, originTip);
 
-        var result = range(merged, originTip, List.of(PREFIX), 10);
+        var result = range(merged, originTip, List.of(PREFIX), Generators.integers(5, 20).next());
         // Expected []: merged has parents (localTip, originTip). Under PREFIX it is TREESAME to originTip (base),
         // and localTip touched only src/a.txt outside PREFIX.
 
@@ -131,12 +134,13 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("clean merge of disjoint prefix changes lists only the local commit")
     void mergeOfCleanLocalAndOriginChangesListsOnlyLocalCommit() throws Exception {
+        // fixture paths for the disjoint merge range
         var seed = commited(Map.of("seed.txt", text()));
         var originTip = commitOn(seed, Map.of(PREFIX + "origin.md", text()));
         var localCommit = commitOn(seed, Map.of(PREFIX + "local.md", text()));
         var merged = merge(localCommit, originTip);
 
-        var result = range(merged, originTip, List.of(PREFIX), 10);
+        var result = range(merged, originTip, List.of(PREFIX), Generators.integers(5, 20).next());
         // Expected [localCommit]: merged differs from localCommit only on origin.md (which came from originTip)
         // and from originTip only on local.md (which came from localCommit), so merged differs from every parent
         // on nothing; only localCommit authored a change ahead of originTip under PREFIX.
@@ -152,12 +156,13 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("merge resolving a prefix conflict lists only the resolved path")
     void mergeWithResolvedConflictListsOnlyResolvedPath() throws Exception {
+        // fixture paths for the conflict-resolution merge range
         var seed = commited(Map.of(PREFIX + "epic.md", text()));
         var theirs = commitOn(seed, Map.of(PREFIX + "epic.md", text(), PREFIX + "theirs.md", text()));
         var ours = commitOn(seed, Map.of(PREFIX + "epic.md", text()));
         var resolvedMerge = mergeWithConflictResolution(ours, theirs, PREFIX + "epic.md", text());
 
-        var result = range(resolvedMerge, ours, List.of(PREFIX), 10);
+        var result = range(resolvedMerge, ours, List.of(PREFIX), Generators.integers(5, 20).next());
         // Expected [resolvedMerge, theirs]: resolvedMerge differs from both ours and theirs on epic.md (resolved),
         // while theirs.md equals theirs' version, so resolvedMerge carries only [epic.md] ahead of ours, followed
         // by theirs with [epic.md, theirs.md].
