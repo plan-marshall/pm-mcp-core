@@ -580,6 +580,18 @@ class IconSanitiserTest {
         assertFalse(text.contains("note"), "a comment is dropped");
     }
 
+    @Test
+    @DisplayName("does not read a processing instruction as an XML declaration")
+    void keepsSvgBehindXmlStylesheetNamingEncoding() {
+        var candidate = ("<?xml-stylesheet href=\"x\" encoding=\"UTF-16\"?>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE)
+                .getBytes(StandardCharsets.UTF_8);
+
+        var sanitised = IconSanitiser.accept(candidate);
+
+        var text = new String(sanitised.content(), StandardCharsets.UTF_8);
+        assertFalse(text.contains("xml-stylesheet"), "the processing instruction is dropped, not refused");
+    }
+
     static Stream<Arguments> undecodableEncodings() {
         var document = XML_DECLARATION + "<!DOCTYPE svg>" + SVG_OPEN + SAFE_PATH + SVG_CLOSE;
         var utf32be = Charset.forName("UTF-32BE");

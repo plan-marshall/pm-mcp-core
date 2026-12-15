@@ -175,7 +175,7 @@ public class SvgSanitiser {
     }
 
     private static boolean declaresUnreadableEncoding(byte[] document) {
-        if (!startsWith(document, '<', '?', 'x', 'm', 'l')) {
+        if (!startsWith(document, '<', '?', 'x', 'm', 'l') || document.length <= 5 || !xmlWhitespace(document[5])) {
             return false;
         }
         var text = new String(document, StandardCharsets.ISO_8859_1);
@@ -184,6 +184,10 @@ public class SvgSanitiser {
             return false;
         }
         return UNREADABLE_ENCODING.matcher(text.substring(0, end)).find();
+    }
+
+    private static boolean xmlWhitespace(byte value) {
+        return value == ' ' || value == '\t' || value == '\n' || value == '\r';
     }
 
     private static boolean leadingNul(byte[] document) {
