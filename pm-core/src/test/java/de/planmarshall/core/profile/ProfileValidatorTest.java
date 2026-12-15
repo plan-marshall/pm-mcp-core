@@ -607,6 +607,23 @@ class ProfileValidatorTest {
                     () -> ProfileValidator.validate(ports.bytes(), DOCUMENT, ProfileRules.none()));
         }
 
+        static Stream<Arguments> dispositionOnlyIdioms() {
+            return Stream.of(
+                    Arguments.of("preserve", map("lint", map("disposition", "preserve"))),
+                    Arguments.of("omit", map("lint", map("disposition", "omit"))),
+                    Arguments.of("rewrite without replacement", map("lint", map("disposition", "rewrite"))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("dispositionOnlyIdioms")
+        @DisplayName("an idiom with only a disposition validates")
+        void acceptsDispositionOnlyIdioms(String label, Map<String, Object> idioms) {
+            var profile = ProfileFixtures.valid().set("/tools/idioms", idioms);
+
+            assertDoesNotThrow(() -> ProfileValidator.validate(profile.bytes(), DOCUMENT, ProfileRules.none()),
+                    "the disposition-only idiom validates");
+        }
+
         @Test
         @DisplayName("a bounded wait exactly 30 seconds below the idle timeout loads without progress frames")
         void marginBoundaryAccepted() {

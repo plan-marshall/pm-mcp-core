@@ -490,6 +490,28 @@ class PendingEntryRecordsSweepTest {
     }
 
     @Test
+    @DisplayName("a listing names cut-off residue, not an open entry or a tampered one")
+    void listingNamesOnlyResidue() throws Exception {
+        create(entry(openEntry, now), entry(residue, now));
+        cutOffRemoval(residue);
+        var tampered = entryId();
+        create(entry(tampered, now));
+        Files.delete(store.store(tampered));
+
+        var listed = sweep.list(projectId, now);
+
+        assertAll("the pending-entry listing",
+                () -> assertTrue(listed.stream().anyMatch(candidate -> candidate.id().equals(residue.value())),
+                        "the cut-off residue is listed"),
+                () -> assertTrue(listed.stream().noneMatch(candidate -> candidate.id().equals(openEntry.value())),
+                        "the open entry is not listed"),
+                () -> assertTrue(listed.stream().noneMatch(candidate -> candidate.id().equals(tampered.value())),
+                        "the tampered entry is not listed"),
+                () -> assertTrue(listed.stream().allMatch(candidate -> candidate.evidence().contains("sidecar")),
+                        "the listing carries sidecar evidence"));
+    }
+
+    @Test
     @DisplayName("a record deleted outside a transaction is tampered: the sweep keeps the entry and reports it")
     void tamperedRecordKept() throws Exception {
         create(entry(openEntry, now));

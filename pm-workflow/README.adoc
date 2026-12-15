@@ -12,6 +12,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 `package-info.java`.
 
 * `ast`: the immutable tree the parser of the workflow language produces.
+* `chat`: the chat engine: the closed set of chat subjects, their routing to the planning role, the unit contract of the compiled unit `chat`, and the builders of the chat primitives.
 * `classification`: the classification of a plan and its deliverables by the intent of the change.
 * `consult`: the consultation of one role by another.
 * `decision`: the decision quorum and the decision records.

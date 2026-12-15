@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -225,6 +226,39 @@ class LandingDeliveryTest {
         void nothingKept() {
             assertFalse(LandingDelivery.reconcile(kept, store, auditSink).isPresent(),
                     "nothing is delivered without a kept envelope");
+        }
+
+        @Test
+        @DisplayName("a plan whose landing line is corrupt is skipped, writes nothing and names the plan")
+        void corruptStoreSkipsAndNamesThePlan() throws Exception {
+            Files.writeString(storeFile(), "not a record\n", UTF_8, StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
+            kept.write(CoreGenerators.landingEnvelopes(planId).next());
+
+            var refusal = assertThrows(IllegalStateException.class,
+                    () -> LandingDelivery.reconcile(kept, store, auditSink),
+                    "the reconciliation refuses an indeterminate store");
+
+            assertAll("the skipped plan",
+                    () -> assertTrue(refusal.getMessage().contains(planId), "the refusal names the plan"),
+                    () -> assertEquals(1, Files.readAllLines(storeFile()).size(), "nothing is written to the store"),
+                    () -> assertTrue(store.list().records().isEmpty(), "no landing record is present"));
+        }
+
+        @Test
+        @DisplayName("a corrupt line of another plan does not keep a recorded plan from being skipped")
+        void corruptOtherLineKeepsRecordedSkip() throws Exception {
+            kept.write(CoreGenerators.landingEnvelopes(planId).next());
+            store.append(auditSink, landing());
+            Files.writeString(storeFile(), "not a record\n", UTF_8, StandardOpenOption.APPEND);
+
+            var delivered = LandingDelivery.reconcile(kept, store, auditSink);
+
+            assertAll("the recorded plan",
+                    () -> assertTrue(delivered.isEmpty(), "the recorded plan is skipped"),
+                    () -> assertEquals(1, store.list().records().size(), "one readable record stays"),
+                    () -> assertEquals(2, Files.readAllLines(storeFile()).size(),
+                            "nothing is appended to the store"));
         }
     }
 }

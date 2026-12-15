@@ -1,0 +1,93 @@
+= ADR core-domain/005: The Detector Takes Narrative Matches as an Input and Resolves a Tie to the Union
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-14.
+
+== Context
+
+Phase Workflows § Widen-Only Domain Re-Merge names three inclusion legs of `domain-detect` — `always_on`, `glob` and
+`narrative` — and the per-domain provenance of its result, `source` and `matches: N`. It states the re-merge over the
+plan's `affected_files` alone (`01-planning-phases-1-2.adoc`, the sentence that runs `domain-detect` over those file
+paths) and gives no matching rule for the narrative leg: what a piece of the plan's narrative matches, and who decides
+it, is not specified.
+
+Two more facts bound the choice. An ambiguous detection — several candidates sharing the top score — may ask no
+operator question, and the specification says only that the domain set is then "the union of the tied top candidates,
+over-provisioned in the same way and narrowed by the same pass". And the one narrowing after the deliverables are
+declared is described by what it does to `metadata.domains`, not by the function that does it
+(`02-planning-lanes-phases-3-4.adoc`, § 3 Single Domain Narrowing Pass).
+
+The detector lives in `pm-core`, has no access to a plan's narrative and no model: a narrative matching rule in this
+package would have to read the plan's prose, which is none of a foundation module's business, and it would become the
+second rule for one thing — the phase that reads the prose already has the model and the outline.
+
+== Decision
+
+`DomainDetector.detect(filePaths, narrative)` takes the narrative leg's matches as an input value: one `DomainMatch` per
+domain, with source `narrative` and the match count the caller measured. The detector decides nothing about what
+matches; it scores a domain by its `glob` and `narrative` counts, offers the top-scoring domains, and reports every leg
+it evaluated beside the floor. The rule that turns narrative text into matches is the caller's — `init.classify` and
+`refine.analyze` of `plan-marshall-mcp` (PLAN-CL-42, and PLAN-CL-44 deliverable 5 for the tie rule's caller side) — and
+the specification now states so.
+
+A detection whose top score is shared by several candidates asks no question: `DomainDetection.domains()` is the union
+of the tied top candidates beside the floor, and its `reasons()` carry `over_provisioned_resolve` exactly as a
+zero-match result's do — the same temporary over-provisioning, resolved by the same single pass. A result that rests on
+the `always_on` floor alone with zero matches carries `floor_only` as well, so it is never rendered as a confident
+single-domain answer.
+
+The monotonic widening invariant is carried by `DomainDetection.widenedWith(recordedDomains)`: the plan's recorded
+domains join the set and each carries a `recorded` row, beside the legs it contributed where it had any, and a recorded
+domain lifts the `floor_only` mark. The one narrowing is the pure function
+`DomainNarrowing.narrow(detected, detector, deliverablePaths)`: it removes a domain the deliverables' own detection does
+not offer where the detection offered it without evidence or as a member of an over-provisioned set — a zero-match offer
+or a tie — and it never removes a recorded domain, the floor, or a domain with evidence outside an over-provisioned set.
+It carries `over_provisioned_resolve` exactly where the deliverables' footprint supports no
+selection, so a pass that could remove nothing because nothing was supported leaves the set marked.
+
+The values are `DomainMatch(domainId, source, matches)` (`always_on`, `glob`, `narrative` and `recorded`, the last only
+on a widened result), `DomainDetection(domains, matches, reasons)` and `DomainNarrowing`. The project's overrides are
+read by `DomainOverridesReader` into `DomainOverrides`, whose one detection-relevant member is a domain the project
+disables: such a domain is never offered, and neither is a domain any link of whose additive chain the project disabled.
+
+== Alternatives Considered
+
+* *A narrative matching rule in the detector* (a keyword table or a skill-name match over the plan's narrative). Not
+  taken: the specification states no rule, a table in the foundation module would be a second rule beside the phase's
+  own reading, and it would need the plan's prose, which a `pm-core` type never reads.
+* *Asking the operator on a tie* (a question record per ambiguous detection). Not taken: the specification forbids the
+  question and decides the union, and a question per detection would put a model decision where a compiled rule belongs.
+* *Returning one candidate on a tie* (the alphanumerically first, or the one with the longer glob). Not taken: it would
+  drop a domain the footprint may need, and the specification names the union.
+* *Narrowing every domain the deliverables do not match*, floor and recorded included. Not taken: it would remove what
+  the descriptor, the project or the plan itself decided, and the specification narrows the temporary over-provisioning
+  alone.
+
+== Consequences
+
+* The phase units carry the narrative rule (`plan-marshall-mcp`, owed outside this repository); this package carries the
+  detection, the union, the tie rule and the narrowing, and states in the specification where the narrative leg's rule
+  lives.
+* A domain the project disables is invisible to the detector, its additive children included, so the project's
+  `domains.json` can switch a whole chain off without editing a descriptor.
+* A zero-match detection cannot be read as a selection: it is marked, it carries every offerable domain, and the
+  narrowing is what turns it into the plan's set once the deliverables exist. A tied detection carries the tied top
+  candidates under the same mark, so it is no selection either.
+* A recorded domain survives every later detection and narrowing, so the plan's domain set is monotonic within Phase 2
+  and is narrowed exactly once, in Phase 3.
+
+== Source
+
+PLAN-AR-07 (`doc/plans/domain-extensions-and-architecture.adoc`, task 7); Phase Workflows § Widen-Only Domain Re-Merge
+(`doc/specification/phase-workflows/01-planning-phases-1-2.adoc`), § 3 Single Domain Narrowing Pass
+(`doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc`); Domain Extensions § Four-Axis Domain
+Architecture and § Configuration (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`,
+`06-configuration.adoc`); Store Schemas § Team File `domains.json`
+(`doc/specification/store-schemas/08-project-configuration-local.adoc`); Core Domain Developer Guide
+(`pm-core/doc/developer/core-domain.adoc`).

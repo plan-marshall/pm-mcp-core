@@ -69,6 +69,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.epic.PlanFollow;
 import de.planmarshall.workflow.task.PlanEndActs.Decision;
 import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
@@ -208,6 +209,24 @@ class PlanEndActsTest {
 
     private Ended end() {
         return acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+    }
+
+    @Test
+    @DisplayName("an end calls the epic follow with the plan outcome")
+    void endCallsFollow() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        expectReportOnce();
+        replay(follow, reports);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports,
+                follow);
+
+        var ended = withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT);
+
+        assertInstanceOf(Ended.Done.class, ended, "the end is carried out and told to the epic");
+        verify(follow, reports);
     }
 
     @Test

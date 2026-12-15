@@ -44,6 +44,16 @@ final class GlobPattern {
     }
 
     /**
+     * @param glob a domain-detection glob
+     * @throws IllegalArgumentException if the glob is blank
+     */
+    static void requireDetectionGlob(String glob) {
+        if (glob.isBlank()) {
+            throw new IllegalArgumentException("A detection glob carries a pattern");
+        }
+    }
+
+    /**
      * @param glob the build-map route glob
      * @param path the repository-relative path it is matched against
      * @return whether the path matches

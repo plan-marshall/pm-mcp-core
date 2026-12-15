@@ -220,12 +220,14 @@ public final class LandingDelivery {
      * @param auditSink where the record of a tail repair is handed over
      * @return the record as it was appended; empty when the plan keeps no envelope or the store records the plan
      * @throws StoreRefusal         if the kept envelope is unreadable
-     * @throws IllegalStateException if the store records the plan between the check and the append
+     * @throws IllegalStateException if the store records the plan between the check and the append, or cannot
+     *                               establish the plan's presence because an unreadable landing line makes it
+     *                               indeterminate; the refusal names the plan and nothing is written then
      */
     public static Optional<LandingRecord> reconcile(KeptLandingEnvelope kept, LandingStore store, AuditSink auditSink) {
         Objects.requireNonNull(kept, "kept");
         Objects.requireNonNull(store, "store");
-        if (store.contains(kept.planId())) {
+        if (store.find(kept.planId()).isPresent()) {
             return Optional.empty();
         }
         var envelope = kept.read();

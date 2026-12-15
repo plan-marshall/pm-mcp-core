@@ -36,7 +36,8 @@ link:https://github.com/plan-marshall/pm-mcp-core/blob/main/pm-core/doc/develope
   absent or invalid role closes the task with `role_undefined`, naming the validation reason where there is one.
 . *Class fit*: the entity kind decides the class the task requires. `RoleUse.classesOf` maps the screener's `screen` and
   the judge's grading kind `zero_tool` to `zero_tool`; `envelope`, `task`, `remediation-fix`, `commit-fix`,
-  `simplify-apply` and `conflict` to `writer`; and every other kind to `read_only`, the class of the planning, review and
+  `simplify-apply` and `conflict` to `writer`; the chat's `chat-reply` kind (`RoleUse.CHAT_REPLY`) explicitly to
+  `read_only`; and every other kind to `read_only`, the class of the planning, review and
   triage kinds and of `vote` and the registry's `decision`. A consultation admits every class
   but `zero_tool`. A mismatch, or a consulted `zero_tool` role, closes the task with `class_mismatch`.
 . *Qualify*: a lookup by the role's qualification digest. Without a record the task closes with `role_unqualified`; a
@@ -148,6 +149,15 @@ lookup failing (ADR `core-role/002`).
   `role_undefined` closure is `null` where there is none. Absence a method returns stays `Optional`
   (`CompositionRefusal.roleClass()`). The nullable `pm-core` components are read directly, with no `Optional` unwrap at
   the boundary (`RoleResolution.Undefined.reason()`, `GradingPlan.previous()`).
+
+== Chat Routing
+
+`workflow.chat.ChatRouting` reuses the same resolution: a chat subject's planning role is resolved through the project's
+`RoleResolver` and checked through the `QualificationLookup`; an undefined role disables chat with `role_undefined`, a
+role without a valid qualification record with `role_unqualified`, and a workspace decision the setup's workflow raised
+has no planning role (`no_planning_role`). The task kind `chat-reply` is declared of class `read_only` by
+`RoleUse.classesOf`; the later chat plans build the writer-role narrowing and the chat-skill rule on it (see
+link:workflow-chat.adoc[The Chat Engine Developer Guide]).
 
 == Tests
 

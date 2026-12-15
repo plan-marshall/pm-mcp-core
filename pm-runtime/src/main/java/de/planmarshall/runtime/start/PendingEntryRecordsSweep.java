@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -26,6 +27,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.DigestSidecar;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -77,7 +79,10 @@ import de.planmarshall.core.store.StoreRefusal;
  *
  * @since 0.1
  */
-public final class PendingEntryRecordsSweep implements SweepStep {
+public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister {
+
+    /** The kind the listing of a residue pending-entry directory carries. */
+    public static final String PENDING_ENTRY = "pending_entry";
 
     private final Path base;
     private final LockManager lockManager;
@@ -103,6 +108,60 @@ public final class PendingEntryRecordsSweep implements SweepStep {
     }
 
     /**
+     * Lists the pending-entry directories of the next pass by the read-only check of the same absence evidence; the
+     * removal verifies it again under the workspace lock before removing, so the listing names what the pass would
+     * remove while the residue stays as it was read.
+     */
+    @Override
+    public List<Candidate> list(String projectId, Instant at) {
+        Objects.requireNonNull(at, "at");
+        var workspace = JournalScope.workspace(base, projectId);
+        var store = new PendingEntryStore(workspace);
+        DigestSidecar sidecar;
+        try {
+            sidecar = DigestSidecar.load(workspace.sidecarFile());
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return List.of();
+        }
+        return selectResidue(store, entryId -> storesAbsent(workspace, sidecar, entryId)).stream()
+                .map(entryId -> new Candidate(PENDING_ENTRY, entryId.value(),
+                        "stores absent from the workspace sidecar and filesystem"))
+                .toList();
+    }
+
+    /** The one selection function: the entry ids that the evidence predicate admits. */
+    private List<EntryId> selectResidue(PendingEntryStore store, Predicate<EntryId> evidence) {
+        var candidates = new ArrayList<EntryId>();
+        for (var entryId : store.entryIds()) {
+            if (evidence.test(entryId)) {
+                candidates.add(entryId);
+            }
+        }
+        return candidates;
+    }
+
+    private static boolean storesAbsent(JournalScope workspace, DigestSidecar sidecar, EntryId entryId) {
+        for (var path : PendingEntryStore.storePaths(entryId)) {
+            if (sidecar.digest(path).isPresent() || pathThroughLink(workspace, path)
+                    || Files.exists(workspace.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean pathThroughLink(JournalScope workspace, String relativePath) {
+        var current = workspace.pathBase();
+        for (var component : Path.of(relativePath)) {
+            current = current.resolve(component);
+            if (Files.isSymbolicLink(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Removes the directories of the project's pending entries whose removal a stop cut off.
      *
      * @param projectId the id of the enrolled project, whose recovery has finished
@@ -119,12 +178,7 @@ public final class PendingEntryRecordsSweep implements SweepStep {
         var unreadable = new ArrayList<String>();
         Removal removal;
         try {
-            var candidates = new ArrayList<EntryId>();
-            for (var entryId : store.entryIds()) {
-                if (isResidue(store, entryId, unreadable)) {
-                    candidates.add(entryId);
-                }
-            }
+            var candidates = selectResidue(store, entryId -> isResidue(store, entryId, unreadable));
             removal = candidates.isEmpty() ? new Removal(List.of(), List.of(), null)
                     : remove(workspace, store, candidates, at);
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException | InternalFaultException

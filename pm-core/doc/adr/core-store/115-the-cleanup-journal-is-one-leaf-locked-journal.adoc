@@ -1,0 +1,76 @@
+= ADR 115: The Cleanup Journal Is One Leaf-Locked Journal
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+The cleanup of work history is recorded in one append-only machine-scope journal,
+`<PM_MCP_BASE>/state/cleanup.jsonl`, whose events are the job with its items, the operator's decision, the deletion of
+each item and its failure, and the kept items and their release (link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#cleanup-journal[Store
+Schemas § Cleanup Journal]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#cleanup[Timeouts
+& Budgets § One Cleanup]). A job's state, its summary counts and the kept list are the fold of its events; the schema
+file `cleanup-event.schema.json` stays byte-stable.
+
+Two questions are open for the implementation: where the journal lives and which lock guards it, and how a job id is
+allocated so two concurrent appends never allocate one id.
+
+== Decision
+
+**Placement and lock.** The journal is machine-wide and lives in `state/cleanup.jsonl`, beside the report journal. It
+has its own leaf key (`LockKey.cleanup(id = cleanup)`), whose OS lock is taken on the sidecar
+`state/cleanup.jsonl.lock` beside the journal, as the audit and report journals' are (ADR `core-store/068`), so an
+append of the journal does not release the lock. The lock is at the leaf level, so no later key may be acquired in the
+same transaction (`LockOrder`). `LockOrder` does not forbid a transaction from already holding an earlier key, and
+`CleanupJournal` checks only that its own key is held; a journal-only transaction that holds no earlier key is therefore
+a caller convention, not an enforced isolation rule.
+
+**One append path.** The journal appends through `JsonlStoreFile`, which is never rewritten; a torn tail is repaired by
+the next append and its repair is recorded in the audit log.
+
+**Identity.** The next job id is `CleanupJobId` `cln-NNNN`, allocated inside the transaction that holds the leaf lock as
+the number above the highest id any readable line of the journal carries. An append is refused while the journal holds a
+line the codec cannot read, so an id is never reused from a line whose id cannot be established.
+
+**The fold.** The fold derives each job's state (`open`, `postponed`, `deleting`, `done`), its counts per kind and the
+space it frees from the events alone, and keeps the kept list with the job that kept each item; a released item leaves
+the list and is due again at the next check. `CleanupDecisions` appends the decided event and one kept event per item
+kept for good; the first decision wins and a later act returns it unchanged without appending a new decision. A stopped
+write that left some of the first decision's kept events missing is repaired by the next act on the job, which appends
+the missing kept events, while an explicit `released` event keeps its effect.
+
+== Alternatives Considered
+
+*Guarding the journal with a project lock.* Rejected: the cleanup is machine-wide, and a project lock would make the
+journal's order depend on which project wrote first.
+*Rewriting the journal to change a job's state or the kept list.* Rejected: the specification requires one append-only
+journal whose state is the fold of its events; a kept list written whole appends the released and kept events.
+*A separate counter for the job id.* Rejected: the journal itself is the durable record of every id it allocated, and an
+id above the highest id of its readable lines needs no second store to stay consistent under a stop.
+
+== Consequences
+
+* The journal lives in `state/`, which `CleanupJournal` creates; an append under another lock is refused
+  (`InternalFaultException`) and writes nothing.
+* Two concurrent appends allocate two ids, because the id is read under the leaf lock inside the appending transaction.
+* A torn tail is repaired by the next append, which also writes the record of the repair into the audit log; a complete
+  line the codec refuses stays in place and is named with its number, while the other events stay readable.
+* `RecurringWaivers` reads the audit log and its rotated files only, so the count over the `waiver_waived` records of the
+  last 90 days is the same after the cleanup deleted a plan's store.
+* `CleanupEventCodecTest`, `CleanupEventSchemaParityTest`, `CleanupJournalTest`, `CleanupDecisionsTest`,
+  `RecurringWaiversTest`, `LockKeyTest` and `LockOrderTest` pin the properties above.
+
+== Source
+
+* link:../../../../doc/plans/cleanup.adoc[Work package `cleanup`]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#cleanup-journal[Store Schemas § Cleanup Journal]
+* link:110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+* link:068-leaf-key-os-lock-on-a-sidecar.adoc[ADR core-store/068]
+* `pm-core/src/main/java/de/planmarshall/core/store/CleanupEvent.java`, `CleanupEventCodec.java`, `CleanupJobId.java`,
+  `CleanupJournal.java`, `CleanupDecisions.java`, `RecurringWaivers.java`

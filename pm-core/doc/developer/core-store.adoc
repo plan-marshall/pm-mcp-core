@@ -24,6 +24,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
 * the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
   durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
+* the cleanup journal `state/cleanup.jsonl` of the machine scope, its records, codec, id allocation, fold, decisions and
+  kept list, and the recurring-waiver count over the audit log (<<_the_cleanup_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
   its store, and the two lock keys of the machine queue and of an onboarding entry (<<_job_records>>). The runner that
   writes the record and the recovery that reads it live in `runtime.job` and `runtime.start` of `pm-runtime`;
@@ -34,7 +36,9 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   budgets of a project, the change ledger and the writer of the operator's qualification settings
   (<<_slots_metrics_budgets_ledger>>);
 * the epic ledger's records of the git-tracked shared epic worktree: the header record with its intent and the store
-  that writes it under the epic lock (<<_the_epic_ledger_records>>).
+  that writes it under the epic lock (<<_the_epic_ledger_records>>);
+* the chat record `chat-<subject_kind>-<subject_id>.json` of a subject's chat directory, its codec and its store with
+  the one subject-to-directory mapping the transcript resolver reuses (<<_chat_records>>).
 
 The store substrate these types build on (transaction journal, `ScopeTransaction`, `StoreSnapshot`, `StrictJson`,
 digests, recovery) is described in <<_the_store_substrate>> below, together with the enrolment store and the confinement
@@ -868,6 +872,88 @@ required lists against the schema file), `ReportKindTest` (the catalogue against
 subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
 concurrent appends, a torn tail, the owed report and its idempotence, the read acts) and `HoldReleasedReportTest` (the
 one source, its origin, and the owed report written once at the next start).
+
+[#_the_cleanup_journal]
+== The Cleanup Journal
+_Requirement: link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+The cleanup of work history is recorded in one append-only journal of the machine scope,
+`<PM_MCP_BASE>/state/cleanup.jsonl`, with its own leaf lock (`LockKey.cleanup`, the OS lock on the sidecar
+`state/cleanup.jsonl.lock` beside it, as the audit and report journals'). A job is a `CleanupEvent` of the six events the
+schema file `cleanup-event.schema.json` declares, which the strict `CleanupEventCodec` writes and reads: `job` (the job
+with its items: kind, id, project, title, outcome, ended at, size, duration and duration source), `decided` (`delete`
+with the unchecked items, `remind` with when it comes back, or `ignore`, with the channel, the device and when),
+`deleted` and `delete_failed` per item (with the reason), and `kept` and `released` per item. A job's state and the kept
+list are the fold of its events; the journal is never rewritten and appends only through `JsonlStoreFile`.
+
+=== Identity
+
+The journal allocates `cln-NNNN` as the number above the highest id it has ever seen, inside the transaction that holds
+the leaf lock, so two concurrent appends allocate two ids. `CleanupJobId` is the one value type of the id, `cln-` and at
+least four digits. A line the codec cannot read contributes no id, and an append is refused while the journal holds one,
+so an id is never reused from a line the journal could not establish.
+
+=== The Fold
+
+`CleanupJournal.fold` derives every job's state from its events: `job` opens the job (`open`); a `remind` decision makes
+it `postponed` with its reminder instant; a `delete` decision starts `deleting` until every checked item has a
+`deleted` or `delete_failed` event, when the job is `done`; an `ignore` decision is `done` at once. The fold carries the
+job's items, its counts per kind, the space it frees (the sum of its item sizes) and the kept list with the job that kept
+each item. A kept item is excluded from the population input of a later job (`Fold.populationInput`), including a
+first decision's pending keep whose `kept` event a stopped write left missing until a release follows that decision; a
+released item leaves the kept list and is due again at the next check.
+
+=== The Decisions
+
+`CleanupDecisions` takes the operator's three acts on a job: delete with the unchecked items (the checked ones are
+selected for deletion by the deletion executor of PLAN-CL-31, the unchecked kept for good), remind (nothing deleted; the
+job is postponed with when it comes back) and ignore (nothing deleted; every item kept for good). Each act appends one
+`decided` event with the channel, the device and the instant, and one `kept` event per item kept for good. The first
+decision of a job is the one taken; a later act on a decided job answers that first decision unchanged and appends no
+new decision, restoring kept events a stopped write of the first decision left missing while a `released` event keeps
+its effect. A decision on a job the journal does not hold is refused with `IllegalArgumentException`, and a delete
+refuses an unchecked item that belongs to another job. `writeKept` writes the kept list whole: an item left out is
+released with one `released` event, an item added is kept with one `kept` event.
+
+=== Recurring Waivers
+
+`RecurringWaivers` counts the `waiver_waived` records of the audit log of the last 90 days: per gate identifier, the
+project-scoped plans that waived it, and the gates waived in three or more plans. It reads the current `logs/audit.jsonl`
+and every rotated `logs/audit-*.jsonl` file (the audit index excluded), never a plan's store, so a plan the cleanup
+deleted still counts while its audit record is kept. `AuditEvent.waiverWaived` and `AuditEvent.waiverRevoked` type the
+two mirrored operator records, carrying the `project_id`, the `plan_id`, the waiver, the gate, the mode and the reason
+class; no production code of this repository appends a waiver (the append of the mirror beside each `waivers.jsonl` line
+is owed to the waiver act's route in `plan-marshall-mcp`).
+
+=== Failure Modes
+
+|===
+|Failure |Effect
+
+|An append without the leaf lock
+|`InternalFaultException`; nothing is written.
+
+|A line the codec refuses
+|The fold reports the line with its number; an append is refused until the operator repairs the line, because no job
+id is allocated from a view the journal could not establish.
+
+|A torn tail
+|A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the repair.
+
+|A decision on an unknown job
+|`IllegalArgumentException`; nothing is appended.
+
+|A second decision on a decided job
+|The first decision is returned unchanged; no new decision is appended, only kept events a stopped write of the first
+decision left missing are restored while a `released` event keeps its effect.
+|===
+
+Tested by `CleanupEventCodecTest` (round trip of the six events, the refusals), `CleanupEventSchemaParityTest` (the
+members, required lists, enumerations, patterns and bounds against the schema file), `CleanupJournalTest` (the fold, the
+reload, the state, the counts and size, the kept list, two concurrent appends, the torn tail), `CleanupDecisionsTest`
+(the three acts, the first decision, the kept list and release, the population input, the unknown job),
+`RecurringWaiversTest` (the recurring gate, the window, the rotated files, the count across a store deletion) and
+`LockKeyTest` and `LockOrderTest` (the leaf key and its place in the lock order).
 
 [#_job_records]
 == Job Records
@@ -2280,9 +2366,11 @@ An append is one transaction that allocates the identity, checks the event again
 `JsonlStoreFile`: the epic inbox and the register under the epic lock; a mailbox message under the epic lock and then the
 mailbox leaf lock; the plan's `consumed` event under the leaf lock alone. `EpicLedgerIds` allocates `message_id` as the
 next number above the highest ever written — read from the decoded record, so a JSON escape counts as the id it spells,
-and never from a value nested in another member — and falls back to the raw text only for a line the codec refuses, so a
-restart and a git merge of the ledger never re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox
-link's two distinct ids, and the merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
+and never from a value nested in another member — and a line the codec refuses contributes its top-level identity
+member when it parses as a JSON object and falls back to the raw-text pattern only when it does not parse; a parsed line
+without a top-level identity contributes none, never a nested one, so a restart and a git merge of the ledger never
+re-open a sequence (ADR `core-store/101`; `OutboxSendTest` pins the outbox link's two distinct ids, and the
+merged-ledger clause stays with `PM-WATCH-STORE-32`). The read of
 both is lock-free (`MessageLog.fold()`). A payload is parsed and written compactly at the log boundary, so a
 pretty-printed object never splits a record into several JSONL lines.
 
@@ -2291,7 +2379,10 @@ message is `unconsumed` or `consumed`, or `unknown` when a referencing line is u
 `empty_file`, `all_processed` (every message terminal in its vocabulary) and `unreadable` (with the failing line) are
 distinct results and are never read as each other. An event for an unknown message, for one whose fold is unreadable, or
 for a terminal one is refused and writes nothing; the one exception is an `annotation` on a `processed` inbox message,
-the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`).
+the narrowest reading of the operator's decision of 2026-10-29 (ADR `core-store/102`). A second `message` event whose
+`message_id` is already known is refused by the fold: the log answers `unreadable` with the duplicate's line as the
+failing line and the message folds to `unknown`, so a `processed` event after the duplicate closes neither message; the
+inbox and each plan mailbox are separate folds, so one id in two logs is not a duplicate (ADR `core-store/113`).
 
 === The Register Item Record
 
@@ -2350,9 +2441,14 @@ record with the other `register`.
 * A message id and an item id are never reused, an id of a line the codec cannot parse included; the next number is one
   above the highest ever written — read from the decoded record, so an escaped spelling counts, and never from a value
   nested in another member, while a recovered value outside the identifier grammar is no identity — and a number too
-  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped.
+  large for the next identity, `Long.MAX_VALUE` included, is refused rather than wrapped. The raw-text fallback runs
+  only for a line that does not parse as a JSON object: a parsed object without a top-level identity member contributes
+  no identity, never a nested one.
 * The fold is monotonic: a terminal state (`processed`, `consumed`) is never replaced by a transition a merge of two
   ledgers brought in after it, so a merged log reads a processed message as processed.
+* A second `message` event of a known `message_id` makes the log unreadable with the duplicate's line as the failing
+  line, and the message folds to `unknown`, so no `processed` event closes two messages; one id in two logs is not a
+  duplicate.
 * An event for an unknown, unreadable or terminal message is refused and writes nothing; only an annotation on a
   processed inbox message is the exception.
 * The mailbox's epic lock and its leaf lock are distinct files, and an append of the mailbox opens no channel on the leaf
@@ -2409,8 +2505,12 @@ It takes the ledger directory and the epic lock, as the other epic-ledger stores
 
 An append refuses a plan the store already records: a landing is one per `plan_id`, and a correction is an `annotation`
 event in the epic inbox, never a rewrite. It also refuses a record the strict codec refuses, so nothing an
-`emit-landing` writer built from the wrong members reaches the store. `contains(planId)` and `list()` take no lock; a
-torn tail is ignored, and an unreadable line is named with its number while the other records stay readable.
+`emit-landing` writer built from the wrong members reaches the store. `find(planId)` and `contains(planId)` take no lock
+and answer three-valued: a readable record of the plan is found; no readable record with no unreadable complete line is
+absent; a plan not found among the readable records while the listing names an unreadable complete line is
+indeterminate, never absent — they throw an `IllegalStateException` naming the plan and the line, and `append` refuses
+with nothing written. `list()` takes no lock; a torn tail is ignored, and an unreadable line is named with its number
+while the other records stay readable.
 
 === The Kept Landing Envelope and the Delivery Rules
 
@@ -2430,7 +2530,8 @@ ends in a torn tail is `incomplete`, a line the codec refuses is `failed`, and a
 caller: a verified read-back is kept, an unverified one is retried while the budget allows, and `pending` answers once it
 is spent. A plan whose epic linkage is `not_orchestrated` or `detached` keeps no envelope at all, because its landing
 reaches no inbox; the reconciliation delivers a kept envelope unchanged and skips one whose `plan_id` `landings.jsonl`
-already records.
+already records, and one whose presence the store cannot establish because of an unreadable landing line is left
+unwritten with the plan named by the refusal.
 
 === The Epic Linkage and the Enumeration
 
@@ -2460,13 +2561,15 @@ however often it was archived.
 
 `MailboxDelivery` holds the delivery rules of the epic → plan mailbox (Model Work Specification, Plan Mailbox). A write
 goes only into an existing queue row's child plan that exists and is not archived; a target that is absent, archived or
-deleted as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
+deleted is refused as `target_undeliverable` and the message is written nowhere else. The mailbox belongs to the epic the target
 plan's `origin.epic_id` names: a readable origin that names another epic is refused as `epic_pointer_mismatch`, a
 readable one that names no epic as `target_undeliverable`, a queue row the epic's ledger does not hold is `row_unknown`,
 and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
-unreadable status cannot prove the plan's epic, so that check is fail-open, exactly as the plan's own read is. The write
-reports the target's liveness (`running`, `not_running`, `indeterminate` for an unreadable `mcp/status.json`), and none of
-the three withholds delivery, because the plan reads its mailbox when it resumes.
+unreadable or absent status cannot prove the plan's epic, so the write is refused as `target_undeliverable`, matching the
+outbox link; the row, location and origin checks run before the delivery's lock transaction and the window before the
+append is accepted. A readable target's liveness (`running` or `not_running`) never withholds delivery to a deliverable
+target, because the plan reads its mailbox when it resumes; `liveness(planId)` answers `indeterminate` for an unreadable
+`mcp/status.json`, and the write refuses that target above.
 
 The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
 that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,
@@ -3891,3 +3994,34 @@ outcome, so a completed plan without one is not archived.
 no end to classify and is refused. The status carries no reason member for a plan: the operator's reason travels in the
 audit record and in the report `plan.ended`, and `terminal_reason` stays the epic's
 (link:../../../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task 008]).
+
+== Chat Records
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+`ChatRecord` is the chat record of a subject's chat directory, named `chat-<subject_kind>-<subject_id>.json`:
+`format_version` 1, `chat_id`, a `Subject(kind, id)` over the closed subject kinds and a path-safe id, the routed
+`role`, a `Scope(type, id)` (`plan`, `epic` or `workspace`), and a `State` (`open`, `ended` or `proposed`).
+`ChatRecordCodec` reads and writes it strictly over `StrictJson`; the schema is `chat-record.schema.json`
+(link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]).
+
+`ChatRecordStore` takes the per-project machine store root and keeps one record per subject at the subject's stated
+chat directory; two subjects sharing one chat directory keep one record each under their own file name. Its static
+`relativeDirectory(Subject, Scope)` is the one subject-to-directory mapping the later transcript resolver reuses: a
+plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and a register item) in
+`epics/<epic_id>/chat`, a decision in its scope's chat directory (`plans/...`, `epics/...` or `workspace/chat`), an
+entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
+`epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
+is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record. The read-check-write of
+all three is serialized per record by an in-process lock shared by every store instance addressing it and by the
+record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
+an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
+that fails after the replacement keeps that record for the next close. `write` writes a synced temporary file, renames
+it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
+subject or scope.
+
+Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
+closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),
+`ChatRecordSchemaParityTest` and `ChatIdTest` in `core.id`.
+
+link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
+one record per subject at the transcript's location, with one mapping.

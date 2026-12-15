@@ -251,9 +251,9 @@ The register of everything this repository owes to, or waits for from, another r
 |nothing
 |Milestone 6
 
-|link:client-profile-rendering.adoc[`client-profile-rendering`]
+|`client-profile-rendering`
 |The on-the-fly placeholder rendering of the harness profiles: the placeholder table, the rendering invariants and the per-variant digest, the calibration axis, the harness-resident surface inventory
-|`open`
+|`done`
 |nothing
 |Milestone 14
 

@@ -346,6 +346,15 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
     }
 
     /**
+     * @param base the base directory of the runtime
+     * @return the leaf key of the cleanup journal {@code state/cleanup.jsonl}; its OS lock is taken on the sidecar
+     *         beside the append-only journal, so a write of the journal does not release it
+     */
+    public static LockKey cleanup(Path base) {
+        return new LockKey(LockLevel.LEAF, canonical(base).resolve("state").resolve("cleanup.jsonl"), "cleanup");
+    }
+
+    /**
      * @param base      the base directory of the runtime
      * @param projectId the project
      * @param planId    the plan

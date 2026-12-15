@@ -54,6 +54,16 @@ digits. It is a reference, never a secret, unique within the scope that owns the
 The `correlation_id` of an engine advance, `^cor-[0-9a-f]{16}$`: drawn once per advance and shared by every frame the
 advance pushes. Its API is `CommandId`'s.
 
+`ChatId`::
+The `chat_id` of a chat, `^chat-[0-9a-f]{16}$`: minted at `chat.open`, random and never reused (registry entry
+`id-chat-id`). Its API is `CorrelationId`'s (`PATTERN`, `parse`, `random()` and `random(RandomGenerator)`).
+
+`TurnId`::
+The `turn_id` of a chat turn, `^t-[0-9]{4,}$` and at most 32 characters (registry entry `id-turn-id`): it validates its
+grammar and length, parses to `Optional`, and carries `of(long)`, `number()` and `next()` for monotonic numbering
+within a chat. `QuestionRecord.ChatReference` validates its chat and turn through `ChatId` and `TurnId` and keeps no
+pattern or length constant of its own (link:../adr/core-id/002-chat-and-turn-identifiers.adoc[ADR `core-id/002`]).
+
 The name-grammar patterns are anchored. Only `WorkflowStatus.requireMatch` prints the name-grammar pattern in its refusal message,
 so the anchored text keeps that message byte-identical; every other caller matches through `Matcher.matches()`, which
 anchors either way.
@@ -132,6 +142,8 @@ aligned the copies that had stated the one-to-32 form.
 * link:{spec}/identifiers.adoc[Identifiers] — the module pointer and the parts.
 * link:{spec}/identifiers/01-general-rules-and-registry.adoc[General Rules & Registry] — entry `id-role-name`.
 * link:{spec}/identifiers/02-registry-stores-to-web.adoc[Registry (Stores, Surfaces, Configuration, Web)] — entry
-  `id-harness-id`.
+  `id-harness-id`, `id-chat-id` and `id-turn-id`.
 * ADR link:../adr/core-id/001-one-definition-of-the-name-grammar.adoc[`core-id/001`] — why the definition lives here and
   why a source scan guards it.
+* ADR link:../adr/core-id/002-chat-and-turn-identifiers.adoc[`core-id/002`] — the typed chat and turn identifiers and
+  their validation of `QuestionRecord.ChatReference`.

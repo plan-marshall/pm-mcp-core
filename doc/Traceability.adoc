@@ -310,9 +310,11 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-
 Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime, with its residue kinds —
 the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private directories,
 the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the counts and the
-disk-use measurement) and the cleanup settings the steps read; the cleanup of the first three bullets is not traced
-here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by id, which answers a
-deleted plan by its tombstone — the deletion itself is not built here): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
+disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records, codec, fold and
+kept list, the operator's decisions and the recurring-waiver count over the audit log; the cleanup of the first three
+bullets is not traced here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by
+id, which answers a deleted plan by its tombstone — the deletion itself is not built here):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StoreResidueSweep.java[StoreResidueSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/FilesystemResidueSweep.java[FilesystemResidueSweep],
@@ -320,6 +322,13 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[Swe
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupSettings.java[CleanupSettings],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEvent.java[CleanupEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEventCodec.java[CleanupEventCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJobId.java[CleanupJobId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJournal.java[CleanupJournal],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupDecisions.java[CleanupDecisions],
+link:../pm-core/src/main/java/de/planmarshall/core/store/RecurringWaivers.java[RecurringWaivers],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation]
@@ -329,20 +338,30 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecor
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StoreResidueSweepTest.java[StoreResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/FilesystemResidueSweepTest.java[FilesystemResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/SweepRunTest.java[SweepRunTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DiskUseTest.java[DiskUseTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupJournalTest.java[CleanupJournalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupDecisionsTest.java[CleanupDecisionsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/RecurringWaiversTest.java[RecurringWaiversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LockKeyTest.java[LockKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LockOrderTest.java[LockOrderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
 link:../pm-runtime/doc/developer/runtime-config.adoc#_the_cleanup_settings[Runtime Configuration Developer Guide § The Cleanup Settings],
+link:../pm-core/doc/developer/core-store.adoc#_the_cleanup_journal[Scope Stores Developer Guide § The Cleanup Journal],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
 link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
-link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
+link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -613,6 +632,22 @@ link:../pm-core/doc/adr/core-store/083-the-store-level-creation-carries-a-plans-
 link:../pm-core/doc/adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR core-store/084],
 link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR core-store/085],
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
+
+Implementation (the widen-only domain re-merge of Phase 2 and the single narrowing pass of Phase 3, as far as `pm-core`
+carries them as values and pure functions: the tied top candidates under the over-provisioning reason, the `floor_only`
+mark of a result that rests on the always-on floor alone, the union with the plan's recorded domains that never narrows
+them, and the one narrowing that removes over-provisioned domains alone; the phase units' calls and the narrative
+leg's matching rule are `plan-marshall-mcp`'s, owed to that repository):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetector.java[DomainDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetection.java[DomainDetection],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainNarrowing.java[DomainNarrowing]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java[DomainDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java[DomainNarrowingTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The
+Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
+core-domain/005]
 
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
@@ -1016,6 +1051,12 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
 
+Implementation (of the settings, launchability, admission, next work, epic-told and epic-row source read of PM-WF-15, the first half of PM-WATCH-DISP-37; the routes, unit text and the rest of the start transaction are owed outside): link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicSettingsSource.java[EpicSettingsSource], link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicToldPort.java[EpicToldPort], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettings.java[EpicSettings], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLaunchability.java[EpicLaunchability], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowSourceRead.java[EpicRowSourceRead]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRowSourceReadTest.java[EpicRowSourceReadTest]
+
+Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
@@ -1036,7 +1077,8 @@ link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[
 
 Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
 only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
-`origin.epic_id` names, reporting the target's liveness without withholding delivery; the plan's own read as
+`origin.epic_id` names, refusing an unreadable or absent target status as `target_undeliverable` as the outbox does, and
+reporting the target's liveness without withholding delivery to a deliverable target; the plan's own read as
 `facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
 and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
 holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
@@ -1048,6 +1090,7 @@ Verified by (the mailbox delivery and the outbox link): link:../pm-core/src/test
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/OutboxSendTest.java[OutboxSendTest]
 
 Documentation (the mailbox delivery and the outbox link): link:../pm-core/doc/developer/core-store.adoc#_the_mailbox_delivery[Scope Stores Developer Guide § The Mailbox's Delivery and the Outbox Link's Store Half],
+link:../pm-core/doc/adr/core-store/114-a-mailbox-refuses-an-unreadable-target-status.adoc[ADR core-store/114],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_plan_scope_outbox_link[Epic Package Developer Guide § The Plan-Scope Outbox Link]
 
 Implementation (of the resume anchor of the first bullet: the rendering of `resume_anchor.md` from the queue rows and the
@@ -1060,7 +1103,9 @@ Verified by (the resume anchor): link:../pm-core/src/test/java/de/planmarshall/c
 Documentation (the resume anchor): link:../pm-core/doc/developer/core-store.adoc#_the_resume_anchor[Scope Stores Developer Guide § The Resume Anchor]
 
 Implementation (of the inbox, the mailbox and the registers of the first bullet: the message-event record with every
-member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity, the writers
+member of its schema file and its strict codec, the append-and-fold log with the store-assigned identity — where a
+second `message` event of a known id makes the log unreadable with the duplicate's line and the message folds to
+`unknown`, and the raw-text identity fallback runs only for a line that does not parse — the writers
 under the epic lock and the mailbox leaf lock, the register item record with its codec, and the register store whose
 current record of an item is its last readable line; the consumers — the operator's acts, the outbox link, the landing
 and the review — are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/MessageEvent.java[MessageEvent],
@@ -1085,7 +1130,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterStoreTest.j
 Documentation (the inbox, the mailbox and the registers): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/101-the-epic-ledgers-append-only-logs-grow-through-the-shared-jsonl-path.adoc[ADR core-store/101],
 link:../pm-core/doc/adr/core-store/102-the-fold-allows-an-annotation-on-a-processed-inbox-message.adoc[ADR core-store/102],
-link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103]
+link:../pm-core/doc/adr/core-store/103-the-register-item-is-its-last-readable-line-and-its-identity-is-its-opening.adoc[ADR core-store/103],
+link:../pm-core/doc/adr/core-store/113-a-repeated-message-id-is-a-fault-of-the-log.adoc[ADR core-store/113]
 
 Implementation (of the staging-time surface disjointness of an epic's staged plans: the declared surface of a row
 resolved against a workspace view of the files git tracks at the epic's `HEAD`, the module directories of module
@@ -1543,6 +1589,18 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
 link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
 
+Implementation (of the settings acts, the next-plan refusal and the epic-told wiring of the operator's acts on plans):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told]
+
 Implementation (the operator's pause and start of a plan: the typed `pause` record of the workflow state and the
 activity derived on read from it; the acts that write and clear the record with their audit, their refusals and the
 withdrawal at the point `now`; the lock-free reader the task protocol asks before it offers a task; the three pause
@@ -1597,6 +1655,49 @@ Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operato
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
+
+[#PM-WF-24]
+=== PM-WF-24: Chatting with the Planning Role
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24]
+
+Implementation (the engine core of the chat as far as `pm-core` and `pm-workflow` carry it: the closed set of chat
+subjects and their routing to the planning role with the disabled reasons, the typed `chat_id` and `turn_id` with
+`QuestionRecord.ChatReference` validating through them, the chat record and its store with the one
+subject-to-directory mapping the transcripts reuse, the chat primitives `chat.open`, `chat.route`, `chat.apply`,
+`chat.end` and `chat.carried`, and the contract of the compiled unit `chat` called or hosted with the task kind
+`chat-reply` of class `read_only`; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
+content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/id/ChatId.java[ChatId],
+link:../pm-core/src/main/java/de/planmarshall/core/id/TurnId.java[TurnId],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecord.java[ChatRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordCodec.java[ChatRecordCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatSubject.java[ChatSubject],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatRouting.java[ChatRouting],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java[ChatUnitContract],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatOpenPrimitive.java[ChatOpenPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatRoutePrimitive.java[ChatRoutePrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatApplyPrimitive.java[ChatApplyPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatEndPrimitive.java[ChatEndPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/id/ChatIdTest.java[ChatIdTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordStoreTest.java[ChatRecordStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChatRecordSchemaParityTest.java[ChatRecordSchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatRoutingTest.java[ChatRoutingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/ChatPrimitivesTest.java[ChatPrimitivesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
+link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
+link:../pm-core/doc/developer/core-id.adoc[Identifier Types Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_chat_records[Scope Stores Developer Guide § Chat Records],
+link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001],
+link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
+link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
+link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -1781,9 +1882,11 @@ Implementation (as far as the library module `pm-core` carries it and not yet wi
 landing record of `landings.jsonl` with the closed landing envelope of `landing-envelope.schema.json`, its strict codec
 and the hand-written strict envelope codec that enforces the closed top level, the fact and provenance rules, the
 completeness rule and the absent merge facts of a plan that did not merge; the store that appends one record per
-`plan_id` under the epic lock and refuses a second one; the kept envelope in the plan directory, covered by the plan's
+`plan_id` under the epic lock and refuses a second one, and answers indeterminate rather than absent when an unreadable
+line prevents establishing a plan's presence; the kept envelope in the plan directory, covered by the plan's
 digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
-decision against the caller's budget, the linkage keep rule and the reconciliation; the `emit-landing` step, the unit
+decision against the caller's budget, the linkage keep rule and the reconciliation, which skips a plan it cannot
+establish and names it; the `emit-landing` step, the unit
 text, the routes and the assembly's wiring are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
@@ -1830,16 +1933,25 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL
 
 Implementation (the digest of a rendered skill variant, as far as `pm-core` carries it: `HarnessProfileRenderer` renders
 a canonical template for the harness profile and the project's technique status and returns the bytes with the SHA-256 of
-exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the enumeration of
-the served set, the domain filtering and the serving of the bytes and their digest are `plan-marshall-mcp`'s):
+exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the resident surface
+of a profile over a served component set, its derived description bounds and the shape rule that names the runtimes and
+models it was reasoned about; the enumeration of the served set, the domain filtering, the published inventory and the
+serving of the bytes and their digest are `plan-marshall-mcp`'s):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
-link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java[ResidentSurface],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[SurfaceBound],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java[DescriptionShapeRuleTest]
 
 Documentation: link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide §
-Placeholder Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+Placeholder Rendering], link:../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles
+Developer Guide § The Resident Surface Inventory], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
 core-profile/022]
 
 [#PM-SKILL-4]
@@ -3141,6 +3253,29 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/001-ported-test
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/002-test-utilities-stay-in-the-test-tree-until-a-second-module-needs-them.adoc[ADR provider-git-ported/002],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/003-worktree-sha-tested-by-equality-behaviour-over-plain-file-scenarios.adoc[ADR provider-git-ported/003]
 
+[#PM-MIG-5]
+=== PM-MIG-5: The Published Inventory Is a Re-derivable Baseline
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5]
+
+Implementation (the derivation of the resident surface and of the description bounds over a measured component set, as
+far as `pm-core` carries it: `ResidentSurface` measures the resident bytes per component and in total with the population
+it measured, `SurfaceBound` derives the length and shape bounds from the measured distribution and carries its
+derivation, and `DescriptionShapeRule` names the runtimes and models the shape rule was reasoned about; the served set,
+the build-time test over it and the published baseline are `plan-marshall-mcp`'s (`worker-surface-tools`) and
+`plan-marshall`'s, as `doc/plans/owed-outside.adoc` records):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java[ResidentSurface],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[SurfaceBound],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java[DescriptionShapeRuleTest]
+
+Documentation: link:../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles Developer
+Guide § The Resident Surface Inventory],
+link:../pm-core/doc/adr/core-profile/025-the-resident-surface-inputs-and-the-derived-bounds.adoc[ADR core-profile/025]
+
 == link:../../plan-marshall-documentation/doc/requirements/12-testing.adoc[Testing]
 
 [#PM-TEST-2]
@@ -4385,6 +4520,25 @@ link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-be
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
+
+Implementation (the domain detection of a plan's footprint: the three inclusion legs with the per-domain match
+provenance, the project's `domains.json` overrides of the derivation read fail-closed, the union of the tied top
+candidates under the over-provisioning reason, the widen-only union with the plan's recorded domains and the one
+narrowing after the deliverables; the narrative leg's matching rule and the phase calls are `plan-marshall-mcp`'s, owed
+to that repository): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetector.java[DomainDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDetection.java[DomainDetection],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainMatch.java[DomainMatch],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainNarrowing.java[DomainNarrowing],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainOverrides.java[DomainOverrides],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainOverridesReader.java[DomainOverridesReader]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDetectorTest.java[DomainDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainNarrowingTest.java[DomainNarrowingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainOverridesReaderTest.java[DomainOverridesReaderTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The
+Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
+core-domain/005]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
