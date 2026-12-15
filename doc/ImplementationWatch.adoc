@@ -38,7 +38,7 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/domain-extensions.adoc[Domain Extensions]
 |`EXT`
-|43
+|42
 |link:specification/domain-extensions.adoc[Domain Extensions, Build Map & Configuration Split Specification]
 
 |link:implementation-watch/filesystem-layout.adoc[Filesystem Layout]
@@ -48,7 +48,7 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/store-schemas.adoc[Store Schemas]
 |`STORE`
-|57
+|56
 |link:specification/store-schemas.adoc[Store Schemas Specification]
 
 |link:implementation-watch/job-runtime.adoc[Job Runtime]

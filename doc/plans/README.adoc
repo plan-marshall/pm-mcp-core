@@ -263,6 +263,12 @@ The register of everything this repository owes to, or waits for from, another r
 |`domain-extensions-and-architecture` (the build map)
 |Milestone 6
 
+|`configuration-model`
+|The configuration model: the compiled default table, the closed readers of the three configuration files, the resolver over each chain, `config_hash` and the read model of `pm://project/config`, the per-module format-version pins and the engine side of the check of a checkout (the resource, the local-API routes and the client verb are owed outside)
+|`done`
+|
+|Milestone 6
+
 |link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]
 |The decision declarations and the adjudication unit `adjudicate.decisions` with the shipped quorum roles, the decision rule and its record, and the quorum calibration with its records and shipped calibration (without shadow votes, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-38[L-38])
 |`open`

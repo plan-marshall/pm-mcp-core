@@ -325,6 +325,40 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                         "the replacing file matches worktree bytes"));
     }
 
+    @Test
+    @DisplayName("a regular file replacing a directory with a tracked gitlink clears the gitlink entry")
+    void fileReplacingTrackedDirectoryWithGitlink() throws Exception {
+        // fixture paths: tracked gitlink under directory d/ replaced by regular file d
+        var targetId = git.open(repo).value().head();
+        try (var jgit = Git.open(repo.toFile())) {
+            var dirCache = jgit.getRepository().lockDirCache();
+            var builder = dirCache.builder();
+            for (int index = 0; index < dirCache.getEntryCount(); index++) {
+                builder.add(dirCache.getEntry(index));
+            }
+            var gitlink = new DirCacheEntry("d/sub");
+            gitlink.setFileMode(FileMode.GITLINK);
+            gitlink.setObjectId(ObjectId.fromString(targetId));
+            builder.add(gitlink);
+            builder.commit();
+            jgit.commit().setMessage(text()).call();
+        }
+        var replacement = text();
+        write("d", replacement);
+
+        var result = git.captureSnapshot(repo);
+        var info = git.open(repo).value();
+        var tree = git.readTreeAt(new ReadTreeAtInput(repo, result.value(), null)).value();
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(),
+                        "snapshot replacing gitlink dir succeeds"),
+                () -> assertTrue(has(tree, "d"), "replacing file enters the snapshot"),
+                () -> assertFalse(has(tree, "d/sub"), "tracked gitlink descendant is cleared"),
+                () -> assertEquals(replacement, content(info.commonDir(), result.value(), "d"),
+                        "replacing file matches worktree bytes"));
+    }
+
     private static boolean has(List<TreeEntry> entries, String path) {
         return entries.stream().anyMatch(entry -> entry.path().equals(path));
     }

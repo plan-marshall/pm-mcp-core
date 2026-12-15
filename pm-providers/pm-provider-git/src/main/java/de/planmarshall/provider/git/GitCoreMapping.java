@@ -31,9 +31,10 @@ import de.planmarshall.provider.git.GitOperations.GitCredential;
  * sub-set (the operator's decision of 2026-12-13); an outcome the library does not name is reported under the
  * library's nearest constant with a detail that opens with the name of the lost class, so a caller can still tell
  * a binary file from an I/O failure. A {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit}
- * names no class beyond {@code capability refused:} (identified from {@code RefusingFS}'s closed reason tokens); for
- * every other policy refusal (outside policy, non-URL, push-destination limit, redirect) read the detail un-prefixed. The
- * upstream request that would give the library those names is owed outside.</li>
+ * names no class beyond {@code capability refused:} (identified from the reason tokens {@code RefusingFS} emits at the
+ * resolved library version); for every other policy refusal (outside policy, non-URL, push-destination limit, redirect)
+ * read the detail un-prefixed. The upstream request that would give the library those names and a public enumeration
+ * of capability reason tokens is owed outside.</li>
  * <li>the transport credential of the contract onto JGit's {@link CredentialsProvider}, which every library
  * operation takes per call (GDR-CORE-7). The secret never leaves the provider.</li>
  * </ul>
@@ -61,8 +62,11 @@ public final class GitCoreMapping {
     /** The detail prefix of a capability the native variant does not serve. */
     static final String CAPABILITY_REFUSED = "capability refused: ";
 
-    /** The closed set of capability-refusal reasons emitted by {@code RefusingFS}. */
-    private static final Set<String> CAPABILITY_REASONS = Set.of("repository_hook", "process_execution");
+    /**
+     * The capability-refusal reason tokens emitted by {@code RefusingFS} at the resolved library version (not a closed
+     * library contract; {@code JGitOperationsCapabilityTest} ties each entry to a real library stimulus).
+     */
+    static final Set<String> CAPABILITY_REASONS = Set.of("repository_hook", "process_execution");
 
     /**
      * Maps the contract's credential onto the provider the library takes for one call.
@@ -147,9 +151,9 @@ public final class GitCoreMapping {
     }
 
     /**
-     * Maps a {@link GitOutcome#REFUSED_BY_POLICY} result from the library: capability refusals whose detail is one of
-     * {@code RefusingFS}'s documented reason tokens carry the {@link #CAPABILITY_REFUSED} prefix; every other policy
-     * refusal passes the library's detail through un-prefixed.
+     * Maps a {@link GitOutcome#REFUSED_BY_POLICY} result from the library: capability refusals whose detail is one of the
+     * reason tokens {@code RefusingFS} emits at the resolved library version carry the {@link #CAPABILITY_REFUSED}
+     * prefix; every other policy refusal passes the library's detail through un-prefixed.
      *
      * @param detail the library detail
      * @param <V>    the value type
