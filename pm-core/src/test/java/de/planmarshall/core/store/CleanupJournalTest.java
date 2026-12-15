@@ -199,7 +199,7 @@ class CleanupJournalTest {
         @DisplayName("events of a job without a job event expose no job and no kept item")
         void orphanEventsDoNotExposeJob() {
             var ref = ref(planId());
-            var jobId = CleanupJobId.of(42);
+            var jobId = CleanupJobId.of(Generators.longs(1, 9_999).next());
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETED)
                     .jobId(jobId).at(now).ref(ref).build());
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)

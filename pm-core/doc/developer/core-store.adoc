@@ -899,8 +899,9 @@ so an id is never reused from a line the journal could not establish.
 it `postponed` with its reminder instant; a `delete` decision starts `deleting` until every checked item has a
 `deleted` or `delete_failed` event, when the job is `done`; an `ignore` decision is `done` at once. The fold carries the
 job's items, its counts per kind, the space it frees (the sum of its item sizes) and the kept list with the job that kept
-each item. A kept item is excluded from the population input of a later job (`Fold.populationInput`); a released item
-leaves the kept list and is due again at the next check.
+each item. A kept item is excluded from the population input of a later job (`Fold.populationInput`), including a
+first decision's pending keep whose `kept` event a stopped write left missing until a release follows that decision; a
+released item leaves the kept list and is due again at the next check.
 
 === The Decisions
 

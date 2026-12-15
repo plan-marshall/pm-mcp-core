@@ -389,6 +389,33 @@ public final class CleanupJournal {
         }
 
         /**
+         * The effective kept set: the materialized kept items plus the items a first decision keeps while a stopped
+         * write left their {@code kept} events missing, except an item released after that decision.
+         *
+         * @return the job that effectively keeps each item, in kept order then pending decision order
+         */
+        Map<ItemRef, CleanupJobId> effectiveKept() {
+            var current = new LinkedHashMap<ItemRef, CleanupJobId>();
+            current.putAll(keptJobs);
+            for (var job : jobs) {
+                if (job.decision() == null) {
+                    continue;
+                }
+                var expected = switch (job.decision()) {
+                    case DELETE -> job.unchecked();
+                    case IGNORE -> job.items().stream().map(Item::ref).toList();
+                    case REMIND -> List.<ItemRef>of();
+                };
+                for (var ref : expected) {
+                    if (!current.containsKey(ref) && !wasReleasedAfterDecision(job.jobId(), ref)) {
+                        current.put(ref, job.jobId());
+                    }
+                }
+            }
+            return current;
+        }
+
+        /**
          * @param ref an item reference
          * @return the job that kept the item; empty when the item is not kept
          */
@@ -429,15 +456,17 @@ public final class CleanupJournal {
         }
 
         /**
-         * The population input of a later job: the due items whose reference is not kept for good. An item kept by a
-         * decision is never offered again until it is released by writing the kept list whole.
+         * The population input of a later job: the due items whose reference is not effectively kept for good. An
+         * item kept by a decision is excluded even while a stopped write left its {@code kept} event missing, and a
+         * release after the decision restores it; an item is never offered again until released.
          *
          * @param due the due item references
          * @return the references not kept for good, in the given order
          */
         public List<ItemRef> populationInput(List<ItemRef> due) {
             Objects.requireNonNull(due, "due");
-            return due.stream().filter(ref -> !keptJobs.containsKey(ref)).toList();
+            var effective = effectiveKept();
+            return due.stream().filter(ref -> !effective.containsKey(ref)).toList();
         }
     }
 

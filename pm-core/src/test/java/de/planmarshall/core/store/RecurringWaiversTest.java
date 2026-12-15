@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -210,6 +212,25 @@ class RecurringWaiversTest {
         var report = reader().count();
 
         assertTrue(report.isRecurring(gate), "the rotated record completes the three plans");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a symlinked logs directory still contributes its rotated audit files")
+    void symlinkedLogsDirectoryContributes() throws Exception {
+        Files.delete(logs);
+        var outside = Files.createDirectories(base.resolve("outside-logs"));
+        var gate = gateId();
+        var plans = distinctPlanIds(3);
+        var at = now.minusSeconds(Generators.longs(1, 3600).next());
+        writeLines(outside.resolve("audit.jsonl"),
+                waiverRecord(1, projectId, plans.get(0), gate, at),
+                waiverRecord(2, projectId, plans.get(1), gate, at));
+        writeLines(outside.resolve("audit-audit-0001.jsonl"),
+                waiverRecord(3, projectId, plans.get(2), gate, at));
+        Files.createSymbolicLink(logs, outside);
+
+        assertTrue(reader().count().isRecurring(gate), "the linked rotated log completes the three plans");
     }
 
     @Test

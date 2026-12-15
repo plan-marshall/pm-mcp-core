@@ -295,6 +295,24 @@ class CleanupDecisionsTest {
         }
 
         @Test
+        @DisplayName("population input excludes pending decision-kept items until a release follows the decision")
+        void pendingDecisionKeepsExcludedFromPopulation() throws Exception {
+            var ignoredRef = itemRef();
+            var ignoreJob = openJob(item(ignoredRef));
+            appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
+                    .jobId(ignoreJob.jobId()).at(now).decision(Decision.IGNORE).channel(Channel.CLI).deviceId(null)
+                    .build());
+            var deleteRef = itemRef();
+            var deleteJob = openJob(item(deleteRef));
+            appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
+                    .jobId(deleteJob.jobId()).at(now).decision(Decision.DELETE).unchecked(List.of(deleteRef))
+                    .channel(Channel.CLI).deviceId(null).build());
+
+            assertTrue(journal.fold().populationInput(List.of(ignoredRef, deleteRef)).isEmpty(),
+                    "pending decision keeps are excluded from population input");
+        }
+
+        @Test
         @DisplayName("a retry restores a missing kept event of a delete and keeps a release in effect")
         void retryRestoresDeleteKeptAndHonoursRelease() throws Exception {
             var deleteKept = itemRef();

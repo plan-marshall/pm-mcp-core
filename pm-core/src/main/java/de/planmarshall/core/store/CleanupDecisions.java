@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -255,26 +254,7 @@ public final class CleanupDecisions {
     }
 
     private static Map<ItemRef, CleanupJobId> currentKept(CleanupJournal.Fold fold) {
-        var current = new LinkedHashMap<ItemRef, CleanupJobId>();
-        for (var ref : fold.kept()) {
-            current.put(ref, fold.keptIn(ref).orElseThrow());
-        }
-        for (var job : fold.jobs()) {
-            if (job.decision() == null) {
-                continue;
-            }
-            var expected = switch (job.decision()) {
-                case DELETE -> job.unchecked();
-                case IGNORE -> job.items().stream().map(CleanupEvent.Item::ref).toList();
-                case REMIND -> List.<ItemRef>of();
-            };
-            for (var ref : expected) {
-                if (!current.containsKey(ref) && !fold.wasReleasedAfterDecision(job.jobId(), ref)) {
-                    current.put(ref, job.jobId());
-                }
-            }
-        }
-        return current;
+        return fold.effectiveKept();
     }
 
     private static void requireItemsOfJob(CleanupJournal.Job job, List<ItemRef> unchecked) {

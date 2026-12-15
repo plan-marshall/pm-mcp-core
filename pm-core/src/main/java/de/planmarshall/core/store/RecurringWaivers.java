@@ -151,7 +151,7 @@ public final class RecurringWaivers {
 
     private List<Path> rotatedFiles() {
         var logs = base.resolve(LOGS);
-        if (!Files.isDirectory(logs, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.isDirectory(logs)) {
             return List.of();
         }
         try (Stream<Path> entries = Files.list(logs)) {
