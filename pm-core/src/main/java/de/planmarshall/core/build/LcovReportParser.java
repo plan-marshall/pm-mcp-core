@@ -124,6 +124,7 @@ public class LcovReportParser {
     private static final class Walk {
 
         private final List<CoverageItem> items = new ArrayList<>();
+        private final CoverageLineRecords.Collector lineRecords = CoverageLineRecords.collector();
         private int records;
         private long linesFound;
         private long linesHit;
@@ -199,7 +200,11 @@ public class LcovReportParser {
             if (current != null) {
                 throw new IOException("the record " + current.file + " is not terminated by end_of_record");
             }
-            current = new Record(line.substring(3).strip());
+            String file = line.substring(3).strip();
+            current = new Record(file);
+            if (!file.isBlank()) {
+                lineRecords.recordReportedFile(file);
+            }
         }
 
         private void end() throws IOException {
@@ -244,6 +249,29 @@ public class LcovReportParser {
                 once(current.functionsHitSeen, "FNH");
                 current.functionsHit = number(line, 4);
                 current.functionsHitSeen = true;
+            } else if (line.startsWith("DA:") && !current.file.isBlank()) {
+                readLineHit(line);
+            }
+        }
+
+        private void readLineHit(String line) {
+            String body = line.substring(3).strip();
+            int firstComma = body.indexOf(',');
+            if (firstComma <= 0) {
+                return;
+            }
+            int secondComma = body.indexOf(',', firstComma + 1);
+            String linePart = body.substring(0, firstComma).strip();
+            String hitPart = (secondComma >= 0 ? body.substring(firstComma + 1, secondComma)
+                    : body.substring(firstComma + 1)).strip();
+            try {
+                int lineNumber = Integer.parseInt(linePart);
+                long hits = Long.parseLong(hitPart);
+                if (lineNumber >= 1 && hits >= 0) {
+                    lineRecords.recordLine(current.file, lineNumber, hits > 0);
+                }
+            } catch (NumberFormatException _) {
+                // ignore malformed DA entry without disturbing aggregate LF/LH parsing
             }
         }
 
@@ -271,7 +299,8 @@ public class LcovReportParser {
                             : null)
                     .statement(line)
                     .build();
-            return new CoverageParseResult.Parsed(new CoverageReport(FORMAT, overall, items));
+            return new CoverageParseResult.Parsed(
+                    new CoverageReport(FORMAT, overall, items, lineRecords.build()));
         }
 
         private int number(String line, int prefixLength) throws IOException {

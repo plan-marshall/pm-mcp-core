@@ -121,7 +121,7 @@ public class NpmErrorParser {
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(successMarker)
                 .testCounts(null)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, null, false))
-                .skippedTests(List.of()).build();
+                .skippedTests(List.of()).examinedPopulation(ExaminedPopulation.unknown()).build();
     }
 
     /**

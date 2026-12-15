@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 
 /**
  * A parsed coverage report: the overall percentages, the per-item percentages and the format they came from.
@@ -20,22 +21,40 @@ import java.util.Objects;
  * compares each {@link CoverageItem#line()}. A metric outside the line never changes either, so a report whose branch
  * coverage lies below the threshold passes when its line coverage does not.
  *
- * @param format  the format the report was parsed from, never null
- * @param overall the overall percentages, never null
- * @param items   the per-item percentages, never null
+ * @param format      the format the report was parsed from, never null
+ * @param overall     the overall percentages, never null
+ * @param items       the per-item percentages, never null
+ * @param lineRecords per-file covered and uncovered line numbers when reported, never null
  * @since 0.1
  */
-public record CoverageReport(CoverageFormat format, CoverageMetrics overall, List<CoverageItem> items) {
+@Builder(toBuilder = true)
+public record CoverageReport(
+CoverageFormat format,
+CoverageMetrics overall,
+List<CoverageItem> items,
+CoverageLineRecords lineRecords) {
+
+    /**
+     * Convenience constructor when no per-line records were extracted.
+     *
+     * @param format  the format the report was parsed from, never null
+     * @param overall the overall percentages, never null
+     * @param items   the per-item percentages, never null
+     */
+    public CoverageReport(CoverageFormat format, CoverageMetrics overall, List<CoverageItem> items) {
+        this(format, overall, items, CoverageLineRecords.empty());
+    }
 
     /**
      * Validates the report and freezes the item list.
      *
-     * @throws NullPointerException if the format, the overall metrics or the item list is null
+     * @throws NullPointerException if the format, the overall metrics, the item list, or line records is null
      */
     public CoverageReport {
         Objects.requireNonNull(format, "format");
         Objects.requireNonNull(overall, "overall");
         items = List.copyOf(items);
+        Objects.requireNonNull(lineRecords, "lineRecords");
     }
 
     /**
