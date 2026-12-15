@@ -1,0 +1,113 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Pins every schema file of {@code pm-runtime} with its format version and SHA-256 (PM-WATCH-STORE-65).
+ */
+@DisplayName("pm-runtime configuration file kind pin")
+class ConfigFileKindPinTest {
+
+    private static final String PIN = "75188f3b2432ad3429949e7a79c30e705eb98d3fb05ed284da787861d6cc0487";
+
+    private static final int COUNT = 14;
+
+    private static final Pattern FORMAT_VERSION = Pattern.compile(
+            "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
+
+    @Test
+    @DisplayName("Should pin every schema file with its version and SHA-256")
+    void shouldPinEverySchemaFile() {
+        var entries = entries();
+
+        assertEquals(COUNT, entries.size(), "The pinned population should hold every schema file");
+        assertEquals(PIN, aggregate(entries), "Every schema file should match its version and digest");
+        assertTrue(entries.keySet().stream().anyMatch(path -> path.endsWith("machine-config.schema.json")),
+                "The population should hold the machine configuration schema");
+    }
+
+    @Test
+    @DisplayName("Should fail an edit under an unchanged version and pass the bumped pin")
+    void shouldFailAnEditUnderAnUnchangedVersion() {
+        var pinned = Map.of("machine-config.schema.json@1", "digest-a");
+
+        assertFalse(matches(pinned, "machine-config.schema.json", 1, "digest-b"),
+                "An edit under an unchanged version should fail the pin");
+        assertTrue(matches(Map.of("machine-config.schema.json@2", "digest-b"), "machine-config.schema.json", 2,
+                "digest-b"),
+                "The same edit with the bumped pin should pass");
+    }
+
+    private static boolean matches(Map<String, String> pinned, String path, int version, String digest) {
+        return digest.equals(pinned.get(path + "@" + version));
+    }
+
+    private static Map<String, String> entries() {
+        var root = Path.of("src/main/resources");
+        var entries = new TreeMap<String, String>();
+        try (Stream<Path> paths = Files.walk(root)) {
+            paths.filter(path -> path.toString().endsWith(".schema.json")).sorted().forEach(path -> {
+                var relative = root.relativize(path).toString().replace('\\', '/');
+                var content = read(path);
+                entries.put(relative, versionOf(content) + ":" + digest(content.getBytes(StandardCharsets.UTF_8)));
+            });
+        } catch (IOException exception) {
+            throw new UncheckedIOException("The schema resources should be readable", exception);
+        }
+        return entries;
+    }
+
+    private static String aggregate(Map<String, String> entries) {
+        var lines = new ArrayList<String>();
+        entries.forEach((path, value) -> lines.add(path + "=" + value));
+        return digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static int versionOf(String content) {
+        var matcher = FORMAT_VERSION.matcher(content);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 1;
+    }
+
+    private static String read(Path path) {
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("The schema should be readable at " + path, exception);
+        }
+    }
+
+    private static String digest(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("The JDK provides no SHA-256", exception);
+        }
+    }
+}
