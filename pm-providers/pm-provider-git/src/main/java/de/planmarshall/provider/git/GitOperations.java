@@ -265,10 +265,16 @@ public interface GitOperations {
      * that does not exist is {@code NOT_FOUND}, never an empty list, because the caller decides what an absent
      * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
      * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
-     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes. Merges follow
-     * {@code git log &lt;head&gt; ^&lt;base&gt; -- &lt;prefixes&gt;} history simplification: a merge that is
-     * {@code TREESAME} to any parent under the prefixes is not listed, and a merge that differs from every parent on
-     * one or more paths under the prefixes is listed with only those paths (so {@code changedPaths} is never empty).
+     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes. History walking
+     * starts from {@code git log &lt;head&gt; ^&lt;base&gt; -- &lt;prefixes&gt;} simplification (a merge {@code TREESAME}
+     * to any parent under the prefixes is pruned), and each remaining commit keeps only the intersection of its
+     * per-parent changed paths under the prefixes — the paths in which it differs from each of its parents (or from the
+     * empty tree for a root commit) — and is listed only when that intersection is non-empty (so {@code changedPaths}
+     * is never empty). One exception to the command line follows from that rule: a clean merge of disjoint prefix
+     * changes from two parents (e.g. local parent changes {@code Y}, base parent changes {@code X}, and the clean merge
+     * holds both) is {@code TREESAME} to neither parent so {@code git log} lists it, whereas {@code logRange} omits it
+     * because the intersection of its per-parent diffs is empty (the merge author decided no prefix change of their
+     * own, and the ahead authoring commit is still listed with {@code Y}).
      *
      * @param input the input
      * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},

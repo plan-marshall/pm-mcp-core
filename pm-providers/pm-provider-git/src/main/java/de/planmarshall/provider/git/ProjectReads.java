@@ -550,7 +550,7 @@ final class ProjectReads {
             int limit = Math.max(1, input.maxCount());
             for (RevCommit commit : walk) {
                 // history simplification above prunes merges treesame to any parent; for any remaining merge, retain
-                // only paths where the merge differs from every parent, never paths merely kept from one parent
+                // only the intersection of per-parent diffs (paths in which the merge differs from each parent)
                 var changed = changedPaths(repository, walk, commit, prefixes);
                 if (!changed.isEmpty()) {
                     commits.add(new LoggedCommit(commitInfo(commit), changed));
@@ -564,8 +564,8 @@ final class ProjectReads {
     }
 
     /**
-     * The paths of a commit under one of the prefixes in which the commit differs from every parent (or against the
-     * empty tree for a root commit).
+     * The paths of a commit under one of the prefixes in which the commit differs from each of its parents — the
+     * intersection of the per-parent diffs under the prefixes (or against the empty tree for a root commit).
      */
     private static List<String> changedPaths(Repository repository, RevWalk revWalk, RevCommit commit,
             List<String> prefixes) throws IOException {
