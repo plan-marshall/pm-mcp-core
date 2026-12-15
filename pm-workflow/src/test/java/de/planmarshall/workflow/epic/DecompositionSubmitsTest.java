@@ -444,12 +444,22 @@ class DecompositionSubmitsTest {
                 stage(planA, planA, "The row stage round-trips through the draft", FILE), context, AT));
         var reused = refused(DecompositionSubmits.stage(staged,
                 stage(planB, planA, "The second row reuses the section anchor", OTHER_FILE), context(staged), AT));
+        var committedWithAnchor = EpicQueueRow.builder().formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(planC).ordinal("PLAN-" + planC).position(0).workstreamId("ws-one").status(Status.STAGED)
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(OTHER_FILE), List.of()))
+                .specSection(planA).doneWhen("The committed row reuses the section anchor").stagedAt(AT)
+                .updatedAt(AT).build();
+        var committedReuse = refused(DecompositionSubmits.stage(draft,
+                stage(planB, planA, "The new row reuses the committed anchor", OTHER_FILE),
+                context(draft, committedWithAnchor), AT));
 
         assertAll("the malformed stage refusals",
                 () -> assertEquals(DecompositionSubmits.INVALID_SURFACE, malformed.reason(),
                         "an empty surface path is refused invalid_surface"),
                 () -> assertEquals(DecompositionSubmits.SPEC_SECTION_IN_USE, reused.reason(),
-                        "a reused section anchor is refused spec_section_in_use"));
+                        "a reused section anchor is refused spec_section_in_use"),
+                () -> assertEquals(DecompositionSubmits.SPEC_SECTION_IN_USE, committedReuse.reason(),
+                        "a committed row's anchor is refused spec_section_in_use"));
     }
 
     @Test

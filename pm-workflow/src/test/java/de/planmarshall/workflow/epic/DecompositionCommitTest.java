@@ -83,6 +83,7 @@ class DecompositionCommitTest {
     private static final String FILE_C = "pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java";
     private static final String FILE_D = "pm-core/src/main/java/de/planmarshall/core/store/EpicSpec.java";
     private static final String FILE_E = "pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java";
+    private static final String FILE_F = "pm-core/src/main/java/de/planmarshall/core/store/StrictJson.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
 
     @TempDir
@@ -119,7 +120,7 @@ class DecompositionCommitTest {
         headers = new EpicHeaderStore(ledgerDirectory, epicLock, locks);
         queue = new EpicQueueStore(ledgerDirectory, epicLock, locks);
         drafts = new DecompositionDraftStore(scope, locks, auditSink, CLOCK);
-        view = new WorkspaceView(Set.of(FILE_A, FILE_B, FILE_C, FILE_D, FILE_E),
+        view = new WorkspaceView(Set.of(FILE_A, FILE_B, FILE_C, FILE_D, FILE_E, FILE_F),
                 Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"), Set.of(".marshall/local"));
         headers.create(header(Lifecycle.DECOMPOSING, null));
     }
@@ -283,7 +284,7 @@ class DecompositionCommitTest {
         sections.put(dropped, PARSED);
         sections.put(newPlan, PARSED);
         var amended = Row.builder().planId(staged).replaces(staged).workstreamId("ws-one")
-                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_D), List.of()))
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_F), List.of()))
                 .specSection(staged).doneWhen("The amended row round-trips to the ledger")
                 .editedByOperator(false).build();
         var added = row(newPlan, null, FILE_E);
@@ -305,8 +306,8 @@ class DecompositionCommitTest {
                         .resolve(running + ".json")), "the running row is unchanged"),
                 () -> assertArrayEquals(beforePaused, Files.readAllBytes(ledgerDirectory.resolve("queue")
                         .resolve(paused + ".json")), "the paused row is unchanged"),
-                () -> assertEquals("The amended row round-trips to the ledger", byId.get(staged).doneWhen(),
-                        "the staged row is amended"),
+                () -> assertEquals(List.of(FILE_F), byId.get(staged).declaredSurface().paths(),
+                        "the staged row surface is amended"),
                 () -> assertEquals(Status.RETIRED, byId.get(dropped).status(), "the dropped row is retired"),
                 () -> assertTrue(byId.containsKey(newPlan), "the new row is staged"),
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is deleted after the commit"));

@@ -217,52 +217,52 @@ public final class RecutEvaluation {
         if (proposal.rows().isEmpty()) {
             return new Review("empty");
         }
-        var committedRows = queue.list().rows();
-        var byId = new HashMap<String, EpicQueueRow>();
-        for (var row : committedRows) {
-            byId.put(row.planId(), row);
-        }
-        var currentSections = EpicSpec.read(specFile);
-        for (var row : proposal.rows()) {
-            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
-                return new Review("add");
-            }
-            var committed = byId.get(row.planId());
-            if (committed == null) {
-                return new Review("add");
-            }
-            if (committed.status() != EpicQueueRow.Status.STAGED) {
-                return new Review("non_staged");
-            }
-            if (!row.specSection().equals(committed.specSection())) {
-                return new Review("rescope");
-            }
-            var proposedSection = proposal.sections().get(row.specSection());
-            if (proposedSection != null && !proposedSection.equals(currentSections.get(row.specSection()))) {
-                return new Review("rescope");
-            }
-            if (!Objects.equals(row.workstreamId(), committed.workstreamId())
-                    || !row.doneWhen().equals(committed.doneWhen())) {
-                return new Review("amendment_not_allowed");
-            }
-        }
-        for (var section : proposal.sections().entrySet()) {
-            if (!Objects.equals(section.getValue(), currentSections.get(section.getKey()))) {
-                return new Review("rescope");
-            }
-        }
-        var header = headers.read().orElse(null);
-        var merged = merged(proposal, committedRows, byId, currentSections, header);
-        var findings = DecompositionChecks.recutFindings(merged,
-                new DecompositionChecks.Context(epicId, header, committedRows, view));
-        if (!findings.isEmpty()) {
-            return new Refused(findings);
-        }
-        var now = clock.instant();
         var amended = 0;
         var reordered = 0;
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            var committedRows = queue.list().rows();
+            var byId = new HashMap<String, EpicQueueRow>();
+            for (var row : committedRows) {
+                byId.put(row.planId(), row);
+            }
+            var currentSections = EpicSpec.read(specFile);
+            for (var row : proposal.rows()) {
+                if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+                    return new Review("add");
+                }
+                var committed = byId.get(row.planId());
+                if (committed == null) {
+                    return new Review("add");
+                }
+                if (committed.status() != EpicQueueRow.Status.STAGED) {
+                    return new Review("non_staged");
+                }
+                if (!row.specSection().equals(committed.specSection())) {
+                    return new Review("rescope");
+                }
+                var proposedSection = proposal.sections().get(row.specSection());
+                if (proposedSection != null && !proposedSection.equals(currentSections.get(row.specSection()))) {
+                    return new Review("rescope");
+                }
+                if (!Objects.equals(row.workstreamId(), committed.workstreamId())
+                        || !row.doneWhen().equals(committed.doneWhen())) {
+                    return new Review("amendment_not_allowed");
+                }
+            }
+            for (var section : proposal.sections().entrySet()) {
+                if (!Objects.equals(section.getValue(), currentSections.get(section.getKey()))) {
+                    return new Review("rescope");
+                }
+            }
+            var header = headers.read().orElse(null);
+            var merged = merged(proposal, committedRows, byId, currentSections, header);
+            var findings = DecompositionChecks.recutFindings(merged,
+                    new DecompositionChecks.Context(epicId, header, committedRows, view));
+            if (!findings.isEmpty()) {
+                return new Refused(findings);
+            }
+            var now = clock.instant();
             amended = amend(proposal, byId, now);
             reordered = reorder(proposal, committedRows, now);
         }

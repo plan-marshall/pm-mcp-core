@@ -108,15 +108,17 @@ public final class DecompositionDraftStore {
      * @throws UncheckedIOException if the transaction cannot be written
      */
     public boolean delete() {
-        var existed = Files.exists(store());
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
+            if (!Files.exists(store())) {
+                return false;
+            }
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
             scopeTransaction.delete(FILE_NAME);
             scopeTransaction.commit();
+            return true;
         }
-        return existed;
     }
 
     private void ensureDirectory() {

@@ -350,6 +350,21 @@ public class DecompositionSubmits {
                 return refused(INVALID_LINK_ARGS, SPEC_SECTION_IN_USE);
             }
         }
+        var replacedIds = new HashSet<String>();
+        for (var draftRow : draft.rows()) {
+            replacedIds.add(draftRow.planId());
+            if (draftRow.replaces() != null) {
+                replacedIds.add(draftRow.replaces());
+            }
+        }
+        for (var committedRow : context.committedRows()) {
+            if (!committedRow.planId().equals(stage.planId())
+                    && !replacedIds.contains(committedRow.planId())
+                    && !draft.dropped().contains(committedRow.planId())
+                    && committedRow.specSection().equals(stage.specSection())) {
+                return refused(INVALID_LINK_ARGS, SPEC_SECTION_IN_USE);
+            }
+        }
         for (var path : stage.surfacePaths()) {
             if (path == null || path.isEmpty() || path.codePointCount(0, path.length()) > 512) {
                 return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
