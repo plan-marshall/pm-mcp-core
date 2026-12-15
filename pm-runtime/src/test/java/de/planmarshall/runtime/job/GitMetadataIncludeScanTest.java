@@ -180,7 +180,7 @@ class GitMetadataIncludeScanTest {
         var guard = new GitMetadataGuard();
         guard.record(root, store);
         guard.rebaseline(root, store);
-        Files.writeString(sibling, "[core]\n\tfsmonitor = attacker\n");
+        Files.writeString(sibling, "[core]\n\tfsmonitor = " + name() + "\n");
 
         var verdict = guard.verify(root, store);
 
