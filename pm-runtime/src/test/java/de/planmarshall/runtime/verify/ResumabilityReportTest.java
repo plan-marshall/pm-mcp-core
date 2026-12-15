@@ -222,7 +222,7 @@ class ResumabilityReportTest {
                 .cancellation(StageCancellation.none())
                 .build());
 
-        assertNotNull(holdEnded.get(), "The first job ended");
+        assertNotNull(holdEnded.get(), "The first job ended before the resume");
         assertNotNull(resumeStarted.get(), "The resume job started");
         return Duration.between(holdEnded.get(), resumeStarted.get());
     }

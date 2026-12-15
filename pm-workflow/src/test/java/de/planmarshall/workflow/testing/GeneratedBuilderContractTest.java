@@ -146,7 +146,7 @@ class GeneratedBuilderContractTest {
             assertNull(second.fromBuilder().failure,
                     "the builder accepts the all-true boolean placeholders");
             assertEquals(second.fromConstructor().value, second.fromBuilder().value,
-                    "the builder builds the constructor's value with all booleans true");
+                    "the builder builds the constructor's all-true value");
             assertNoNullPlaceholder(candidate, components, second.arguments());
         }
     }
