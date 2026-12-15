@@ -238,18 +238,19 @@ class EpicNextWorkTest {
                     .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
-            var all = new EnumMap<Outcome, BooleanSupplier>(Outcome.class);
-            all.put(Outcome.ARCHIVE_UNCOMMITTED, () -> true);
-            all.put(Outcome.LEDGER_UNLANDED, () -> true);
-            all.put(Outcome.ARCHIVE_LANDED, () -> true);
-            all.put(Outcome.CANCEL_LANDED, () -> true);
-            var next = new EpicNextWork(PROJECT, epicId, sink, all);
+            var firstNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> true, Outcome.LEDGER_UNLANDED, () -> true,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
+            var secondNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> false, Outcome.LEDGER_UNLANDED, () -> true,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
+            var thirdNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
+                    Outcome.ARCHIVE_UNCOMMITTED, () -> false, Outcome.LEDGER_UNLANDED, () -> false,
+                    Outcome.ARCHIVE_LANDED, () -> true, Outcome.CANCEL_LANDED, () -> true));
 
-            var first = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
-            all.put(Outcome.ARCHIVE_UNCOMMITTED, () -> false);
-            var second = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
-            all.put(Outcome.LEDGER_UNLANDED, () -> false);
-            var third = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var first = firstNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var second = secondNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var third = thirdNext.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
 
             assertAll("the archive outcome order",
                     () -> assertEquals(Outcome.ARCHIVE_UNCOMMITTED, first.outcome(),

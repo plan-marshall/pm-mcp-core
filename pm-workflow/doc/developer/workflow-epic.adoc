@@ -144,6 +144,17 @@ lists the kept findings and watches the archive carries. A `continue` review is 
 never archives by itself. Tests: `EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of
 `EpicHeaderCompletionReviewTest`.
 
+== The archive of the ledger and its outcomes
+
+`EpicArchiveLedger` is `epic.archive-ledger`: it asks `EpicLedgerResolverPort` for the active and archived ledger
+directories, writes the header terminal with its terminal reason and `archived_at` through `EpicHeader.terminated`, and
+moves the directory. No path is composed in `pm-workflow`. The header write and the move are one resumable protocol: a
+crash between them leaves the terminal header active and the next run moves it; a crash after the move leaves the
+archived ledger and the next run answers `AlreadyArchived` without writing anything. The dated suffix is never parsed for
+identity; on resume the persisted `archived_at` selects the archived directory.
+
+`EpicNextWork` owns the archive outcomes in their fixed order (link:../adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005]): while `archived_at` is set it starts and serves nothing and takes only `archive_uncommitted`, `ledger_unlanded`, `archive_landed`, `cancel_landed` and `idle`. `EpicArchiveLandingPort` supplies whether the archive commit stepped out and whether the ledger landed; `EpicArchiveLedger.archivePredicates` turns those facts and the header's terminal reason into the outcome predicates. `archive_landed` selects only for `completed` and `cancel_landed` only for `cancelled`; `EpicNextWork.terminalState` maps them to `epic.archived` and `epic.aborted`, and `EpicArchiveLedger.settleTerminal` writes the epic-scope machine status terminal only on that landed outcome, never on the move alone. A commit that stepped out and a failing landing keep the epic non-terminal and resume at the next ledger commit or default-branch advance. `epic.ended` is reported once through `ReportSink` on the landed archive. Tests: `EpicArchiveLedgerTest` and the archive assertions of `EpicNextWorkTest`; the design decision is link:../adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007].
+
 == The epic's settings and the launchable set
 
 `EpicSettings` carries the three coordination settings (`parallelization_scope`, `auto_start`, `overlap_max_files`)

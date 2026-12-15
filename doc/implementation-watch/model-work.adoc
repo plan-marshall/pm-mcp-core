@@ -896,13 +896,12 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-workflo
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
 Hazard:: An epic that enters `epic.archived` or `epic.aborted` on the move leaves it unlanded, so the default branch
 keeps a live ledger the next clone adopts again.
-Guard:: Scenario test for `complete` and for the operator's cancel (`pm-operator epic cancel <epic_id>`): the cancel
-withdraws the epic's open tasks and ends their workers; `epic.archive-ledger` moves the ledger and sets the archive flag;
-`epic.commit-ledger` stages `.marshall/epics/**` and `.marshall/archived-epics/**` and `epic.landing` lands the move;
-only then does `epic.next-work` take `archive_landed` (`epic.archived`) or `cancel_landed` (`epic.aborted`). Matched
-controls: a failing landing or a commit that steps out keeps the epic non-terminal and resumes on the next ledger commit
-or default-branch advance, no plan start and no task served while the archive flag is set; a cancel resolving an
-integrity hold enters `epic.aborted` directly, committing nothing from the tampered ledger.
+Guard:: The engine half is covered by `EpicArchiveLedgerTest` (the resumable header-and-move protocol, the two resolver
+directories, the archive outcome predicates and the terminal epic-scope status only on the landed outcome) and by
+`EpicNextWorkTest` and `EpicCancelTest` (the archive outcome order and terminal reasons, the once-only `epic.ended`, no
+plan start and no task served while the archive flag is set, and the cancel with its task withdrawal, worker end and
+integrity direct entry). Remaining: `epic.commit-ledger` staging both roots and the `epic.landing` job are the assembly's
+and `PLAN-CL-84`'s; the scenario test through the real landing job is owed until that wiring lands.
 Source:: design review.
 
 [#PM-WATCH-DISP-53]

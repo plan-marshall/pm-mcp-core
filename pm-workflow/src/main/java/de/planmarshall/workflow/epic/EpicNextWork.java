@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -77,6 +78,7 @@ public final class EpicNextWork {
     private final Set<String> reportedOverlap = new HashSet<>();
     private final Set<String> plannedStarts = new HashSet<>();
     private boolean settingsChanged;
+    private boolean endedReported;
 
     /**
      * @param projectId  the project of the epic
@@ -298,7 +300,9 @@ public final class EpicNextWork {
     public Decision run(RunRequest request) {
         Objects.requireNonNull(request, "request");
         if (request.header().archivedAt() != null) {
-            return new Decision(selectArchiveOutcome(), true, List.of(), List.of(), List.of(), List.of());
+            var archiveOutcome = selectArchiveOutcome(request.header());
+            reportEndedOnce(request.header(), archiveOutcome);
+            return new Decision(archiveOutcome, true, List.of(), List.of(), List.of(), List.of());
         }
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
@@ -354,15 +358,55 @@ public final class EpicNextWork {
     private record Starting(List<EpicAdmission.Admitted> started, List<String> launchableReported) {
     }
 
-    private Outcome selectArchiveOutcome() {
+    private Outcome selectArchiveOutcome(EpicHeader header) {
         for (var outcome : List.of(Outcome.ARCHIVE_UNCOMMITTED, Outcome.LEDGER_UNLANDED,
                 Outcome.ARCHIVE_LANDED, Outcome.CANCEL_LANDED)) {
+            if (outcome == Outcome.ARCHIVE_LANDED
+                    && header.terminalReason() != EpicHeader.TerminalReason.COMPLETED) {
+                continue;
+            }
+            if (outcome == Outcome.CANCEL_LANDED
+                    && header.terminalReason() != EpicHeader.TerminalReason.CANCELLED) {
+                continue;
+            }
             var predicate = predicates.get(outcome);
             if (predicate != null && predicate.getAsBoolean()) {
                 return outcome;
             }
         }
         return Outcome.IDLE;
+    }
+
+    private void reportEndedOnce(EpicHeader header, Outcome outcome) {
+        if (terminalState(header, outcome).isEmpty() || endedReported) {
+            return;
+        }
+        endedReported = true;
+        var reason = header.terminalReason();
+        var body = reason == null ? Map.<String, String>of() : Map.of("terminal_reason", reason.wireName());
+        reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                Map.of(EPIC_ID_ARGUMENT, epicId), body,
+                ReportKind.EPIC_ENDED.detailPath("/api/v1/epics/" + epicId));
+    }
+
+    /**
+     * @param header  the epic header
+     * @param outcome the archive outcome next work selected
+     * @return {@code epic.archived} only on {@code archive_landed} of a completed epic and {@code epic.aborted} only on
+     *         {@code cancel_landed} of a cancelled one; empty otherwise
+     */
+    public static Optional<String> terminalState(EpicHeader header, Outcome outcome) {
+        Objects.requireNonNull(header, "header");
+        Objects.requireNonNull(outcome, "outcome");
+        if (outcome == Outcome.ARCHIVE_LANDED
+                && header.terminalReason() == EpicHeader.TerminalReason.COMPLETED) {
+            return Optional.of("epic.archived");
+        }
+        if (outcome == Outcome.CANCEL_LANDED
+                && header.terminalReason() == EpicHeader.TerminalReason.CANCELLED) {
+            return Optional.of("epic.aborted");
+        }
+        return Optional.empty();
     }
 
     private Outcome selectOutcome() {

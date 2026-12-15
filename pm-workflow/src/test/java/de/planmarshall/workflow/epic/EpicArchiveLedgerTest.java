@@ -119,9 +119,13 @@ class EpicArchiveLedgerTest {
 
     private EpicLedgerResolverPort resolver(int ledgerCalls, int archivedCalls) {
         EpicLedgerResolverPort resolver = createMock(EpicLedgerResolverPort.class);
-        expect(resolver.ledgerDirectory(epicId)).andReturn(active).times(ledgerCalls);
-        expect(resolver.archivedDirectory(eq(epicId), anyObject(Instant.class))).andReturn(archived)
-                .times(archivedCalls);
+        if (ledgerCalls > 0) {
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).times(ledgerCalls);
+        }
+        if (archivedCalls > 0) {
+            expect(resolver.archivedDirectory(eq(epicId), anyObject(Instant.class))).andReturn(archived)
+                    .times(archivedCalls);
+        }
         replay(resolver);
         return resolver;
     }

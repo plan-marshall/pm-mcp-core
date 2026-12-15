@@ -381,6 +381,12 @@ the refusal of an act the activity does not offer and the point's record are `pm
 (link:../../../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The
 Operator's Acts on a Plan's Activity]).
 
+`EpicLedgerResolverPort` and `EpicArchiveLandingPort` are the epic archive's two seams (Model Work § Epic Workflow;
+Filesystem Layout § Epic Archive): the resolver answers the active and archived ledger directories with the UTC date
+suffix, and the landing port answers whether the archive commit stepped out and whether the ledger landed. Their
+implementations belong to `PLAN-CL-84` and the assembly; `EpicArchiveLedger` consumes them, so `pm-workflow` holds no
+path rule and no hard edge to the epic landing job.
+
 `UsageRows` is the read port onto the machine's usage aggregate (Store Schemas § Machine Stores, Usage aggregate): one
 `UsageRow` per cleanup deletion, per UTC day, project, model and role, the rows the cleanup keeps when it deletes a
 plan's metrics rows. The port is declared here because its implementing store lives in this module's store layer

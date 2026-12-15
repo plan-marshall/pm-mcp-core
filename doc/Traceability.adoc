@@ -1070,6 +1070,18 @@ Documentation (the through point and the archive check):
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_through_the_archive_check_and_the_completion_reviews_record[Epic Package Developer Guide § Through, the Archive Check and the Completion Review's Record],
 link:../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]
 
+Implementation (of the archive ledger and its outcomes: the two-directory resolver and landing-outcome ports, the
+resumable header-and-move protocol, the archive outcome predicates and the terminal epic-scope status):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLedgerResolverPort.java[EpicLedgerResolverPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicArchiveLandingPort.java[EpicArchiveLandingPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest]
+
+Documentation (the archive ledger): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes], link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
