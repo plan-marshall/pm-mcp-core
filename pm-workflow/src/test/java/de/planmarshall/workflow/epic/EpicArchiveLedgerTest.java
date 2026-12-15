@@ -30,10 +30,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.function.BooleanSupplier;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +45,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.spi.EpicArchiveLandingPort;
 import de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.store.EpicHeader;
@@ -60,7 +59,6 @@ import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
-import de.planmarshall.workflow.epic.EpicArchiveLedger.Result;
 import de.planmarshall.workflow.epic.EpicArchiveLedger.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
 
@@ -148,7 +146,7 @@ class EpicArchiveLedgerTest {
 
         @Test
         @DisplayName("the move and the header write take both directories from the resolver port and move the ledger")
-        void movesLedgerFromResolverDirectories() throws IOException {
+        void movesLedgerFromResolverDirectories() throws Exception {
             Files.writeString(active.resolve("inbox.jsonl"), "{\"event\":\"message\"}\n");
             var resolver = resolver(1, 1);
 
@@ -177,16 +175,13 @@ class EpicArchiveLedgerTest {
         void crashBetweenHeaderAndMoveResumes() {
             var resolver = resolver(2, 2);
             var ledger = ledger(resolver);
-            var between = new EpicArchiveLedger.Hook() {
-                @Override
-                public void after(Step step) {
-                    if (step == Step.AFTER_HEADER_WRITE) {
-                        throw new IllegalStateException("crash between write and move");
-                    }
-                }
-            };
 
-            assertThrows(IllegalStateException.class, () -> ledger.archive(TerminalReason.COMPLETED, AT, between),
+            assertThrows(IllegalStateException.class,
+                    () -> ledger.archive(TerminalReason.COMPLETED, AT, step -> {
+                        if (step == Step.AFTER_HEADER_WRITE) {
+                            throw new IllegalStateException("crash between write and move");
+                        }
+                    }),
                     "the crash interrupts the first run");
             var headerMid = EpicHeaderCodec.read(active.resolve("epic.json"), read(active.resolve("epic.json")));
             assertAll("after the crash between the steps",
@@ -211,16 +206,13 @@ class EpicArchiveLedgerTest {
         void crashAfterMoveResumesWithoutChanges() {
             var resolver = resolver(2, 2);
             var ledger = ledger(resolver);
-            var after = new EpicArchiveLedger.Hook() {
-                @Override
-                public void after(Step step) {
-                    if (step == Step.AFTER_MOVE) {
-                        throw new IllegalStateException("crash after move");
-                    }
-                }
-            };
 
-            assertThrows(IllegalStateException.class, () -> ledger.archive(TerminalReason.COMPLETED, AT, after),
+            assertThrows(IllegalStateException.class,
+                    () -> ledger.archive(TerminalReason.COMPLETED, AT, step -> {
+                        if (step == Step.AFTER_MOVE) {
+                            throw new IllegalStateException("crash after move");
+                        }
+                    }),
                     "the crash interrupts after the move");
             var before = read(archived.resolve("epic.json"));
             var resumed = ledger.archive(TerminalReason.COMPLETED, AT);
@@ -289,7 +281,7 @@ class EpicArchiveLedgerTest {
                             "the wrong terminal reason never selects archive_landed"));
         }
 
-        private static boolean holds(Map<EpicNextWork.Outcome, java.util.function.BooleanSupplier> predicates,
+        private static boolean holds(Map<EpicNextWork.Outcome, BooleanSupplier> predicates,
                 EpicNextWork.Outcome outcome) {
             return predicates.get(outcome).getAsBoolean();
         }

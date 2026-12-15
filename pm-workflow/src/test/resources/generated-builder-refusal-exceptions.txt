@@ -10,6 +10,7 @@ de.planmarshall.workflow.engine.EngineStep$Ended=null
 de.planmarshall.workflow.engine.EngineStep$Resting=null
 de.planmarshall.workflow.engine.ModelWait$Progress=validated
 de.planmarshall.workflow.envelope.EnvelopePacker$PackedEnvelope=validated
+de.planmarshall.workflow.epic.EpicArchiveCheck$Request=validated
 de.planmarshall.workflow.epic.EpicNextWork$NextPlanRequest=validated
 de.planmarshall.workflow.epic.EpicNextWork$RunRequest=validated
 de.planmarshall.workflow.epic.EpicRowSourceRead$Bound=validated

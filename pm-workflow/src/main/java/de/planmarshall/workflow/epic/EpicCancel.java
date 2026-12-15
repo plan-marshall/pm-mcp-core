@@ -319,6 +319,7 @@ public final class EpicCancel {
      * @param withdrawnTasks    the epic's open tasks withdrawn
      * @param workers           what the worker-end request answered
      */
+    @Builder
     public record Cancelled(EpicHeader header, Path archivedDirectory, AuditEvent audit,
     List<String> cancelledPlans, int withdrawnTasks, WorkersEnded workers) implements Result {
 
@@ -340,6 +341,7 @@ public final class EpicCancel {
      * @param withdrawnTasks the epic's open tasks withdrawn
      * @param workers        what the worker-end request answered
      */
+    @Builder
     public record IntegrityEnded(WorkflowStatus status, AuditEvent audit, int withdrawnTasks, WorkersEnded workers)
             implements Result {
 
