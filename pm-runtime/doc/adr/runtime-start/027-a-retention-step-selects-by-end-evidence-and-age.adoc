@@ -43,6 +43,11 @@ kind.
 * Every retention removal carries both facts in its selection; a missing instant keeps the item.
 * The store schemas' "each store is replaced without the swept rows in one journaled transaction" holds per store;
   each removed row owes one `technical_residue_removed` record.
+* The questions file and the metrics document are read and rewritten directly by the sweep, because `QuestionLog`
+  has no removal operation and `MetricsStore` has no removal method; the findings, the decision log and the screen
+  verdicts are read and rewritten directly as well. No store of `core.store` removes a row the sweep removes.
+* The cache kinds the specification names are not built; they are owed to a follow-up plan of the closure epic,
+  named in the step's Javadoc, the `SweepStep.FILESYSTEM_RESIDUE` constant, this ADR and the developer guide.
 
 == Source
 

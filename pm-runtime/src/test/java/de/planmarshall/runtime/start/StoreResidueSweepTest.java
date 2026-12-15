@@ -9,6 +9,10 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,6 +32,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,14 +42,24 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.SweepStep.Selection;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The residue steps of the stores (Store Schemas § Evidence-Based Removal Sweeps; Timeouts &amp; Budgets § Retention):
@@ -84,6 +99,14 @@ class StoreResidueSweepTest {
 
     private StoreResidueSweep sweep(SweepStep.Name name) {
         return new StoreResidueSweep(name, base, locks, events::add, Clock.fixed(NOW, ZoneOffset.UTC), retention);
+    }
+
+    private static JobId jobId() {
+        return new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+    }
+
+    private static String planId() {
+        return RuntimeGenerators.planIds().next();
     }
 
     private Path store(String name) {
@@ -294,6 +317,85 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("a decision log with an id-less line keeps it and removes the removable decision")
+        void decisionLogWithoutId() throws Exception {
+            var file = store("decision-log.jsonl");
+            var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
+                    + "\",\"evidence\":{\"facts_digest\":null,\"uris\":[]}}";
+            writeLines(file, idless, decision("D-0001", null, old()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the id-less decision line",
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> "D-0001".equals(candidate.id())),
+                            "the removable decision is listed"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> candidate.id() == null),
+                            "the id-less line is never listed"),
+                    () -> assertTrue(Files.readString(file).contains("evidence"),
+                            "the id-less decision line is kept"),
+                    () -> assertFalse(Files.readString(file).contains("D-0001"),
+                            "the removable decision is removed"),
+                    () -> assertTrue(done.report().contains("skipped no evidence"),
+                            "the id-less line is reported as skipped"));
+        }
+
+        @Test
+        @DisplayName("an id-less decision line keeps a facts snapshot it references when an identified decision expires")
+        void idlessLineKeepsItsFactsDigest() throws Exception {
+            var file = store("decision-log.jsonl");
+            var digest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
+            Files.writeString(facts, Generators.letterStrings(3, 40).next());
+            var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
+                    + "\",\"evidence\":{\"facts_digest\":\"" + digest + "\",\"uris\":[]}}";
+            writeLines(file, idless, decision("D-0001", digest, old()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            assertAll("the id-less decision digest",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> "D-0001".equals(candidate.id())),
+                            "the identified decision sharing the digest is not listed"),
+                    () -> assertEquals(2, Files.readAllLines(file).size(),
+                            "the id-less line and the identified decision are both kept"),
+                    () -> assertTrue(Files.exists(facts), "the facts snapshot referenced by the id-less line is kept"));
+        }
+
+        @Test
+        @DisplayName("retaining a decision through an id-less digest preserves its other referenced snapshot too")
+        void retainedDecisionDigestsReachFixedPoint() throws Exception {
+            var file = store("decision-log.jsonl");
+            var firstDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var secondDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            while (secondDigest.equals(firstDigest)) {
+                secondDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            }
+            final var x = firstDigest;
+            final var y = secondDigest;
+            var facts = Files.createDirectories(store("decision-facts"));
+            Files.writeString(facts.resolve(x + ".toon"), Generators.letterStrings(3, 40).next());
+            Files.writeString(facts.resolve(y + ".toon"), Generators.letterStrings(3, 40).next());
+            var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
+                    + "\",\"evidence\":{\"facts_digest\":\"" + x + "\",\"uris\":[]}}";
+            var corrected = decision("D-A", y, old()).replace("\"event\":\"decided\"", "\"event\":\"corrected\"");
+            writeLines(file, idless, decision("D-A", x, old()), corrected, decision("D-B", y, old()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            assertAll("the retained decision digests",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> "D-A".equals(candidate.id())
+                            || "D-B".equals(candidate.id())), "the retained decisions are not listed"),
+                    () -> assertEquals(4, Files.readAllLines(file).size(), "all four decision lines are kept"),
+                    () -> assertTrue(Files.exists(facts.resolve(x + ".toon")), "the first snapshot is kept"),
+                    () -> assertTrue(Files.exists(facts.resolve(y + ".toon")), "the second snapshot is kept"));
+        }
+
+        @Test
         @DisplayName("an empty population is the explicit state none")
         void emptyPopulation() {
             var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, runWorkspace(),
@@ -368,13 +470,56 @@ class StoreResidueSweepTest {
     class EndedRecords {
 
         private QueueTaskRecord queueTask(String id, Instant closedAt) {
+            return queueTask(id, new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.WORKSPACE, null), closedAt);
+        }
+
+        private QueueTaskRecord queueTask(String id, QueueTaskRecord.Scope scope, Instant closedAt) {
             return QueueTaskRecord.builder().queueTaskId(id).kind(QueueTaskRecord.Kind.WORK).role("implementer")
                     .taskClass(QueueTaskRecord.TaskClass.WRITER)
-                    .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.WORKSPACE, null))
+                    .scope(scope)
                     .entity("a-task").stateId("execute.implement").formDowngraded(false)
                     .status(QueueTaskRecord.Status.CLOSED).attempts(List.of()).signals(List.of())
                     .consultations(List.of()).outcome(QueueTaskRecord.Outcome.SUBMITTED)
                     .createdAt(closedAt.minusSeconds(60)).closedAt(closedAt).build();
+        }
+
+        private JobRecord job(JobId jobId, JobRecord.Scope scope, Instant endedAt) {
+            return JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS).scope(scope)
+                    .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
+                    .confinement(JobRecord.Confinement.NOT_APPLICABLE).budgetKey("build:maven").budgetSeconds(60)
+                    .budgetDerivation(new JobRecord.BudgetDerivation(
+                            JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
+                    .createdAt(endedAt.minusSeconds(60)).endedAt(endedAt).outcomeRow(1).clampedValues(List.of())
+                    .build();
+        }
+
+        private void writeJob(JobRecordStore store, JobRecord job) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey(job.scope()));
+                store.writeFate(transaction, job);
+            }
+        }
+
+        private void writePlanStatus(String planId, String queueTaskId) throws IOException {
+            writeStatus(JournalScope.plan(base, projectId, planId), JournalScopeType.PLAN, planId, queueTaskId);
+        }
+
+        private void writeEpicStatus(String epicId, String queueTaskId) throws IOException {
+            writeStatus(JournalScope.epic(base, projectId, epicId), JournalScopeType.EPIC, epicId, queueTaskId);
+        }
+
+        private void writeStatus(JournalScope scope, JournalScopeType type, String scopeId, String queueTaskId)
+                throws IOException {
+            var at = NOW.minusSeconds(60);
+            var status = WorkflowStatus.builder().scopeType(type).scopeId(scopeId)
+                    .phase("phase-5-execute").state("execute.implement").callStack(List.of()).policyCounters(Map.of())
+                    .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                    .activeTasks(Map.of("a-task", WorkflowStatus.TaskEntry.builder().queueTaskId(queueTaskId)
+                            .role("implementer").state("ended").outcome("submitted").build()))
+                    .createdAt(at).phaseEnteredAt(at).updatedAt(at).retained(Map.of()).build();
+            var file = new WorkflowStatusStore(scope).store();
+            Files.createDirectories(file.getParent());
+            Files.write(file, WorkflowStatusCodec.write(status));
         }
 
         @Test
@@ -398,9 +543,10 @@ class StoreResidueSweepTest {
                     () -> assertTrue(queue.read(oldId).isEmpty(), "the old task record is removed"),
                     () -> assertTrue(queue.read(youngId).isPresent(), "the young task record is kept"),
                     () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"),
-                    () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
-                                    .equals(event.event()) && oldId.equals(event.details().get(AuditEvent.DETAIL_ID))),
-                            "one removal record names the task"));
+                    () -> assertEquals(1, events.stream()
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && oldId.equals(event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the task"));
         }
 
         @Test
@@ -431,6 +577,178 @@ class StoreResidueSweepTest {
                     () -> assertTrue(candidates.stream().anyMatch(candidate -> candidate.id().equals(id)),
                             "the ended task record is listed"),
                     () -> assertTrue(queue.read(id).isPresent(), "a listing removes nothing"));
+        }
+
+        @Test
+        @DisplayName("a settled job record of a plan or epic is never listed or removed")
+        void planAndEpicJobsKept() {
+            var store = JobRecordStore.ofProject(base, projectId);
+            var planJob = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.PLAN, planId()), Instant.parse(old()));
+            var epicJob = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.EPIC, planId()), Instant.parse(old()));
+            writeJob(store, planJob);
+            writeJob(store, epicJob);
+
+            var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the plan and epic job records",
+                    () -> assertTrue(candidates.stream().noneMatch(candidate -> candidate.id().equals(planJob.jobId().value())),
+                            "the plan's job record is never listed"),
+                    () -> assertTrue(candidates.stream().noneMatch(candidate -> candidate.id().equals(epicJob.jobId().value())),
+                            "the epic's job record is never listed"),
+                    () -> assertTrue(Files.exists(store.recordPath(planJob.jobId())),
+                            "the plan's job record is never removed"),
+                    () -> assertTrue(Files.exists(store.recordPath(epicJob.jobId())),
+                            "the epic's job record is never removed"));
+        }
+
+        @Test
+        @DisplayName("a closed queue task still listed by its plan is kept while an unlisted one is removed")
+        void queueTaskStillListedByPlanKept() throws Exception {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            Files.createDirectories(queue.directory());
+            var listed = RuntimeGenerators.queueTaskIds().next();
+            var unlisted = RuntimeGenerators.queueTaskIds().next();
+            var plan = planId();
+            writePlanStatus(plan, listed);
+            var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan);
+            queue.create(queueTask(listed, scope, Instant.parse(old())));
+            queue.create(queueTask(unlisted, scope, Instant.parse(old())));
+
+            var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the still-listed queue task",
+                    () -> assertTrue(candidates.stream().noneMatch(candidate -> candidate.id().equals(listed)),
+                            "the still-listed task is never listed"),
+                    () -> assertTrue(queue.read(listed).isPresent(), "the still-listed task is never removed"),
+                    () -> assertTrue(queue.read(unlisted).isEmpty(), "the unlisted closed task is removed"));
+        }
+
+        @Test
+        @DisplayName("a closed queue task still listed by its epic is kept while an unlisted one is removed")
+        void queueTaskStillListedByEpicKept() throws Exception {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            Files.createDirectories(queue.directory());
+            var listed = RuntimeGenerators.queueTaskIds().next();
+            var unlisted = RuntimeGenerators.queueTaskIds().next();
+            var epic = planId();
+            writeEpicStatus(epic, listed);
+            var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.EPIC, epic);
+            queue.create(queueTask(listed, scope, Instant.parse(old())));
+            queue.create(queueTask(unlisted, scope, Instant.parse(old())));
+
+            var candidates = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).list(projectId, NOW);
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the epic-listed queue task",
+                    () -> assertTrue(candidates.stream().noneMatch(candidate -> candidate.id().equals(listed)),
+                            "the epic-listed task is never listed"),
+                    () -> assertTrue(queue.read(listed).isPresent(), "the epic-listed task is never removed"),
+                    () -> assertTrue(queue.read(unlisted).isEmpty(), "the unlisted closed task is removed"));
+        }
+
+        @Test
+        @DisplayName("the ended records of the machine scope are removed with one audit record each")
+        void machineScopeRecordsRemoved() throws Exception {
+            var queue = QueueStore.ofMachine(base, locks);
+            Files.createDirectories(queue.directory());
+            var taskId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(taskId, new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.MACHINE, null),
+                    Instant.parse(old())));
+            var store = JobRecordStore.ofMachine(base);
+            var job = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null), Instant.parse(old()));
+            writeJob(store, job);
+
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the machine records",
+                    () -> assertTrue(queue.read(taskId).isEmpty(), "the machine queue task is removed"),
+                    () -> assertTrue(Files.notExists(store.recordPath(job.jobId())), "the machine job record is removed"),
+                    () -> assertEquals(1, events.stream()
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && taskId.equals(event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the queue task"),
+                    () -> assertEquals(1, events.stream()
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && job.jobId().value().equals(event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the job"));
+        }
+
+        @Test
+        @DisplayName("a failing audit sink leaves the queue task and job record files present")
+        void failingAuditSinkLeavesRecordsPresent() throws Exception {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            Files.createDirectories(queue.directory());
+            var taskId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            queue.create(queueTask(taskId, Instant.parse(old())));
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
+            writeJob(store, job);
+            AuditSink failing = createMock(AuditSink.class);
+            failing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new IllegalStateException("audit sink down"));
+            replay(failing);
+            var sweep = new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, failing,
+                    Clock.fixed(NOW, ZoneOffset.UTC), retention);
+
+            var outcome = sweep.run(projectId, NOW);
+
+            assertAll("the failing audit sink",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Failed.class, outcome,
+                            "a failing audit sink fails the step"),
+                    () -> assertTrue(queue.read(taskId).isPresent(),
+                            "the queue task record stays after the failed audit record"),
+                    () -> assertTrue(Files.exists(store.recordPath(job.jobId())),
+                            "the job record stays after the failed audit record"));
+        }
+
+        @Test
+        @DisplayName("a workspace job record past the window is removed with exactly one audit record")
+        void workspaceJobRecordRemovedWithOneAuditRecord() {
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
+            writeJob(store, job);
+
+            var outcome = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the workspace job record",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(Files.notExists(store.recordPath(job.jobId())),
+                            "the workspace job record is removed"),
+                    () -> assertEquals(1, events.stream()
+                            .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                    && job.jobId().value().equals(
+                                    event.details().get(AuditEvent.DETAIL_ID)))
+                            .count(), "exactly one removal record names the job"));
+        }
+
+        @Test
+        @DisplayName("a failing audit sink on the job path leaves the job record file present")
+        void failingAuditSinkLeavesJobRecordPresent() {
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
+            writeJob(store, job);
+            AuditSink failing = createMock(AuditSink.class);
+            failing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new IllegalStateException("audit sink down"));
+            replay(failing);
+            var sweep = new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, failing,
+                    Clock.fixed(NOW, ZoneOffset.UTC), retention);
+
+            var outcome = sweep.run(projectId, NOW);
+
+            assertAll("the failing audit sink on the job path",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Failed.class, outcome,
+                            "a failing audit sink fails the step"),
+                    () -> assertTrue(Files.exists(store.recordPath(job.jobId())),
+                            "the job record stays after the failed audit record"));
         }
     }
 }

@@ -361,7 +361,7 @@ class MetricsRecorderTest {
             var bytes = Generators.longs(0, 1_000_000_000L).next();
             var measuredAt = start.minusSeconds(Generators.integers(1, 600).next());
             MachineStoreSize source = createMock(MachineStoreSize.class);
-            expect(source.measure()).andReturn(Optional.of(new MachineStoreSize.Size(bytes, measuredAt)));
+            expect(source.last()).andReturn(Optional.of(new MachineStoreSize.Size(bytes, measuredAt)));
             replay(source);
 
             recorder.recordMachineStoreSize(source);
@@ -379,7 +379,7 @@ class MetricsRecorderTest {
         void unavailable() {
             var recorder = recorder(start, end, List.of());
             MachineStoreSize source = createMock(MachineStoreSize.class);
-            expect(source.measure()).andReturn(Optional.empty());
+            expect(source.last()).andReturn(Optional.empty());
             replay(source);
 
             recorder.recordMachineStoreSize(source);

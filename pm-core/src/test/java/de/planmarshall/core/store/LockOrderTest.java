@@ -55,18 +55,7 @@ class LockOrderTest {
         project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         plan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
         epic = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
-        onePerLevel = List.of(
-                LockKey.workspace(BASE, project),
-                LockKey.plan(BASE, project, plan),
-                LockKey.epic(BASE, project, epic),
-                LockKey.epicsWorktree(BASE, project),
-                LockKey.lessonStore(BASE, project),
-                LockKey.localConfiguration(BASE, project),
-                LockKey.derivedFacts(BASE, project),
-                LockKey.buildTimings(BASE, project),
-                LockKey.queue(BASE, project),
-                LockKey.mergeQueue(BASE),
-                LockKey.auditLog(BASE));
+        onePerLevel = Arrays.stream(LockLevel.values()).map(this::keyOf).toList();
     }
 
     static Stream<Arguments> adjacentLevels() {
@@ -102,10 +91,14 @@ class LockOrderTest {
     class BetweenLevels {
 
         @Test
-        @DisplayName("the fixture holds one key of each of the eleven levels, in their order")
+        @DisplayName("the fixture holds one distinct key of each of the eleven levels, in their order")
         void fixtureCoversEveryLevel() {
-            assertEquals(Arrays.asList(LockLevel.values()), onePerLevel.stream().map(LockKey::level).toList(),
-                    "the fixture holds one key of every level");
+            assertAll("the fixture covers every level",
+                    () -> assertEquals(Arrays.asList(LockLevel.values()),
+                            onePerLevel.stream().map(LockKey::level).toList(),
+                            "the fixture holds one key of every level"),
+                    () -> assertEquals(LockLevel.values().length, Set.copyOf(onePerLevel).size(),
+                            "the fixture keys are distinct"));
         }
 
         @ParameterizedTest(name = "{0} then {1}")
@@ -294,7 +287,8 @@ class LockOrderTest {
         @DisplayName("the report journal's leaf key is permitted after every other level")
         void reportsLeafAfterEveryLevel() {
             var reports = LockKey.reports(BASE);
-            var earlierLevels = onePerLevel.stream().filter(key -> key.level() != LockLevel.LEAF).toList();
+            var earlierLevels = Arrays.stream(LockLevel.values()).filter(level -> level != LockLevel.LEAF)
+                    .map(level -> keyOf(level)).toList();
 
             assertAll("the report journal's leaf key",
                     () -> assertEquals(LockLevel.values().length - 1, earlierLevels.size(),
@@ -305,6 +299,24 @@ class LockOrderTest {
                                     "the report leaf is permitted under " + held.level()))),
                     () -> assertEquals(LockLevel.LEAF, reports.level(),
                             "the report key stands at the leaf level"));
+        }
+
+        @Test
+        @DisplayName("the cleanup journal's leaf key is permitted after every other level")
+        void cleanupLeafAfterEveryLevel() {
+            var cleanup = LockKey.cleanup(BASE);
+            var earlierLevels = Arrays.stream(LockLevel.values()).filter(level -> level != LockLevel.LEAF)
+                    .map(level -> keyOf(level)).toList();
+
+            assertAll("the cleanup journal's leaf key",
+                    () -> assertAll("every earlier level permits the cleanup leaf",
+                            earlierLevels.stream().map(held -> () -> assertInstanceOf(Permitted.class,
+                                    LockOrder.check(Set.of(held), cleanup),
+                                    "the cleanup leaf is permitted under " + held.level()))),
+                    () -> assertEquals(LockLevel.LEAF, cleanup.level(),
+                            "the cleanup key stands at the leaf level"),
+                    () -> assertViolation(List.of(cleanup), LockKey.auditLog(BASE),
+                            LockOrder.check(Set.of(cleanup), LockKey.auditLog(BASE))));
         }
     }
 

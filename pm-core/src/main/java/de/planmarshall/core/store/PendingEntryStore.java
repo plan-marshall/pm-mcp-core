@@ -223,7 +223,7 @@ public final class PendingEntryStore {
         }
         prepareDirectories(entry.entryId());
         var contents = List.of(PendingEntryCodec.write(entry), SourceManifestCodec.write(sources), EMPTY, EMPTY);
-        var paths = stores(entry.entryId());
+        var paths = storePaths(entry.entryId());
         for (var index = 0; index < paths.size(); index++) {
             transaction.create(paths.get(index), contents.get(index));
         }
@@ -283,7 +283,7 @@ public final class PendingEntryStore {
     public boolean remove(ScopeTransaction transaction, EntryId entryId) {
         requireOwnScope(transaction);
         var existed = exists(entryId);
-        for (var path : stores(entryId)) {
+        for (var path : storePaths(entryId)) {
             transaction.delete(path);
         }
         return existed;
@@ -417,7 +417,7 @@ public final class PendingEntryStore {
             return new Integrity.Tampered(entryId, recorded);
         }
         var absent = recorded instanceof ScopeIntegrity.Absent;
-        for (var path : stores(entryId).subList(1, 4)) {
+        for (var path : storePaths(entryId).subList(1, 4)) {
             var verification = ScopeIntegrity.verify(transaction, scope, path, auditSink);
             if (edited(verification)) {
                 return new Integrity.Tampered(entryId, verification);
@@ -450,8 +450,13 @@ public final class PendingEntryStore {
      * The four stores of an entry, in the order its removal deletes them: the record first. {@link #remove} deletes all
      * four in one transaction the journal completes, whereas {@link PendingEntryCreation#move} deletes the record last,
      * where it is the durable evidence that the creation passed and must survive until the workspace commits.
+     *
+     * @param entryId the entry
+     * @return the store paths relative to the path base of the workspace
+     * @throws NullPointerException if the entry id is {@code null}
      */
-    private static List<String> stores(EntryId entryId) {
+    public static List<String> storePaths(EntryId entryId) {
+        Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         return List.of(storePath(entryId), entryPath(entryId, SOURCE_MANIFEST), entryPath(entryId, QUESTIONS),
                 entryPath(entryId, DECISION_LOG));
     }

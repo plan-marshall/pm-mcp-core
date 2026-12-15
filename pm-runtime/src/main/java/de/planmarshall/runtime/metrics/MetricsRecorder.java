@@ -241,7 +241,7 @@ public final class MetricsRecorder {
      */
     public void recordMachineStoreSize(MachineStoreSize source) {
         Objects.requireNonNull(source, "source");
-        var size = source.measure();
+        var size = source.last();
         if (size.isEmpty()) {
             registry.setGaugeUnavailable(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of());
             return;

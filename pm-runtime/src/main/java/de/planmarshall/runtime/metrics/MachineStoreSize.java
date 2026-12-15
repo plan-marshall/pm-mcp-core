@@ -26,9 +26,18 @@ import java.util.Optional;
 public interface MachineStoreSize {
 
     /**
-     * @return the measured size and the instant it was measured at; empty when nothing measured it
+     * Measures the machine store and records the measurement with its instant.
+     *
+     * @return the measured size and the instant it was measured at; empty when the store cannot be read
      */
     Optional<Size> measure();
+
+    /**
+     * Answers the last measurement taken by a sweep pass with its instant, without walking the store again.
+     *
+     * @return the last measured size and the instant it was measured at; empty when nothing was measured yet
+     */
+    Optional<Size> last();
 
     /**
      * One measurement of the machine's store.
