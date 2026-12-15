@@ -1,0 +1,114 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.config;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The check of a checkout's team configuration before it lands (Domain Extensions § Checking a checkout before it
+ * lands, PM-EXT-7).
+ * <p>
+ * Given a checkout's root, the check reads only its {@code .marshall/config/project.json} and
+ * {@code .marshall/config/workflow.json} through the closed readers of this plan, and takes the unit verification of the
+ * project's workflow units as a port the caller fills (the unit verification lives in {@code pm-workflow}, which
+ * {@code pm-core} may not depend on). It reads no machine level and writes nothing. A root that holds no
+ * {@code .marshall/} is valid with no findings.
+ * <p>
+ * The route {@code POST /api/v1/config/check} and the terminal verb {@code pm-operator config check} are owed outside:
+ * they are plan-marshall-mcp and pm-mcp-clients work.
+ *
+ * @since 0.1
+ */
+public final class ConfigCheck {
+
+    /** The team configuration directory, relative to a checkout's root. */
+    public static final String CONFIG_DIRECTORY = ".marshall/config/";
+
+    private ConfigCheck() {
+    }
+
+    /**
+     * The unit verification of the project's workflow units. The implementation lives in {@code pm-workflow} or the
+     * assembly and reads only the checkout's own units.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface UnitVerifier {
+
+        /**
+         * @param root the checkout's root
+         * @return every verification finding, each with its file and pointer or line
+         */
+        List<ConfigFinding> verify(Path root);
+    }
+
+    /**
+     * Checks a checkout without unit verification.
+     *
+     * @param root the checkout's root
+     * @return every finding, each with file, pointer or line, reason and consequence class
+     */
+    public static List<ConfigFinding> check(Path root) {
+        return check(root, ignored -> List.of());
+    }
+
+    /**
+     * Checks a checkout.
+     *
+     * @param root    the checkout's root
+     * @param verifier the unit verification to run beside the file readers
+     * @return every finding, each with file, pointer or line, reason and consequence class
+     */
+    public static List<ConfigFinding> check(Path root, UnitVerifier verifier) {
+        Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(verifier, "verifier");
+        var normalized = root.toAbsolutePath().normalize();
+        if (!Files.isDirectory(normalized.resolve(".marshall"))) {
+            return List.of();
+        }
+        var findings = new ArrayList<ConfigFinding>();
+        for (var kind : List.of(ConfigFileReader.Kind.PROJECT, ConfigFileReader.Kind.WORKFLOW)) {
+            findings.addAll(read(normalized, kind).findings());
+        }
+        findings.addAll(verifier.verify(normalized));
+        return List.copyOf(findings);
+    }
+
+    private static ConfigFileReader.Reading read(Path root, ConfigFileReader.Kind kind) {
+        var file = root.resolve(CONFIG_DIRECTORY + kind.fileName()).normalize();
+        if (!file.startsWith(root)) {
+            return ConfigFileReader.Reading.builder().kind(kind).file(kind.fileName())
+                    .status(ConfigFileReader.Status.INVALID)
+                    .values(Map.of())
+                    .findings(List.of(ConfigFinding.builder().file(kind.fileName()).pointer("")
+                            .code(ConfigFinding.Code.CONFIG_INVALID)
+                            .reason("config_invalid: the configuration file leaves the checkout")
+                            .consequenceClass(kind.consequenceClass()).build()))
+                    .build();
+        }
+        if (!Files.isRegularFile(file)) {
+            return ConfigFileReader.read(kind, kind.fileName(), null);
+        }
+        try {
+            return ConfigFileReader.read(kind, kind.fileName(), Files.readString(file, StandardCharsets.UTF_8));
+        } catch (IOException exception) {
+            throw new UncheckedIOException("The configuration file should be readable at " + file, exception);
+        }
+    }
+}
