@@ -30,16 +30,19 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.EpicHeader.CompletionReview;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.Source;
 import de.planmarshall.core.store.EpicHeader.SourceKind;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.core.store.EpicHeader.Verdict;
 import de.planmarshall.core.store.EpicHeader.Workstream;
 
 /**
@@ -67,6 +70,9 @@ public class EpicHeaderCodec {
     private static final String FIELD_LIFECYCLE = "lifecycle";
     private static final String FIELD_TERMINAL_REASON = "terminal_reason";
     private static final String FIELD_ARCHIVED_AT = "archived_at";
+    private static final String FIELD_COMPLETION_REVIEW = "completion_review";
+    private static final String FIELD_AT = "at";
+    private static final String FIELD_VERDICT = "verdict";
     private static final String FIELD_SOURCE_ID = "source_id";
     private static final String FIELD_KIND = "kind";
     private static final String FIELD_REFERENCE = "reference";
@@ -80,7 +86,11 @@ public class EpicHeaderCodec {
     /** The members of the header, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_EPIC_ID, FIELD_TITLE, FIELD_CREATED_AT,
             FIELD_SOURCES, FIELD_INTENT, FIELD_WORKSTREAMS, FIELD_PARALLELIZATION_SCOPE, FIELD_AUTO_START,
-            FIELD_OVERLAP_MAX_FILES, FIELD_LIFECYCLE, FIELD_TERMINAL_REASON, FIELD_ARCHIVED_AT);
+            FIELD_OVERLAP_MAX_FILES, FIELD_LIFECYCLE, FIELD_TERMINAL_REASON, FIELD_ARCHIVED_AT,
+            FIELD_COMPLETION_REVIEW);
+
+    /** The members of a completion review, in the order of the schema. */
+    public static final List<String> COMPLETION_REVIEW_MEMBERS = List.of(FIELD_AT, FIELD_VERDICT);
 
     /** The members the header requires: every member. */
     public static final List<String> REQUIRED = MEMBERS;
@@ -114,6 +124,7 @@ public class EpicHeaderCodec {
             generator.writeStringField(FIELD_LIFECYCLE, header.lifecycle().wireName());
             writeTerminalReason(generator, header.terminalReason());
             writeInstant(generator, FIELD_ARCHIVED_AT, header.archivedAt());
+            writeCompletionReview(generator, header.completionReview());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Epic header cannot be written", e);
@@ -183,6 +194,18 @@ public class EpicHeaderCodec {
         }
     }
 
+    private static void writeCompletionReview(JsonGenerator generator, @Nullable CompletionReview review)
+            throws IOException {
+        if (review == null) {
+            generator.writeNullField(FIELD_COMPLETION_REVIEW);
+            return;
+        }
+        generator.writeObjectFieldStart(FIELD_COMPLETION_REVIEW);
+        writeInstant(generator, FIELD_AT, review.at());
+        generator.writeStringField(FIELD_VERDICT, review.verdict().wireName());
+        generator.writeEndObject();
+    }
+
     private static EpicHeader readDocument(JsonParser parser) throws IOException {
         var header = EpicHeader.builder();
         var seen = new HashSet<String>();
@@ -205,6 +228,8 @@ public class EpicHeaderCodec {
                 case FIELD_TERMINAL_REASON -> header.terminalReason(
                         isNull(parser) ? null : terminalReason(string(parser, field)));
                 case FIELD_ARCHIVED_AT -> header.archivedAt(nullableInstant(parser, field).orElse(null));
+                case FIELD_COMPLETION_REVIEW -> header.completionReview(
+                        isNull(parser) ? null : readCompletionReview(parser, field));
                 default -> throw undeclared(field);
             }
         }
@@ -247,6 +272,32 @@ public class EpicHeaderCodec {
         }
         requireFields(seen, name, WORKSTREAM_MEMBERS.toArray(String[]::new));
         return new Workstream(workstreamId, title, order);
+    }
+
+    private static CompletionReview readCompletionReview(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        Instant at = null;
+        Verdict verdict = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_AT -> at = StrictJson.instant(parser, field);
+                case FIELD_VERDICT -> verdict = verdict(string(parser, field));
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, COMPLETION_REVIEW_MEMBERS.toArray(String[]::new));
+        return new CompletionReview(at, verdict);
+    }
+
+    private static Verdict verdict(String wireName) {
+        for (var verdict : Verdict.values()) {
+            if (verdict.wireName().equals(wireName)) {
+                return verdict;
+            }
+        }
+        throw unreadable(UNDECLARED_VALUE.formatted(FIELD_VERDICT, wireName));
     }
 
     private static SourceKind sourceKind(String wireName) {
