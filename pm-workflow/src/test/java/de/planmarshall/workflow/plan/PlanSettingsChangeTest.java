@@ -187,6 +187,26 @@ class PlanSettingsChangeTest {
     }
 
     @Test
+    @DisplayName("the composition takes the lower-level posture when the document sets none")
+    void clearingPostureUsesLowerLevel() {
+        var written = PlanOverrides.builder()
+                .revision(1)
+                .roles(Map.of())
+                .axes(Map.of())
+                .integrations(Map.of())
+                .providers(PlanOverrides.Providers.none())
+                .updatedAt(AT)
+                .updatedBy(new PlanOverrides.UpdatedBy(PlanOverrides.Channel.CLI, null))
+                .build();
+
+        var facts = PlanSettingsChange.EngineComposition.factsWith(PlanFixtures.facts().build(), written,
+                PlanInstanceHeader.Posture.STANDARD);
+
+        assertEquals(PlanInstanceHeader.Posture.STANDARD, facts.posture(),
+                "The lower-level posture replaces the old plan posture");
+    }
+
+    @Test
     @DisplayName("a harness the machine has not enrolled is refused with its name")
     void harnessNotEnrolled() {
         var values = withRole("unknown-harness", MODEL);

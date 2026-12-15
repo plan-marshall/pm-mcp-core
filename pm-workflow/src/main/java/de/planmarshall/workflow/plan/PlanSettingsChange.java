@@ -295,7 +295,7 @@ public class PlanSettingsChange {
             };
         }
 
-        private static PlanFacts factsWith(PlanFacts base, PlanOverrides written,
+        static PlanFacts factsWith(PlanFacts base, PlanOverrides written,
                 PlanInstanceHeader.@Nullable Posture basePosture) {
             var axes = new EnumMap<PlanFacts.Axis, Map<PlanFacts.Level, String>>(PlanFacts.Axis.class);
             for (var entry : base.axes().entrySet()) {
