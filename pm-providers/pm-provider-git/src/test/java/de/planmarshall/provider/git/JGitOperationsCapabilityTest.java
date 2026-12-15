@@ -144,6 +144,8 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         Files.writeString(wtPath.resolve(tracked), text() + text());
         try (Git jgit = Git.open(repo.toFile())) {
             StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
             config.setString("filter", filter, "clean", "cat");
             config.save();
         }
@@ -171,6 +173,8 @@ class JGitOperationsCapabilityTest extends JGitOperationsFixtures {
         write(tracked, modified);
         try (Git jgit = Git.open(repo.toFile())) {
             StoredConfig config = jgit.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
             config.setString("filter", filter, "clean", "cat");
             config.save();
         }
