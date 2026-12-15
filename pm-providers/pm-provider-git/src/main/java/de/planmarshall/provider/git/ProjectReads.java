@@ -44,8 +44,11 @@ import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.treewalk.EmptyTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.AndTreeFilter;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
+import org.eclipse.jgit.treewalk.filter.TreeFilter;
 import org.eclipse.jgit.util.io.DisabledOutputStream;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.provider.git.GitOperations.BlameInput;
 import de.planmarshall.provider.git.GitOperations.BlameLine;
@@ -539,18 +542,21 @@ final class ProjectReads {
             return GitResult.of(base.outcome(), base.detail());
         }
         try (RevWalk walk = new RevWalk(repository)) {
+            walk.setTreeFilter(AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF));
+            walk.setRewriteParents(false);
             walk.markStart(walk.parseCommit(Objects.requireNonNull(head.value(), "head")));
             walk.markUninteresting(walk.parseCommit(Objects.requireNonNull(base.value(), "base")));
             var commits = new ArrayList<LoggedCommit>();
+            int limit = Math.max(1, input.maxCount());
             for (RevCommit commit : walk) {
-                // the change is read against the first parent, so a merge that brings a side branch's change under a
-                // prefix is listed although its tree equals that side's tree (the tree filter of a walk prunes it)
-                var changed = changedPaths(repository, commit, prefixes);
+                // history simplification above prunes merges treesame to any parent; for any remaining merge, retain
+                // only the intersection of per-parent diffs (paths in which the merge differs from each parent)
+                var changed = changedPaths(repository, walk, commit, prefixes);
                 if (!changed.isEmpty()) {
-                    if (commits.size() >= Math.max(1, input.maxCount())) {
+                    commits.add(new LoggedCommit(commitInfo(commit), changed));
+                    if (commits.size() >= limit) {
                         break;
                     }
-                    commits.add(new LoggedCommit(commitInfo(commit), changed));
                 }
             }
             return GitResult.ok(List.copyOf(commits));
@@ -558,15 +564,29 @@ final class ProjectReads {
     }
 
     /**
-     * The paths of a commit that lie under one of the prefixes, read against its first parent and against the empty tree
-     * for a root commit.
+     * The paths of a commit under one of the prefixes in which the commit differs from each of its parents — the
+     * intersection of the per-parent diffs under the prefixes (or against the empty tree for a root commit).
      */
-    private static List<String> changedPaths(Repository repository, RevCommit commit, List<String> prefixes)
-            throws IOException {
+    private static List<String> changedPaths(Repository repository, RevWalk revWalk, RevCommit commit,
+            List<String> prefixes) throws IOException {
+        if (commit.getParentCount() == 0) {
+            return List.copyOf(diffPaths(repository, commit.getTree(), null, prefixes));
+        }
+        var paths = diffPaths(repository, commit.getTree(), revWalk.parseCommit(commit.getParent(0)).getTree(),
+                prefixes);
+        for (int index = 1; index < commit.getParentCount() && !paths.isEmpty(); index++) {
+            paths.retainAll(diffPaths(repository, commit.getTree(),
+                    revWalk.parseCommit(commit.getParent(index)).getTree(), prefixes));
+        }
+        return List.copyOf(paths);
+    }
+
+    private static Set<String> diffPaths(Repository repository, RevTree commitTree, @Nullable RevTree parentTree,
+            List<String> prefixes) throws IOException {
         try (TreeWalk walk = new TreeWalk(repository)) {
-            walk.addTree(commit.getTree());
-            if (commit.getParentCount() > 0) {
-                walk.addTree(commit.getParent(0).getTree());
+            walk.addTree(commitTree);
+            if (parentTree != null) {
+                walk.addTree(parentTree);
             } else {
                 walk.addTree(new EmptyTreeIterator());
             }
@@ -577,7 +597,7 @@ final class ProjectReads {
                 paths.add(entry.getChangeType() == DiffEntry.ChangeType.DELETE ? entry.getOldPath()
                         : entry.getNewPath());
             }
-            return List.copyOf(paths);
+            return paths;
         }
     }
 }

@@ -16,6 +16,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.CompiledDefaults;
 import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.config.EffectiveConfigKeys;
@@ -35,12 +36,11 @@ import de.planmarshall.core.config.ProjectValueProposal;
  * checked against the compiled domain of its key: a cleanup duration is {@code 7} days or more, or {@code never}; a
  * retention period is {@code 0} or more; the reminder is at least {@code 1} day.
  * <p>
- * Until the configuration model of PLAN-CL-86 lands, a compiled default is the value its owner states, never a table of
- * this resolver's own: the cleanup durations come from {@link CleanupDuration} and {@link CleanupDurations}, and the
- * retention periods are the specification's compiled defaults ({@code task_records_days} {@value #DEFAULT_TASK_RECORDS_DAYS},
- * {@code retired_lesson_bodies_days} {@value #DEFAULT_RETIRED_LESSON_BODIES_DAYS},
- * {@code arch_constraint_quiet_days} {@value #DEFAULT_ARCH_CONSTRAINT_QUIET_DAYS} and
- * {@code workspace_rows_days} {@value #DEFAULT_WORKSPACE_ROWS_DAYS}).
+ * A compiled default is read from {@link CompiledDefaults}, the table every effective-configuration computation starts
+ * from. The owner constants of {@link CleanupDuration} and of this record stay and are held equal to their rows by
+ * {@code CleanupDurationDefaultPinTest}; this resolver reads no compiled default of its own for a key the table holds.
+ * The machine-only reminder {@code remind_after_days} is no effective key and stays with
+ * {@link CleanupDurations#DEFAULT_REMIND_DAYS}.
  *
  * @param plansAfterDays           the days a finished plan is kept, with its source
  * @param epicsAfterDays           the days a finished epic is kept, with its source
@@ -191,13 +191,13 @@ Setting<Integer> workspaceRowsDays) {
         var unenrolled = machineDuration(machineCleanup, KEY_UNENROLLED_AFTER_DAYS);
         var remind = machineDays(machineCleanup, KEY_REMIND_AFTER_DAYS, CleanupDurations.DEFAULT_REMIND_DAYS);
         var tasks = retention(machineRetentionDefaults, projectRetention, KEY_TASK_RECORDS_DAYS,
-                DEFAULT_TASK_RECORDS_DAYS);
+                compiledRetention(KEY_TASK_RECORDS_DAYS));
         var retired = retention(machineRetentionDefaults, projectRetention, KEY_RETIRED_LESSON_BODIES_DAYS,
-                DEFAULT_RETIRED_LESSON_BODIES_DAYS);
+                compiledRetention(KEY_RETIRED_LESSON_BODIES_DAYS));
         var arch = retention(machineRetentionDefaults, projectRetention, KEY_ARCH_CONSTRAINT_QUIET_DAYS,
-                DEFAULT_ARCH_CONSTRAINT_QUIET_DAYS);
+                compiledRetention(KEY_ARCH_CONSTRAINT_QUIET_DAYS));
         var rows = retention(machineRetentionDefaults, projectRetention, KEY_WORKSPACE_ROWS_DAYS,
-                DEFAULT_WORKSPACE_ROWS_DAYS);
+                compiledRetention(KEY_WORKSPACE_ROWS_DAYS));
         return CleanupSettings.builder().plansAfterDays(plans).epicsAfterDays(epics).logsAfterDays(logs)
                 .reportsAfterDays(reports).unenrolledAfterDays(unenrolled).remindAfterDays(remind)
                 .taskRecordsDays(tasks).retiredLessonBodiesDays(retired).archConstraintQuietDays(arch)
@@ -244,7 +244,7 @@ Setting<Integer> workspaceRowsDays) {
     private static Setting<CleanupDuration> duration(Map<String, Object> machine, Map<String, Object> project,
             String key) {
         var machineValue = machine.containsKey(key) ? durationValue(key, machine.get(key), Source.MACHINE)
-                : CleanupDuration.ofDays(CleanupDuration.DEFAULT_DAYS);
+                : compiledDuration(key);
         var projectValue = project.containsKey(key) ? durationValue(key, project.get(key), Source.PROJECT) : null;
         var proposal = new ProjectValueProposal<>(machineValue, projectValue);
         return new Setting<>(proposal.effective(), source(projectValue, machine.containsKey(key)));
@@ -252,9 +252,32 @@ Setting<Integer> workspaceRowsDays) {
 
     private static Setting<CleanupDuration> machineDuration(Map<String, Object> machine, String key) {
         var machineValue = machine.containsKey(key) ? durationValue(key, machine.get(key), Source.MACHINE)
-                : CleanupDuration.ofDays(CleanupDuration.DEFAULT_DAYS);
+                : compiledDuration(key);
         return new Setting<>(ProjectValueProposal.following(machineValue).effective(),
                 machine.containsKey(key) ? Source.MACHINE : Source.DEFAULT);
+    }
+
+    private static CleanupDuration compiledDuration(String key) {
+        var value = CompiledDefaults.valueOf(cleanupDefaultKey(key))
+                .orElseThrow(() -> new IllegalStateException("The compiled table has no default for '" + key + "'"));
+        if (value.isString() && "never".equals(value.text().orElseThrow())) {
+            return CleanupDuration.never();
+        }
+        return CleanupDuration.ofDays(Math.toIntExact(value.integerValue().orElseThrow()));
+    }
+
+    private static int compiledRetention(String key) {
+        return Math.toIntExact(CompiledDefaults.valueOf(RETENTION_KEY_PREFIX + key)
+                .orElseThrow(() -> new IllegalStateException("The compiled table has no default for '" + key + "'"))
+                .integerValue().orElseThrow());
+    }
+
+    private static String cleanupDefaultKey(String key) {
+        return switch (key) {
+            case KEY_PLANS_AFTER_DAYS, KEY_EPICS_AFTER_DAYS, KEY_LOGS_AFTER_DAYS -> CLEANUP_KEY_PREFIX + key;
+            case KEY_REPORTS_AFTER_DAYS, KEY_UNENROLLED_AFTER_DAYS -> CLEANUP_KEY_PREFIX + KEY_PLANS_AFTER_DAYS;
+            default -> throw new IllegalArgumentException("The compiled table has no cleanup value '" + key + "'");
+        };
     }
 
     private static CleanupDuration durationValue(String key, @Nullable Object raw, Source source) {

@@ -30,26 +30,6 @@ discriminator (pure functions and serialization round-trips; "universal contract
 contract"); a content review checks it.
 Source:: plan-marshall instrumentation-substrate PLAN-07 § Claim Labels (HYPOTHESIS: independent scoping discriminator) and Verify-first clause.
 
-[#PM-WATCH-EXT-3]
-=== PM-WATCH-EXT-3: Markdown cross-references resolve both anchor slug forms
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D] (Axis C, `markdown`)
-Hazard:: The resolver collapsed hyphens and missed GitHub's exact anchor form, leaving valid cross-references
-unresolved.
-Guard:: The `markdown` resolver resolves both the exact GitHub slug (strip `[^\w\s-]`, space → `-`, never collapse
-hyphens, so a spaced em dash becomes `+--+`) and the collapsed form.
-Fixture:: sweep: 18 unresolved (10 anchors, 8 files) → 8 with the exact form, 0 anchor survivors.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 2 (120/G1, 120/G2).
-
-[#PM-WATCH-EXT-4]
-=== PM-WATCH-EXT-4: Unresolved references are reported with their identity
-
-Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain Extensions § Sealed Java Interfaces for Axes A–D],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
-Hazard:: An unresolved-reference report gave a count but nothing to act on.
-Guard:: `markdown` resolver notes for dropped cross-references carry the source file, the locator and the target.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D5 item 3, bullet 120/G4.
-
 [#PM-WATCH-EXT-23]
 === PM-WATCH-EXT-23: A technique's binding status agrees across every skill that carries it
 
@@ -59,20 +39,12 @@ Hazard:: A prescriptive standard shipped binding-looking guidance where its prec
 one skill but not in others made the corpus contradict itself; the gap sat in more skills than the two named.
 Guard:: A build-time test enumerates every skill section that names a technique carrying a precondition, over the
 whole ported skill population (publishing its size), and fails when their status markers differ; when domain skill
-content is ported, the test runs over all of it. Matched render test: a project without the dependency renders the
-section "available technique, not adopted in this project", a project with it renders binding guidance.
+content is ported, the test runs over all of it. It runs where the product's templates and the corpus are served, in
+`plan-marshall-mcp` (`worker-surface-tools` for the templates, `pm-conformance` for the corpus;
+link:../plans/owed-outside.adoc[the owed-outside register]).
 Fixture:: "property-based" also appears in `pm-dev-java/skills/java-maintenance/standards/pom-maintenance.md` and
 `pm-dev-python/skills/python-security/SKILL.md`, beyond the two named testing skills.
 Source:: plan-marshall instrumentation-substrate PLAN-07 deliverable 2, § Claim Labels (two carrying skills).
-
-_State after PLAN-V2-52:_ partly covered. The matched render test is `HarnessProfileRendererTest` (an unmet technique
-renders the marker, a met one renders binding guidance). The build-time enumeration over the whole ported skill population
-is owed: the product's own templates are served by `plan-marshall-mcp`, so the item stays until that test runs there.
-
-_State after PLAN-CL-71:_ verified at the head and moved out of the package's Done When at its closing. The matched
-render test stays `HarnessProfileRendererTest`; the build-time enumeration over the whole ported skill population is owed
-to `plan-marshall-mcp` (`worker-surface-tools` for the templates, `pm-conformance` for the corpus;
-`doc/plans/owed-outside.adoc`), so the item stays a standing watch.
 
 [#PM-WATCH-EXT-37]
 === PM-WATCH-EXT-37: A missing or silent `asciidoctor` is never a clean document
@@ -115,20 +87,11 @@ Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_serve
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
 Hazard:: An overstated crawl cost was nearly used to weaken the freshness check; the crawl actually issues one child
 process.
-Guard:: The in-process crawl (compiled-in descriptor parsers and file-tree scans) issues no child process of its own
-and reads the common directory through the git contract operation `git.common-dir` (in the CLI variant
-`git rev-parse --git-common-dir`, in the native variant no child process); a build system's discovery job runs as an
-enrolled job of the job runtime with a build job's confinement, once per content hash of its descriptors (a test
-asserts that a plain discovery issues no other child process, that an unchanged descriptor hash reuses the cached output,
-and that a discovery job that cannot run leaves that build system's edges `unknown` and `derive-verification` widened to
-the whole tree for its paths, never an empty edge set); the freshness check is never weakened on an unmeasured cost
-claim. The no-child-process leg is covered by `DiscoveryProcessGuardTest`. The cache key of a job and its `reuse`/`run`
-decision are built and tested (`DiscoveryJobKeyTest`), and the record of a job that cannot run is written with its
-outcome, of a module the output does not report with `reported: false`, and in both cases with no dependency
-(`DiscoveryJobFactsTest`), so that a resolver can report `NOT_RUN`; the widening itself is PLAN-AR-02's input. **Owed to
-`plan-marshall/plan-marshall-mcp`, and covered by no test of this repository**: the registration of the two discovery
-jobs, their lazy start under the job runtime with a `build` job's confinement, the test that a discovery job never starts
-outside the job runtime, and the call of the write path with the job's recorded output.
+Guard:: A discovery job that cannot run leaves `derive-verification` widened to the whole tree for its build system's
+paths, never an empty edge set; the freshness check is never weakened on an unmeasured cost claim. In
+`plan-marshall-mcp`: the two discovery jobs are registered and started lazily as enrolled jobs of the job runtime with a
+`build` job's confinement, a test asserts that a discovery job never starts outside the job runtime, and the write path
+is called with the job's recorded output.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G2).
 
 [#PM-WATCH-EXT-7]
@@ -136,10 +99,9 @@ Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D1 item 5 (300/G
 
 Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 Hazard:: A cached index could hide a module that exists on disk.
-Guard:: Negative control: the guard's test — add a module directory absent from the snapshot and assert discovery, the
-mutation "the crawl reads the index" turning it red — has no seam while the crawl reads no snapshot. The crawl of
-PLAN-V2-14 walks the live worktree and never consults an index (ADR `core-discovery/001`), so the item is retained until
-a consumer that reads the snapshot exists.
+Guard:: Once a consumer reads the discovery snapshot, a test adds a module directory absent from the snapshot and
+asserts that discovery reports it; the mutation "the crawl reads the index" turns it red. The crawl walks the live
+worktree and never consults an index (ADR `core-discovery/001`).
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D2 item 1 (150/G18–G20).
 
 [#PM-WATCH-EXT-8]
@@ -173,21 +135,6 @@ Hazard:: A gate scoped to the module owning a changed file missed a whole-tree n
 Guard:: The impact closure includes reverse dependents and repository-wide test modules; a fixture with a standard
 in module A checked by a test in module B selects B.
 Source:: plan-marshall orchestrator-refactor PLAN-05 Claims (gate scope).
-
-[#PM-WATCH-EXT-11]
-=== PM-WATCH-EXT-11: An empty corpus answer means the index found none
-
-Anchor:: link:../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_warm_lsp_pool_lifecycle_pm_svc_2[MCP Tools § `pm_lsp` Warm LSP Pool Lifecycle],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-2[PM-SVC-2]
-Hazard:: An owned language server indexes only what it is taught: an edge expressed in a form no detector recognises
-is absent, so an empty `references` answer was open to the reading "the corpus contains no reference".
-Guard:: The corpus language server is an enrollable language server of the meta-project domain (`marshall-plugin`),
-served through the ordinary `pm_lsp` operations `definition`, `references`, and `hover` of the runtime's warm pool,
-with no operation of its own; every `references` result carries the completeness bound (empty means the index found
-none, never that none exists). Test: a fixture with a reference in a form no detector recognises returns an empty
-result carrying the bound; matched control: a recognised reference is returned.
-Source:: plan-marshall code-intelligence-substrate epic Direction C; plan-marshall `pm-plugin-development:tools-corpus-language-server`
-(`SKILL.md` § completeness bound); design review.
 
 [#PM-WATCH-EXT-25]
 === PM-WATCH-EXT-25: Uncertifiable drift is indeterminate, never changed
@@ -387,26 +334,6 @@ rounds, 7 findings cumulatively, while the maximum published figure was 2; 9 fin
 one line flagged in 3 rounds, another in 2.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 fold-N3, fold-N4 and fold-N5.
 
-[#PM-WATCH-EXT-42]
-=== PM-WATCH-EXT-42: A failed edge resolver is never a clean scan
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#edge-resolver-output[Domain Extensions § `edge_resolver` Output: Dependency Edges]
-Hazard:: An `edge_resolver` script that fails, or whose output violates its contract, reads as a scan that found no
-edges, so the module graph and every impact closure drawn from it look complete while a resolver contributed nothing;
-or an edge naming a module outside the discovered set is kept and widens the graph with a module that does not exist.
-Guard:: The rules are the anchor's. Tests: a failing script and a script whose output violates the contract each
-report the resolver `ERROR` with zero edges from that script, while the edges of the project's other `edge_resolver`
-scripts still count; a script that succeeds with an empty `facts.edges` reports `RAN` with zero edges; an edge naming
-an unknown module is dropped with a `merge: ` note.
-Source:: design review.
-
-_State after PLAN-AR-01:_ the merge half is covered. `DerivationMergeTest` states a throwing resolver as `ERROR` with its
-sanitised note while its sibling contributes, and an edge naming an unknown module as dropped with a `merge: ` note; the
-merge never aborts on a producer's output. The script half — a failing `edge_resolver` script and a script whose output
-violates its contract each reported `ERROR` with zero edges, and a script that succeeds with an empty `facts.edges`
-reported `RAN` with zero edges — is the resolver and project-script work that is not built yet, so the item stays with
-that remainder.
-
 == Project Setup: Integration Variants & Provider Probes
 
 [#PM-WATCH-EXT-27]
@@ -527,19 +454,6 @@ Source:: design review.
 
 == Configuration Validation & Upgrades
 
-[#PM-WATCH-EXT-21]
-=== PM-WATCH-EXT-21: A non-object configuration root fails before any field access
-
-Anchor:: link:../specification/domain-extensions/06-configuration.adoc#_2_validation_on_every_read_the_effective_configuration[Domain Extensions § Validation on Every Read & the Effective Configuration],
-link:../specification/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project Configuration]
-Hazard:: A non-object root crashed field access; validation ran only after other code had operated on the raw
-tree.
-Guard:: The configuration reader checks that the root of every team file and of `local-config.json` is an object
-before any field access: a team file fails validation with `config_invalid` naming the file; `local-config.json` is
-reported with source `invalid`, never folded into the defaults, and `setup.check-operator-files` exits `malformed`;
-fixtures `null`, `[]`, `"x"`.
-Source:: plan-marshall truthful-signals (quality-aspect) PLAN-218 D1.
-
 [#PM-WATCH-EXT-22]
 === PM-WATCH-EXT-22: An offered default change never restores a removed step or expands a curated set
 
@@ -613,3 +527,86 @@ kinds of the table, with its consequence class, so a reader without a row fails.
 undeclared member leaves the module unenriched and names the file in the query result; for a sanity file it refuses the
 scope creation with `config_invalid`.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
+
+== Catalogues as Data
+
+[#PM-WATCH-EXT-44]
+=== PM-WATCH-EXT-44: A record a release adds starts gating a project that never selected it
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-contract[Domain Extensions § The Record Contract] (Membership is not activation),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A reader takes the effective catalogue as the set that acts instead of the set the project selected: a
+review bot a release adds becomes a participant every pull request waits for and blocks the merge, or a domain's verbs
+and architecture gate run in a project that neither detected it nor set it `always_on`. The project changed nothing
+and its gates changed.
+Guard:: The review gate reads only the `bot_kind` values that `review.required_bots` and `review.optional_bots` name,
+and the domain set only the detected and the `always_on` domains. A fixture adds a shipped review-bot record and a
+domain record whose detection does not match the fixture project: the project's gates, participation records and
+active domains are unchanged. Matched control: the same review-bot record named in `required_bots` gates, and the
+same domain set `always_on` acts.
+Source:: design review.
+
+[#PM-WATCH-EXT-45]
+=== PM-WATCH-EXT-45: A level entry merges member by member, never element by element, and keeps its level
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-merge[Domain Extensions § Merge, Switch-Off and Provenance],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A merge that appends a level's array to the lower one leaves no way to drop a shipped pattern and makes the
+effective record differ from what the operator wrote; a member patch applied to a catalogue of merge mode `replace`
+(a harness or endpoint profile, a role set, a workflow unit) voids the verification its digest is bound to; an effective
+member without its level
+leaves the published view unable to say where a value comes from.
+Guard:: Property test over generated level stacks: arrays and objects are replaced whole, members a level does not
+name keep the lower value, a `replace` catalogue takes a level's record as a whole, a switch-off holds at its level and
+above until a higher level sets `enabled: true`, and every effective member carries its level (`release`, `machine`,
+`project`). An incomplete entry of an unknown key is refused `unknown_catalogue_record`; an entry of a retired key is ignored with `retired_catalogue_record`.
+Source:: design review.
+
+[#PM-WATCH-EXT-46]
+=== PM-WATCH-EXT-46: A team file never adds a record or sets an operator-only member
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-owner-classes[Domain Extensions § Owner Classes per Member],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A team file that holds a record, or a member the catalogue declares operator-only, lets a commit decide whose
+text the system trusts (a review bot's `author_login`, `trigger_token`, or a marker that takes a bot's text out of the
+screening), what runs on the host (a build template, a wrapper), or where data goes (a provider origin). An exemption
+added to the team-settable members of one catalogue, or a descriptor that defaults a new member to team-settable,
+widens the team's reach without a change of the specification.
+Guard:: Per catalogue descriptor a test asserts that its team-settable members are exactly those of the catalogue
+table and that every member it does not list is operator-only. A team-file fixture per operator-only member, and a
+`project.json` with `review.bot_registry`, refuse with `unknown_config_key`, consequence `refuse_lifecycle`. Matched
+control: the same member in the machine's catalogue file is applied.
+Source:: design review.
+
+[#PM-WATCH-EXT-47]
+=== PM-WATCH-EXT-47: An invalid level record degrades to the record below it, reported, never silent and never total
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-validation[Domain Extensions § Validation],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: An invalid record of the machine or the project's level aborts the computation of the whole catalogue (no
+review bot, no domain, no provider), or is dropped without a finding, so the operator sees the release's record in
+force without learning that his own was refused. A validator that checks the level entry alone admits a patch that is
+valid by itself and yields an invalid merged record. A shipped record names an implementation that is not registered,
+or a registered implementation is named by no shipped record, and the gap shows only at run time.
+Guard:: Fixtures per finding (`catalogue_record_invalid`, `unknown_catalogue_record`, `unknown_implementation`): the
+lower level's record stays in force and the finding appears with file, pointer and level in `catalogues[]` of
+`pm://project/config`; a patch valid alone and invalid merged is refused. The build test validates every shipped
+record and asserts that the implementations the shipped records name equal the registry's `ids()`; a parity test pins
+each hand-written validator to its schema file.
+Source:: design review.
+
+[#PM-WATCH-EXT-48]
+=== PM-WATCH-EXT-48: A catalogue change reaches a running plan only as configuration drift
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-loading[Domain Extensions § Loading and Running Plans],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A plan reads the live effective catalogue instead of its snapshot, so a record the operator changes takes
+effect in the middle of a phase; or the digest of one catalogue is missing from `config_hash`, so the change is never
+offered as `config_drift`; or the cache of an effective catalogue is keyed by something other than the digests of its
+inputs and serves a stale catalogue after a level file changed.
+Guard:: For each catalogue a plan acts on (review bots, domains, build systems, language servers, server templates,
+providers) a fixture changes one level record during a phase: the running plan keeps its values until its next
+handshake, where `config_drift` names the catalogue and `adopt` or `keep` applies. A population test asserts that
+every such catalogue contributes to `config_hash`, and a changed level-file digest invalidates the cache. Matched
+control: a changed harness profile applies to the next worker without drift.
+Source:: design review.

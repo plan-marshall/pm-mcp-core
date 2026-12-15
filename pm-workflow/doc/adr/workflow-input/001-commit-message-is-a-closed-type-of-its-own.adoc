@@ -44,7 +44,7 @@ another type changes the type, and `INV-GEN-1` names it.
 == Consequences
 
 * A project copy that declares `text` where its default declares `commit_message` is refused, naming the input
-  (`INV-GEN-1`, link:../../../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-43[PM-WATCH-DSL-43]).
+  (`INV-GEN-1`; `CompiledInvariantsTest`, the cases `INTERFACE_COMMIT_MESSAGE_WEAKENED` and `INTERFACE_PATH_LIST_WEAKENED`).
 * The reader and the printer carry the four forms (`input_type: commit_message[1..2000]?`,
   `input_type: list<path>[0..500]?`); `list<path>` is written with a low bound because the existing range form needs one.
 * `InputValidator` switches exhaustively over `InputType`, so a further type is a compile error here until it has its

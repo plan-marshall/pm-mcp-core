@@ -66,14 +66,18 @@ setup.seed-build-map                            setup.probe-build-map
          ▼                                             │
 setup.select-providers                                 ▼
   (operator wait: configure_providers -         setup.probe-new-steps
-   CI derived, ci_provider override,              (auto: current -> setup.probe-qualification;
+   CI derived, ci_provider override,              (auto: current -> setup.probe-checkout-skills;
    analysis providers, review bots)                changed -> setup.offer-new-steps, a
          │                                         decision, one part per changed copy:
          ▼                                         adopt / decline, three-way diff)
 setup.configure-finalize                               │
-  (operator wait: configure_finalize; the              │
-   landing variant, validated against the              │
-   project; every lane:ask element answered)           │
+  (operator wait: configure_finalize; the              ▼
+   landing variant, validated against the       setup.probe-checkout-skills
+   project; every lane:ask element answered)      (auto: none -> setup.probe-qualification;
+         │                                         new_skills -> setup.checkout-skills, an
+         │                                         operator wait: adopt -> setup.checkout-
+         │                                         skill-intake, then the wait again;
+         │                                         continue -> setup.probe-qualification)
          │                                             │
          ▼                                             │
 setup.probe-merge-queue                                │
@@ -136,7 +140,7 @@ setup.needs-repair  (operator wait: retry_* -> the failed state, a failed
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-34[PM-WATCH-EXT-34]_
 
 [#setup-questions]
-*Setup choices by owner*: A choice is taken where the store it writes is owned, and always as an operator wait served to both clients, the first act winning; no session, model, or MCP elicitation relays it (link:../workflow-dsl/02-units-jobs-decisions.adoc#clients-only[Workflow DSL Specification, All Interaction in the Operator's Clients]). The project's operator values (the integration variant and credential of each provider, the commit identity, the model language, the allowed models, the role assignment, the method and asking axes) are written to the operator's `local-config.json` and the project's stores in the onboarding's `project.operator`, never by the setup (link:../store-schemas/08-project-configuration-local.adoc#project-levels[Store Schemas Specification, Project Values over Machine Values]). A choice the team owns is an operator wait of the setup that writes the team configuration: `setup.project-settings`, `setup.seed-build-map`, `setup.select-providers`, `setup.configure-finalize` (the landing variant among it), and `setup.commit-changes`. A question the setup raises from server facts is a decision of the workspace scope (class `setup`, link:../store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas Specification, Question Record]) with server-owned options, created by the probe that routes to its question state (`setup.merge-queue`, `setup.reseed-build-map`, `setup.offer-new-steps`), which calls the unit `decision` (link:../state-catalogue/16-decision.adoc#state-catalogue-decision[State Catalogue, Decision]): it is announced in both clients with its project and shown in the project's running work, it waits without a time limit and holds the setup only, never a plan, and nothing is decided by time: the merge queue is skipped, the build map reseeded, and an offered change adopted or declined only by the operator's answer. A question the setup raised has no planning role, so its chat is offered disabled with that reason. In a reconcile run or an aspect run the setup's operator waits offer the implicit `step_out`, which returns to the onboarding's resting state with the changes already written left for the next `setup.commit-changes`.
+*Setup choices by owner*: A choice is taken where the store it writes is owned, and always as an operator wait served to both clients, the first act winning; no session, model, or MCP elicitation relays it (link:../workflow-dsl/02-units-jobs-decisions.adoc#clients-only[Workflow DSL Specification, All Interaction in the Operator's Clients]). The project's operator values (the integration variant and credential of each provider, the commit identity, the model language, the allowed models, the role assignment, the method and asking axes) are written to the operator's `local-config.json` and the project's stores in the onboarding's `project.operator`, never by the setup (link:../store-schemas/08-project-configuration-local.adoc#project-levels[Store Schemas Specification, Project Values over Machine Values]). A choice the team owns is an operator wait of the setup that writes the team configuration: `setup.project-settings`, `setup.seed-build-map`, `setup.select-providers`, `setup.configure-finalize` (the landing variant among it), and `setup.commit-changes`. A question the setup raises from server facts is a decision of the workspace scope (class `setup`, link:../store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas Specification, Question Record]) with server-owned options, created by the probe that routes to its question state (`setup.merge-queue`, `setup.reseed-build-map`, `setup.offer-new-steps`), which calls the unit `decision` (link:../state-catalogue/16-decision.adoc#state-catalogue-decision[State Catalogue, Decision]): it is announced in both clients with its project and shown in the project's running work, it waits without a time limit and holds the setup only, never a plan, and nothing is decided by time: the merge queue is skipped, the build map reseeded, and an offered change adopted or declined only by the operator's answer. The setup has no chat of its own: a chat in the setup is the chat of the workspace decision it waits on, found by its address in `decision.opened` and in the project's `needs_operator` (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime & Interaction Model Specification, The Chat's Routes]), routed to the role of the task that asked; a question the setup raised itself has no planning role, so its chat is offered disabled with the reason `no_planning_role` (link:../state-catalogue.adoc#chat[State Catalogue Specification, Chatting with the Planning Role], Routing). No setup decision exists before the project's enrolment, so the onboarding before it offers no chat. In a reconcile run or an aspect run the setup's operator waits offer the implicit `step_out`, which returns to the onboarding's resting state with the changes already written left for the next `setup.commit-changes`.
 
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-33[PM-WATCH-EXT-33]_
 
@@ -258,11 +262,11 @@ Every step of the `plan-marshall` first-run wizard and every stage sub-step and 
 
 |Step 7: Discover and Activate Providers
 |Detects and activates VCS, CI, and other providers.
-|`setup.probe-integration-variants` (the effective variant per integration, <<setup-integration-variants>>; an invalid variant shown in the onboarding's `project.operator`) and `setup.select-providers` (derived CI provider, analysis providers such as Sonar, review bots).
+|`setup.probe-integration-variants` (the effective variant per integration, <<setup-integration-variants>>; an invalid variant shown in the onboarding's `project.operator`) and `setup.select-providers` (derived CI provider, analysis providers such as Sonar, review bots; each selected from the project's effective catalogue of providers or review bots, which a team file never extends, xref:07-catalogues.adoc#catalogue-levels[Catalogues as Data, Levels]).
 
 |Step 8: Project Architecture
 |Applies extension `config_defaults`, discovers modules, runs the LLM architectural analysis.
-|`setup.detect-domains` (domain activation; no `config_defaults` are written, domain defaults are compiled defaults), `setup.discover-modules` (discovery), `setup.enrich-architecture` (analysis).
+|`setup.detect-domains` (domain activation over the project's effective domain catalogue, xref:01-four-axis-architecture.adoc#domain-records[Domain Records]; no `config_defaults` are written, domain defaults are compiled defaults), `setup.discover-modules` (discovery), `setup.enrich-architecture` (analysis).
 
 |Step 8b: Seed the Build Map
 |Seeds `build.map` after architecture discovery (write-once).

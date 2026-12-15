@@ -39,15 +39,31 @@ public record ResolverExecutionResult(String resolverId, ResolverStatus status, 
 @Nullable String diagnosticMessage, List<RawEdge> edges, List<String> notes) {
 
     /**
-     * @throws NullPointerException if the resolver id, the status, the non-run reason, the edges or the notes are
-     *                              {@code null}
+     * @throws NullPointerException     if the resolver id, the status, the non-run reason, the edges or the notes are
+     *                                  {@code null}
+     * @throws IllegalArgumentException if the status and the non-run reason do not cohere: {@code RAN} and
+     *                                  {@code ERROR} require {@code NONE}, {@code NOT_DISPATCHED} requires
+     *                                  {@code DISABLED}, and {@code NOT_RUN} requires {@code ABSENT},
+     *                                  {@code FAILED_TO_START}, {@code TIMEOUT} or {@code UNSUPPORTED}
      */
     public ResolverExecutionResult {
         Objects.requireNonNull(resolverId, "resolverId");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(nonRunReason, "nonRunReason");
+        if (!coherent(status, nonRunReason)) {
+            throw new IllegalArgumentException("The resolver status " + status + " and the non-run reason "
+                    + nonRunReason + " do not cohere");
+        }
         edges = List.copyOf(Objects.requireNonNull(edges, "edges"));
         notes = List.copyOf(Objects.requireNonNull(notes, "notes"));
+    }
+
+    private static boolean coherent(ResolverStatus status, NonRunReason reason) {
+        return switch (status) {
+            case RAN, ERROR -> reason == NonRunReason.NONE;
+            case NOT_DISPATCHED -> reason == NonRunReason.DISABLED;
+            case NOT_RUN -> reason != NonRunReason.NONE && reason != NonRunReason.DISABLED;
+        };
     }
 
     /**

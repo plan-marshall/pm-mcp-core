@@ -35,7 +35,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |[[state-start.choose]]`start.choose`
 |— (`entry`)
 |`operator_wait`
-|`start.open` (`ready`); `start.recipe` (`stepped_out`).
+|`start.open` (`ready`); `start.recipe` (`stepped_out`); `start.sources` (`back`); `start.ready` (`back`, a recipe without the sources of a request).
 |`sources` (a plan from sources), `recipe` (a recipe), `abandon`.
 |`sources` -> `start.sources`; `recipe` -> `start.recipe`; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]
@@ -44,8 +44,8 @@ The start gathers the plan's sources into its source directory: the operator add
 |— (`entry`)
 |`operator_wait`
 |`start.choose` (`sources`); `start.open` (`follow_up`); `start.store-description` (`stored`); `start.chat` (`ended`); every `start.source-<kind>` (`done`, `stepped_out`); `start.recipe` (`request_scoped`); `start.ready` (`back`).
-|`facts`: the sources gathered so far, each with its kind, reference, and state (stored, screened, flagged, unscreened, failed with its cause), and the kinds offered now, each disabled one with its reason. Links: `add_description` (`text[1..32768]`); `add_documents`; `add_issue` (`ref`: a number or a URL); `add_lesson`; `add_local_changes`; `add_pr` (`ref`); `remove:<source_id>`; `chat` (offered once a source is stored and every external one screened, never for a recipe, and disabled with its reason while no configuration of `refine` qualifies); `start` (refused while a source is not stored, or an external one neither screened clean nor accepted); `abandon`.
-|`add_description` -> `start.store-description`; `add_documents`, `add_issue`, `add_lesson`, `add_local_changes`, `add_pr` -> the matching `start.source-<kind>`; `remove` -> this state (the source and its manifest entry deleted); `chat` -> `start.chat`; `start` -> `start.ready`; `abandon` -> `start.abandoned`.
+|`facts`: the sources gathered so far, each with its kind, reference, and state (stored, screened, flagged, unscreened, failed with its cause), and the kinds offered now, each disabled one with its reason. Links: `add_description` (`text[1..32768]`); `add_documents`; `add_issue` (`ref`: a number or a URL); `add_lesson`; `add_local_changes`; `add_pr` (`ref`); `remove:<source_id>`; `chat` (offered once a source is stored and every external one screened, never for a recipe, and disabled with its reason while no configuration of `refine` qualifies); `start` (refused while a source is not stored, or an external one neither screened clean nor accepted); `back` (offered while the entry holds no source, so never for a follow-up, whose description is stored, and offered disabled with its reason once a source is stored; it drops the binding of a request-scoped recipe, its recipe and parameters, from the entry); `abandon`.
+|`add_description` -> `start.store-description`; `add_documents`, `add_issue`, `add_lesson`, `add_local_changes`, `add_pr` -> the matching `start.source-<kind>`; `remove` -> this state (the source and its manifest entry deleted); `chat` -> `start.chat`; `start` -> `start.ready`; `back` -> `start.choose`; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]; link:../filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout Specification, The Source Directory]
 
 |[[state-start.store-description]]`start.store-description`
@@ -77,7 +77,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |`call`
 |`start.choose` (`recipe`).
 |`call recipe` at its entry `choose` (<<state-catalogue-recipe>>).
-|`chosen` -> `start.ready`; `request_scoped` (the recipe takes the sources of a request) -> `start.sources`; `stepped_out` -> `start.choose`.
+|`chosen` -> `start.ready`; `request_scoped` (the recipe takes the sources of a request) -> `start.sources`; `stepped_out` (the operator's implicit `step_out` at the recipe's choice or its parameters, the step back) -> `start.choose`.
 |link:../domain-extensions/05-recipes-and-extension-points.adoc#recipe-workflow[Domain Extensions Specification, A Recipe Is a Workflow]
 
 |[[state-start.ready]]`start.ready`
@@ -85,7 +85,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |`operator_wait`
 |`start.sources` (`start`); `start.recipe` (`chosen`); `start.create`, `start.recipe-create` (`refused`).
 |`facts`: what the plan starts from (the sources, or the recipe with its parameters), the title proposed from the sources, the derived `plan_id` and whether it is free (a recipe's plan id `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` and a pull request's are not changeable), and after a refused creation the fact `commit_refused` (`reason`, `detail`; link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/01-core-workflow-tools.adoc#bootstrap-commit-recheck[MCP Tools Specification, Bootstrap Commit Re-Check]). Links: `create` (`title?`, `plan_slug?`); `back`; `abandon`.
-|`create` -> `start.create` (no recipe bound) or `start.recipe-create` (a recipe bound); `back` -> `start.sources`; `abandon` -> `start.abandoned`.
+|`create` -> `start.create` (no recipe bound) or `start.recipe-create` (a recipe bound); `back` -> `start.sources` where the entry came through the sources step (a plan from sources, a follow-up, a request-scoped recipe), or `start.choose` for a recipe without the sources of a request, whose binding it drops from the entry; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]
 
 |[[state-start.create]]`start.create`
@@ -439,16 +439,32 @@ The operator opens the start of an epic in either client with `POST /api/v1/proj
 |[[state-start-epic.ready]]`start-epic.ready`
 |— (`entry`)
 |`operator_wait`
-|`start-epic.sources` (`start`); `start-epic.create` (`refused`).
-|`facts`: the epic's title proposed from the sources, the derived `epic_id` and whether it is free, and the values in force from the project, shown and never asked: the automatic mode (`epic.auto_start`), `parallelization_scope`, and `overlap_max_files`. Links: `create` (`title?`, `epic_slug?`); `back`; `abandon`.
-|`create` -> `start-epic.create`; `back` -> `start-epic.sources`; `abandon` -> `start-epic.abandoned`.
+|`start-epic.sources` (`start`); `start-epic.create` (`refused`); `start-epic.kit` (`set`, `back`).
+|`facts`: the epic's title proposed from the sources, the derived `epic_id` and whether it is free, the epic's kit selection (the project's whitelist until the operator chooses), and the values in force from the project, shown and never asked: the automatic mode (`epic.auto_start`), `parallelization_scope`, and `overlap_max_files`. Links: `create` (`title?`, `epic_slug?`); `kit`; `back`; `abandon`.
+|`create` -> `start-epic.create`; `kit` -> `start-epic.kit`; `back` -> `start-epic.sources`; `abandon` -> `start-epic.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]
+
+|[[state-start-epic.kit]]`start-epic.kit`
+|— (`entry`)
+|`operator_wait`
+|`start-epic.ready` (`kit`); `start-epic.kit-intake` (`recorded`, `refused`, `rejected`).
+|The epic's kit choice (link:../kits/04-levels-and-selection.adoc#kit-epic[Kits Specification, Epic]): the project's whitelist with the items the epic's sources suggest preselected, and the project's own skills not yet adopted; after an adoption its outcome, and for `refused` the reason. Links: `set` (the selection, kept with the entry until `start-epic.create` writes it as the epic's `kit.json`); `adopt` (one skill of the checkout, `for: enum[project\|epic]`); `back` (nothing chosen: the selection is the project's whitelist).
+|`set`, `back` -> `start-epic.ready`; `adopt` -> `start-epic.kit-intake`.
+|link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]
+
+|[[state-start-epic.kit-intake]]`start-epic.kit-intake`
+|— (`entry`)
+|`call`
+|`start-epic.kit` (`adopt`).
+|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>` and joins, as `adopt` chose, the project's whitelist (`kit` of `local-config.json`) or the entry's selection alone.
+|`recorded`, `refused`, `rejected` -> `start-epic.kit`.
+|xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]
 
 |[[state-start-epic.create]]`start-epic.create`
 |— (`entry`)
 |`auto`
 |`start-epic.ready` (`create`).
-|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, and every source stored and screened; writes the ledger, the machine store, and the deletion of the entry in the fixed order above.
+|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, and every source stored and screened; writes the ledger, the machine store (with the epic's `kit.json` where a selection was set), and the deletion of the entry in the fixed order above.
 |`created` (the epic exists at `epic.decompose`) -> `start-epic.committed`; `refused{reason}` -> `start-epic.ready`.
 |link:../model-work/08-epic-coordination.adoc#epic-workflow[Model Work Specification, Epic Workflow]
 

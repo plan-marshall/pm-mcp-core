@@ -18,8 +18,8 @@ Every job, and every in-process `git` or `ci` operation of the native variant (<
 * `git` and `ci` operations: `<kind>:<operation>`, where `<operation>` is the closed contract operation name of the composing primitive, for example `git:worktree-remove` or `ci:checks`. The key is the same for the native and the CLI variant: a project uses one variant per integration, so the key needs no variant component;
 * `project_script` jobs: `project_script:<project_script_id>`;
 * workers (kind `llm`): `llm:<role>`, one key per role whatever the harness, for example `llm:implement` or `llm:screener` (role names of the link:../model-work/01-roles-and-configuration.adoc[effective role set]);
-* [[probe-budget]]probe jobs (kind `probe`): `probe:<probe>`, one key per kind of probe: `probe:version`, `probe:login`, `probe:models`, and `probe:script`. A probe job runs before its program is enrolled and has no project store, so its key has no learned value: its budget is fixed per key and never learned or escalated, as compiled constants (link:../../../pm-runtime/doc/developer/runtime-job.adoc#_probe_jobs[Job Runtime Developer Guide § Probe Jobs]). A probe over its budget ends `timed_out` and is never retried by itself; the step that asked for it shows the failure with the harness's or tool's own output and its acts (link:../job-runtime/02-confinement-and-environment.adoc#probe-jobs[Job Runtime Specification, Probe Jobs]).
-* [[speech-budget]]speech jobs (kind `speech`): the one key `speech`. The job runs in the machine scope and has no project store, so its budget is fixed, never learned or escalated: the transcription timeout of the xref:02-runtime-leases-operator-web.adoc#transcription-bounds[Transcription Bounds]. A `speech` job over its budget ends `timed_out` and is never retried by itself (link:../job-runtime/01-pipeline-and-subprocesses.adoc#_verify_not_resolve_execution_pipeline[Job Runtime Specification, Speech Jobs]).
+* [[probe-budget]]probe jobs (kind `probe`): `probe:<probe>`, one key per kind of probe: `probe:version`, `probe:login`, `probe:models`, `probe:script`, and `probe:self-check` for the confinement self-check (link:../job-runtime/02-confinement-and-environment.adoc#confinement-self-check[Job Runtime Specification, Confinement Self-Check]). A probe job runs before its program is enrolled and has no project store, so its key has no learned value: its budget is fixed per key and never learned or escalated, as compiled constants (link:../../../pm-runtime/doc/developer/runtime-job.adoc#_probe_jobs[Job Runtime Developer Guide § Probe Jobs]). A probe over its budget ends `timed_out` and is never retried by itself; the step that asked for it shows the failure with the harness's or tool's own output and its acts (link:../job-runtime/02-confinement-and-environment.adoc#probe-jobs[Job Runtime Specification, Probe Jobs]).
+* [[speech-budget]]speech jobs (kind `speech`): the one key `speech:transcribe`. The job runs in the machine scope and has no project store, so its budget is fixed, never learned or escalated: the transcription timeout of the xref:02-runtime-leases-operator-web.adoc#transcription-bounds[Transcription Bounds]. A `speech` job over its budget ends `timed_out` and is never retried by itself (link:../job-runtime/01-pipeline-and-subprocesses.adoc#_verify_not_resolve_execution_pipeline[Job Runtime Specification, Speech Jobs]).
 
 The budget of every job starts at its spawn: a job recorded `queued` while it waits for a build or model slot (<<build-slot-wait>>, <<model-slot-wait>>; link:../store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas, Machine Lease Stores]) has no budget running, and its queued time is outside the budget and outside the worker's measured duration.
 
@@ -149,6 +149,22 @@ Learned values live in the project's `<PM_MCP_BASE>/projects/<project_id>/build-
 |The start stops waiting and answers the started job; the record keeps its write-ahead state without a PID, and the job is settled by its exit, a cancel or its budget. The runtime does not terminate the job on this bound.
 |link:../job-runtime/01-pipeline-and-subprocesses.adoc#launch-report[Job Runtime, Launch report]
 
+|[[parent-check-interval]]Launcher parent check
+|At least once per second: how often the launcher of a worker or a probe, which stays the command's parent, checks that its parent is still the runtime it noted at its start.
+|fixed
+|—
+|the launcher `pm-exec` of every worker and probe
+|A launcher whose parent is no longer the runtime ends the command's tree as on the runtime's `SIGTERM` (<<grace-period>>) and exits.
+|link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#runtime-loss[Job Runtime (clients), Runtime Loss]
+
+|[[process-tree-refresh]]Process tree refresh (macOS)
+|At least once per second, and on every activity entry of a worker: how often the runtime refreshes its record of the process tree of a worker or a probe on macOS, which has no subreaper.
+|fixed
+|—
+|workers and probes on macOS
+|Not a deadline: a descendant that detaches between two refreshes escapes the sweep at the job's end and is reported if found alive.
+|link:../job-runtime/01-pipeline-and-subprocesses.adoc#_process_termination_cancellation_protocol[Job Runtime, Process Termination] (Step 3a)
+
 |[[http-request-timeout]]Native request timeout
 |Connect `10`, read `60` for every HTTP request of a native `git` or `ci` operation (provider REST and GraphQL requests, git HTTPS transport), inside the operation's class budget.
 |fixed
@@ -262,8 +278,8 @@ _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH
 a|* *Rate window*: `reset_at` is the bot-stated reset ETA when one is published and parsed (a floor to re-check, never a deadline); otherwise `claimed_at + rate_interval_seconds` of the bot's registry record; otherwise, for a record without an interval, the compiled rate-window floor `3600`.
 * *Re-review timeout*: the `reset_at` of the bot's open window; without an open window, `rate_interval_seconds` plus the compiled completion allowance `600` (the floor `3600` plus `600` for a record without an interval).
 * *Attempt ceiling*: the registry record's `attempt_ceiling`, compiled default `6`, counted per `(repository, pr_number, bot_kind)`; each posted trigger counts as one attempt.
-|fixed (floor `3600`, allowance `600`, default ceiling `6`); per bot through the registry fields `rate_interval_seconds` and `attempt_ceiling` (link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas, Review-Bot Registry Record])
-|`reset_at` never earlier than a published ETA
+|fixed (floor `3600`, allowance `600`, default ceiling `6`); per bot through the fields `rate_interval_seconds` and `attempt_ceiling` of the bot's record in the effective review-bot catalogue, set by the release or at the operator's levels (link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas, Review-Bot Registry Record])
+|`reset_at` never earlier than a published ETA; compiled maxima of a record: `rate_interval_seconds` at most `86400`, `attempt_ceiling` at most `12` (a record above either is refused)
 |`finalize.review-window-wait`, the re-review after a rebase, review-bot window claims
 |Window reset: the unproven bots are re-triggered once (never inside a closed window). Re-review timeout and attempt ceiling reached: no further trigger; the bot resolves `unproven`, and a required bot's `unproven` calls `remediation.review-findings` with the failure kind `evidence_missing` (waivable as `review_evidence:<bot_kind>`); no operator is asked.
 |link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_refusals_rate_windows[Phase Workflows, Refusals & Rate Windows]; _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-27[PM-WATCH-PHASE-27], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-13[PM-WATCH-STORE-13]_
@@ -398,7 +414,7 @@ The supervisor ends, recycles, and replaces workers by these values (link:../mod
 
 |[[ack-deadline]]Acknowledgement deadline
 |`worker.ack_deadline_seconds` of the harness's harness profile, counted from the offer; for a fresh worker from its first call; where the profile marks it informational (`worker.ack_informational`), silence alone decides.
-|harness profile (compiled)
+|harness profile (the shipped profile, or the operator's verified profile that replaces it)
 |`1`..`600`
 |every offer to a worker (a `zero_tool` worker receives no offer)
 |The worker is ended as lost and the task is offered to its successor. The job record's `end_reason` is the coarse mapping of the job's fate, the fate of a forced end; the attempt's end is `worker_lost` and the end log names the cause `lost`; the loss reason `ack_missed` is not recorded in a settled record (link:../../../pm-runtime/doc/adr/runtime-worker/021-the-persisted-end-reason-is-the-coarse-mapping-of-the-fate.adoc[ADR runtime-worker/021]).
@@ -406,7 +422,7 @@ The supervisor ends, recycles, and replaces workers by these values (link:../mod
 
 |[[silence-limit]]Silence limit
 |The bounded wait (<<bounded-wait>>) plus `worker.silence_grace_seconds` of the harness profile, measured from the worker's last call while it holds no open wait call.
-|harness profile (compiled)
+|harness profile (the shipped profile, or the operator's verified profile that replaces it)
 |grace `5`..`600`
 |every running worker except a `zero_tool` worker, which has no connection and whose exit and budget alone decide
 |The worker is ended as lost (then the fence), its lease released at once, and a successor started while work remains. The job record's `end_reason` is the coarse mapping of the job's fate, the fate of a forced end, except for a worker that reaches the limit before its first call: a worker that never called records `start_failure` whatever the fate, because the limit applies to no `zero_tool` worker; the attempt's end is `worker_lost` and the end log names the cause `lost`; the loss reason `silence` is not recorded in a settled record (link:../../../pm-runtime/doc/adr/runtime-worker/021-the-persisted-end-reason-is-the-coarse-mapping-of-the-fate.adoc[ADR runtime-worker/021]).
@@ -551,7 +567,7 @@ Every blocking condition of a plan has a bounded server retry and then a defined
 |—
 |—
 |the waiver request of a remediation unit (no model turns; it holds no worker and no slot)
-|Nothing expires. A `waive` resumes `decide` (`raised`) or ends the unit `waived`; a `decline` records the outcome `declined` and the unit takes its next transition.
+|Nothing expires. A `waive` re-checks the budgets (`raised`) or ends the unit `waived`; a `decline` records the outcome `declined` and ends the unit `exhausted`.
 |link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas, Waiver Request Record]; link:../workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL, Waiting for the Operator]; _Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-40[PM-WATCH-STORE-40]_
 
 |[[question-wait]]Decision

@@ -11,8 +11,6 @@ link:../ImplementationWatch.adoc[Implementation Watch] » Model Work
 
 Watch items for the link:../specification/model-work.adoc[Model Work Specification]: the task protocol, worker supervision and skill delivery, envelopes and spend, the launch contract, the screener, and the epic ledger and server-started plans. Many items carry measured plan-marshall data that the PM-MIG-5 cost comparison and future cost levers need. The sections mirror the specification. Item format and lifecycle: link:../ImplementationWatch.adoc[Implementation Watch].
 
-No size limit for this watch is recorded in this repository; the operator's 100,000-byte ceiling of 2026-12-04 is not a repository text.
-
 == Roles, Composition & Qualification
 
 [#PM-WATCH-DISP-49]
@@ -21,7 +19,9 @@ No size limit for this watch is recorded in this repository; the operator's 100,
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#role-composition[Model Work § Composition Check],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-1[PM-WORK-1]
 Hazard:: A composed unit names a role that is absent, invalid or of a class its use does not admit, and the scope is created anyway, surfacing only when that state is reached, or after an artifact edit changed the class.
-Guard:: `RoleCompositionTest` (each class against each kind, a consulted `zero_tool` role, `role_undefined` with and without its validation reason), `ModelCallerTest` (a class that no longer fits closes the task `class_mismatch` at task creation and is never queued) and `CompositionChecksTest` (at plan-instance composition a missing role with `role_undefined` and a wrong-class role with `class_mismatch` for `START`, `OUTLINE` and `OVERRIDE`, with matched controls) cover the class-fit half. Remaining: the same refusals for an epic workflow and the project setup workflow, and a `class_mismatch` message naming the state and required class.
+Guard:: The composition check of an epic workflow and of the project setup workflow refuses a missing role with
+`role_undefined` and a role of a class its use does not admit with `class_mismatch`, as the plan instance's does, and
+the `class_mismatch` message names the state and the required class; matched controls: a fitting role passes in each.
 Source:: design review.
 
 [#PM-WATCH-DISP-51]
@@ -33,17 +33,10 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WOR
 Hazard:: A rubric score parsed from free text, or from a judge that could read the repository or reach the server,
 qualifies a configuration on a grade nobody can trust; a missing score counted as zero, or as met, skews the
 agreement.
-Guard:: `WorkerJudgeScorer` reads a reply for its `score` alone: a `judge-score` object whose `score` lies in
-zero to one is the item's score, and an object without one yields no score although the task ends `submitted`
-(`WorkerJudgeScorerTest.outOfRangeScoreLeavesTheAnswerUnscored`). An ungraded item raises the record's `ungraded`
-count, for which no form qualifies (`QualificationCheckTest`), and the next grading run re-grades only that item while the qualification digest and the corpus revision are unchanged. `RoleGrader` refuses
-the run `no_graded_items` and writes no record as soon as one form has no graded item, and refuses `judge_unfit` for a
-failed or verdict-less check while the corpus holds `judge/` and writes no qualification record (`RoleGraderTest.judgeUnfit`,
-`RoleGraderTest.judgeCheckWithoutVerdict`); no test drives the first refusal. The judge's job stays zero-tool and
-one-turn (`LaunchComposerTest`, `WorkerVectorCheckTest`). Matched control: a reply carrying a `score` in range is the
-item's score.
-Remaining: no reader validates the other members of `judge-score`; validating the reply against its schema, and a
-test of the `no_graded_items` refusal, are owed.
+Guard:: The judge's reply is validated against the `judge-score` schema, every member and not only `score`: a reply
+whose other members violate the schema yields no score. A test drives `RoleGrader`'s refusal `no_graded_items`: one
+form without a graded item refuses the run, and no record is written. Matched control: a reply that validates and
+carries a `score` in range is the item's score.
 Source:: design review.
 
 [#PM-WATCH-DISP-77]
@@ -53,18 +46,12 @@ Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#item-w
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
 Hazard:: The grading leaves every unanswered item ungraded, whatever ended its task: such a configuration is
 graded on what it answered and qualifies, and the next run offers the refused items again.
-Guard:: The grading run receives the closing reason of every item task, not only its answer. Table test over the
-grading of one role: an item task that ends for a reason of the model (an answer that does not validate
-until its re-offers are spent, `infeasible`, `asked`, `input_too_large`) is scored `0`, counted as not agreeing, not
-offered again. Matched control: a task closed `role_unavailable` or `withdrawn`, and an item whose judge task
-closed `lost`, are ungraded and re-graded by the next run.
-The engine side holds: `ClosingReason` names the six reasons, both ports answer a sealed result that carries the close,
-and `RoleGraderTest` tables the guard with its control. The item stays open because the assembly's `ItemTaskOffers`
-must map the protocol's outcome and lost reason onto `ClosingReason`; until it does, the guard is unproven.
-Owed outside this repository (owner-register E33): the assembly `plan-marshall-mcp` implements `ItemTaskOffers.offer`'s
-`Result` and `ItemWorktrees.release`, maps the protocol's outcome and lost reason onto `ClosingReason`, wires the
-`GradingWorkers` port, and calls the named `answerDelivered`; it runs its build against the deployed `SNAPSHOT` of this
-repository.
+Guard:: The assembly `plan-marshall-mcp` implements `ItemTaskOffers.offer`'s `Result` and `ItemWorktrees.release`,
+maps the protocol's outcome and lost reason onto `ClosingReason`, wires the `GradingWorkers` port, and calls
+`answerDelivered`. A test over that mapping: an item task that ends for a reason of the model (an answer that does not
+validate until its re-offers are spent, `infeasible`, `asked`, `input_too_large`) reaches the grading with that reason
+and is scored `0`, counted as not agreeing, not offered again. Matched control: a task closed `role_unavailable` or
+`withdrawn`, and an item whose judge task closed `lost`, reach it with their reason and are re-graded by the next run.
 Source:: design review.
 
 [#PM-WATCH-DISP-57]
@@ -92,22 +79,13 @@ while a machine or project profile replaces it, or the profile with the connecti
 stays valid after an operator installed a profile with another endpoint or launch, or every record goes stale when
 only a wait bound changed; or the grading run binds the digest at the time the record is written, so a profile
 installed while the run went on is recorded as the graded one.
-Guard:: Table test over the qualification digest: the same role resolved under the compiled profile, a machine
-profile and a project profile of the same `harness_id` gives three digests, each equal to the `profile_digest` the job
-record of a worker of that resolution carries; a change of a connection override in `machine-config.json` leaves the
-digest equal, and the record's `configuration` carries the `profile_digest` it was graded under. The grading run reads the digest once, at its start, from the resolution its workers are launched with,
-and a profile installed during the run leaves the written record bound to the digest of the start. Matched control: a
-changed profile of another `harness_id` leaves the digest equal.
-Still owed (PLAN-CL-35, 2026-12-14):: The role side is covered by named tests:
-`RoleProfileDigestGuardTest` (three set resolutions, each carrying its document's digest, and another harness's profile as
-the matched control, with the shape guard that the machine configuration the role reads carries only its default
-harness), `RoleDigestTest` (a profile digest that differs alone changes only the qualification digest) and `RoleGraderTest`
-(the written record carries the plan's profile digest). Two points remain open, and the item is kept for them:
-the connection overrides of `machine-config.json` are not modelled in this repository — `MachineConfiguration` projects
-only `harnesses.default`, no code merges `harness_profiles.<harness_id>.connection` into a profile document — so the
-override control is owed where that projection lands; and the launched worker's job record does not yet carry
-`profile_digest`/`profile_source`, which is this repository's `LaunchComposer` worker block and is
-link:job-runtime.adoc#PM-WATCH-JOB-46[PM-WATCH-JOB-46]'s guard (a job-record test, which no test here writes yet).
+Guard:: A change of a connection override in `machine-config.json` (`harness_profiles.<harness_id>.connection`) leaves
+the qualification digest equal once the override is merged into the launched profile, and the record's
+`configuration` carries the `profile_digest` it was graded under; the digest of a role resolved under the release's
+profile, a machine profile and a project profile of the same `harness_id` equals the `profile_digest` the job record of
+a worker of that resolution carries (link:job-runtime.adoc#PM-WATCH-JOB-46[PM-WATCH-JOB-46]). The grading run reads the
+digest once, at its start, from the resolution its workers are launched with, and a profile installed during the run
+leaves the written record bound to the digest of the start.
 Source:: link:../../../plan-marshall-documentation/doc/articles/best-coding-harness.adoc[the analysis of "So What
 Actually Is the Best Coding Harness?"]: a fixed benchmark setup (a format bridge that dropped tool-call arguments,
 the models' context limits) and a new version moved one harness from 35.5 % to 51.9 %, a large part of it the setup.
@@ -151,19 +129,10 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WOR
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-4[PM-WORK-4]
 Hazard:: A check that exists only beside the submit path, never in it, accepts every submit: a result whose arguments
 do not match the link's closed schema closes the task and reaches the return evaluation.
-Guard:: The record half is covered by `TaskProtocolSubmitTest` (`#submitKeepsTheDeliveredConsultation`,
-`#submitRecordsNoConsultation`, `#submitKeepsTheConsultationAnsweredAfterTheWorkerRead`): the accepted final
-submission's record keeps exactly the consultations delivered to the task, and one that consulted nobody keeps none.
-The window of an undelivered consultation is guarded: `TaskProtocol` offers no task whose `consultations[]` holds an
-entry with `deliveredAt == null`, so a task requeued with an undelivered consultation waits for it
-(`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack` per reason of `report` that requeues, beside a `pausePlan`
-and an `offTrack` case of the same class); control: a requeued task whose consultation was delivered is offered again
-(`#deliveredConsultationKeepsTheTaskOfferable`).
-Remaining: the argument half — a test through the submit path, not of a check alone: a submit with an argument outside
-the link's closed schema refused `invalid_link_args` with a reason the worker can act on and the task left executing,
-and the corrected submit closing it. Not testable yet: `TaskCall` carries only queue task id and generation id and
-`TaskProtocol.submit` reads no argument, so the closed schema does not exist; the assembly's submit wire adds the
-test.
+Guard:: A test through the submit path, not of a check alone: a submit with an argument outside the link's closed
+schema is refused `invalid_link_args` with a reason the worker can act on and the task left executing, and the
+corrected submit closes it. The assembly's submit wire carries the arguments into `TaskProtocol.submit` (`TaskCall`
+carries the link's arguments) and adds the test.
 Source:: design review.
 
 [#PM-WATCH-DISP-79]
@@ -204,9 +173,7 @@ undelivered consultation), although a later task is free: the worker waits idle 
 Guard:: Scenario test over one role's queue: the first is a `writer` task whose plan holds another leased `writer` task,
 the second is of a paused plan, the third in another working directory, the fourth free; a warm caller is answered
 with the fourth, and the three stay `queued` in order; control: once the barring lease is released, the next wait is
-answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them. The
-undelivered-consultation bar is proved in the task protocol's own test:
-`TaskProtocolOfferTest#openConsultationHoldsTheTaskBack`.
+answered with the first. A queue whose barred tasks exceed one scan's batch still offers the free task behind them.
 Source:: `beads`.
 
 [#PM-WATCH-DISP-62]
@@ -621,7 +588,7 @@ a template that reaches the check unvalidated still has the residual's two direc
 stated at the ADR and link:../specification/model-work/04-worker-launch.adoc#launch-contract[§ Launch Contract].
 Matched control: every template shape of the fixture profile still conforms (`WorkerVectorCheckTest`), and every profile
 `pm-api` ships still validates (`ShippedProfilesTest`).
-Source:: design review; the operator's decision of 2026-11-28 to FIX the residual (PLAN-V2-282).
+Source:: design review (PLAN-V2-282).
 
 == Screener
 
@@ -681,11 +648,9 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distribu
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
 Hazard:: plan-marshall built the routing set from the epic-local ordinal (`PLAN-NN`) while the plan-side mailbox
 was read by kebab plan id; the target never matched and delivery fell back to the queue.
-Guard:: Round-trip test of start → `source-epic-row` → `running` → `outbox:send` → inbox → `mailbox_send` → plan
-mailbox → landing reconcile on real row shapes whose ordinal differs from the plan id; delivery is asserted and a
-mismatched id refused (`epic_pointer_mismatch`, `row_unknown`), never re-routed silently. The mailbox and outbox half is
-covered by `MailboxDeliveryTest` and `OutboxSendTest` over a row whose ordinal (`PLAN-01`) differs from the plan id; the
-server's `start`, `source-epic-row` and the landing reconciliation remain in the assembly.
+Guard:: Round-trip test in the assembly of start → `source-epic-row` → `running` → `outbox:send` → inbox →
+`mailbox_send` → plan mailbox → landing reconcile on real row shapes whose ordinal differs from the plan id; delivery is
+asserted and a mismatched id refused (`epic_pointer_mismatch`, `row_unknown`), never re-routed silently.
 Fixture:: `+{"id": "PLAN-01", "slug": "tracked-orchestrator-store-resolver", "workstream": "WS-01", "status": "shipped", "plan_marshall_plan_id": "tracked-orchestrator-store-resolver", "pr": "#1557, #1558, #1561", "landing": "landings/PLAN-01.md", "seq": 1}+`
 Source:: PLAN-05 D6.
 
@@ -695,9 +660,9 @@ Source:: PLAN-05 D6.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger] (`inbox.jsonl`)
 Hazard:: A landing names its sender, whose plan still reads `running`, so an unqualified payload scan refused every
 landing.
-Guard:: Inbox envelopes carry an explicit target; any plan-id scan over a payload excludes the sender's own id.
-`OutboxSendTest` pins that the envelope's sender names the scope and the plan id and that the link writes no payload, so
-no scan can match the sender; the consuming scans of the epic's tasks remain the assembly's.
+Guard:: Inbox envelopes carry an explicit target, and the consuming scans of the epic's tasks (the assembly's) exclude
+the sender's own id from any plan-id scan over a payload: a landing whose sender's plan still reads `running` is
+consumed, never refused.
 Source:: PLAN-CIS-052 D6d.
 
 [#PM-WATCH-DISP-15]
@@ -706,11 +671,9 @@ Source:: PLAN-CIS-052 D6d.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger] (Plan Mailbox),
 link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[§ Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (Running Rows Are Not Re-Scoped)
 Hazard:: A message was folded into a plan without reading the target plan's deliverables, duplicating writers.
-Guard:: A `mailbox_send` of kind `spec_amendment` to a running plan changes neither its state, scope, nor tasks; the
-`message` entity of a `coordinate` task offers no spec-editing or re-scoping link for a `running` row, and
+Guard:: The `message` entity of a `coordinate` task offers no spec-editing or re-scoping link for a `running` row, and
 `epic.recut` changes staged rows only; an intake `submit stage` whose surface overlaps another non-terminal row without
-an ordering is refused `surface_overlap`. `MailboxDeliveryTest` pins the store half: a `spec_amendment` leaves the plan's
-`mcp/status.json` byte-identical. The entity links and `epic.recut` remain the assembly's.
+an ordering is refused `surface_overlap`. The entity links and `epic.recut` are the assembly's, and its tests prove them.
 Source:: epic F0b/D14.
 
 [#PM-WATCH-DISP-16]
@@ -719,13 +682,8 @@ Source:: epic F0b/D14.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-surface-disjointness[Model Work § Staging-Time Surface Disjointness]
 Hazard:: One unrelated indeterminate member blocked every candidate: sibling-epic staged specs and a plan-less live
 entry blocked all emission, and a parse failure read as disjoint.
-Guard:: The staging-time half is covered by `EpicStagingCheckTest`, `EpicPopulationTest` and `DeclaredSurfaceTest`: the
-population is an `EpicPopulation` naming its epic, a row attributed to another epic refuses `foreign_population_row`
-instead of being compared, an unordered overlap refuses `surface_overlap` naming every plan and path, an overlap ordered
-through prerequisites is admitted, an ordered member is never compared with the candidate, and an undeclarable surface
-refuses — `surface_overlap` when an overlap was also found, otherwise `surface_undeclared` — naming every unordered member
-it cannot evaluate, never read as disjoint. Remaining: a start compares the row's declared surface only with the same
-epic's running plans, so no member outside the epic can block a start — the admission of `PLAN-CL-08`, not built here.
+Guard:: A start compares the row's declared surface only with the same epic's running plans, so no member outside the
+epic can block a start; matched control: an overlapping running plan of the same epic holds the start.
 Fixture:: 95 of 581 sibling-epic-spec candidates across 25 epics plus one plan-marshall `NO_PLAN` placeholder row blocked
 emission;
 94 indeterminate candidates, about half from a self-collision; 12 of 62 case-variant headings → 0 overlaps (69
@@ -754,7 +712,6 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TES
 Hazard:: Most plan-marshall landings were narrative-only or silently `complete: false`; filed and transported findings
 differed; post-merge landings read `merge_state: unknown`; replaced and split PRs broke the PR set.
 Guard:: Scenario test: every completed plan's landing record passes the landing schema, complete or with an explicit list of missing facts; no path produces a narrative-only landing. Negative control: a landing of a `request`-sourced plan with `deliverables_total = n/a` stays incomplete (`n/a` is legal at deliverable and task keys only for `local_changes` landings and for `pr` landings). The record names findings filed and transported; one dropped finding goes red. `merge_state` and the plan's `merge_outcome` come from one `ci.pr-observe` observation through the one mapping table (`MergeOutcomeMappingTest` asserts every row for both); a failed observation yields `merge_state: unknown` listed in `missing_facts` and never a `completed` plan. Ported-primitive test (`PM-TEST-2`): the plan-marshall landings map to unknown facts where missing.
-Remaining: the scenario over completed plans and the one-observation mapping are not built. `LandingEnvelopeCodecTest` and `LandingRecordSchemaParityTest` cover the schema and codec half (a complete envelope, the missing-fact list, `n/a` for `merge_commit_sha`); the negative control's source-dependent `deliverables_total: n/a` rule stays unverified, no test walks a corpus of completed plans, and `MergeOutcomeMappingTest`, which the guard names, does not exist in this repository.
 Fixture:: 9 of 13 process-compliance landings narrative-only (4 complete, two with inline `landing-check complete:
 true`); test-quality PLAN-180 carve-1: 2 landings `complete: false`, 9 of 9 keys missing. #1368 `31d42db871…`
 with `missing_keys: [merge_state]`. PR sets: PLAN-PR-032 (unmerged PR), PLAN-PR-036 (two-PR split), PLAN-PR-025B
@@ -785,13 +742,8 @@ link:../specification/filesystem-layout/03-project-store.adoc#archives[Filesyste
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-2[PM-TEST-2]
 Hazard:: Ported-primitive and gate tests over store ports alone never meet an archived root that holds dated snapshots of
 live epics.
-Guard:: Remaining: a real-corpus fixture over dated snapshots — every dated snapshot maps to its live `epic_id`, and
-staging a row of a live epic compares it only against that epic's own non-terminal rows. The engine half is covered by
-`EpicStagingCheckTest`, `EpicPopulationTest` and `DeclaredSurfaceTest`: the population is an `EpicPopulation` naming its
-epic, its own rows carrying the terminal ones the prerequisite graph is built from and filtered to the live partition for
-the comparison, a row attributed to another epic refuses `foreign_population_row`, and one refusal names every row whose
-surface cannot be declared, never read as a population-wide indeterminate count. The
-enumeration of dated snapshots is not built here; it belongs to the assembly's epic reads.
+Guard:: A real-corpus fixture over dated snapshots, read through the assembly's epic reads: every dated snapshot maps
+to its live `epic_id`, and staging a row of a live epic compares it only against that epic's own non-terminal rows.
 Fixture:: `code-intelligence-substrate-26-09-21`, `review-apparatus-26-09-21`, `test-quality-26-09-21`,
 `truthful-signals-26-09-21` (4 of 9 live epics); review-apparatus measured `candidates_indeterminate: 96`, of which
 `sibling_epic_spec indeterminate: 94`, `candidate_comparison_determinate: false`.
@@ -803,11 +755,9 @@ Source:: PLAN-11.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Launchable),
 link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[§ Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (item 2)
 Hazard:: A staged spec decays against a moving tree; emitting it unchecked nearly re-shipped finished work.
-Guard:: The launchability half is covered by `EpicAdmissionTest` and `EpicRowSourceReadTest`: a staged row waits for an
-unanalysed landing or a pending re-cut, an `unreadable` claim section, a held lock or a prerequisite not shipped, and a
-row whose prerequisites shipped with recorded, analysed landings and applied re-cuts is launchable. The landing task's
-downstream impact producer that re-orders a staged row through `epic.recut` remains with `PLAN-CL-10` and
-`PLAN-CL-12`.
+Guard:: The landing task's downstream impact producer re-orders a staged row through `epic.recut`, so a staged row the
+landing's impact touches waits for the applied re-cut before it is launchable; matched control: a row whose
+prerequisites shipped with recorded, analysed landings and applied re-cuts is launchable.
 Fixture:: two staged plans were one emit from re-shipping finished work; the oldest staged specs are the least
 trustworthy.
 Source:: epic F0.
@@ -845,11 +795,7 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-1
 Hazard:: Mapping `handed_back` onto a shipped status reports unmerged work as shipped and lets a dependent row start on a
 base lacking it; a row that nothing observes after the hand-back stays live, with its dependants and its lesson, after
 the pull request merged, closed, or never existed.
-Guard:: The mapping half is covered by `EpicPlanFollowTest`: `merged` -> `merged`, `no_change` -> `completed`,
-`aborted`/`abandoned` -> `abandoned`, `cancelled`/`returned` -> as named, `handed_back` -> `handed_back` (live),
-pausing/paused -> `pausing`/`paused` (live, `running` again on start), `released` changes no row; the outcome table's
-completeness test derives its expected set from `PlanOutcome` at run time.
-`epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` in the reconciliation
+Guard:: `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` in the reconciliation
 pass: merged at the plan's last recorded push, the row becomes `merged`, its landing facts derive as for a shipped row and
 the lesson the plan was started from is retired `applied` in that step, and a row that depends on it is not started before; merged at another head, row `abandoned` and lesson `active`;
 closed without a merge, row `abandoned` and a row that depends on it is then never started; a row without a pull request (`merge_outcome` `local_only` or `no_pr`),
@@ -896,13 +842,14 @@ Anchor:: link:../specification/model-work/08-epic-coordination.adoc#epic-workflo
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
 Hazard:: An epic that enters `epic.archived` or `epic.aborted` on the move leaves it unlanded, so the default branch
 keeps a live ledger the next clone adopts again.
-Guard:: Scenario test for `complete` and for the operator's cancel (`pm-operator epic cancel <epic_id>`): the cancel
-withdraws the epic's open tasks and ends their workers; `epic.archive-ledger` moves the ledger and sets the archive flag;
-`epic.commit-ledger` stages `.marshall/epics/**` and `.marshall/archived-epics/**` and `epic.landing` lands the move;
-only then does `epic.next-work` take `archive_landed` (`epic.archived`) or `cancel_landed` (`epic.aborted`). Matched
-controls: a failing landing or a commit that steps out keeps the epic non-terminal and resumes on the next ledger commit
-or default-branch advance, no plan start and no task served while the archive flag is set; a cancel resolving an
-integrity hold enters `epic.aborted` directly, committing nothing from the tampered ledger.
+Guard:: The engine half is covered by `EpicArchiveLedgerTest` (the resumable header-and-move protocol, the two resolver
+directories, the archive outcome predicates and the terminal epic-scope status only on the landed outcome) and by
+`EpicNextWorkTest` and `EpicCancelTest` (the archive outcome order and terminal reasons, the once-only `epic.ended`, no
+plan row starts while the archive flag is set, and the cancel with its task withdrawal, worker end and integrity direct
+entry). Task-offer protection while the archive flag is set is not tested here — `TaskProtocol.select` has no
+archive-flag check — and stays owed until its mechanism exists. `epic.commit-ledger` staging both roots and the
+`epic.landing` job are the assembly's and `PLAN-CL-84`'s; the scenario test through the real landing job is owed until
+that wiring lands.
 Source:: design review.
 
 [#PM-WATCH-DISP-53]
@@ -967,28 +914,8 @@ interrupts work that was progressing. The observation's own `git status` runs in
 `core.fsmonitor` program, a hook or a filter driver in the git directory would run outside every confinement
 (link:job-runtime.adoc#PM-WATCH-JOB-48[PM-WATCH-JOB-48]); its inventory read blocks like the status read must not, and
 its digest walk must stay bounded.
-Guard:: (file, rule_or_test) pairs:
-* `OffTrackDetectorTest` — one signature at different digests raises `failing_again`; a succeeded build, an `expect: red`
-  run, a build without located failures, another signature and the same digest each stop the count, while two
-  `unavailable` digests count as different digests (they continue it), as the change ledger's "never equals another"
-  rule requires.
-* `EditChurnGuardScenarioTest` — eight shell writes with no harness line raise `edit_churn`; a harness line of the same
-  path dedups the runtime entry; an ignored path and a no-write attempt raise nothing; a batched read whose harness line
-  follows an earlier `tool_result` counts one write once; a retry after the report of the observed write threw appends
-  the write once; a closed tail records its harness line and observes nothing.
-* `FileChangeObserverTest` — the hand-over takes the baseline before the first line (and at a warm worker's switch);
-  a failed first take resumes at the next good take; an absolute harness path dedups the relative porcelain path; a
-  retry returns only the unwritten paths; a real repository with a configured clean filter leaves its canary absent; a
-  driver name carrying `=` is refused after the real-git control shows it runs; a repository with
-  `extensions.worktreeConfig` and a worktree driver is refused after the real-git control shows it runs; a submodule's
-  own driver is ignored while the control runs it; the bound, `destroyForcibly`, the output cap, the
-  truncated-inventory refusal, the non-zero config exit and the allowlisted environment are each asserted;
-  `PM_RUNTIME-159` and `PM_RUNTIME-160` are asserted.
-* `SupervisionPassTest` — the pass registers the hand-over and takes the baseline before it reads the log.
-* `WorkerActivityPumpTest` — the close path keeps the closing attempt's served models readable; a retry with a different
-  end appends its own.
-* The compiled threshold is checked against recorded envelope tasks before the shipped roles choose an action other than
-  `show`; that check is not made here.
+Guard:: The compiled thresholds of `failing_again` and `edit_churn` are checked against recorded envelope tasks before
+the shipped roles choose an action other than `show`.
 Source:: `claude-code-bill-tokeneconomizer` and `orkas`.
 
 [#PM-WATCH-DISP-72]
@@ -1016,14 +943,11 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The check runs only on the submits of the epic's own tasks and misses a plan's `outbox:send`, whose body lands
 in `inbox.jsonl`; or it runs on the NFC copy only and lets a code point through that normalisation keeps; or it strips
 the character silently, so the task never learns that its text was changed.
-Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
-`invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
-`spec.md` byte-identical; a re-submit without the characters is written. Matched negative controls: an emoji sequence
-joined by U+200D and a `​` escape in a code block are written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
-U+202E with the field and the position, writes nothing, and delivers the same texts without the characters;
-`HiddenCharactersTest` pins every class of the table with line feed and tab kept. Two halves stay open: the submit's own
-`hidden_characters` refusal (`PLAN-CL-57`), and the guard's ZWJ control, which the table as defined contradicts — U+200D
-is `Cf`, so an emoji sequence joined by it is refused; whether the table wants a ZWJ exception is the operator's decision.
+Guard:: Scenario test: a `spec_section` text holding U+200B or U+202E is refused `invalid_link_args` by the submit
+with the `detail` code `hidden_characters` naming field and position, leaving `spec.md` byte-identical; a re-submit
+without the characters is written. Matched negative control: a `​` escape in a code block is written unchanged. The
+control of an emoji sequence joined by U+200D contradicts the table, which refuses U+200D as `Cf`: the specification
+states whether the table takes a ZWJ exception before the control is written (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#ledger-zero-width-joiner[Open Questions, A Zero-Width Joiner in a Text for the Epic Ledger]).
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]
@@ -1094,9 +1018,7 @@ actor that reruns it, and names no distinct reason code for the verdict-less ref
 the oracle, blind and baseline figures beside the check result, while a refused grading writes no qualification record and
 a freshly measured verdict-less check is not stored either, so that refusal leaves no record of the measured figures. A
 stored check is a record, but only with the figures of the earlier measurement it carries.
-Guard:: `RoleGraderTest.judgeCheckWithoutVerdict` and `measuredVerdictlessCheckRefusesWithoutAStore` pin the two refusals
-(a stored verdict-less check refuses without measuring; a measured one refuses and is not stored), and
-`JudgeCheckTest.predicatesAgreeWithTheVerdict` pins the reasons of the verdict. No surface of this repository reruns the
-check, and no client figure exists for a refusal; this item is a specification gap, not a defect of the code.
+Guard:: The specification names the actor that reruns a verdict-less check, the reason code of the verdict-less refusal,
+and what both clients show for a refused grading (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#judge-check-without-verdict[Open Questions, A Judge Instrument Check Without a Verdict]); a test then drives the rerun and the shown figures.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverables 2(c) and 4(d); ADR
 `pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc`.

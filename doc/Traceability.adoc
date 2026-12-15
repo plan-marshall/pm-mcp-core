@@ -1067,6 +1067,45 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
 
+Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java[EpicHeader] (`completion_review`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicHeaderCompletionReviewTest.java[EpicHeaderCompletionReviewTest]
+
+Documentation (the through point and the archive check):
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_through_the_archive_check_and_the_completion_reviews_record[Epic Package Developer Guide § Through, the Archive Check and the Completion Review's Record],
+link:../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]
+
+Implementation (of the archive ledger and its outcomes: the two-directory resolver and landing-outcome ports, the
+resumable header-and-move protocol, the archive outcome predicates and the terminal epic-scope status):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLedgerResolverPort.java[EpicLedgerResolverPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicArchiveLandingPort.java[EpicArchiveLandingPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest]
+
+Documentation (the archive ledger): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes], link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007]
+
+Implementation (of the epic cancel and the epic half of `ScopeEnd`: the operator's cancel with its plan choice, the
+epic-scope task withdrawal, the worker-end request of kind `cancel`, the archive with the cancelled header, the
+integrity direct entry into `epic.aborted`, and the port's epic half):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java[EpicCancel],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicScopeEnd.java[EpicScopeEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java[EpicCancelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolEndEpicTest.java[TaskProtocolEndEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/WorkerEndPortCancelTest.java[WorkerEndPortCancelTest]
+
+Documentation (the cancel): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_cancel_and_the_epic_half_of_scopeend[Epic Package Developer Guide § The Cancel and the Epic Half of ScopeEnd], link:../pm-workflow/doc/adr/workflow-epic/008-the-cancel-takes-the-archive-path-and-the-integrity-abort-enters-directly.adoc[ADR workflow-epic/008]
+
 Documentation (the queue row): link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_records[Scope Stores Developer Guide § The Epic Ledger Records],
 link:../pm-core/doc/adr/core-store/099-the-epic-queue-is-a-directory-of-row-files-and-its-create-is-an-absent-check.adoc[ADR core-store/099]
 
@@ -1666,6 +1705,29 @@ link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Dev
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
 
+Implementation (of the epic's archive check, archive ledger, cancel and epic half of `ScopeEnd`:
+`EpicThrough`, `EpicArchiveCheck`, `EpicArchiveLedger`, `EpicCancel`, `EpicScopeEnd`, the epic-scope task withdrawal
+`TaskProtocol.endEpic`, and the epic-scope worker-end request kind `cancel`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java[EpicCancel],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicScopeEnd.java[EpicScopeEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java[EpicCancelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolEndEpicTest.java[TaskProtocolEndEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/WorkerEndPortCancelTest.java[WorkerEndPortCancelTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_cancel_and_the_epic_half_of_scopeend[§ The Cancel and the Epic Half of ScopeEnd],
+link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007],
+link:../pm-workflow/doc/adr/workflow-epic/008-the-cancel-takes-the-archive-path-and-the-integrity-abort-enters-directly.adoc[ADR workflow-epic/008]
+
 [#PM-WF-24]
 === PM-WF-24: Chatting with the Planning Role
 
@@ -2258,7 +2320,7 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
 served by `de.cuioss:git-core` of `git-document-repository` — its `RepositoryOperations` for `open`, `init`, `log`,
 `fetch`, `push`, `initCache`, `fetchCommit` and `readFile`, and its `git-core.worktrees` package for `worktreeAdd`,
-`worktreeList` and `worktreeRemove` — together with the hardened file system, the remote policy, the identity rules and
+`worktreeList`, `worktreeRemove` and `releaseBranchReservation` — together with the hardened file system, the remote policy, the identity rules and
 the result and outcome types; those behaviours are traced by that library's requirements (GDR-GEN-3, GDR-CORE-1 to
 GDR-CORE-15), and the paragraphs of this entry cover what this module still carries): the dependency, the facade and its
 one mapping class in
@@ -2267,15 +2329,23 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 runtime reference and the shared revision helper) and
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/CommitPathRefusals.java[CommitPathRefusals]
 (the one opening point); verified by
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest]
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/GitCoreMappingTest.java[GitCoreMappingTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsCapabilityTest.java[JGitOperationsCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsMockCapabilityTest.java[JGitOperationsMockCapabilityTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTransportTest.java[JGitOperationsTransportTest]
 and
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/SingleOpeningPointTest.java[SingleOpeningPointTest];
-documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017]
-to link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsWorktreeTest.java[JGitOperationsWorktreeTest];
+documented in link:../pm-providers/pm-provider-git/doc/adr/provider-git/017-the-foundation-is-a-snapshot-dependency-on-git-core.adoc[ADR provider-git/017],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/018-git-operations-stays-the-facade-over-git-core.adoc[ADR provider-git/018],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/019-the-commit-with-paths-and-the-worktree-digest-stay-local.adoc[ADR provider-git/019],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/020-the-project-reads-are-matched-to-the-library-per-operation.adoc[ADR provider-git/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/021-a-refused-path-is-named-by-a-non-blank-detail.adoc[ADR provider-git/021]
-(the detail of a refused path, blank paths included) and
+(the detail of a refused path, blank paths included),
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/022-the-start-point-of-an-existing-branch-is-checked.adoc[ADR provider-git/022]
-(the checked start point of a worktree addition).
+(the checked start point of a worktree addition) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR provider-git/024]
+(exposing `releaseBranchReservation` on the facade).
 
 Implementation (the four project reads of the git contract, served natively in process on JGit with typed inputs and
 closed outcomes — `git.status` with its ignored listing, `git.merge-base`, `git.read-tree-at` and `git.blame`; the CLI
@@ -2310,15 +2380,16 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 
 Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsTrialMergeTest.java[JGitOperationsTrialMergeTest] (a clean merge, the content, rename, delete/modify, binary and criss-cross conflicts, unrelated histories, the refusals, the unchanged worktree and loose-object count),
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsDiffTest.java[JGitOperationsDiffTest] (the hunk coordinates, the change and entry kinds, the mode-only change, the binary file, the path filter and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, the merge commit, the missing base, the ref spelling and the refusals),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, the untouched index and refs, the capture ref and the unborn head)
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsRangeLogTest.java[JGitOperationsRangeLogTest] (the prefix-limited range, merge history simplification, clean disjoint merge pinning, three-parent merge, two-prefix commit, root commit, the missing base, the ref spelling and the refusals),
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsSnapshotTest.java[JGitOperationsSnapshotTest] (the worktree state, tracked gitlink directory replacement, the untouched index and refs, the capture ref and the unborn head)
 
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/014-the-diff-names-change-and-entry-kinds-and-detects-no-renames.adoc[ADR provider-git/014],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/015-the-range-log-is-its-own-operation-with-path-prefixes.adoc[ADR provider-git/015],
-link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016]
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/016-the-snapshot-is-a-commit-of-a-temporary-tree-and-the-capture-ref-is-conditional.adoc[ADR provider-git/016],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/023-the-range-log-answers-what-the-command-line-form-answers.adoc[ADR provider-git/023]
 
 Implementation (the CI contract's provider operations on the native variant: `ci.whoami`, `ci.issue-view`,
 `ci.issue-comment` and `ci.pr-view`, each returning the closed outcome; the four reads beyond the project's own
@@ -4505,7 +4576,7 @@ link:../pm-core/doc/adr/core-store/056-the-derivation-runs-outside-the-lock.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
 
-Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, and the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor; the eight Axis-C resolvers, the dispatch that builds a workspace context and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor, and the eight Axis-C resolvers over the widened `WorkspaceDiscoveryContext`; the dispatch that builds the workspace context, the registration of the resolvers and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptors.java[DomainDescriptors],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
@@ -4527,7 +4598,16 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverException.java
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathClaimSet.java[PathClaimSet],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipClaim.java[PathOwnershipClaim],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/AttributorException.java[AttributorException],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext]
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeResolverJobOutput.java[EdgeResolverJobOutput],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
@@ -4537,13 +4617,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java[ResolverEnablementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
-link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
 Implementation (the domain detection of a plan's footprint: the three inclusion legs with the per-domain match
@@ -4570,26 +4654,38 @@ core-domain/005]
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
 
-Implementation (the declarative carrier of the two axes and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the eight concrete resolvers, the dispatch that builds the workspace context and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative carrier of the two axes, the eight concretely sealed Axis-C resolvers over the widened `WorkspaceDiscoveryContext` and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, the eight resolvers derive the build-system, cross-reference, lsp and project-script edges from the discovery job output, the declared dependencies, the component references and the recorded project-script outputs, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the dispatch that builds the workspace context, the registration of the resolvers and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/DerivationMerge.java[DerivationMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/PathAttributionMerge.java[PathAttributionMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverCall.java[ResolverCall],
-link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall]
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/DerivationMergeTest.java[DerivationMergeTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest]
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
-link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
+link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]
 
 [#PM-EXT-3]
 === PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment
@@ -4692,7 +4788,18 @@ compiled default exists — `project.base_branch` is no compiled default (its st
 compiles its 400000 fallback), and the parity test reads the machine-config schema by the module-relative path
 `../pm-runtime/...`, which Maven's module base directory resolves: link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKey.java[EffectiveConfigKey],
-link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain]
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigValueDomain.java[ConfigValueDomain];
+the effective configuration itself — the compiled default table, the closed readers of the three files, the resolver over
+each chain with its source, `config_hash` and the read model of `pm://project/config` (the Team and Operator bullets; the
+resource and the routes are owed to `pm-mcp-server` and `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/CompiledDefaults.java[CompiledDefaults],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFinding.java[ConfigFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigConsequenceClass.java[ConfigConsequenceClass],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigurationResolver.java[EffectiveConfigurationResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveEntry.java[EffectiveEntry],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigHash.java[ConfigHash],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfiguration.java[EffectiveConfiguration],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigUnit.java[ConfigUnit]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactKindTest.java[DerivedFactKindTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactKeyTest.java[DerivedFactKeyTest],
@@ -4708,10 +4815,21 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DerivedFactModelFacingT
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lock/DerivedFactStoreLockTest.java[DerivedFactStoreLockTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/DerivedFactGuardsTest.java[DerivedFactGuardsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysTest.java[EffectiveConfigKeysTest],
-link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsOwnerPinTest.java[CompiledDefaultsOwnerPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeBudgetTest.java[EnvelopeBudgetTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_derived_facts_store[Developer Guide § Derived Facts Store],
 link:../pm-core/doc/developer/core-config.adoc#_the_effective_configuration_key_table[Developer Guide § The Effective Configuration Key Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_compiled_default_table[Developer Guide § The Compiled Default Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
+link:../pm-core/doc/developer/core-config.adoc#_the_resolver[Developer Guide § The Resolver],
+link:../pm-core/doc/developer/core-config.adoc#config-hash-and-the-read-model[Developer Guide § config_hash and the Read Model],
 link:../pm-core/doc/adr/core-config/004-the-key-table-is-compiled-code-pinned-by-a-parity-test.adoc[ADR core-config/004],
 link:../pm-core/doc/adr/core-config/005-the-stems-are-the-three-configuration-files.adoc[ADR core-config/005],
 link:../pm-core/doc/adr/core-config/006-a-key-is-any-addressable-node.adoc[ADR core-config/006],
@@ -4764,15 +4882,22 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstanceUnits.ja
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceVersions.java[PlanInstanceVersions],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceResources.java[PlanInstanceResources],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRecord.java[CompositionRecord];
+the validation of a checkout (the engine side): the closed readers of `project.json` and `workflow.json` with their
+consequence class, and `ConfigCheck`, which takes the unit verification as a port and reads no machine level; the route
+`POST /api/v1/config/check` and the verb are owed to `pm-mcp-server` and `pm-mcp-clients`: link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigCheck.java[ConfigCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest] (the refusals `position_not_contained` and `invariant_failed`, and a refused version composing nothing),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceHeaderTest.java[PlanInstanceHeaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/HeaderSchemaCheckTest.java[HeaderSchemaCheckTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceStoreTest.java[PlanInstanceStoreTest] (a version the composer did not return is refused),
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest] (a server event of each kind in the entering transaction, an operator event from the next transition, the stored sub-unit text after a switch, the version's history line)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest] (a server event of each kind in the entering transaction, an operator event from the next transition, the stored sub-unit text after a switch, the version's history line),
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest] (the version and undeclared-key refusals, and the consequence class of each kind),
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest] (two invalid files, a clean checkout, no `.marshall/`, and the unit-verification port)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_persistence[Plan Instance Developer Guide § Persistence],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_version_in_force_and_its_resources[§ The Version in Force and Its Resources],
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_composition_events_and_the_version_in_force[Workflow Engine Developer Guide § Composition Events and the Version in Force],
@@ -4829,6 +4954,13 @@ link:../pm-core/doc/adr/core-architecture/001-the-enrichment-cost-is-a-compiled-
 link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide],
 link:../pm-workflow/doc/adr/workflow-setup/002-the-start-consults-the-gate-before-the-checkout.adoc[ADR workflow-setup/002],
 link:../pm-workflow/doc/adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR workflow-setup/003]
+
+[#PM-EXT-9]
+=== PM-EXT-9: Catalogues as Data
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+
+Not implemented yet. Specified in link:specification/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data] (the record contract, the levels, the merge, the owner classes per member, the validation, the catalogue table and the record members of every catalogue), with the stores and the readers of the catalogues: link:specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas § Review-Bot Registry Record], link:specification/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project Configuration] (the catalogue level files among the files, the catalogue digests in `config_hash`, `catalogues[]` of the published view), link:specification/store-schemas/11-enrolment-store.adoc#enrolment-field-semantics[Store Schemas § Field Semantics Beyond the Schema] (the default templates of a build-system record, the binding of the language servers), link:specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files], link:specification/store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas § Machine Provider Defaults] (the provider records), link:specification/store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store Schemas § Lock-Free Snapshot Reads, Transaction Locks & Leases] (`catalogues.lock`), link:specification/filesystem-layout/02-machine-runtime.adoc#machine-layout[Filesystem Layout § Machine-Wide Runtime Layout], link:specification/filesystem-layout/03-project-store.adoc[Filesystem Layout § Per-Project Machine Store], link:specification/identifiers/02-registry-stores-to-web.adoc#registry-configuration[Identifiers § Configuration & Extensions] (the keys of the records, generated by build or operator), link:specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review], link:specification/model-work/07-untrusted-text-screening.adoc#two-level-guard[Model Work § Two-Level Guard for External Text] (the review-bot members the guards depend on), link:specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows] (the compiled maxima of a record), and link:specification/workflow-dsl/09-plan-instance.adoc[Workflow DSL § Plan Instance] (a changed catalogue reaches a running plan through `config_drift`).
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

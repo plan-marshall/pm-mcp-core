@@ -105,11 +105,9 @@ back, so the reinstall has not happened. Options: (1) the runtime answers the re
 service manager from a detached process that outlives it; (2) a runtime started by the service refuses both requests
 with a code that tells the operator to stop the service first; (3) accept and document. Recommendation: 1, the request
 is answered and the reinstall completes.
-Guard:: No stale or missing unit is left behind: the file work before every command and the kept unit with its
-restore are covered by `ServiceUnitInstallerTest` (order of the file work and the commands, restore of the previous
-unit). Remains: the start runs the restore step (`ServiceUnitInstaller.restore()`), and the plan implementing the API
-request decides the point (with the operator where it changes scope), records the result in Service Unit and
-`PM-ARCH-7`, and deletes this item.
+Guard:: No stale or missing unit is left behind: the start runs the restore step (`ServiceUnitInstaller.restore()`), and
+the plan implementing the API request decides the point (with the operator where it changes scope), records the result
+in Service Unit and `PM-ARCH-7`, and deletes this item.
 Source:: `pm-mcp-core` work package `service-unit` (review of the install and uninstall order).
 
 [#PM-WATCH-LIFE-3]
@@ -121,21 +119,29 @@ Hazard:: The drive loop or the periodic sweep hangs (a deadlock, a blocking call
 listener still answers: every scope stops moving, `pm-operator status` reports `running`, and the hang leaves nothing
 to analyse; or a sweep that keeps running refreshes a heartbeat the blocked drive loop shares; or the watchdog dumps
 on every check and floods the runtime log.
-Guard:: The dump half of the guard is covered by `RuntimeSelfWatchTest` on an injected awake clock
-(ADR link:../../pm-runtime/doc/adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[020] to
-link:../../pm-runtime/doc/adr/runtime-start/023-the-gap-statistics-are-a-ringbuffer.adoc[023]): a heartbeat held past
-the threshold while the other keeps stamping writes exactly one WARN record with the thread dump naming the held thread,
-a further check in the episode writes nothing, the next stamp or touch ends the episode and a second hang writes a second dump,
-and a loop that stamps within the threshold writes none; a heartbeat never stamped is judged from its registration, and a
-stopped watchdog writes nothing and ends its thread. The status report `not responding` is `RuntimeResponsiveness`:
-`statusOf(RuntimeSelfWatch)` carries the late heartbeat with the age of its last stamp or touch, and
-`classify(record, processLive, call)` yields not running, not responding with the recorded pid, not responding with the
-heartbeat's age, or running; `RuntimeResponsivenessTest` covers both, and PLAN-CL-27 deliverable 5 documents it in
-the Runtime Start Developer Guide. Remains: the assembly `pm-mcp-server` stamping the drive loop's heartbeat and
-starting and stopping the registry, which is owed in `plan-marshall-mcp` after the `SNAPSHOT` deploy (R16 item 2), and
-the client round trip (the status call, its timeout and the reading of `runtime.json`), owed to
-`plan-marshall/pm-mcp-clients`. The item is deleted when the wiring exists and a named test covers the report.
+Guard:: `pm-operator status` names a late heartbeat as "not responding" with the age since its last stamp or touch (the
+read is `RuntimeSelfWatch.late()`, the report is the package `runtime-control`), and a named test covers the report; the
+assembly `pm-mcp-server` (`plan-marshall-mcp`) stamps the drive loop's heartbeat and starts and stops the registry, so
+a hung drive loop leaves its one thread dump while the sweep keeps stamping.
 Source:: design review (liveness guarantee).
+
+[#PM-WATCH-LIFE-5]
+=== PM-WATCH-LIFE-5: An onboarding entry recovers like a project, and every ended job leaves no private directory
+
+Anchor:: link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle § Per-Project Recovery],
+link:../specification/filesystem-layout/02-machine-runtime.adoc#machine-scope-home[Filesystem Layout § Machine Scope & Onboarding Entries],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7]
+Hazard:: The recovery runs over the enrolled projects and the machine scope only, so an onboarding entry that a crash
+interrupted keeps a journal that is never rolled forward and job records left `queued` or `running`, and the
+job-private directory of its harness probe, with the copy of the harness's login in it, waits for the periodic sweep;
+or the removal of job-private directories covers workers only and leaves those of ended probes and `speech` jobs
+behind.
+Guard:: A crash fixture kills the runtime while an onboarding entry runs a harness probe; the next start rolls the
+entry's journal forward, settles the probe `killed`, and removes its job-private directory and the login copy in it
+before the entry is served again. A project's ended probe and ended `speech` job leave no job-private directory after
+the project's recovery. Matched control: an entry whose journal is complete and whose jobs all ended is left as it was,
+apart from the removed directories.
+Source:: design review.
 
 == Server-Driven Scopes
 
@@ -174,7 +180,6 @@ repeated `Retry-After` deferral reaches `overdue` the same way; check runs that 
 times the expected duration are shown `overdue` with cause `long_running` until the wait ends; nothing reaches a
 model-facing representation. Matched control: a run whose check runs change within the span and that ends within the
 long-wait span is never `overdue`.
-Disposition:: Kept for `stall-clocks-and-overdue-waits` and `finalize-pipeline-and-merge`: its CI-wait record is PLAN-CL-18's, and PLAN-PV-04 builds only the check read and the run cancel that the wait reads.
 
 Source:: design review (liveness guarantee).
 
@@ -187,19 +192,9 @@ Hazard:: The stall clocks compare wall-clock instants, so after the machine wake
 threshold at once and every CI wait the overdue span: the operator sees a wall of false holds and records, and the
 watchdog dumps for a hang that never happened; or a sleep resets a hold already open, or a wall-clock adjustment is
 taken for a sleep.
-Guard:: The clock gap of the stalled hold is covered: `SleepSpanObserverTest` and `StalledScopeDetectorTest` keep the
-sleep span of a divergence above the threshold, the awake-time hold, a hold open before the gap, and the wall-clock jump
-that changes no stall clock, and they assert that a sleep writes no `plan_stalled` record
-(ADR `pm-runtime/doc/adr/runtime-start/019`). The progress-time awake baseline is `ProgressAwakeClock` (the runtime's
-`ProgressAwakeStamps`), which the workflow engine writes at every progress and the detector reads; the assembly wires
-one instance into both, owed outside this repository. The stamp is taken when the engine composes the progress, before
-the caller's transaction commits, so a rolled-back transaction leaves a stamp for progress that was not stored. The
-carried item PM-WATCH-GEN-64 (a re-check only brings a deadline closer) is not a guard of this clock: its bound is
-measured from a peer's last sign of life, and the overdue hold it belongs to does not exist; no test of this clock stands
-for it. Remaining, with the code that does not exist yet: the hold
-`overdue` and its one `plan_overdue` record, and the self-watch and its thread dump, on their own non-gap paths — the gap
-must write neither when they exist (the overdue hold and the runtime self-watch), the call of the wait recorder from the
-runtime's owners (the derivation and its wiring into `MetricsRecorder` exist and are covered by `MetricsRecorderTest`;
-no production owner opens a wait yet), and a prerequisite deadline that passed in the gap
-processed by its own rule (no deadline code exists: `RecoveryStep` names step 8 as a constant only).
+Guard:: The assembly wires one instance of the progress-time awake baseline (`ProgressAwakeClock`, the runtime's
+`ProgressAwakeStamps`) into the workflow engine, which writes it at every progress, and into the detector, which reads
+it. A sleep writes neither the hold `overdue` with its `plan_overdue` record nor a thread dump of the self-watch, while
+both still fire on their own non-gap paths; the runtime's owners call the wait recorder, and a wait open across the gap
+is not `overdue` for the sleep; a prerequisite deadline that passed in the gap is processed by its own rule.
 Source:: design review (liveness guarantee).

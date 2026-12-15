@@ -43,7 +43,8 @@ public interface GitOperations {
      * Working-Tree Hash, version {@value WorktreeSha#CURRENT_VERSION}).
      *
      * @param root the worktree root
-     * @return {@code OK} with the digest, or {@code FAILED} naming the failing step (the digest is fail-closed)
+     * @return {@code OK} with the digest, {@code REFUSED_BY_POLICY} when a capability is refused, or {@code FAILED}
+     *         naming the failing step (the digest is fail-closed)
      */
     GitResult<WorktreeSha> worktreeSha(Path root);
 
@@ -78,7 +79,7 @@ public interface GitOperations {
      * {@code git.worktree-list}: the main worktree first, then the linked worktrees by name.
      *
      * @param root any worktree root of the repository
-     * @return {@code OK}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     * @return {@code OK}, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<List<Worktree>> worktreeList(Path root);
 
@@ -88,9 +89,25 @@ public interface GitOperations {
      * @param root     the main worktree root
      * @param worktree the linked worktree to remove
      * @return {@code OK}, {@code WORKTREE_NOT_FOUND}, {@code WORKTREE_DIRTY}, {@code WORKTREE_LOCKED},
-     *         {@code PATH_REFUSED}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     *         {@code PATH_REFUSED}, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<Path> worktreeRemove(Path root, Path worktree);
+
+    /**
+     * {@code git.release-branch-reservation}: frees a branch reservation left behind by a process that ended during
+     * {@link #worktreeAdd}.
+     * <p>
+     * The library's reservation is an empty lock file carrying no owner process identifier, so this operation deletes
+     * the branch's reservation file unconditionally whoever holds it; invoking it while a {@link #worktreeAdd} of the
+     * same branch is running can drop a live lock and allow a concurrent addition past the check. Callers must ensure
+     * no {@link #worktreeAdd} for that branch is active before calling this operation.
+     *
+     * @param root   the main worktree root
+     * @param branch the branch name whose reservation to release
+     * @return {@code OK} with the released branch reference, {@code NOT_FOUND} when no reservation exists for the
+     *         branch, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<String> releaseBranchReservation(Path root, String branch);
 
     /**
      * {@code git.commit}: stages the listed paths of {@link CommitInput#paths()}, or every change of the worktree when
@@ -226,7 +243,8 @@ public interface GitOperations {
      * with a detail that opens with {@code unborn head:}, never an exception.
      *
      * @param root the worktree root
-     * @return {@code OK} with the commit id, {@code NOT_A_REPOSITORY} or {@code FAILED} (an unborn head among them)
+     * @return {@code OK} with the commit id, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED} (an
+     *         unborn head among them)
      */
     GitResult<String> captureSnapshot(Path root);
 
@@ -253,8 +271,17 @@ public interface GitOperations {
      * that does not exist is {@code NOT_FOUND}, never an empty list, because the caller decides what an absent
      * upstream means. The prefixes follow the shared path rule of {@link GitPathRule}: a literal path or a
      * segment-bounded directory prefix, never a glob; the directory spelling with a trailing separator names the same
-     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes, read against its first
-     * parent.
+     * prefix. Each commit carries its {@link CommitInfo} and the changed paths under the prefixes. History walking
+     * starts from {@code git log &lt;head&gt; ^&lt;base&gt; -- &lt;prefixes&gt;} simplification (a merge {@code TREESAME}
+     * to any parent under the prefixes is pruned), and each remaining commit keeps only the intersection of its
+     * per-parent changed paths under the prefixes — the paths in which it differs from each of its parents (or from the
+     * empty tree for a root commit) — and is listed only when that intersection is non-empty (so {@code changedPaths}
+     * is never empty). One exception to the command line follows from that rule: any merge that is {@code TREESAME}
+     * to no parent under the prefixes — whether a clean merge of disjoint prefix changes (e.g. local parent changes
+     * {@code Y}, base parent changes {@code X}, clean merge holds both) or a merge that picks one parent's version of
+     * one path and another parent's version of another — is listed by {@code git log}, whereas {@code logRange} omits
+     * it because the intersection of its per-parent diffs under the prefixes is empty (the merge introduced no path
+     * differing from every parent, and the ahead authoring commits are listed on their own).
      *
      * @param input the input
      * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},
@@ -744,7 +771,8 @@ public interface GitOperations {
      * One commit of {@code git.log-range}: its facts and the changed paths under the prefixes.
      *
      * @param commit       the commit
-     * @param changedPaths the changed paths under the prefixes, read against its first parent, sorted
+     * @param changedPaths the changed paths under the prefixes — the intersection of the per-parent diffs in which the
+     *                     commit differs from each of its parents (or against the empty tree for a root commit) — sorted
      */
     record LoggedCommit(CommitInfo commit, List<String> changedPaths) {
 

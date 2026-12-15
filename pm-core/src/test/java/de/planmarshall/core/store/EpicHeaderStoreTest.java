@@ -87,7 +87,8 @@ class EpicHeaderStoreTest {
         return new EpicHeader(generated.formatVersion(), epicId, generated.title(), generated.createdAt(),
                 generated.sources(), generated.intent(), generated.workstreams(),
                 generated.parallelizationScope(), generated.autoStart(), generated.overlapMaxFiles(),
-                generated.lifecycle(), generated.terminalReason(), generated.archivedAt());
+                generated.lifecycle(), generated.terminalReason(), generated.archivedAt(),
+                generated.completionReview());
     }
 
     @Test
@@ -160,7 +161,7 @@ class EpicHeaderStoreTest {
         var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
                 header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
                 header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
-                header.terminalReason(), header.archivedAt());
+                header.terminalReason(), header.archivedAt(), header.completionReview());
 
         var refusal = assertThrows(IllegalArgumentException.class, () -> store.replace(other),
                 "a changed epic_id is refused");
@@ -201,7 +202,7 @@ class EpicHeaderStoreTest {
                 generated.title(), generated.createdAt(), generated.sources(), generated.intent(),
                 generated.workstreams(), generated.parallelizationScope(), generated.autoStart(),
                 generated.overlapMaxFiles(), generated.lifecycle(), generated.terminalReason(),
-                generated.archivedAt());
+                generated.archivedAt(), generated.completionReview());
 
         var create = assertThrows(IllegalArgumentException.class, () -> store.create(other),
                 "a create of another epic's header is refused");
@@ -223,7 +224,7 @@ class EpicHeaderStoreTest {
         var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
                 header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
                 header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
-                header.terminalReason(), header.archivedAt());
+                header.terminalReason(), header.archivedAt(), header.completionReview());
         // The document is replaced directly, as an edited or foreign ledger would hold it; the incoming header keeps
         // the epic lock's identity, so only the stored-identity rule can refuse.
         Files.write(store.store(), EpicHeaderCodec.write(other));
@@ -360,7 +361,7 @@ class EpicHeaderStoreTest {
         var other = new EpicHeader(header.formatVersion(), "epic-" + CoreGenerators.lowerCaseWords(4, 12).next(),
                 header.title(), header.createdAt(), header.sources(), header.intent(), header.workstreams(),
                 header.parallelizationScope(), header.autoStart(), header.overlapMaxFiles(), header.lifecycle(),
-                header.terminalReason(), header.archivedAt());
+                header.terminalReason(), header.archivedAt(), header.completionReview());
 
         var refusal = assertThrows(IllegalArgumentException.class, () -> store.update(current -> other),
                 "an update to another epic's header is refused");

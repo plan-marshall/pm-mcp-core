@@ -17,11 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.git.document.core.RepositoryOperations;
+import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
+import org.easymock.EasyMock;
 import org.eclipse.jgit.util.FileUtils;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
@@ -267,5 +274,112 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
                 () -> assertTrue(listed.prunable(), "a worktree without directory is prunable"),
                 () -> assertEquals(GitOutcome.OK, removed.outcome(), "a prunable worktree is removed"),
                 () -> assertFalse(Files.exists(admin(name)), "the prunable worktree's admin dir is gone"));
+    }
+
+    @Test
+    @DisplayName("releases a branch reservation, reports absent reservations and refuses invalid names")
+    void releasesBranchReservation() throws Exception {
+        Path plain = Files.createDirectories(temp.resolve(names.next()));
+        var released = git.releaseBranchReservation(repo, branch);
+        // Git branch-name contract: '..' is forbidden in branch names
+        var invalid = git.releaseBranchReservation(repo, "bad..branch");
+        var missingRepo = git.releaseBranchReservation(plain, branch);
+
+        assertAll(released.detail(),
+                () -> assertEquals(GitOutcome.NOT_FOUND, released.outcome(),
+                        "releasing an absent reservation returns not found"),
+                () -> assertEquals(GitOutcome.REFUSED_BY_POLICY, invalid.outcome(),
+                        "invalid branch reservation name is refused"),
+                () -> assertEquals(GitOutcome.NOT_A_REPOSITORY, missingRepo.outcome(),
+                        "non-repository root is refused on release"));
+    }
+
+    @Test
+    @DisplayName("delegates branch reservation release through the facade")
+    void delegatesBranchReservationReleaseOnSuccess() {
+        RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
+        WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
+        var targetBranch = names.next();
+        // Git reference-format contract: full local branch ref prefix
+        var refName = "refs/heads/" + targetBranch;
+        EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
+                .andReturn(GitResult.ok(refName));
+        EasyMock.replay(repositories, worktrees);
+        var facade = new JGitOperations(repositories, worktrees);
+
+        var result = facade.releaseBranchReservation(repo, targetBranch);
+
+        assertAll(
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "delegated release succeeds when present"),
+                () -> assertEquals(refName, result.value(), "delegated release returns the branch ref"));
+        EasyMock.verify(repositories, worktrees);
+    }
+
+    @Test
+    @DisplayName("releasing a live checked-out branch reservation reports not found and keeps it checked out")
+    void liveCheckedOutBranchIsUnaffectedByReservationRelease() {
+        var held = names.next();
+        add(names.next(), held);
+        var commonDir = git.open(repo).value().commonDir();
+
+        var released = git.releaseBranchReservation(repo, held);
+        var reAdd = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()), held, false, HEAD));
+
+        assertAll(
+                () -> assertFalse(Files.exists(reservationFile(commonDir, held)),
+                        "live checked-out branch holds no reservation lock"),
+                () -> assertEquals(GitOutcome.NOT_FOUND, released.outcome(),
+                        "releasing without reservation returns not found"),
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, reAdd.outcome(),
+                        "checked out branch remains blocked on add"));
+    }
+
+    @Test
+    @DisplayName("releases a left branch reservation against the real library without disturbing another branch")
+    void releasesLeftBranchReservationAndAllowsSubsequentWorktreeAdd() throws Exception {
+        var reserved = names.next();
+        var other = names.next();
+        Worktree first = add(names.next(), reserved);
+        Worktree second = add(names.next(), other);
+        assertTrue(git.worktreeRemove(repo, first.path()).isOk(), "first branch worktree is removed before lock");
+        assertTrue(git.worktreeRemove(repo, second.path()).isOk(), "second branch worktree is removed before lock");
+        var commonDir = git.open(repo).value().commonDir();
+        Path reservedLock = Files.createFile(reservationFile(commonDir, reserved));
+        Path otherLock = Files.createFile(reservationFile(commonDir, other));
+
+        var blocked = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), reserved, false, HEAD));
+        var released = git.releaseBranchReservation(repo, reserved);
+        var otherStillBlocked = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), other, false, HEAD));
+        var reAdded = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), reserved, false, HEAD));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, blocked.outcome(),
+                        "left reservation blocks worktreeAdd on the branch"),
+                () -> assertEquals(GitOutcome.OK, released.outcome(),
+                        "releasing left reservation returns OK"),
+                () -> assertEquals("refs/heads/" + reserved, released.value(),
+                        "release returns full branch ref name"),
+                () -> assertFalse(Files.exists(reservedLock),
+                        "released branch reservation lock file is deleted"),
+                () -> assertTrue(Files.exists(otherLock),
+                        "another branch reservation lock stays untouched"),
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, otherStillBlocked.outcome(),
+                        "other branch stays blocked by its reservation"),
+                () -> assertEquals(GitOutcome.OK, reAdded.outcome(),
+                        "subsequent worktreeAdd succeeds after release"));
+    }
+
+    /** Computes {@code worktree-branch-<sha1(refs/heads/<branch>)>.lock} in {@code commonDir} (LinkedWorktrees). */
+    private static Path reservationFile(Path commonDir, String branchName) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-1")
+                    .digest(("refs/heads/" + branchName).getBytes(StandardCharsets.UTF_8));
+            return commonDir.resolve("worktree-branch-" + HexFormat.of().formatHex(digest) + ".lock");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 algorithm unavailable", e);
+        }
     }
 }
