@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -79,6 +80,9 @@ public final class EpicArchiveLedger {
         void after(Step step);
     }
 
+    /** The refusal when an archived ledger already exists at the target. */
+    public static final String ARCHIVE_TARGET_EXISTS = "archive_target_exists";
+
     private final Path base;
     private final String projectId;
     private final String epicId;
@@ -133,8 +137,8 @@ public final class EpicArchiveLedger {
         Objects.requireNonNull(hook, "hook");
         var active = resolver.ledgerDirectory(epicId);
         if (!Files.exists(active)) {
-            var existing = resolver.archivedDirectory(epicId, at);
-            return Files.exists(existing) ? new AlreadyArchived(existing) : new Refused("ledger_absent");
+            return resolver.existingArchivedDirectory(epicId).<Result>map(AlreadyArchived::new)
+                    .orElseGet(() -> new Refused("ledger_absent"));
         }
         var store = headerStore(active);
         var header = store.read().orElse(null);
@@ -144,7 +148,7 @@ public final class EpicArchiveLedger {
         var effectiveAt = header.archivedAt() != null ? header.archivedAt() : at;
         var archived = resolver.archivedDirectory(epicId, effectiveAt);
         if (Files.exists(archived)) {
-            return new Refused("archive_target_exists");
+            return new Refused(ARCHIVE_TARGET_EXISTS);
         }
         var terminal = header.lifecycle() == EpicHeader.Lifecycle.TERMINAL;
         if (terminal && header.terminalReason() != terminalReason) {
@@ -157,7 +161,10 @@ public final class EpicArchiveLedger {
             updated = store.update(current -> current.terminated(terminalReason, at));
         }
         hook.after(Step.AFTER_HEADER_WRITE);
-        move(active, archived);
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(LockKey.epic(base, projectId, epicId));
+            move(active, archived);
+        }
         hook.after(Step.AFTER_MOVE);
         return new Archived(archived, updated);
     }
@@ -172,6 +179,13 @@ public final class EpicArchiveLedger {
         } catch (IOException e) {
             throw new UncheckedIOException("The epic ledger cannot be archived: " + active, e);
         }
+    }
+
+    /**
+     * @return whether an archived ledger directory names the epic
+     */
+    public boolean archivedLedgerExists() {
+        return resolver.existingArchivedDirectory(epicId).isPresent();
     }
 
     private EpicHeaderStore headerStore(Path ledgerDirectory) {
@@ -205,6 +219,12 @@ public final class EpicArchiveLedger {
             var updated = current.toBuilder()
                     .phase(phase)
                     .state(targetState)
+                    .callStack(List.of())
+                    .activeJob(null)
+                    .activeJobs(Map.of())
+                    .activeTasks(Map.of())
+                    .pendingCondition(null)
+                    .pause(null)
                     .terminalReason(header.terminalReason() == null ? null : header.terminalReason().wireName())
                     .phaseEnteredAt(at)
                     .updatedAt(at)

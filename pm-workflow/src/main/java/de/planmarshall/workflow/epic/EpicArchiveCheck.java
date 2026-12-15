@@ -16,6 +16,7 @@ import java.util.Objects;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.EpicRegisterStore;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -25,8 +26,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The check holds when no plan of the epic is running, pausing or paused; every row is shipped or ended; no finding is
  * {@code open}; the ledger is landed; and the completion review is done since the rows last changed. Failing conditions
- * are answered {@code not_through}, one open item per offending thing, and the kept findings and watches the archive
- * carries are listed either way.
+ * are answered {@code not_through} with one open item per failing plan, row, open finding, the ledger or the
+ * completion review (a running row can appear under both plan-running and row-not-terminal), and the kept findings and
+ * watches the archive carries are listed either way. The open-finding filter is {@link EpicRegisterStore#openFindings()},
+ * the register read of {@code PLAN-CL-06}.
  *
  * @since 0.1
  */
@@ -56,18 +59,18 @@ public final class EpicArchiveCheck {
      * @param header                the epic header
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
      * @param rows                  the epic's queue rows
-     * @param registers             the current register items
+     * @param register              the epic's findings and watches register, read through its store
      * @param ledgerLanded          whether the epic ledger is landed on the default branch
      */
     @Builder
     public record Request(EpicHeader header, @Nullable String machineTerminalReason, List<EpicQueueRow> rows,
-    List<EpicRegisterItem> registers, boolean ledgerLanded) {
+    EpicRegisterStore register, boolean ledgerLanded) {
 
-        /** Validates the non-null components and copies the collections. */
+        /** Validates the non-null components and copies the rows. */
         public Request {
             Objects.requireNonNull(header, "header");
             rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
-            registers = List.copyOf(Objects.requireNonNull(registers, "registers"));
+            Objects.requireNonNull(register, "register");
         }
     }
 
@@ -160,12 +163,14 @@ public final class EpicArchiveCheck {
         }
         var keptFindings = new ArrayList<EpicRegisterItem>();
         var watches = new ArrayList<EpicRegisterItem>();
-        for (var item : request.registers()) {
+        for (var finding : request.register().openFindings()) {
+            open.add(new OpenItem(OPEN_FINDING, finding.itemId()));
+        }
+        for (var item : request.register().current().items()) {
             if (item.register() == EpicRegisterItem.Register.WATCHES) {
                 watches.add(item);
-            } else if (item.state() == EpicRegisterItem.State.OPEN) {
-                open.add(new OpenItem(OPEN_FINDING, item.itemId()));
-            } else if (item.state() == EpicRegisterItem.State.KEPT) {
+            } else if (item.register() == EpicRegisterItem.Register.FINDINGS
+                    && item.state() == EpicRegisterItem.State.KEPT) {
                 keptFindings.add(item);
             }
         }

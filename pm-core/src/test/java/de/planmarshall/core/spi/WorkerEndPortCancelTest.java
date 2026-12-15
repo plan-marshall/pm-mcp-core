@@ -44,8 +44,7 @@ class WorkerEndPortCancelTest {
         var request = WorkerEndPort.EndRequest.epic(epicId, CANCEL, at);
 
         assertAll("the epic request",
-                () -> assertEquals(epicId, request.scopeId(), "the request names the epic"),
-                () -> assertEquals(epicId, request.planId(), "the legacy plan accessor names the same scope"),
+                () -> assertEquals(epicId, request.planId(), "the request names the epic"),
                 () -> assertEquals(CANCEL, request.kind(), "the request names the cancel kind"),
                 () -> assertEquals(at, request.at(), "the request names the instant"),
                 () -> assertEquals(WorkerEndPort.EndRequest.Scope.EPIC, request.scope(),
@@ -61,7 +60,7 @@ class WorkerEndPortCancelTest {
         var request = new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at);
 
         assertAll("the plan request",
-                () -> assertEquals(planId, request.scopeId(), "the request names the plan"),
+                () -> assertEquals(planId, request.planId(), "the request names the plan"),
                 () -> assertEquals(WorkerEndPort.EndRequest.Scope.PLAN, request.scope(),
                         "the three-argument request is a plan request"));
     }

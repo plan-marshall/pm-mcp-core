@@ -385,9 +385,9 @@ Operator's Acts on a Plan's Activity]).
 
 `EpicLedgerResolverPort` and `EpicArchiveLandingPort` are the epic archive's two seams (Model Work § Epic Workflow;
 Filesystem Layout § Epic Archive): the resolver answers the active and archived ledger directories with the UTC date
-suffix, and the landing port answers whether the archive commit stepped out and whether the ledger landed. Their
-implementations belong to `PLAN-CL-84` and the assembly; `EpicArchiveLedger` consumes them, so `pm-workflow` holds no
-path rule and no hard edge to the epic landing job.
+suffix and finds an existing archived ledger by epic identity, and the landing port answers whether the archive commit
+stepped out and whether the ledger landed. Their implementations belong to `PLAN-CL-84` and the assembly;
+`EpicArchiveLedger` consumes them, so `pm-workflow` holds no path rule and no hard edge to the epic landing job.
 
 `UsageRows` is the read port onto the machine's usage aggregate (Store Schemas § Machine Stores, Usage aggregate): one
 `UsageRow` per cleanup deletion, per UTC day, project, model and role, the rows the cleanup keeps when it deletes a

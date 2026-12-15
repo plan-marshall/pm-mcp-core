@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +33,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 
@@ -45,6 +48,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.store.EpicHeader;
@@ -55,6 +59,8 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
@@ -115,7 +121,7 @@ class EpicArchiveLedgerTest {
                 .build();
     }
 
-    private EpicLedgerResolverPort resolver(int ledgerCalls, int archivedCalls) {
+    private EpicLedgerResolverPort resolver(int ledgerCalls, int archivedCalls, int existingCalls) {
         EpicLedgerResolverPort resolver = createMock(EpicLedgerResolverPort.class);
         if (ledgerCalls > 0) {
             expect(resolver.ledgerDirectory(epicId)).andReturn(active).times(ledgerCalls);
@@ -123,6 +129,9 @@ class EpicArchiveLedgerTest {
         if (archivedCalls > 0) {
             expect(resolver.archivedDirectory(eq(epicId), anyObject(Instant.class))).andReturn(archived)
                     .times(archivedCalls);
+        }
+        if (existingCalls > 0) {
+            expect(resolver.existingArchivedDirectory(epicId)).andReturn(Optional.of(archived)).times(existingCalls);
         }
         replay(resolver);
         return resolver;
@@ -148,7 +157,7 @@ class EpicArchiveLedgerTest {
         @DisplayName("the move and the header write take both directories from the resolver port and move the ledger")
         void movesLedgerFromResolverDirectories() throws Exception {
             Files.writeString(active.resolve("inbox.jsonl"), "{\"event\":\"message\"}\n");
-            var resolver = resolver(1, 1);
+            var resolver = resolver(1, 1, 0);
 
             var result = ledger(resolver).archive(TerminalReason.COMPLETED, AT);
 
@@ -173,7 +182,10 @@ class EpicArchiveLedgerTest {
         @Test
         @DisplayName("a crash between the header write and the move completes on the next run")
         void crashBetweenHeaderAndMoveResumes() {
-            var resolver = resolver(2, 2);
+            EpicLedgerResolverPort resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).times(2);
+            expect(resolver.archivedDirectory(epicId, AT)).andReturn(archived).times(2);
+            replay(resolver);
             var ledger = ledger(resolver);
 
             assertThrows(IllegalStateException.class,
@@ -190,11 +202,11 @@ class EpicArchiveLedgerTest {
                     () -> assertEquals(Lifecycle.TERMINAL, headerMid.lifecycle(),
                             "the header write committed before the crash"),
                     () -> assertEquals(AT, headerMid.archivedAt(), "the archive flag is durable"));
-            var resumed = ledger.archive(TerminalReason.COMPLETED, AT);
+            var resumed = ledger.archive(TerminalReason.COMPLETED, AT.plusSeconds(86_400));
 
             assertAll("the resumed run",
                     () -> assertInstanceOf(EpicArchiveLedger.Archived.class, resumed,
-                            "the next run finishes the move"),
+                            "the next run finishes the move with the persisted archive date"),
                     () -> assertFalse(Files.exists(active), "the active directory is gone"),
                     () -> assertTrue(Files.exists(archived.resolve("epic.json")),
                             "the archived ledger holds the header"));
@@ -204,7 +216,11 @@ class EpicArchiveLedgerTest {
         @Test
         @DisplayName("a crash after the move completes on the next run without changing anything")
         void crashAfterMoveResumesWithoutChanges() {
-            var resolver = resolver(2, 2);
+            EpicLedgerResolverPort resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).times(2);
+            expect(resolver.archivedDirectory(epicId, AT)).andReturn(archived).times(1);
+            expect(resolver.existingArchivedDirectory(epicId)).andReturn(Optional.of(archived)).times(1);
+            replay(resolver);
             var ledger = ledger(resolver);
 
             assertThrows(IllegalStateException.class,
@@ -215,11 +231,11 @@ class EpicArchiveLedgerTest {
                     }),
                     "the crash interrupts after the move");
             var before = read(archived.resolve("epic.json"));
-            var resumed = ledger.archive(TerminalReason.COMPLETED, AT);
+            var resumed = ledger.archive(TerminalReason.COMPLETED, AT.plusSeconds(86_400));
 
             assertAll("the resumed run",
                     () -> assertInstanceOf(EpicArchiveLedger.AlreadyArchived.class, resumed,
-                            "the next run sees the move already done"),
+                            "a later run finds the archived ledger by identity"),
                     () -> assertArrayEquals(before, read(archived.resolve("epic.json")),
                             "the header is unchanged after the second run"));
             verify(resolver);
@@ -228,19 +244,40 @@ class EpicArchiveLedgerTest {
         @Test
         @DisplayName("a second run changes nothing")
         void secondRunChangesNothing() {
-            var resolver = resolver(2, 2);
+            var resolver = resolver(2, 1, 1);
             var ledger = ledger(resolver);
             assertInstanceOf(EpicArchiveLedger.Archived.class,
                     ledger.archive(TerminalReason.CANCELLED, AT), "the first run archives the ledger");
             var before = read(archived.resolve("epic.json"));
 
-            var second = ledger.archive(TerminalReason.CANCELLED, AT);
+            var second = ledger.archive(TerminalReason.CANCELLED, AT.plusSeconds(86_400));
 
             assertAll("the idempotent second run",
                     () -> assertInstanceOf(EpicArchiveLedger.AlreadyArchived.class, second,
                             "the second run answers already archived"),
                     () -> assertArrayEquals(before, read(archived.resolve("epic.json")),
                             "the second run rewrites nothing"));
+            verify(resolver);
+        }
+
+        @Test
+        @DisplayName("a pre-populated archive target refuses the archive and leaves both trees")
+        void prePopulatedTargetRefuses() throws IOException {
+            Files.createDirectories(archived);
+            Files.writeString(archived.resolve("marker.txt"), "existing archive");
+            var resolver = resolver(1, 1, 0);
+
+            var result = ledger(resolver).archive(TerminalReason.COMPLETED, AT);
+
+            var refused = assertInstanceOf(EpicArchiveLedger.Refused.class, result,
+                    "a pre-populated target refuses the archive");
+            assertAll("the refused archive",
+                    () -> assertEquals(EpicArchiveLedger.ARCHIVE_TARGET_EXISTS, refused.refusal(),
+                            "the refusal names the existing target"),
+                    () -> assertTrue(Files.exists(active.resolve("epic.json")),
+                            "the active ledger stays unchanged"),
+                    () -> assertTrue(Files.exists(archived.resolve("marker.txt")),
+                            "the existing archived target stays untouched"));
             verify(resolver);
         }
     }
@@ -328,7 +365,7 @@ class EpicArchiveLedgerTest {
         @DisplayName("archive_landed writes epic.archived with the completed terminal reason")
         void archiveLandedWritesArchived() {
             writeStatus(status());
-            var resolver = resolver(0, 0);
+            var resolver = resolver(0, 0, 0);
             var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
 
             var updated = ledger(resolver).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED, header, AT);
@@ -348,7 +385,7 @@ class EpicArchiveLedgerTest {
         @DisplayName("cancel_landed writes epic.aborted with the cancelled terminal reason and nothing else does")
         void cancelLandedWritesAborted() {
             writeStatus(status());
-            var resolver = resolver(0, 0);
+            var resolver = resolver(0, 0, 0);
             var cancelled = header(Lifecycle.TERMINAL, TerminalReason.CANCELLED);
             var ledger = ledger(resolver);
 
@@ -363,13 +400,48 @@ class EpicArchiveLedgerTest {
                     () -> assertTrue(wrongReason.isEmpty(), "a wrong outcome writes no terminal status"),
                     () -> assertEquals("epic.next-work", afterUnlanded.state(),
                             "the status stays live until the landed outcome"),
-                    () -> assertFalse(afterUnlanded.terminalReason() != null,
+                    () -> assertNull(afterUnlanded.terminalReason(),
                             "the terminal reason follows only the landed archive"),
                     () -> assertTrue(landed.isPresent(), "the landed cancel writes the epic status"),
                     () -> assertEquals("epic.aborted", read.state(), "the state is epic.aborted"),
                     () -> assertEquals("cancelled", read.terminalReason(), "the terminal reason is cancelled"),
                     () -> assertEquals("aborted", read.phase(), "the phase is aborted"));
             verify(resolver);
+        }
+
+        @Test
+        @DisplayName("the landed outcome selected by next work settles the terminal status")
+        void nextWorkOutcomeSettlesTerminalStatus() {
+            writeStatus(status());
+            var resolver = resolver(0, 0, 0);
+            var header = header(Lifecycle.TERMINAL, TerminalReason.COMPLETED);
+            ReportSink reports = createMock(ReportSink.class);
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), eq(ReportFrom.epic(PROJECT, epicId)),
+                    anyObject(), anyObject(), anyObject())).andReturn(null).times(1);
+            replay(reports);
+            var next = new EpicNextWork(PROJECT, epicId, reports,
+                    EpicArchiveLedger.archivePredicates(header, new ArchiveLanding(false, true)));
+            var decision = next.run(EpicNextWork.RunRequest.builder()
+                    .header(header)
+                    .settings(new EpicSettings(2, true, 0))
+                    .rows(List.of())
+                    .duplicatePositions(List.of())
+                    .launchFacts(new EpicLaunchability.Facts(Map.of(), Map.of(), Set.of(), Set.of()))
+                    .declaredSurfaces(Map.of())
+                    .footprints(Map.of())
+                    .at(AT)
+                    .channel("cli")
+                    .deviceId(null)
+                    .build());
+
+            var settled = ledger(resolver).settleTerminal(decision.outcome(), header, AT);
+
+            assertAll("the end-to-end settle",
+                    () -> assertEquals(EpicNextWork.Outcome.ARCHIVE_LANDED, decision.outcome(),
+                            "next work selects the landed archive outcome"),
+                    () -> assertTrue(settled.isPresent(), "the settled status is written"),
+                    () -> assertEquals("epic.archived", readStatus().state(), "the state is epic.archived"));
+            verify(reports);
         }
     }
 }

@@ -19,12 +19,13 @@ before the landing outcome is read; the epic ends only after the archived ledger
 
 == Decision
 
-`EpicLedgerResolverPort` answers the active and archived directories; `EpicArchiveLandingPort` answers whether the
-commit stepped out and whether the ledger landed. `EpicArchiveLedger` writes the header terminal through
-`EpicHeaderStore.update`, then moves the directory, with a test hook after each step. A rerun with the active ledger and a
-terminal header skips the header write and finishes the move; a rerun with only the archived ledger answers
-`AlreadyArchived` and writes nothing. The persisted `archived_at` selects the archived directory on resume, so the dated
-suffix is never parsed for identity.
+`EpicLedgerResolverPort` answers the active and archived directories and finds an existing archived ledger by epic
+identity; `EpicArchiveLandingPort` answers whether the commit stepped out and whether the ledger landed.
+`EpicArchiveLedger` writes the header terminal through `EpicHeaderStore.update`, then moves the directory under the epic
+lock, with a test hook after each step. A rerun with the active ledger and a terminal header skips the header write and
+finishes the move to the archived directory selected by the persisted `archived_at`; a rerun with only the archived
+ledger finds it by identity and answers `AlreadyArchived` and writes nothing, whatever the UTC date of the rerun, so the
+dated suffix is never parsed for identity.
 
 `EpicNextWork` keeps the fixed archive outcome order and filters `archive_landed` by the header's terminal reason
 `completed` and `cancel_landed` by `cancelled`; `terminalState` maps the landed outcome to `epic.archived` or

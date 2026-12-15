@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 
 import org.easymock.Capture;
@@ -120,6 +121,7 @@ class EpicCancelTest {
         resolver = createMock(EpicLedgerResolverPort.class);
         expect(resolver.ledgerDirectory(epicId)).andReturn(active).anyTimes();
         expect(resolver.archivedDirectory(eq(epicId), anyObject(Instant.class))).andReturn(archived).anyTimes();
+        expect(resolver.existingArchivedDirectory(epicId)).andReturn(Optional.of(archived)).anyTimes();
         replay(resolver);
         var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);
         store.create(header());
@@ -252,7 +254,7 @@ class EpicCancelTest {
                     () -> assertEquals(REASON, events.getFirst().details().get("reason"),
                             "the reason goes to the audit record"));
             assertAll("the worker end request",
-                    () -> assertEquals(epicId, workerRequest.getValue().scopeId(),
+                    () -> assertEquals(epicId, workerRequest.getValue().planId(),
                             "the request names the epic"),
                     () -> assertEquals(EndRequest.Scope.EPIC, workerRequest.getValue().scope(),
                             "the request names the epic scope"),
@@ -308,6 +310,31 @@ class EpicCancelTest {
                     () -> assertEquals(1, done.withdrawnTasks(), "the withdrawal still commits"),
                     () -> assertTrue(Files.exists(archived.resolve("epic.json")),
                             "the ledger archive still commits"));
+            verify(planEnds, workers);
+        }
+
+        @Test
+        @DisplayName("a refused plan end refuses the cancel before the epic side effects")
+        void refusedPlanEndRefusesCancel() {
+            ScopeEnd planEnds = createMock(ScopeEnd.class);
+            expect(planEnds.endPlan(anyObject(ScopeEnd.PlanEnd.class)))
+                    .andReturn(ScopeEnd.Result.refused(ScopeEnd.Cause.UNKNOWN_SCOPE));
+            replay(planEnds);
+            replay(workers, reports);
+
+            var result = cancel(planEnds, null).cancel(request(PlanDisposition.CANCEL_PLANS,
+                    List.of("plan-a")));
+
+            var refused = assertInstanceOf(Refused.class, result, "a refused plan end refuses the cancel");
+            var task = queue.read("qt-0000000000000001").orElseThrow();
+            assertAll("the refused plan end",
+                    () -> assertEquals(EpicCancel.PLAN_END_REFUSED, refused.refusal(),
+                            "the refusal names the refused plan end"),
+                    () -> assertTrue(Files.exists(active.resolve("epic.json")),
+                            "the ledger stays active"),
+                    () -> assertFalse(Files.exists(archived), "no archive directory appears"),
+                    () -> assertEquals(QueueTaskRecord.Status.QUEUED, task.status(),
+                            "the epic task is not withdrawn after the refusal"));
             verify(planEnds, workers);
         }
 
@@ -471,6 +498,26 @@ class EpicCancelTest {
 
             var refused = assertInstanceOf(ScopeEnd.Refused.class, result, "the ended epic refuses the port end");
             assertEquals(ScopeEnd.Cause.ALREADY_ENDED, refused.cause(), "the refusal cause is already_ended");
+            verify(planEnds, workers);
+        }
+
+        @Test
+        @DisplayName("the epic half refuses a cancel after the ledger moved with already_ended")
+        void scopeEndRefusesArchivedEpic() {
+            ScopeEnd planEnds = idlePlanEnds();
+            replay(workers, reports);
+            var archiveLedger = new EpicArchiveLedger(base, PROJECT, epicId, locks, resolver, events::add,
+                    Clock.fixed(AT, ZoneOffset.UTC));
+            assertInstanceOf(EpicArchiveLedger.Archived.class,
+                    archiveLedger.archive(TerminalReason.COMPLETED, AT), "the ledger is moved to the archive");
+            var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
+
+            var result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(epicId, ScopeEnd.TerminalReason.CANCELLED, REASON));
+
+            var refused = assertInstanceOf(ScopeEnd.Refused.class, result,
+                    "an archived epic refuses the port end");
+            assertEquals(ScopeEnd.Cause.ALREADY_ENDED, refused.cause(),
+                    "the archived epic refusal cause is already_ended");
             verify(planEnds, workers);
         }
     }

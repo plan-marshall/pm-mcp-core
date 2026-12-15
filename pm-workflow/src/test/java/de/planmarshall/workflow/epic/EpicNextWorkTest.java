@@ -308,6 +308,8 @@ class EpicNextWorkTest {
         void uncommittedAndUnlandedKeepNonTerminal() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var steppedOut = new EpicNextWork(PROJECT, epicId, sink,
@@ -322,16 +324,22 @@ class EpicNextWorkTest {
 
             var first = steppedOut.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
             var second = unlanded.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
+            var resumed = landed.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
 
-            assertAll("the non-terminal states",
+            assertAll("the non-terminal states and the resume",
                     () -> assertEquals(Outcome.ARCHIVE_UNCOMMITTED, first.outcome(),
                             "a commit that stepped out waits as archive_uncommitted"),
-                    () -> assertTrue(EpicNextWork.terminalState(header, first.outcome()).isEmpty(),
-                            "the stepped-out commit stays non-terminal"),
                     () -> assertEquals(Outcome.LEDGER_UNLANDED, second.outcome(),
                             "a failing landing waits as ledger_unlanded"),
+                    () -> assertTrue(EpicNextWork.terminalState(header, first.outcome()).isEmpty(),
+                            "the stepped-out commit stays non-terminal"),
                     () -> assertTrue(EpicNextWork.terminalState(header, second.outcome()).isEmpty(),
-                            "the failed landing stays non-terminal"));
+                            "the failed landing stays non-terminal"),
+                    () -> assertEquals(Outcome.ARCHIVE_LANDED, resumed.outcome(),
+                            "the next landed outcome resumes to archive_landed"),
+                    () -> assertEquals("epic.archived",
+                            EpicNextWork.terminalState(header, resumed.outcome()).orElseThrow(),
+                            "the resumed landed archive reaches epic.archived"));
             verify(sink);
         }
 

@@ -138,22 +138,26 @@ member of `EpicHeader`, recorded through `EpicHeaderStore.update` (link:../../..
 
 `EpicArchiveCheck` is `epic.check-through`. It first asks `EpicActGuard` about the archive act, so an ended epic is
 refused `act_not_available`, and then holds only when no plan is running, pausing or paused; every row is shipped or
-ended; no finding is `open`; the ledger is landed; and a `complete` completion review ran since the rows last changed. It
-answers `through` or `not_through` with one `OpenItem` per offending plan, row, finding, the ledger or the review, and
-lists the kept findings and watches the archive carries. A `continue` review is no completion, and a `complete` review
-never archives by itself. Tests: `EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of
-`EpicHeaderCompletionReviewTest`.
+ended; no finding is `open` (the open set is `EpicRegisterStore.openFindings()`, the `PLAN-CL-06` register read); the
+ledger is landed; and a `complete` completion review ran since the rows last changed. It answers `through` or
+`not_through` with one `OpenItem` per failing condition and offending plan, row, finding, the ledger or the review (a
+running row appears under both plan-running and row-not-terminal), and lists the kept findings and watches the archive
+carries. A `continue` review is no completion, and a `complete` review never archives by itself. The assembly maps
+`EpicThrough.Action.REVIEW_COMPLETION` to the completion review task and calls `EpicThrough.recordReview` with its
+result; at an archive request with `completion_review_pending` it runs the review before re-entering the check. Tests:
+`EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of `EpicHeaderCompletionReviewTest`.
 
 == The archive of the ledger and its outcomes
 
 `EpicArchiveLedger` is `epic.archive-ledger`: it asks `EpicLedgerResolverPort` for the active and archived ledger
 directories, writes the header terminal with its terminal reason and `archived_at` through `EpicHeader.terminated`, and
-moves the directory. No path is composed in `pm-workflow`. The header write and the move are one resumable protocol: a
-crash between them leaves the terminal header active and the next run moves it; a crash after the move leaves the
-archived ledger and the next run answers `AlreadyArchived` without writing anything. The dated suffix is never parsed for
-identity; on resume the persisted `archived_at` selects the archived directory.
+moves the directory under the epic lock. No path is composed in `pm-workflow`. The header write and the move are one
+resumable protocol: a crash between them leaves the terminal header active and the next run moves it to the archived
+directory selected by the persisted `archived_at`; a crash after the move leaves the archived ledger and the next run
+finds it by identity through the resolver's `existingArchivedDirectory` and answers `AlreadyArchived` without writing
+anything, whatever the UTC date of the rerun. The dated suffix is never parsed for identity.
 
-`EpicNextWork` owns the archive outcomes in their fixed order (link:../adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005]): while `archived_at` is set it starts and serves nothing and takes only `archive_uncommitted`, `ledger_unlanded`, `archive_landed`, `cancel_landed` and `idle`. `EpicArchiveLandingPort` supplies whether the archive commit stepped out and whether the ledger landed; `EpicArchiveLedger.archivePredicates` turns those facts and the header's terminal reason into the outcome predicates. `archive_landed` selects only for `completed` and `cancel_landed` only for `cancelled`; `EpicNextWork.terminalState` maps them to `epic.archived` and `epic.aborted`, and `EpicArchiveLedger.settleTerminal` writes the epic-scope machine status terminal only on that landed outcome, never on the move alone. A commit that stepped out and a failing landing keep the epic non-terminal and resume at the next ledger commit or default-branch advance. `epic.ended` is reported once through `ReportSink` on the landed archive. Tests: `EpicArchiveLedgerTest` and the archive assertions of `EpicNextWorkTest`; the design decision is link:../adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007].
+`EpicNextWork` owns the archive outcomes in their fixed order (link:../adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005]): while `archived_at` is set it starts and serves nothing and takes only `archive_uncommitted`, `ledger_unlanded`, `archive_landed`, `cancel_landed` and `idle`. `EpicArchiveLandingPort` supplies whether the archive commit stepped out and whether the ledger landed; `EpicArchiveLedger.archivePredicates` turns those facts and the header's terminal reason into the outcome predicates. `archive_landed` selects only for `completed` and `cancel_landed` only for `cancelled`; `EpicNextWork.terminalState` maps them to `epic.archived` and `epic.aborted`, and the assembly calls `EpicArchiveLedger.settleTerminal` with the selected landed outcome to write the epic-scope machine status terminal (clearing its active bindings), never on the move alone. A commit that stepped out and a failing landing keep the epic non-terminal and resume at the next ledger commit or default-branch advance. `epic.ended` is reported once through `ReportSink` on the landed archive. Tests: `EpicArchiveLedgerTest` (including the outcome selected by `EpicNextWork` settling the status) and the archive assertions of `EpicNextWorkTest`; the design decision is link:../adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007].
 
 == The cancel and the epic half of ScopeEnd
 

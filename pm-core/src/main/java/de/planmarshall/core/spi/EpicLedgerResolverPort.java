@@ -11,6 +11,7 @@ package de.planmarshall.core.spi;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * The engine port through which the epic archive asks the epic ledger resolution seam of the shared epic worktree for
@@ -35,4 +36,13 @@ public interface EpicLedgerResolverPort {
      * @return the epic's archived ledger directory in the shared epic worktree
      */
     Path archivedDirectory(String epicId, Instant at);
+
+    /**
+     * Finds the archived ledger directory that holds the epic's header, identified only by the {@code epic_id} in
+     * {@code epic.json} and never by the dated directory suffix.
+     *
+     * @param epicId the epic whose archived ledger is located
+     * @return the archived directory, or empty when no archived ledger names the epic
+     */
+    Optional<Path> existingArchivedDirectory(String epicId);
 }

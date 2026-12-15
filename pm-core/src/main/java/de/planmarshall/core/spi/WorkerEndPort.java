@@ -14,15 +14,16 @@ import java.util.Objects;
 import lombok.Builder;
 
 /**
- * The engine port that ends and fences the workers of a plan and cancels its running jobs (Runtime Lifecycle
- * § Pausing and Starting a Plan, the pause point {@code now}; PM-WORK-2). The operator's act on a plan lives in
- * {@code pm-workflow}; the workers, their jobs and the fencing belong to {@code pm-runtime}, so the act asks this port
- * once rather than reaching into the runtime's supervisor.
+ * The engine port that ends and fences the workers of a plan or an epic and cancels its running jobs (Runtime Lifecycle
+ * § Pausing and Starting a Plan, the pause point {@code now}; PM-WORK-2; Model Work § An Epic's Actions). The
+ * operator's act on a plan or epic lives in {@code pm-workflow}; the workers, their jobs and the fencing belong to
+ * {@code pm-runtime}, so the act asks this port once rather than reaching into the runtime's supervisor.
  * <p>
- * A request names its kind, so a later act that ends workers for another reason adds a kind here without changing the
- * method: {@link #PAUSE_AT_ONCE} is the pause of a plan at once, which maps onto the runtime's
- * {@code EndCause.PAUSE_AT_ONCE} and its {@code JobRunner.CancelCause.PLAN_PAUSED_NOW}. The runtime of
- * {@code pm-runtime} implements the port; no class of {@code pm-core} does, and the assembly wires the
+ * A request names its scope ({@link EndRequest.Scope#PLAN} or {@link EndRequest.Scope#EPIC}), its kind and its
+ * instant, so a later act that ends workers for another reason adds a kind here without changing the method:
+ * {@link #PAUSE_AT_ONCE} is the pause of a plan at once, which maps onto the runtime's {@code EndCause.PAUSE_AT_ONCE}
+ * and its {@code JobRunner.CancelCause.PLAN_PAUSED_NOW}; {@link #CANCEL} is the epic cancel's worker end. The runtime
+ * of {@code pm-runtime} implements the port; no class of {@code pm-core} does, and the assembly wires the
  * implementation. A kind the implementation maps onto no end cause is a {@link EndResult.Refused} value with a named
  * reason, never an exception and never a silently ignored request.
  *
@@ -44,9 +45,9 @@ public interface WorkerEndPort {
     String CANCEL = "cancel";
 
     /**
-     * Ends and fences the workers of the plan and cancels its running jobs.
+     * Ends and fences the workers of the plan or epic and cancels its running jobs.
      *
-     * @param request the plan and the kind of end the act asks for
+     * @param request the scope and the kind of end the act asks for
      * @return what the runtime ended, or the refusal of a kind it cannot map
      */
     EndResult end(EndRequest request);
@@ -54,29 +55,28 @@ public interface WorkerEndPort {
     /**
      * What the engine asks the port to end: the workers and the jobs of one scope, for one kind of end.
      *
-     * @param scopeId the plan or epic id whose workers and jobs end
-     * @param kind    the kind of end, one of the constants of this port
-     * @param at      the instant of the act
-     * @param scope   whether the id names a plan or an epic
+     * @param planId the plan or epic id named by the request; the plan-scoped port's accessor carries the scope id
+     * @param kind   the kind of end, one of the constants of this port
+     * @param at     the instant of the act
+     * @param scope  whether the id names a plan or an epic
      * @since 0.1
      */
     @Builder
-    record EndRequest(String scopeId, String kind, Instant at, Scope scope) {
+    record EndRequest(String planId, String kind, Instant at, Scope scope) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
          * @throws IllegalArgumentException if the scope id or the kind is blank
          */
         public EndRequest {
-            requireNonBlank(scopeId, "scopeId");
+            requireNonBlank(planId, "planId");
             requireNonBlank(kind, "kind");
             Objects.requireNonNull(at, "at");
             Objects.requireNonNull(scope, "scope");
         }
 
         /**
-         * The three-argument constructor of the plan requests, kept for the existing callers and the runtime's
-         * implementation.
+         * The plan-scope request.
          *
          * @param planId the plan whose workers and jobs end
          * @param kind   the kind of end
@@ -94,13 +94,6 @@ public interface WorkerEndPort {
          */
         public static EndRequest epic(String epicId, String kind, Instant at) {
             return new EndRequest(epicId, kind, at, Scope.EPIC);
-        }
-
-        /**
-         * @return the legacy plan-id accessor of the runtime's implementation, which names the scope id
-         */
-        public String planId() {
-            return scopeId;
         }
 
         /**

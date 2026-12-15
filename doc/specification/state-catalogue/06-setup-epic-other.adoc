@@ -361,7 +361,7 @@ Declared in `epic.pmwf` (`scope epic`, compiled only, start `epic.decompose`); t
 |`epic`
 |`auto`
 |`epic.archive-check` (`through`); the operator's cancel of the epic, an engine-owned transition in the next transaction after the epic's open tasks are withdrawn and their workers ended, its running and paused plans cancelled too or left to run on detached, as the operator chose.
-|`auto epic.archive-ledger`: moves the ledger directory, with its kept findings and watches, to `.marshall/archived-epics/<epic_id>-<YY-MM-DD>/` in the shared epic worktree and, in the same transaction, sets the header's `lifecycle: terminal` with `terminal_reason` (`completed`, or `cancelled` for the operator's cancel, whose reason goes to the audit log) and `archived_at`, the epic's archive flag (link:../store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas Specification, Epic Header]); the move is committed and landed like every ledger write.
+|`auto epic.archive-ledger`: moves the ledger directory, with its kept findings and watches, to `.marshall/archived-epics/<epic_id>-<YY-MM-DD>/` in the shared epic worktree and sets the header's `lifecycle: terminal` with `terminal_reason` (`completed`, or `cancelled` for the operator's cancel, whose reason goes to the audit log) and `archived_at`, the epic's archive flag, as one resumable protocol (link:../store-schemas/04-epic-and-change-ledger.adoc#epic-header[Store Schemas Specification, Epic Header]); the move is committed and landed like every ledger write.
 |`archived` -> `epic.commit-ledger`.
 |link:../filesystem-layout/03-project-store.adoc#archives[Filesystem Layout Specification, Plan & Epic Archives]
 

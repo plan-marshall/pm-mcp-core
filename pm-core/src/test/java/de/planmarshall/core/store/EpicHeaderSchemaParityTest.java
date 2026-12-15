@@ -29,9 +29,11 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.store.EpicHeader.CompletionReview;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.SourceKind;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.core.store.EpicHeader.Verdict;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -63,6 +65,12 @@ class EpicHeaderSchemaParityTest {
 
     private static Map<?, ?> intentSchema() {
         return SchemaParity.load(INTENT);
+    }
+
+    private static Map<?, ?> completionReviewSchema() {
+        var branches = SchemaParity.array(SchemaParity.member(schema(), "completion_review").get("oneOf"));
+        return branches.stream().map(SchemaParity::object)
+                .filter(branch -> branch.containsKey("properties")).findFirst().orElseThrow();
     }
 
     private static List<String> items(int count, int length) {
@@ -113,7 +121,10 @@ class EpicHeaderSchemaParityTest {
                         "the source members are the file's in order"),
                 () -> assertEquals(EpicHeaderCodec.WORKSTREAM_MEMBERS,
                         SchemaParity.properties(itemSchema("workstreams")),
-                        "the workstream members are the file's in order"));
+                        "the workstream members are the file's in order"),
+                () -> assertEquals(EpicHeaderCodec.COMPLETION_REVIEW_MEMBERS,
+                        SchemaParity.properties(completionReviewSchema()),
+                        "the completion review members are the file's in order"));
     }
 
     @Test
@@ -140,7 +151,10 @@ class EpicHeaderSchemaParityTest {
                 () -> assertEquals(SchemaParity.wireNames(Lifecycle.values(), Lifecycle::wireName),
                         SchemaParity.enumOf(schema, "lifecycle"), "the lifecycles are the file's"),
                 () -> assertEquals(SchemaParity.wireNames(TerminalReason.values(), TerminalReason::wireName),
-                        SchemaParity.enumOf(schema, "terminal_reason"), "the terminal reasons are the file's"));
+                        SchemaParity.enumOf(schema, "terminal_reason"), "the terminal reasons are the file's"),
+                () -> assertEquals(SchemaParity.wireNames(Verdict.values(), Verdict::wireName),
+                        SchemaParity.enumOf(completionReviewSchema(), "verdict"),
+                        "the completion review verdicts are the file's"));
     }
 
     @Test
@@ -363,6 +377,12 @@ class EpicHeaderSchemaParityTest {
     void writtenDocumentsAreValid() {
         var header = header();
         var terminal = header.terminated(TerminalReason.COMPLETED, Instant.parse("2026-12-10T09:00:00Z"));
+        var reviewed = copyOf(header)
+                .completionReview(new CompletionReview(Instant.parse("2026-12-11T09:00:00Z"), Verdict.COMPLETE))
+                .build();
+        var withContinue = copyOf(header)
+                .completionReview(new CompletionReview(Instant.parse("2026-12-11T09:00:00Z"), Verdict.CONTINUE))
+                .build();
         var withoutIntent = copyOf(header).intent(null).lifecycle(Lifecycle.DECOMPOSING).build();
         var severalSources = copyOf(header).sources(List.of(
                 new EpicHeader.Source("source-1", SourceKind.ISSUE, "https://example.org/issues/1",
@@ -374,6 +394,8 @@ class EpicHeaderSchemaParityTest {
         assertAll("the written documents",
                 () -> assertValid(validator, EpicHeaderCodec.write(header)),
                 () -> assertValid(validator, EpicHeaderCodec.write(terminal)),
+                () -> assertValid(validator, EpicHeaderCodec.write(reviewed)),
+                () -> assertValid(validator, EpicHeaderCodec.write(withContinue)),
                 () -> assertValid(validator, EpicHeaderCodec.write(withoutIntent)),
                 () -> assertValid(validator, EpicHeaderCodec.write(severalSources)),
                 () -> assertValid(intentValidator(), EpicIntentCodec.write(CoreGenerators.epicIntents().next())));

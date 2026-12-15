@@ -45,11 +45,12 @@ import org.jspecify.annotations.Nullable;
  * the withdrawal of the epic's open tasks, the worker-end request of kind {@link WorkerEndPort#CANCEL}, and the archive
  * call with the terminal reason {@code cancelled}.
  * <p>
- * The cancel is refused on an ended epic through {@link EpicActGuard}. The reason travels in the audit record and never
- * in the header. The header's terminal reason {@code cancelled} is written with the archive move; the epic-scope machine
- * status turns terminal only on the landed archive ({@code cancel_landed -> epic.aborted}), never on the cancel itself.
- * The integrity cancel enters {@code epic.aborted} directly, writes the epic-scope status with the terminal reason
- * {@code cancelled}, and touches no ledger, committing nothing from a tampered ledger.
+ * The cancel is refused on an ended epic through {@link EpicActGuard}; an epic whose ledger already moved is refused
+ * {@code act_not_available} because its archived ledger names it as ended. The reason travels in the audit record and
+ * never in the header. The header's terminal reason {@code cancelled} is written with the archive move; the epic-scope
+ * machine status turns terminal only on the landed archive ({@code cancel_landed -> epic.aborted}), never on the cancel
+ * itself. The integrity cancel enters {@code epic.aborted} directly, writes the epic-scope status with the terminal
+ * reason {@code cancelled}, and touches no ledger, committing nothing from a tampered ledger.
  *
  * @since 0.1
  */
@@ -63,6 +64,9 @@ public final class EpicCancel {
 
     /** The refusal of an epic already ended. */
     public static final String ALREADY_ENDED = "already_ended";
+
+    /** The refusal when a plan end of the cancel's plan choice was refused. */
+    public static final String PLAN_END_REFUSED = "plan_end_refused";
 
     /** The audit event name of an epic cancel. */
     public static final String AUDIT_EVENT = "epic_cancelled";
@@ -125,7 +129,7 @@ public final class EpicCancel {
         Objects.requireNonNull(request, "request");
         var header = archiveLedger.readHeader().orElse(null);
         if (header == null) {
-            return new Refused(UNKNOWN_SCOPE);
+            return new Refused(archiveLedger.archivedLedgerExists() ? ACT_NOT_AVAILABLE : UNKNOWN_SCOPE);
         }
         if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.CANCEL)) {
             return new Refused(ACT_NOT_AVAILABLE);
@@ -140,9 +144,10 @@ public final class EpicCancel {
                         .channel(request.channel())
                         .deviceId(request.deviceId())
                         .build();
-                if (planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended) {
-                    cancelledPlans.add(planId);
+                if (!(planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended)) {
+                    return new Refused(PLAN_END_REFUSED);
                 }
+                cancelledPlans.add(planId);
             }
         }
         var withdrawn = protocol.endEpic(epicId, request.at());

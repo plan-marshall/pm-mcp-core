@@ -1695,6 +1695,29 @@ link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Dev
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
 
+Implementation (of the epic's archive check, archive ledger, cancel and epic half of `ScopeEnd`:
+`EpicThrough`, `EpicArchiveCheck`, `EpicArchiveLedger`, `EpicCancel`, `EpicScopeEnd`, the epic-scope task withdrawal
+`TaskProtocol.endEpic`, and the epic-scope worker-end request kind `cancel`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveLedger.java[EpicArchiveLedger],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java[EpicCancel],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicScopeEnd.java[EpicScopeEnd],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorkerEndPort.java[WorkerEndPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicThroughTest.java[EpicThroughTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveCheckTest.java[EpicArchiveCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicArchiveLedgerTest.java[EpicArchiveLedgerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java[EpicCancelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolEndEpicTest.java[TaskProtocolEndEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/WorkerEndPortCancelTest.java[WorkerEndPortCancelTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_archive_of_the_ledger_and_its_outcomes[Epic Package Developer Guide § The Archive of the Ledger and Its Outcomes],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_cancel_and_the_epic_half_of_scopeend[§ The Cancel and the Epic Half of ScopeEnd],
+link:../pm-workflow/doc/adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007],
+link:../pm-workflow/doc/adr/workflow-epic/008-the-cancel-takes-the-archive-path-and-the-integrity-abort-enters-directly.adoc[ADR workflow-epic/008]
+
 [#PM-WF-24]
 === PM-WF-24: Chatting with the Planning Role
 
