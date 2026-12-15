@@ -1,0 +1,51 @@
+= ADR core-config/012: The Compiled Default Table Is Pinned to the Key Flags and Its Owners
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+Store Schemas 07 says the pinned compiled defaults live in a compiled table that every effective-configuration
+computation starts from, and a test pins that table. The key set and the value domains already exist in
+`EffectiveConfigKeys`; `EffectiveConfigKey.hasCompiledDefault` marks 27 keys, but no value of any default exists. The
+values sit with their owners: schema `default` keywords, the two prose defaults the parity test classifies, and code
+constants of `QualificationSettings`, `CleanupDuration`, `CleanupSettings`, `EnvelopeBudget` and `EffectiveRole`.
+
+A second component of `EffectiveConfigKey` would change the record and every caller; rewriting the owners to read the
+table would move the values away from the types that document them.
+
+== Decision
+
+`CompiledDefaults` is a separate class beside `EffectiveConfigKeys`. It holds one `Row` per `hasCompiledDefault` key,
+with the value typed by the key's `ConfigValueDomain` and the owner the value was copied from, plus exactly one
+specification-pinned constant that is no effective key: the review rate-window floor `3600` of the Timeouts row
+`review-bot-windows`. The owners keep their constants; one pin test per owning module holds each constant equal to its
+row. `CompiledDefaultsTest` pins the key set in both directions, every value to its owner, the one pinned constant and
+the digest's behaviour. The row's digest is the SHA-256 over its canonical serialization and enters `config_hash`.
+
+== Alternatives Considered
+
+* *Add a default value to `EffectiveConfigKey`*: not taken. The record and its callers stay unchanged, and a value beside
+  a key of a wildcard shape would repeat the same object per concrete form.
+* *Rewrite the owners to read the table*: not taken. The constants document their type and are pinned instead, so the
+  table cannot drift from them without a failing test.
+
+== Consequences
+
+* A new compiled default needs a row, its owner and the owner's pin test.
+* A changed owner constant fails the pin test until the row changes, and a changed row fails the digest test.
+* The table's second part stays closed at the one floor constant; the completion allowance, the `attempt_ceiling` and
+  the rest of the review-bot rate-window claims remain PLAN-CL-51 deliverable 5's.
+
+== Source
+
+Work package `doc/plans/configuration-model.adoc`; Store Schemas
+link:../../../../doc/specification/store-schemas/07-project-configuration.adoc#project-configuration-store[07 Project
+Configuration]; Timeouts & Budgets
+link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Review-Bot Rate Windows].
