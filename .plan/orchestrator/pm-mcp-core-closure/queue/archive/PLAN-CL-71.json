@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-71",
+  "slug": "host-resident-surface-inventory",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-71-host-resident-surface-inventory",
+  "pr": "#928",
+  "landing": "landings/PLAN-CL-71.md",
+  "seq": 71
+}
