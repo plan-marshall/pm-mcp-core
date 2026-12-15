@@ -156,7 +156,8 @@ class RuntimeLifecycleTest {
 
         assertAll(
                 () -> assertEquals(RuntimeLifecycle.State.RUNNING, before.state(), "before the drain it runs"),
-                () -> assertEquals(RuntimeLifecycle.State.DRAINING, during.get().state(), "during it drains"),
+                () -> assertEquals(RuntimeLifecycle.State.DRAINING, during.get().state(),
+                        "during the drain it reports draining"),
                 () -> assertEquals(PostStopAction.EXIT, during.get().draining().then(),
                         "the drain names what follows"),
                 () -> assertEquals(now.plus(timeout), during.get().draining().deadline(),
