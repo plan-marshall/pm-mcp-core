@@ -35,7 +35,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |[[state-start.choose]]`start.choose`
 |— (`entry`)
 |`operator_wait`
-|`start.open` (`ready`); `start.recipe` (`stepped_out`).
+|`start.open` (`ready`); `start.recipe` (`stepped_out`); `start.sources` (`back`); `start.ready` (`back`, a recipe without the sources of a request).
 |`sources` (a plan from sources), `recipe` (a recipe), `abandon`.
 |`sources` -> `start.sources`; `recipe` -> `start.recipe`; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]
@@ -44,8 +44,8 @@ The start gathers the plan's sources into its source directory: the operator add
 |— (`entry`)
 |`operator_wait`
 |`start.choose` (`sources`); `start.open` (`follow_up`); `start.store-description` (`stored`); `start.chat` (`ended`); every `start.source-<kind>` (`done`, `stepped_out`); `start.recipe` (`request_scoped`); `start.ready` (`back`).
-|`facts`: the sources gathered so far, each with its kind, reference, and state (stored, screened, flagged, unscreened, failed with its cause), and the kinds offered now, each disabled one with its reason. Links: `add_description` (`text[1..32768]`); `add_documents`; `add_issue` (`ref`: a number or a URL); `add_lesson`; `add_local_changes`; `add_pr` (`ref`); `remove:<source_id>`; `chat` (offered once a source is stored and every external one screened, never for a recipe, and disabled with its reason while no configuration of `refine` qualifies); `start` (refused while a source is not stored, or an external one neither screened clean nor accepted); `abandon`.
-|`add_description` -> `start.store-description`; `add_documents`, `add_issue`, `add_lesson`, `add_local_changes`, `add_pr` -> the matching `start.source-<kind>`; `remove` -> this state (the source and its manifest entry deleted); `chat` -> `start.chat`; `start` -> `start.ready`; `abandon` -> `start.abandoned`.
+|`facts`: the sources gathered so far, each with its kind, reference, and state (stored, screened, flagged, unscreened, failed with its cause), and the kinds offered now, each disabled one with its reason. Links: `add_description` (`text[1..32768]`); `add_documents`; `add_issue` (`ref`: a number or a URL); `add_lesson`; `add_local_changes`; `add_pr` (`ref`); `remove:<source_id>`; `chat` (offered once a source is stored and every external one screened, never for a recipe, and disabled with its reason while no configuration of `refine` qualifies); `start` (refused while a source is not stored, or an external one neither screened clean nor accepted); `back` (offered while the entry holds no source, so never for a follow-up, whose description is stored, and offered disabled with its reason once a source is stored; it drops the binding of a request-scoped recipe, its recipe and parameters, from the entry); `abandon`.
+|`add_description` -> `start.store-description`; `add_documents`, `add_issue`, `add_lesson`, `add_local_changes`, `add_pr` -> the matching `start.source-<kind>`; `remove` -> this state (the source and its manifest entry deleted); `chat` -> `start.chat`; `start` -> `start.ready`; `back` -> `start.choose`; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]; link:../filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout Specification, The Source Directory]
 
 |[[state-start.store-description]]`start.store-description`
@@ -77,7 +77,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |`call`
 |`start.choose` (`recipe`).
 |`call recipe` at its entry `choose` (<<state-catalogue-recipe>>).
-|`chosen` -> `start.ready`; `request_scoped` (the recipe takes the sources of a request) -> `start.sources`; `stepped_out` -> `start.choose`.
+|`chosen` -> `start.ready`; `request_scoped` (the recipe takes the sources of a request) -> `start.sources`; `stepped_out` (the operator's implicit `step_out` at the recipe's choice or its parameters, the step back) -> `start.choose`.
 |link:../domain-extensions/05-recipes-and-extension-points.adoc#recipe-workflow[Domain Extensions Specification, A Recipe Is a Workflow]
 
 |[[state-start.ready]]`start.ready`
@@ -85,7 +85,7 @@ The start gathers the plan's sources into its source directory: the operator add
 |`operator_wait`
 |`start.sources` (`start`); `start.recipe` (`chosen`); `start.create`, `start.recipe-create` (`refused`).
 |`facts`: what the plan starts from (the sources, or the recipe with its parameters), the title proposed from the sources, the derived `plan_id` and whether it is free (a recipe's plan id `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` and a pull request's are not changeable), and after a refused creation the fact `commit_refused` (`reason`, `detail`; link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/01-core-workflow-tools.adoc#bootstrap-commit-recheck[MCP Tools Specification, Bootstrap Commit Re-Check]). Links: `create` (`title?`, `plan_slug?`); `back`; `abandon`.
-|`create` -> `start.create` (no recipe bound) or `start.recipe-create` (a recipe bound); `back` -> `start.sources`; `abandon` -> `start.abandoned`.
+|`create` -> `start.create` (no recipe bound) or `start.recipe-create` (a recipe bound); `back` -> `start.sources` where the entry came through the sources step (a plan from sources, a follow-up, a request-scoped recipe), or `start.choose` for a recipe without the sources of a request, whose binding it drops from the entry; `abandon` -> `start.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-1[UC-STA-1]
 
 |[[state-start.create]]`start.create`

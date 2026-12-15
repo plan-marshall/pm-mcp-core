@@ -70,7 +70,7 @@ Declared in `decomposition.pmwf` (`scope subworkflow`, compiled only), called by
 |`epic`
 |`call`
 |`decomposition.review` (`chat`).
-|`call chat` with the subject the epic and the scope the draft, role `decompose` (link:../state-catalogue.adoc#chat[Chat]; what its worker is primed with and pulls: link:../state-catalogue.adoc#chat-context[What a Chat Knows]).
+|`call chat` with the subject the draft (kind `decomposition_draft`, link:../store-schemas/19-chat-records.adoc#chat-record[Store Schemas Specification, Chat Records]) in the epic's scope, role `decompose` (link:../state-catalogue.adoc#chat[Chat]; what its worker is primed with and pulls: link:../state-catalogue.adoc#chat-context[What a Chat Knows]); one open chat at a time, beside the epic's own, addressed at `/api/v1/epics/{epic_id}/decomposition/chat` (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime & Interaction Model Specification, The Chat's Routes]).
 |`proposed` (an accepted change, written into the draft) -> `decomposition.check`; `ended` -> `decomposition.review`.
 |link:../state-catalogue.adoc#chat[Chat]
 
@@ -193,7 +193,7 @@ Declared in `review.pmwf` (`scope subworkflow`, compiled only), called by `epic.
 |`epic`
 |`call`
 |`review.item` (`chat`).
-|`call chat` with the subject the epic and the scope one item or the whole register, role `decompose` (link:../state-catalogue.adoc#chat[Chat]; what its worker is primed with and pulls: link:../state-catalogue.adoc#chat-context[What a Chat Knows]).
+|`call chat` with the subject one item (kind `register_item`) or the whole register (kind `register`, link:../store-schemas/19-chat-records.adoc#chat-record[Store Schemas Specification, Chat Records]) in the epic's scope, role `decompose` (link:../state-catalogue.adoc#chat[Chat]; what its worker is primed with and pulls: link:../state-catalogue.adoc#chat-context[What a Chat Knows]); one open chat at a time per subject, beside the epic's own, addressed at `/api/v1/epics/{epic_id}/registers/{register}/chat` for the register and `/api/v1/epics/{epic_id}/registers/{register}/items/{item_id}/chat` for one item (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime & Interaction Model Specification, The Chat's Routes]).
 |`proposed` (an accepted change, recorded as the item's disposition or rewrite), `ended` -> `review.item`.
 |link:../state-catalogue.adoc#chat[Chat]
 
