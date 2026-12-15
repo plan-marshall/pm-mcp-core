@@ -459,6 +459,6 @@ class DecompositionCommitTest {
                                 header(Lifecycle.DECOMPOSING, null)),
                         "no first decomposition is committed while decomposing"),
                 () -> assertTrue(DecompositionCommit.firstDecompositionCommitted(active),
-                        "the active epic with an intent has its first decomposition committed"));
+                        "the active epic's first decomposition is committed"));
     }
 }
