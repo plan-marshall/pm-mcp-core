@@ -51,11 +51,12 @@ no entity is ever expanded. The scan reads only what it can decode: a candidate 
 cannot read — a NUL in the first four bytes without a UTF-16 or UTF-8 byte order mark, a UTF-32 byte order mark
 (`00 00 FE FF`, `FF FE 00 00`), or a UTF-16 document without a byte order mark that opens with an XML declaration — is
 refused as `icon_not_svg_or_png` before the reader sees it. The claim that a DOCTYPE is refused before the reader
-therefore holds for the encodings the scan decodes, which it detects from the first bytes. A document that starts with
-ASCII bytes and names another encoding in its XML declaration (`Cp037`, for instance) passes both checks and reaches
-the reader, which decodes it in the declared encoding; a DOCTYPE in it is refused by the reader's DTD event, so no
-entity is expanded either way. The rendered result is written in the SVG namespace, so it is the allow-list of the
-input and nothing else.
+therefore holds for the encodings the scan decodes, which it detects from the first bytes. A document without a mark
+whose ASCII start carries an XML declaration naming UTF-16 or UTF-32 is refused as well (ADR 015). A document that
+starts with ASCII bytes and names another encoding in its XML declaration (`Cp037`, for instance) passes both checks
+and reaches the reader, which decodes it in the declared encoding; a DOCTYPE in it is refused by the reader's DTD
+event, so no entity is expanded either way. The rendered result is written in the SVG namespace, so it is the
+allow-list of the input and nothing else.
 
 The PNG sanitiser (`PngSanitiser`) walks the chunks as the format defines them: the signature, an `IHDR` with a positive
 size within the compiled pixel bound `MAX_PIXELS` (`4096` by `4096`) first, at least one `IDAT`, an `IEND` last, a
@@ -138,6 +139,12 @@ background), never inline; this ADR states the rule and the sanitiser does not e
 * *The pixel bound states its limit.* The Decision said a `256` KiB file cannot claim a huge canvas it never carries;
   the sanitiser checks the header's claim against `MAX_PIXELS` and does not inflate the data, so that sentence is
   replaced by what the check is.
+
+== Amendment (2026-12-14): The Declared Unreadable Encoding
+
+`PLAN-CL-04` deliverable 2 closes the remaining minor: a document without a byte-order mark whose ASCII start carries
+an XML declaration naming `UTF-16` or `UTF-32` is refused as `icon_not_svg_or_png` before the reader sees it, so the
+DOCTYPE scan never misses a document the reader would decode in an encoding the scan cannot read (ADR 015).
 
 == Source
 

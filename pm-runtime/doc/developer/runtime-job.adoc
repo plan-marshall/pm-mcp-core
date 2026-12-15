@@ -524,9 +524,11 @@ regular file of `<git directory>/hooks/` with its mode, and the link file plus t
 `config.worktree` files of every linked worktree's administration directory. `HEAD`, the index, refs, logs, objects and
 the tracked source stay out, because a server `git` job changes them legitimately. The include scan takes the
 `include.path` and `includeIf.*.path` rows git lists of each included text (the listing of `GitConfigurationListing`), so
-no second reader of git's grammar decides which file is included; it resolves each value against the file that names it
-and a value it cannot resolve is the fail-closed part, and it needs `git` on the `PATH` the listing resolves, so a host
-without it answers `unreadable` for every project that has a configuration. A worker's file is checked to be a regular
+no second reader of git's grammar decides which file is included; it resolves each value against the file that names it,
+a `~user` include is unresolvable because git would expand it to another user's home (ADR runtime-job/029), and a value
+it cannot resolve is the fail-closed part, and it needs `git` on the `PATH` the listing resolves, so a host
+without it answers `unreadable` for every project that has a configuration; a malformed `PATH` entry reached before
+a match fails the resolution closed as well. A worker's file is checked to be a regular
 file without following a link before the open — a pre-existing symbolic link, a FIFO and a device are a difference — the
 open itself takes `NOFOLLOW_LINKS`, so a link swapped in for the checked file is refused there, and the read is bounded
 (`readNBytes(limit + 1)`, never a size check followed by an unbounded read); a swapped path component, and a FIFO or a

@@ -437,7 +437,7 @@ public final class StageWorkerJobs implements StageWorkers {
          *         failing seam fails its stage and never the run
          */
         @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
-        // assembly's, and a throwing read is a failed measure, not a failed run
+        // assembly's, and a throwing read is a failed measure, not a failed run (Harness Profiles § Profile Verification)
         private StageFacts streamFacts() {
             try {
                 return streamFacts.read(task, jobs.logPath(jobId));
@@ -453,7 +453,7 @@ public final class StageWorkerJobs implements StageWorkers {
          *         missing measure instead of the run ending
          */
         @SuppressWarnings("java:S112") // ADR runtime-worker/033 names this last-resort handler: the seam is the
-        // assembly's, and a throwing observation is no measure, not a failed run
+        // assembly's, and a throwing observation is no measure, not a failed run (Harness Profiles § Profile Verification)
         private @Nullable Boolean relayLeft() {
             try {
                 return relays.leftBehind(jobId).orElse(null);

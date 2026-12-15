@@ -31,16 +31,18 @@ change its media type between fetches.
 - **The source is `https`.** The caller's source URL must be an absolute `https` URL with a host, no userinfo, free of
   whitespace and at most `2048` characters, refused as `icon_source_url_invalid`. The profile validator applies the same
   rule to a profile's `icon.source`; the store states it again because it takes the value from a caller.
-- **A wedged index is repairable.** An index that does not read as the store's index would otherwise make every later
-  `accept` refuse. `recover()` moves it aside to `index.json.corrupt` — or, when an earlier recovery left that file, to
-  the next free `index.json.corrupt.N` (`N` from `1`), so the first evidence is kept — and then sweeps the directory
-  against the index it reads afterwards. An index moved aside leaves no index, so that sweep removes every icon file,
-  intact ones included. `remove(harnessId)` moves an unreadable index aside the same way and removes one entry and that
-  harness's files, but it does not sweep: it repairs the index only, and `recover()` is the one call that sweeps. An
-  operator can so repair the store without deleting it by hand. The icon write precedes the index write and the other
-  media's deletion follows it, so a crash between the writes leaves the store on the old entry (its old icon still
-  served) or, for a same-media replace, a file its entry does not describe (not served, and shown by its monogram), and
-  at worst an orphan the sweep removes; the old entry is never served against the new bytes.
+- **A wedged index is repairable.** An index that does not read as the store's index (`IconRefusal.INDEX_UNREADABLE`)
+  would otherwise make every later `accept` refuse. `recover()` moves it aside to `index.json.corrupt` — or, when an
+  earlier recovery left that file, to the next free `index.json.corrupt.N` (`N` from `1`), so the first evidence is
+  kept — and then sweeps the directory against the index it reads afterwards. An index moved aside leaves no index, so
+  that sweep removes every icon file, intact ones included. A transient `UncheckedIOException` while the index is read
+  is not a quarantine: the failure propagates and the directory is not swept, so the index and the icons stay in place
+  (ADR 015). `remove(harnessId)` moves an unreadable index aside the same way and removes one entry and that harness's
+  files, but it does not sweep: it repairs the index only, and `recover()` is the one call that sweeps. An operator can
+  so repair the store without deleting it by hand. The icon write precedes the index write and the other media's
+  deletion follows it, so a crash between the writes leaves the store on the old entry (its old icon still served) or,
+  for a same-media replace, a file its entry does not describe (not served, and shown by its monogram), and at worst an
+  orphan the sweep removes; the old entry is never served against the new bytes.
 - **What the sweep deletes.** The sweep deletes a regular file whose name ends in `.staged` (the leftover of an
   interrupted write) and a regular `.svg` or `.png` file the index does not name under that media type, a name outside
   the harness-id grammar included — the dot-only names `.svg` and `.png`, whose harness id is empty, among them. It leaves `index.json`, every name that begins with `index.json.corrupt`, every path
@@ -106,6 +108,13 @@ profile that declares the `source` form, which no shipped profile does.
 * *The sweep checks the type first.* It deleted a `.staged` name before it checked the path was a regular file, so a
   non-empty directory of that name made the deletion fail and stopped the sweep. It now deletes only a regular file,
   and the Decision names what it deletes.
+
+== Amendment (2026-12-14): The Transient Read Failure and the Store's Debris
+
+`PLAN-CL-04` deliverable 2 closes two remaining minors (ADR 015): only `IconRefusal.INDEX_UNREADABLE` is quarantined —
+a transient `UncheckedIOException` from reading the index propagates and the directory is not swept — and the sweep's
+deletion of a regular `.svg` or `.png` file the index does not name is kept, because the icon directory belongs to the
+store and such a file is the store's own debris.
 
 == Source
 
