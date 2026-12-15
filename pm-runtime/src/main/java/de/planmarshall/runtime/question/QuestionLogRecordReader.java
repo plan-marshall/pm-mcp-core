@@ -27,6 +27,9 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionLog.Lines;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.ScopeIntegrity;
+import de.planmarshall.core.store.StoreIntegrity;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.runtime.workspace.WorkspaceConfinement;
 
@@ -54,6 +57,8 @@ import de.planmarshall.runtime.workspace.WorkspaceConfinement;
  * @since 0.1
  */
 public final class QuestionLogRecordReader implements QuestionRecordReader {
+
+    private static final String QUESTION_LOG = "the question log " + QuestionLog.FILE_NAME;
 
     private final Path base;
     private final String projectId;
@@ -115,9 +120,9 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
     /**
      * {@inheritDoc}
      * <p>
-     * The whole log is judged, not only the lines of the question: a refused line anywhere in it, a torn tail or an
-     * unreadable store makes the read {@code Unreadable}, whether the question's own last readable line is open or
-     * closed.
+     * The whole log is judged, not only the lines of the question: a refused line anywhere in it, a torn tail, an
+     * unreadable store or a digest mismatch against the scope's sidecar makes the read {@code Unreadable}, whether the
+     * question's own last readable line is open or closed.
      *
      * @throws NullPointerException if the request is {@code null}
      */
@@ -143,8 +148,7 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
         try {
             lines = log.read();
         } catch (UncheckedIOException _) {
-            return new QuestionRead.Unreadable(
-                    "the question log " + QuestionLog.FILE_NAME + " cannot be read");
+            return new QuestionRead.Unreadable(QUESTION_LOG + " cannot be read");
         }
         var refused = lines.refused();
         if (!refused.isEmpty()) {
@@ -154,6 +158,14 @@ public final class QuestionLogRecordReader implements QuestionRecordReader {
         var tornTailOffset = lines.tornTailOffset();
         if (tornTailOffset != null) {
             return new QuestionRead.Unreadable("the question log ends in a torn tail at byte " + tornTailOffset);
+        }
+        try {
+            var snapshot = ScopeIntegrity.snapshot(resolution.scope(), log.storePath());
+            if (snapshot.integrity() == StoreIntegrity.DIGEST_UNVERIFIED) {
+                return new QuestionRead.Unreadable(QUESTION_LOG + " has an unverified digest");
+            }
+        } catch (UncheckedIOException | StoreRefusal | IllegalArgumentException _) {
+            return new QuestionRead.Unreadable(QUESTION_LOG + " cannot be verified");
         }
         var current = lines.current(request.questionId());
         if (current.isEmpty()) {

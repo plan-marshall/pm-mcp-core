@@ -30,6 +30,20 @@ A read that took the scope lock would block the append, and the engine would wai
   `the question log is not reached by its canonical path`.
 * The base the constructor is given is canonicalized where it exists, so a symlinked ancestor of the runtime base does
   not turn every read into a refusal.
+* The reader consults `ScopeIntegrity.snapshot` for the log against the scope's digest sidecar. A snapshot reported
+  `digest_unverified` (the file differs from its recorded size or digest, or the scope's journal exists) answers
+  `Unreadable` with `the question log questions.jsonl has an unverified digest`; it never reports a breach and never
+  repairs. A malformed line of the log or a torn tail is reported first, as before. A store the sidecar does not cover
+  (`unchecked`) and a matching one (`verified`) proceed to the read.
+
+== Residual
+
+The confinement check, the digest snapshot and the log read are separate opens of the path: a same-user process that
+swaps a path component between the check and the open is not closed by this adapter, and `WorkspaceConfinement` keeps
+its own check-time limitation. The digest snapshot detects a syntactically valid out-of-band edit that is complete when
+the snapshot is read (reported as `Unreadable`, never as a breach); it does not replay or repair the log. The
+check-then-open residual is bounded by the confinement root and by the scope lock every writer holds; closing it needs
+a descriptor-relative read the JDK's path API does not offer here.
 
 == Alternatives Considered
 
@@ -57,6 +71,8 @@ the root to the runtime base and offers no public way to pass another.
   modification times before and after.
 * A log reached through a symbolic link is unreadable; the store is reachable by its real path, which is what the
   assembly configures.
+* A log whose content differs from the scope's digest sidecar is unreadable; a lock-free snapshot never decides an
+  edit or reports a breach.
 * The confinement root is fixed by the constructor rather than supplied by the assembly: the question store is no
   repository file, so the enrolled repository root of `runtime.workspace`'s other readers is the wrong root here, and a
   wiring that could pass it would make every read unreadable.

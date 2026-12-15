@@ -34,7 +34,7 @@ into five groups:
 * *Linked worktrees*: `worktreeAdd(WorktreeAddInput)`, `worktreeList(root)`, `worktreeRemove(root, worktree)`, and
   `releaseBranchReservation(root, branch)`. The add input
   names the root, the path, an optional branch, whether to create it, and the start point. The start point is checked
-  even when the branch already exists (<<pinned-commits-and-ref-identities>>).
+  even when the branch already exists (<<_pinned_commits_and_ref_identities>>).
 * *History and transport*: `commit(CommitInput)` with an `Identity` for author and committer, `log(root, revision,
   maxCount)`, `fetch(RemoteInput)` and `push(PushInput)`. A push carries an optional expected remote head, so a
   non-fast-forward and a lost lease are two outcomes, not one failure; a commit carries the optional `paths` it commits

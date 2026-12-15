@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -472,21 +473,30 @@ class IconStoreTest {
     }
 
     @Test
-    @DisplayName("quarantines an index whose bytes cannot be read")
-    void quarantinesAnUnreadableIndex() throws Exception {
-        Files.createDirectories(base.resolve("icons"));
-        var index = base.resolve("icons").resolve("index.json");
-        Files.writeString(index, "{\"format_version\":1,\"entries\":{}}", StandardCharsets.UTF_8);
+    @DisplayName("keeps an index whose read fails transiently and propagates the failure")
+    void transientIndexReadFailureDoesNotQuarantine() throws Exception {
+        var id = harnessId();
+        var stored = store.accept(id, "https://example.invalid/a.svg", fetchedAt, SVG);
+        var icons = base.resolve("icons");
+        var index = icons.resolve("index.json");
         Files.setPosixFilePermissions(index, Set.of());
         Assumptions.assumeFalse(Files.isReadable(index),
                 "the process cannot read the index");
+        try {
+            assertThrows(UncheckedIOException.class, store::recover,
+                    "a transient index read failure propagates");
 
-        store.recover();
-
-        assertAll(
-                () -> assertTrue(Files.exists(base.resolve("icons").resolve("index.json.corrupt")),
-                        "the unreadable index is moved aside"),
-                () -> assertTrue(Files.notExists(index), "the unreadable index is gone from its name"));
+            assertAll("A transient index read failure quarantines nothing",
+                    () -> assertTrue(Files.exists(index), "the index is kept in place"),
+                    () -> assertTrue(Files.notExists(icons.resolve("index.json.corrupt")),
+                            "no quarantine file is created"),
+                    () -> assertTrue(Files.exists(stored.file()), "the stored icon is kept"));
+        } finally {
+            Files.setPosixFilePermissions(index, PosixFilePermissions.fromString("rw-------"));
+        }
+        assertAll("The store still serves its icon after the failure",
+                () -> assertTrue(store.index().find(id).isPresent(), "the index still names the icon"),
+                () -> assertTrue(store.find(id).isPresent(), "the icon is still served"));
     }
 
     @Test

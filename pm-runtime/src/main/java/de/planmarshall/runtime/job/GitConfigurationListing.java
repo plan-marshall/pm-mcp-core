@@ -17,6 +17,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
@@ -253,9 +254,10 @@ final class GitConfigurationListing {
      * absolute path and runs git read-only (ADR {@code runtime-job/027} records the exception).
      *
      * @param environment the environment whose {@code PATH} is scanned
-     * @return the absolute program path, or empty when no absolute entry holds an executable git
+     * @return the absolute program path, or empty when no absolute entry holds an executable git, or a malformed entry
+     *         reached before a match makes the search path untrustworthy (fail-closed)
      */
-    // java:S135 does not apply: one flat scan of the search path, a rejected entry skipping it
+    // java:S135 does not apply: one flat scan of the search path, an empty or relative entry skipping it
     @SuppressWarnings("java:S135")
     static Optional<String> resolveProgram(Map<String, String> environment) {
         var path = environment.get("PATH");
@@ -269,9 +271,10 @@ final class GitConfigurationListing {
             Path directory;
             try {
                 directory = Path.of(entry);
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException _) {
-                continue;
+            } catch (InvalidPathException _) {
+                // A PATH entry the JVM cannot parse before a match is an environment the resolver cannot trust: fail
+                // closed instead of skipping the entry and running a later one.
+                return Optional.empty();
             }
             if (!directory.isAbsolute()) {
                 continue;
