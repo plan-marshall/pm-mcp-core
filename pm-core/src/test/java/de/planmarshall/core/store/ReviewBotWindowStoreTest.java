@@ -199,6 +199,34 @@ class ReviewBotWindowStoreTest {
     }
 
     @Test
+    @DisplayName("re-reading an earlier refusal after a newer one never restarts the window")
+    void earlierRefusalReplayDoesNotRestartWindow() {
+        var port = silentPort();
+        var store = store(port);
+        var first = store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.none(), NOW);
+        var second = store.recordRefusal(KEY, "plan-a", "trigger-2", COMMENT, Eta.none(), NOW.plusSeconds(1));
+        assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(3601)),
+                "the second window is waited out");
+
+        var replay = store.recordRefusal(KEY, "plan-a", "trigger-1", COMMENT, Eta.none(), NOW.plusSeconds(3602));
+        var window = store.snapshot().windows().get(KEY);
+        var next = assertInstanceOf(Allowed.class,
+                store.requestTrigger(KEY, ATTEMPT, "plan-a", COMMENT, NOW.plusSeconds(3602)),
+                "the trigger after the replay is still allowed");
+
+        assertAll(
+                () -> assertEquals(first.resetAt(), replay.resetAt(),
+                        "the earlier refusal returns its original reset decision"),
+                () -> assertEquals(second.resetAt(), window.resetAt(),
+                        "an earlier refusal leaves the window unchanged"),
+                () -> assertEquals("trigger-2", window.answersTriggerId(),
+                        "the latest answered trigger is unchanged"),
+                () -> assertEquals(2, next.attempt(), "the replay adds no attempt and the trigger counts one"),
+                () -> verify(port));
+    }
+
+    @Test
     @DisplayName("a new refusal updates the window and keeps the attempt counters")
     void newRefusalKeepsAttempts() {
         var port = silentPort();

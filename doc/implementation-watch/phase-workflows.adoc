@@ -841,7 +841,8 @@ link:../specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[
 and EasyMock port (`ReviewBotWindowsTest`, `ReviewBotWindowStoreTest`): no trigger is allowed inside a closed window
 and one is allowed at `reset_at`; the published parsed ETA beats `claimed_at + rate_interval_seconds` and the floor,
 the floor is `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` without an interval, and a detected but unparsed ETA
-records `eta_unparsed` and falls back; the same refusal (`answers_trigger_id`) never restarts a waited-out window; the
+records `eta_unparsed` and falls back; a processed refusal (its trigger id in `processed_refusals`) returns its original
+reset decision and never restarts a newer or waited-out window; the
 remainder is computed from the persisted `reset_at`, resuming after a reopen; the attempt ceiling per
 `(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
 `auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window

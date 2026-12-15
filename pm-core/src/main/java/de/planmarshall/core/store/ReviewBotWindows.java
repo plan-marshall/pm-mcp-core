@@ -30,8 +30,9 @@ import de.planmarshall.core.config.CompiledDefaults;
  * through {@link #compiledFloorSeconds()}. The registry values enter as a {@link BotRules} value: the trigger
  * semantics, the rate interval and the attempt ceiling, whose compiled default is {@link #DEFAULT_ATTEMPT_CEILING}.
  * A window is keyed by organisation and bot kind, holds the owner, the claim instant, the absolute reset instant, the
- * attempt counters keyed by {@code (repository, pr_number, bot_kind)}, the answered trigger id and the start instant
- * of an open wait ({@code waitStartedAt}).
+ * attempt counters keyed by {@code (repository, pr_number, bot_kind)}, the latest answered trigger id, the start
+ * instant of an open wait ({@code waitStartedAt}) and the processed refusal ids with their original reset decisions
+ * ({@code processedRefusals}).
  *
  * @since 0.1
  */
@@ -267,14 +268,17 @@ public class ReviewBotWindows {
      *                         allowed trigger's attempt counter
      * @param waitStartedAt    the start instant of an open wait opened by a trigger refused inside the closed window;
      *                         {@code null} when no wait is open
+     * @param processedRefusals every processed refusal trigger id mapped to the reset decision it recorded, so a
+     *                          re-read of any earlier refusal never restarts the window
      */
     @Builder
     public record Window(String owner, Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts,
-    @Nullable String answersTriggerId, @Nullable Instant waitStartedAt) {
+    @Nullable String answersTriggerId, @Nullable Instant waitStartedAt,
+    Map<String, ResetDecision> processedRefusals) {
 
         /**
-         * @throws NullPointerException     if owner, claimedAt, resetAt or attempts is {@code null}
-         * @throws IllegalArgumentException if the owner is empty, the trigger id is blank or an attempt count is
+         * @throws NullPointerException     if owner, claimedAt, resetAt, attempts or processedRefusals is {@code null}
+         * @throws IllegalArgumentException if the owner is empty, a trigger id is blank or an attempt count is
          *                                  negative
          */
         public Window {
@@ -285,8 +289,14 @@ public class ReviewBotWindows {
             Objects.requireNonNull(claimedAt, "claimedAt");
             Objects.requireNonNull(resetAt, "resetAt");
             attempts = Map.copyOf(Objects.requireNonNull(attempts, "attempts"));
+            processedRefusals = Map.copyOf(Objects.requireNonNull(processedRefusals, "processedRefusals"));
             if (answersTriggerId != null && answersTriggerId.isBlank()) {
                 throw new IllegalArgumentException("answersTriggerId must not be blank");
+            }
+            for (var triggerId : processedRefusals.keySet()) {
+                if (triggerId.isBlank()) {
+                    throw new IllegalArgumentException("a processed refusal trigger id must not be blank");
+                }
             }
             for (var count : attempts.values()) {
                 if (count == null || count < 0) {
@@ -309,6 +319,9 @@ public class ReviewBotWindows {
          */
         public ResetDecision {
             Objects.requireNonNull(resetAt, "resetAt");
+            if (marker != null && !ETA_UNPARSED.equals(marker)) {
+                throw new IllegalArgumentException("marker must be eta_unparsed or null: " + marker);
+            }
         }
 
         /** @return whether an unparsed ETA fell back to the interval or floor */

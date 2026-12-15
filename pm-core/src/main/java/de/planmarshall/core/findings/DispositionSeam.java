@@ -19,10 +19,11 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The disposition write seam (Store Schemas § Server-Written Resolution, § Closed Suppression Reason, § A
- * {@code FIX} Reply Follows the Fix): over a stored {@link Finding} and a submitted disposition it refuses a
- * disposition that contradicts the record or a {@code SUPPRESS} without a reason or with a reason the record cannot
- * support, derives the {@code resolution} by the specification's table, and reports whether the reply is transmittable
- * (a {@code FIX} reply only once the finding resolves {@code fixed}).
+ * {@code FIX} Reply Follows the Fix, Phase Workflows § Unified Triage): over a stored {@link Finding} and a submitted
+ * disposition it refuses a disposition that contradicts the record, refuses any disposition but {@code FIX} of a
+ * security finding, refuses a {@code SUPPRESS} without a reason or with a reason the record cannot support, derives the
+ * {@code resolution} by the specification's table, and reports whether the reply is transmittable (a {@code FIX}
+ * reply only once the finding resolves {@code fixed}).
  * <p>
  * The rules that need evidence outside the record are ports whose adapters belong to the assembly: the job records
  * (a job of the plan executed at or after the raised head, its executed-at instant and cited result, for a
@@ -219,6 +220,9 @@ public class DispositionSeam {
         Objects.requireNonNull(finding, "finding");
         Objects.requireNonNull(submission, "submission");
         Objects.requireNonNull(ports, "ports");
+        if (finding.source() == FindingSourceKind.SECURITY_AUDIT && submission.disposition() != Disposition.FIX) {
+            return new Refused(refusal(finding, "a security finding accepts only FIX"));
+        }
         var contradiction = contradiction(finding, submission);
         if (contradiction.isPresent()) {
             return new Refused(refusal(finding, contradiction.get()));

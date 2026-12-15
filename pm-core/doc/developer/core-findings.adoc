@@ -57,9 +57,10 @@ is one ending; a file without a final newline still has its last line). The adap
 |link:{src}/DispositionSeam.java[`DispositionSeam`]
 |The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
 Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix): refuses with `invalid_link_args` naming
-the finding a disposition that contradicts the recorded classification or a `SUPPRESS` without its reason or evidence,
-derives the `resolution` by the specification's table and reports whether the reply is transmittable (a `FIX` reply
-only once the finding resolves `fixed`). Its five evidence ports (`JobRecordLookup`, `FindingLookup`,
+the finding a disposition that contradicts the recorded classification, any disposition but `FIX` of a security
+finding, or a `SUPPRESS` without its reason or evidence, derives the `resolution` by the specification's table and
+reports whether the reply is transmittable (a `FIX` reply only once the finding resolves `fixed`). Its five evidence
+ports (`JobRecordLookup`, `FindingLookup`,
 `RuleExceptionLookup`, `GeneratedCodeLookup`, `StandingDecisionLookup`) have adapters owed to `plan-marshall-mcp`; the
 seam is tested over them with EasyMock (ADR 004).
 

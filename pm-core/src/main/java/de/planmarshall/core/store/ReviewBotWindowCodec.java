@@ -39,13 +39,14 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ReviewBotWindowStore.Document;
 import de.planmarshall.core.store.ReviewBotWindows.AttemptKey;
+import de.planmarshall.core.store.ReviewBotWindows.ResetDecision;
 import de.planmarshall.core.store.ReviewBotWindows.Window;
 import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
 
 /**
  * Reads and writes {@code state/review-bot-windows.json}: {@code {"format_version": 1, "windows":
  * {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at", "attempts": {"<repository>#<pr_number>#<bot_kind>":
- * count}, "answers_trigger_id", "wait_started_at"}}}}.
+ * count}, "answers_trigger_id", "wait_started_at", "processed_refusals": {"<trigger_id>": {"reset_at", "marker"}}}}}.
  * <p>
  * The reader accepts exactly that shape and nothing else: every required member, only the declared members, each at
  * most once, the current format version, canonical instants and valid keys; a refusal is a {@link StoreRefusal}
@@ -64,6 +65,8 @@ public class ReviewBotWindowCodec {
     private static final String FIELD_ATTEMPTS = "attempts";
     private static final String FIELD_ANSWERS_TRIGGER_ID = "answers_trigger_id";
     private static final String FIELD_WAIT_STARTED_AT = "wait_started_at";
+    private static final String FIELD_PROCESSED_REFUSALS = "processed_refusals";
+    private static final String FIELD_MARKER = "marker";
 
     /**
      * @param document the document to write
@@ -125,6 +128,21 @@ public class ReviewBotWindowCodec {
         } else {
             writeInstant(generator, FIELD_WAIT_STARTED_AT, window.waitStartedAt());
         }
+        generator.writeObjectFieldStart(FIELD_PROCESSED_REFUSALS);
+        var processed = window.processedRefusals().entrySet().stream()
+                .sorted(Comparator.comparing(entry -> entry.getKey()));
+        for (var entry : (Iterable<Map.Entry<String, ResetDecision>>) processed::iterator) {
+            generator.writeFieldName(entry.getKey());
+            generator.writeStartObject();
+            writeInstant(generator, FIELD_RESET_AT, entry.getValue().resetAt());
+            if (entry.getValue().marker() == null) {
+                generator.writeNullField(FIELD_MARKER);
+            } else {
+                generator.writeStringField(FIELD_MARKER, entry.getValue().marker());
+            }
+            generator.writeEndObject();
+        }
+        generator.writeEndObject();
         generator.writeEndObject();
     }
 
@@ -165,6 +183,7 @@ public class ReviewBotWindowCodec {
         Map<AttemptKey, Integer> attempts = null;
         @Nullable String answersTriggerId = null;
         @Nullable Instant waitStartedAt = null;
+        Map<String, ResetDecision> processedRefusals = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -175,14 +194,41 @@ public class ReviewBotWindowCodec {
                 case FIELD_ATTEMPTS -> attempts = readAttempts(parser);
                 case FIELD_ANSWERS_TRIGGER_ID -> answersTriggerId = nullableString(parser, field).orElse(null);
                 case FIELD_WAIT_STARTED_AT -> waitStartedAt = StrictJson.nullableInstant(parser, field).orElse(null);
+                case FIELD_PROCESSED_REFUSALS -> processedRefusals = StrictJson.map(parser, FIELD_PROCESSED_REFUSALS,
+                        ReviewBotWindowCodec::readProcessedRefusal);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, name, FIELD_OWNER, FIELD_CLAIMED_AT, FIELD_RESET_AT, FIELD_ATTEMPTS,
-                FIELD_ANSWERS_TRIGGER_ID, FIELD_WAIT_STARTED_AT);
+                FIELD_ANSWERS_TRIGGER_ID, FIELD_WAIT_STARTED_AT, FIELD_PROCESSED_REFUSALS);
         try {
             return Window.builder().owner(owner).claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
-                    .answersTriggerId(answersTriggerId).waitStartedAt(waitStartedAt).build();
+                    .answersTriggerId(answersTriggerId).waitStartedAt(waitStartedAt)
+                    .processedRefusals(processedRefusals).build();
+        } catch (IllegalArgumentException e) {
+            throw unreadable(e.getMessage(), e);
+        }
+    }
+
+    private static ResetDecision readProcessedRefusal(JsonParser parser, String triggerId) throws IOException {
+        requireObject(parser, triggerId);
+        @Nullable Instant resetAt = null;
+        @Nullable String marker = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_RESET_AT -> resetAt = instant(parser, field);
+                case FIELD_MARKER -> marker = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, triggerId, FIELD_RESET_AT, FIELD_MARKER);
+        if (triggerId.isBlank()) {
+            throw unreadable("a processed refusal trigger id must not be blank");
+        }
+        try {
+            return new ResetDecision(resetAt, marker);
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }

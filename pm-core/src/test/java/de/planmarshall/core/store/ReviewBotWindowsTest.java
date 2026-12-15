@@ -58,7 +58,7 @@ class ReviewBotWindowsTest {
 
     private static Window window(BotRules rules, Instant claimedAt, Instant resetAt, Map<AttemptKey, Integer> attempts) {
         return Window.builder().owner("plan-a").claimedAt(claimedAt).resetAt(resetAt).attempts(attempts)
-                .answersTriggerId("trigger-1").build();
+                .answersTriggerId("trigger-1").processedRefusals(Map.of()).build();
     }
 
     @Test

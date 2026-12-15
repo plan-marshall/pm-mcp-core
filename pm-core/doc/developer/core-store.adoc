@@ -2606,11 +2606,13 @@ bytes.
 `ReviewBotWindowStore` owns the machine lease store `state/review-bot-windows.json` under
 `locks/review-bot.lock` (Store Schemas § Machine Lease Stores; Timeouts &amp; Budgets § Review-Bot Rate Windows).
 The document is `{"format_version": 1, "windows": {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at",
-"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id", "wait_started_at"}}}`; `ReviewBotWindowCodec`
-is its strict codec, `format_version` 1, and no schema file is added because the other machine lease stores carry
-none. `wait_started_at` is the persisted start of an open wait (null when no wait is open), so a reopened store
-resumes the wait and hands its slice at least once with a stable hand-over id, the adapter idempotent per id. Every
-update is one short transaction on the machine-store lock and writes
+"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id", "wait_started_at",
+"processed_refusals": {"<trigger_id>": {"reset_at", "marker"}}}}}`; `ReviewBotWindowCodec` is its strict codec,
+`format_version` 1, and no schema file is added because the other machine lease stores carry none.
+`wait_started_at` is the persisted start of an open wait (null when no wait is open), so a reopened store resumes the
+wait and hands its slice at least once with a stable hand-over id, the adapter idempotent per id. `processed_refusals`
+keeps each processed refusal's original reset decision, so re-reading an earlier refusal returns that decision and
+never restarts a newer or waited-out window. Every update is one short transaction on the machine-store lock and writes
 only a changed document; a read is the lock-free `snapshot()`.
 
 `ReviewBotWindows` holds the pure decisions beside the store. `resetAt(claimedAt, rules, eta)` derives `reset_at` as
@@ -2621,8 +2623,9 @@ closed window with the reason, holder and seconds remaining, allows at `reset_at
 `attempt_ceiling` per `(repository, pr_number, bot_kind)` (default `6`), and never triggers an `auto_on_push` bot. The
 `BotRules` value carries the registry fields; the registry reader is `PLAN-CL-54`'s.
 
-`recordRefusal` opens or updates a window, preserving its attempt counters; a re-read of the same `answers_trigger_id`
-changes nothing, so a waited-out window is never restarted. `requestTrigger` counts an allowed trigger's attempt; a
+`recordRefusal` opens or updates a window, preserving its attempt counters and processed refusal identities; a re-read of
+any processed refusal trigger id returns that refusal's original reset decision and changes nothing, so neither a
+newer refusal nor a waited-out window is ever restarted. `requestTrigger` counts an allowed trigger's attempt; a
 refused trigger inside the closed window records `wait_started_at` once, and when a later allowed trigger closes that
 open wait the store hands one `review_bot_window` wait slice (`PauseSlices.WaitSlice`, deliberate) with a stable
 hand-over id (`<org>/<bot_kind>@<wait_started_at epoch millis>`) to the `core.spi` port `ReviewBotWaitSlices` and
@@ -2646,16 +2649,17 @@ strict codec), and `CompiledDefaultsOwnerPinTest` pinning the store's read of th
 
 `FindingLedger` is the append-only, versioned JSONL ledger of findings of a scope, `findings.jsonl`
 (link:{spec}/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas §
-Findings Ledger Record]). `ofPlan(base, projectId, planId, lockManager)` resolves the plan's
-`projects/<project_id>/plans/<plan_id>/findings.jsonl` under `LockKey.plan`; `ofWorkspace(base, projectId, lockManager)`
-resolves the workspace scope's `projects/<project_id>/workspace/findings.jsonl` under `LockKey.workspace` — the
-locations Filesystem Layout states. The constructor takes the scope's file and lock directly for a caller that already
-holds them.
+Findings Ledger Record]). The constructor takes the plan or workspace `JournalScope`: a plan's
+`projects/<project_id>/plans/<plan_id>/findings.jsonl` under `LockKey.plan`; the workspace scope's
+`projects/<project_id>/workspace/findings.jsonl` under `LockKey.workspace` — the locations Filesystem Layout states.
 
-Every change appends the full record again with a new `updated_at`; `append(finding, updatedAt, auditSink)` stamps that
-instant on the record and validates the written document through the strict `FindingCodec` before the transaction opens.
-A document the codec refuses is never written and leaves the ledger unchanged. An append takes the scope lock and
-appends through `JsonlStoreFile`, so a torn tail is repaired first and an unreadable complete line stays in place.
+Every change appends the full record again with a new `updated_at`; `append(transaction, finding, updatedAt)` stamps that
+instant on the record and validates the written document through the strict `FindingCodec` before adding the line as an
+append target to the caller's `ScopeTransaction`. A document the codec refuses is never written and leaves the ledger
+unchanged. The append is journaled and covered by the scope's digest sidecar; a torn tail is repaired first and an
+unreadable complete line stays in place. For a plan scope the append checks under the plan lock that the plan's status
+is present (the plan is live), so an archived plan's active directory is never recreated; a live plan with no ledger
+yet still takes its first append.
 
 A read takes no lock: `current(findingId)` returns the last readable line with that id, falling back to the previous
 readable record when the last line is unreadable; `history(findingId)` returns every readable record of the finding in
@@ -2666,8 +2670,9 @@ and codec, link:../adr/core-findings/003-finding-record-carries-security-and-tri
 `core-findings`; the codec and the schema pin are documented in
 link:core-findings.adoc#_testing[`core.findings` § Testing].
 
-Tests: `FindingLedgerTest` (the stamped `updated_at`, current and history, the fallback over an unreadable last line,
-the codec refusal before any write, and the two scope locations).
+Tests: `FindingLedgerTest` (the stamped `updated_at` and sidecar coverage, current and history, the fallback over an
+unreadable last line, the codec refusal before any write, the refusal of an archived plan, and the two scope
+locations).
 
 [#_the_store_substrate]
 == The Store Substrate

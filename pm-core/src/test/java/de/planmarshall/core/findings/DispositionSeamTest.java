@@ -120,6 +120,43 @@ class DispositionSeamTest {
     }
 
     @Test
+    @DisplayName("a security finding accepts only FIX")
+    void securityFindingAcceptsOnlyFix() {
+        var finding = CoreGenerators.findings().next().toBuilder()
+                .disposition(null)
+                .suppressReason(null)
+                .resolution(Resolution.PENDING)
+                .evidence(null)
+                .build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var accept = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.ACCEPT, null, null, "accepted"), ports),
+                "ACCEPT of a security finding is refused");
+        var suppress = assertInstanceOf(Refused.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, "dismissed"), ports),
+                "SUPPRESS of a security finding is refused");
+        var fix = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(finding,
+                        submission(Disposition.FIX, null, null, "fixed"), ports),
+                "FIX of a security finding is accepted");
+
+        assertAll(
+                () -> assertTrue(accept.detail().contains(finding.findingId()),
+                        "the ACCEPT refusal names the finding"),
+                () -> assertTrue(accept.detail().contains("security"), "the ACCEPT refusal names the cause"),
+                () -> assertTrue(suppress.detail().contains(finding.findingId()),
+                        "the SUPPRESS refusal names the finding"),
+                () -> assertTrue(suppress.detail().contains("only FIX"),
+                        "the SUPPRESS refusal names the cause"),
+                () -> assertEquals(Resolution.PENDING, fix.resolution(),
+                        "a pending security finding stays pending"),
+                () -> assertFalse(fix.replyTransmittable(),
+                        "the FIX reply transmits nothing before fixed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
     @DisplayName("claim_refuted with a resolvable job id resolves rejected")
     void claimRefutedWithJobResolvesRejected() {
         var finding = fresh();

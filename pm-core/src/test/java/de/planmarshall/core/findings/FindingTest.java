@@ -339,6 +339,25 @@ class FindingTest {
         }
 
         @Test
+        @DisplayName("claim_refuted builds a rejected and a suppressed record")
+        void claimRefutedBuildsBothOutcomes() {
+            var rejected = qgate().disposition(Disposition.SUPPRESS).suppressReason(SuppressReason.CLAIM_REFUTED)
+                    .resolution(Resolution.REJECTED).build();
+            var suppressed = qgate().disposition(Disposition.SUPPRESS).suppressReason(SuppressReason.CLAIM_REFUTED)
+                    .resolution(Resolution.SUPPRESSED).build();
+
+            assertAll(
+                    () -> assertEquals(Resolution.REJECTED, rejected.resolution(),
+                            "a job-id claim_refuted resolves rejected"),
+                    () -> assertEquals(SuppressReason.CLAIM_REFUTED, rejected.suppressReason(),
+                            "the rejected record keeps claim_refuted"),
+                    () -> assertEquals(Resolution.SUPPRESSED, suppressed.resolution(),
+                            "a file:line or URL claim_refuted resolves suppressed"),
+                    () -> assertEquals(SuppressReason.CLAIM_REFUTED, suppressed.suppressReason(),
+                            "the suppressed record keeps claim_refuted"));
+        }
+
+        @Test
         @DisplayName("a record built with every new member carries them all")
         void everyNewMember() {
             var ruleId = "rule-" + Generators.letterStrings(3, 10).next();

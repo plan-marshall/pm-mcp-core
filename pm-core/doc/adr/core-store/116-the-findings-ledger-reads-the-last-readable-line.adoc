@@ -19,11 +19,15 @@ Ledger Record, *Versioned lines*).
 
 == Decision
 
-* `FindingLedger` in `de.planmarshall.core.store` owns the ledger over `JsonlStoreFile`, bound to the scope lock
-  (`LockKey.plan` for a plan, `LockKey.workspace` for the workspace), with `ofPlan` and `ofWorkspace` resolving the
-  scope's `findings.jsonl` as Filesystem Layout states it.
-* An append validates the record through the strict `FindingCodec` before acquiring the lock and writing, and stamps a
-  new `updated_at` on the full record; a record the codec refuses is never written.
+* `FindingLedger` in `de.planmarshall.core.store` owns the ledger over `JsonlStoreFile` for a plan or workspace
+  `JournalScope` (`LockKey.plan` or `LockKey.workspace`), resolving the scope's `findings.jsonl` as Filesystem Layout
+  states it.
+* An append validates the record through the strict `FindingCodec` before adding the line as an append target to the
+  caller's `ScopeTransaction`, and stamps a new `updated_at` on the full record; a record the codec refuses is never
+  written. The transaction journals the line and the scope's digest sidecar covers it; the caller holds the scope lock.
+* A plan append refuses a plan that is not live (its status is absent) while the plan lock is held and creates no
+  directory, so an archived plan's active directory is never recreated; a live plan with no ledger takes its first
+  append.
 * A read takes no lock. `current(findingId)` is the last readable line with that id, so an unreadable last line falls
   back to the previous readable record; `history(findingId)` keeps every readable record in store order; `all()` lists
   every readable record. An unreadable complete line is skipped, never decoded as an empty record.

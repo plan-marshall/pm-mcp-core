@@ -43,9 +43,10 @@ import de.planmarshall.core.store.ReviewBotWindows.WindowKey;
  * with a stable hand-over id (at least once, the adapter idempotent per id) and clears the persisted wait, so a
  * reopen resumes the wait and a successful write prevents a second hand-over; a wait still open hands none.
  * <p>
- * Re-reading the same refusal (the same {@code answers_trigger_id}) never restarts the window, whether it is still
- * closed or already waited out. A new refusal of another trigger updates the window's claim, reset, owner and answered
- * trigger id while keeping the attempt counters.
+ * Re-reading a processed refusal (any trigger id the window has already answered) returns that refusal's original
+ * reset decision and never restarts the window, even after a newer refusal replaced {@code answers_trigger_id} or the
+ * window was waited out. A new refusal of another trigger updates the window's claim, reset, owner and answered
+ * trigger id while keeping the attempt counters and every processed refusal identity.
  *
  * @since 0.1
  */
@@ -127,10 +128,16 @@ public final class ReviewBotWindowStore {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
             var existing = before.windows().get(key);
-            if (existing != null && triggerId.equals(existing.answersTriggerId())) {
-                return new ResetDecision(existing.resetAt(), null);
+            if (existing != null) {
+                var prior = existing.processedRefusals().get(triggerId);
+                if (prior != null) {
+                    return prior;
+                }
             }
             var decision = ReviewBotWindows.resetAt(now, rules, eta);
+            var processed = new LinkedHashMap<String, ResetDecision>(
+                    existing == null ? Map.of() : existing.processedRefusals());
+            processed.put(triggerId, decision);
             var window = Window.builder()
                     .owner(owner)
                     .claimedAt(now)
@@ -138,6 +145,7 @@ public final class ReviewBotWindowStore {
                     .attempts(existing == null ? Map.of() : existing.attempts())
                     .answersTriggerId(triggerId)
                     .waitStartedAt(existing == null ? null : existing.waitStartedAt())
+                    .processedRefusals(processed)
                     .build();
             var windows = new LinkedHashMap<>(before.windows());
             windows.put(key, window);
@@ -174,7 +182,7 @@ public final class ReviewBotWindowStore {
             if (decision instanceof Refused) {
                 if (window != null && window.waitStartedAt() == null) {
                     var waiting = new Window(window.owner(), window.claimedAt(), window.resetAt(),
-                            window.attempts(), window.answersTriggerId(), now);
+                            window.attempts(), window.answersTriggerId(), now, window.processedRefusals());
                     write(transaction, before, key, waiting);
                 }
                 return decision;
@@ -187,9 +195,9 @@ public final class ReviewBotWindowStore {
                         : window.attempts());
                 attempts.put(attemptKey, allowed.attempt());
                 var updated = window == null
-                        ? new Window(owner, now, now, attempts, null, null)
+                        ? new Window(owner, now, now, attempts, null, null, Map.of())
                         : new Window(window.owner(), window.claimedAt(), window.resetAt(), attempts,
-                        window.answersTriggerId(), null);
+                        window.answersTriggerId(), null, window.processedRefusals());
                 if (waitedFrom != null) {
                     var handoverId = key.wireName() + "@" + waitedFrom.toEpochMilli();
                     waitSlices.hand(handoverId, slice.orElseThrow());

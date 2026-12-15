@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -62,6 +63,10 @@ import de.planmarshall.core.findings.Finding.Security;
 public class FindingCodec {
 
     private static final JsonFactory JSON = new JsonFactory();
+
+    private static final Pattern DATE_TIME = Pattern.compile(
+            "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+                    + "(\\.[0-9]+)?(Z|[+-]((0[0-9]|1[0-7]):[0-5][0-9]|18:00))$");
 
     private static final String FIELD_FORMAT_VERSION = "format_version";
     private static final String FIELD_FINDING_ID = "finding_id";
@@ -741,12 +746,20 @@ public class FindingCodec {
         if (value == null) {
             generator.writeNullField(field);
         } else {
-            generator.writeStringField(field, value.toString());
+            generator.writeStringField(field, writtenInstant(field, value));
         }
     }
 
     private static void writeInstant(JsonGenerator generator, String field, Instant value) throws IOException {
-        generator.writeStringField(field, value.toString());
+        generator.writeStringField(field, writtenInstant(field, value));
+    }
+
+    private static String writtenInstant(String field, Instant value) {
+        var text = value.toString();
+        if (!DATE_TIME.matcher(text).matches()) {
+            throw refused("'%s' is outside the schema's date-time range: %s".formatted(field, text));
+        }
+        return text;
     }
 
     private static void requireObject(JsonParser parser, String name) {
@@ -838,6 +851,9 @@ public class FindingCodec {
 
     private static Instant instant(JsonParser parser, String field) throws IOException {
         var text = string(parser, field);
+        if (!DATE_TIME.matcher(text).matches()) {
+            throw refused("'%s' is not in the schema's date-time shape: %s".formatted(field, text));
+        }
         try {
             return OffsetDateTime.parse(text).toInstant();
         } catch (DateTimeException e) {

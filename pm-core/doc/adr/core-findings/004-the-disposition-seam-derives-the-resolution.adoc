@@ -25,14 +25,16 @@ write seam (Phase Workflows § Unified Triage; the deleted watch item `PM-WATCH-
   (`Submission`: disposition, suppress reason, evidence reference, reply text) and refuses with
   `invalid_link_args` naming the finding when the submission contradicts the recorded `disposition`,
   `suppress_reason`, `evidence.claim_refuted` or `resolution`, when a `SUPPRESS` has no reason, or when the reason's
-  evidence fails.
+  evidence fails. A security finding (`source: security_audit`) accepts only `FIX`; `SUPPRESS` and `ACCEPT` are refused
+  (Phase Workflows § Unified Triage: security findings accept `FIX` only, or an operator waiver outside the seam).
 * It derives `resolution` by the specification's table: `FIX` resolves `fixed` when the record is already fixed and
   otherwise stays `pending`, and its reply is transmittable only when `fixed`; `ACCEPT` resolves
   `taken_into_account` for scope class `out_of_footprint` or for a cited standing decision the plan resolves, and
   `accepted` otherwise (a cited standing decision that does not resolve is refused); `SUPPRESS/claim_refuted` resolves
   `rejected` for a resolvable job id of the plan executed at or after the finding's `raised_at_head`, whose executed-at
   instant and cited result the job port supplies (the result is required), and `suppressed` for a valid `file:line` or
-  URL reference (another string is refused); `SUPPRESS/duplicate` resolves `suppressed` only when the named finding
+  URL reference (another string is refused); the record accepts `claim_refuted` with either `rejected` or
+  `suppressed`, and `rejected` with no other suppression reason; `SUPPRESS/duplicate` resolves `suppressed` only when the named finding
   exists, shares the `file_path` and the `line` or the `rule_id`, is no duplicate of itself and is not itself a
   duplicate; `rule_exception`, `generated_code` (with a `raised_at_head` and a `file_path`) and `tool_limitation`
   resolve `suppressed` when their condition holds.

@@ -180,8 +180,11 @@ Instant createdAt,
         requireThat(!summary.isEmpty(), "summary must not be empty");
         requireThat((disposition == Disposition.SUPPRESS) == (suppressReason != null),
                 "suppress_reason is set exactly for a SUPPRESS disposition");
-        requireThat((suppressReason == SuppressReason.CLAIM_REFUTED) == (resolution == Resolution.REJECTED),
-                "claim_refuted is set exactly when the resolution is rejected");
+        requireThat(resolution != Resolution.REJECTED || suppressReason == SuppressReason.CLAIM_REFUTED,
+                "a rejected resolution requires suppress_reason claim_refuted");
+        requireThat(suppressReason != SuppressReason.CLAIM_REFUTED
+                || resolution == Resolution.REJECTED || resolution == Resolution.SUPPRESSED,
+                "claim_refuted resolves rejected for a job id and suppressed for a file:line or URL");
         requireMatchIfSet(BOT_KIND, botKind, "bot_kind");
         requireMatchIfSet(COMMIT_SHA, raisedAtHead, "raised_at_head");
         requireMatchIfSet(COMMIT_SHA, reviewedCommitSha, "reviewed_commit_sha");

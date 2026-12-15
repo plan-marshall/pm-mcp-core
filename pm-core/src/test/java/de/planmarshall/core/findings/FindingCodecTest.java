@@ -21,6 +21,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -155,6 +156,11 @@ class FindingCodecTest {
                 document.replace(finding.createdAt().toString(), "2026-13-45T99:99:99Z")));
         variants.add(Arguments.of("line above the integer maximum",
                 document.replace("\"line\":" + finding.line(), "\"line\":2147483648")));
+        var created = finding.createdAt().toString();
+        variants.add(Arguments.of("lower-case instant designators",
+                document.replace(created, created.replace('T', 't').replace('Z', 'z'))));
+        variants.add(Arguments.of("instant year above the schema range",
+                document.replace(created, "+10000-01-01T00:00:00Z")));
         return variants;
     }
 
@@ -210,6 +216,34 @@ class FindingCodecTest {
                         "the schema accepts an offset instant"),
                 () -> assertEquals(finding, FindingCodec.read(withOffset.getBytes(UTF_8)),
                         "the codec reads an offset instant as the same instant"));
+    }
+
+    @Test
+    @DisplayName("a claim_refuted suppression round-trips and validates")
+    void claimRefutedSuppressedRoundTrips() {
+        var finding = CoreGenerators.findings().next().toBuilder()
+                .disposition(Disposition.SUPPRESS)
+                .suppressReason(SuppressReason.CLAIM_REFUTED)
+                .resolution(Resolution.SUPPRESSED)
+                .build();
+        var document = new String(FindingCodec.write(finding), UTF_8);
+
+        assertAll(
+                () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
+                        "the suppressed claim_refuted record round-trips"),
+                () -> assertEquals(List.of(), violations(schema, document),
+                        "the suppressed claim_refuted record validates"));
+    }
+
+    @Test
+    @DisplayName("writing an instant whose normalized year is outside the schema range is refused")
+    void writtenInstantOutsideSchemaRangeIsRefused() {
+        var finding = CoreGenerators.findings().next().toBuilder()
+                .createdAt(Instant.parse("+10000-01-01T00:00:00Z"))
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> FindingCodec.write(finding),
+                "the codec refuses a year outside the schema's four digits");
     }
 
     @Test
