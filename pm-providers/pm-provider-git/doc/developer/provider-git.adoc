@@ -454,7 +454,7 @@ merge that is `TREESAME` to a parent or base, a clean merge of disjoint changes,
 three-parent merge, a commit touching two prefixes, a root commit, a head equal to the base, a missing base ref, a path outside the prefix, a glob prefix, the base as a full ref name and as a full commit id, the maximum count, an empty prefix list, and the ambiguous, abbreviated and unknown revisions.
 link:{test}/JGitOperationsSnapshotTest.java[`JGitOperationsSnapshotTest`]:: the staged, the unstaged and the untracked
 file in the snapshot's tree, the ignored file absent, a directory replacing a tracked file and a regular file replacing
-a tracked directory, a tracked gitlink directory,
+a tracked directory (including a tracked gitlink descendant), a tracked gitlink directory,
 the index, `HEAD` and the ref list byte-equal, a clean tree, the capture ref written, repeated and refused, the unborn
 `HEAD`, the refused plan id and the absent commit.
 link:{test}/JGitOperationsTransportTest.java[`JGitOperationsTransportTest`]:: fetch and push over `file://` with their
