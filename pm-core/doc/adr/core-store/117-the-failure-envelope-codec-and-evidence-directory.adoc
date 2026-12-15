@@ -1,4 +1,4 @@
-= ADR 116: The Failure Envelope Codec and Plan Evidence Directory
+= ADR 117: The Failure Envelope Codec and Plan Evidence Directory
 :nofooter:
 
 == Status

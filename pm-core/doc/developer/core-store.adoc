@@ -2234,8 +2234,10 @@ queue row with its record, its codec and its store. The inbox and register halve
 `EpicHeader` is the immutable record of `epic.json` with every member of the schema file
 `pm-core/src/main/resources/de/planmarshall/core/store/epic.schema.json` in that file's order: `format_version` (1),
 `epic_id`, `title`, `created_at`, `sources[]`, `intent`, `workstreams[]`, `parallelization_scope`, `auto_start`,
-`overlap_max_files`, `lifecycle`, `terminal_reason` and `archived_at`. Its nested types are `Source` with `SourceKind`,
-`Workstream`, `Lifecycle` and `TerminalReason`.
+`overlap_max_files`, `lifecycle`, `terminal_reason`, `archived_at` and `completion_review`. Its nested types are
+`Source` with `SourceKind`, `Workstream`, `Lifecycle`, `TerminalReason`, `CompletionReview` with `Verdict`, and the
+completion review's record (link:../adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR
+core-store/116]).
 
 The record's bounds and patterns are the files', and `EpicHeaderSchemaParityTest` derives them from the files: it
 asserts that the codecs' members and required members are the files' in order, that every enumeration equals the header
@@ -2255,7 +2257,8 @@ The record carries no writer and no rule of the workflow. A consumer copies the 
 * `withSettings(parallelizationScope, autoStart, overlapMaxFiles)` for the project values the bootstrap and the epic's
   settings write;
 * `withDecomposition(intent, workstreams, lifecycle)` for the agreed decomposition;
-* `terminated(terminalReason, archivedAt)` for the archive and the cancel.
+* `terminated(terminalReason, archivedAt)` for the archive and the cancel;
+* `withCompletionReview(completionReview)` for the completion review's result, written through `EpicHeaderStore.update`.
 
 Each method re-checks the record's invariants and nothing else. A member a consumer adds to the schema file is a new
 component of the record, a new member of the codec in the file's order, and a column of
@@ -4031,7 +4034,7 @@ one record per subject at the transcript's location, with one mapping.
 == Plan Evidence Directory and Failure Envelopes
 
 `EvidenceDirectory` manages a plan's `plans/<plan_id>/evidence/` directory
-(link:../adr/core-store/116-the-failure-envelope-codec-and-evidence-directory.adoc[ADR `core-store/116`]):
+(link:../adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR `core-store/117`]):
 
 * `FailureEnvelope` holds all 15 payload fields of `failure-envelope.schema.json` alongside `format_version = 1`,
   enforcing schema patterns (`FL-\d+`, `^[bcgp]-[0-9a-f]{16}$`, 64-hex `fingerprint`), single-line 400-code-point
