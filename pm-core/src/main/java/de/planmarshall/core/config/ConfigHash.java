@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonNode;
@@ -32,10 +33,8 @@ import de.planmarshall.core.profile.JsonNode;
  *
  * @since 0.1
  */
-public final class ConfigHash {
-
-    private ConfigHash() {
-    }
+@UtilityClass
+public class ConfigHash {
 
     /**
      * @param resolution the resolved entries and advisory findings

@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
@@ -42,7 +43,8 @@ import de.planmarshall.core.profile.ProfileRefusal;
  *
  * @since 0.1
  */
-public final class ConfigFileReader {
+@UtilityClass
+public class ConfigFileReader {
 
     /** The current format version of every configuration file (R13: it stays 1 before 1.0). */
     public static final int CURRENT_FORMAT_VERSION = 1;
@@ -53,9 +55,6 @@ public final class ConfigFileReader {
 
     private static final Set<String> NULLABLE_KEYS =
             Set.of("local-config.integrations.provenance.credential_key");
-
-    private ConfigFileReader() {
-    }
 
     /** The three configuration files whose nodes are configuration values. */
     public enum Kind {
@@ -188,11 +187,19 @@ public final class ConfigFileReader {
             return Reading.builder().kind(kind).file(file).status(Status.INVALID).values(Map.of())
                     .findings(List.of(finding)).build();
         }
+        if (kind == Kind.LOCAL_CONFIG) {
+            var revision = root.member("revision");
+            if (revision.isEmpty() || !revision.get().isInteger()
+                    || revision.get().integerValue().orElseThrow() < 0) {
+                return invalid(kind, file, "/revision", "'revision' is missing, not an integer, or negative");
+            }
+        }
         var values = new LinkedHashMap<String, JsonNode>();
         var findings = new ArrayList<ConfigFinding>();
         walk(kind, file, root, kind.stem(), "", values, findings);
         return Reading.builder().kind(kind).file(file)
-                .status(findings.isEmpty() ? Status.VALID : Status.INVALID).values(values).findings(findings).build();
+                .status(findings.isEmpty() ? Status.VALID : Status.INVALID)
+                .values(findings.isEmpty() ? values : Map.of()).findings(findings).build();
     }
 
     private static Reading invalid(Kind kind, String file, String pointer, String detail) {
@@ -210,7 +217,13 @@ public final class ConfigFileReader {
             var child = member.getValue();
             var childPath = path + "." + name;
             var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
-            if (!METADATA_KEYS.contains(childPath)) {
+            if (name.indexOf('.') >= 0) {
+                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                        .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
+                        .reason("%s: the member name '%s' contains a dot and names no key"
+                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name))
+                        .consequenceClass(kind.consequenceClass()).build());
+            } else if (!METADATA_KEYS.contains(childPath)) {
                 var registered = EffectiveConfigKeys.find(childPath);
                 if (registered.isEmpty()) {
                     findings.add(ConfigFinding.builder().file(file).pointer(childPointer)

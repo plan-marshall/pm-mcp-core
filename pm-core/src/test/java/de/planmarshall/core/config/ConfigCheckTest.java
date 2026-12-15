@@ -73,9 +73,25 @@ class ConfigCheckTest {
     }
 
     @Test
+    @DisplayName("Should treat a missing config directory as two absent files")
+    void shouldTreatAMissingConfigDirectoryAsAbsent() throws IOException {
+        Files.createDirectories(root.resolve(".marshall"));
+        var verified = new boolean[1];
+
+        var findings = ConfigCheck.check(root, checkout -> {
+            verified[0] = true;
+            return List.of();
+        });
+
+        assertTrue(findings.isEmpty(), "A missing config directory should have no finding");
+        assertTrue(verified[0], "The verifier should run without a config directory");
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("Should refuse a configuration file that leaves the checkout")
     void shouldRefuseAFileThatLeavesTheCheckout(@TempDir Path outside) throws IOException {
+        // the wire shape of a minimal valid team file, the contract a symlink must not bypass
         Files.writeString(outside.resolve("project.json"), "{\"format_version\":1}", StandardCharsets.UTF_8);
         Files.createDirectories(root.resolve(".marshall/config"));
         Files.createSymbolicLink(root.resolve(".marshall/config/project.json"), outside.resolve("project.json"));

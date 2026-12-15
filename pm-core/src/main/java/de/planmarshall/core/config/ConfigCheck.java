@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import lombok.experimental.UtilityClass;
 
 /**
  * The check of a checkout's team configuration before it lands (Domain Extensions § Checking a checkout before it
@@ -34,13 +35,11 @@ import java.util.Objects;
  *
  * @since 0.1
  */
-public final class ConfigCheck {
+@UtilityClass
+public class ConfigCheck {
 
     /** The team configuration directory, relative to a checkout's root. */
     public static final String CONFIG_DIRECTORY = ".marshall/config/";
-
-    private ConfigCheck() {
-    }
 
     /**
      * The unit verification of the project's workflow units. The implementation lives in {@code pm-workflow} or the
@@ -84,13 +83,21 @@ public final class ConfigCheck {
             return List.of();
         }
         Path realRoot;
-        Path realConfig;
         try {
             realRoot = normalized.toRealPath();
+        } catch (IOException _) {
+            return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
+                    "the checkout cannot be resolved").findings().getFirst());
+        }
+        if (!Files.exists(config)) {
+            return verifier.verify(realRoot);
+        }
+        Path realConfig;
+        try {
             realConfig = config.toRealPath();
         } catch (IOException _) {
             return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
-                    "the checkout or its .marshall directory cannot be resolved").findings().getFirst());
+                    "the .marshall/config directory cannot be resolved").findings().getFirst());
         }
         if (!Files.isDirectory(realConfig) || !realConfig.startsWith(realRoot)) {
             return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,

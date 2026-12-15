@@ -66,6 +66,29 @@ class ConfigFileReaderTest {
         assertEquals(ConfigFinding.Code.UNKNOWN_CONFIG_KEY, finding.code(), "The finding should be unknown_config_key");
         assertEquals("project.json", finding.file(), "The finding should name the file");
         assertEquals("/undeclared", finding.pointer(), "The finding should name the JSON pointer");
+        assertTrue(reading.values().isEmpty(), "An invalid reading should expose no values");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"format_version\":1}", "{\"format_version\":1,\"revision\":-1}",
+            "{\"format_version\":1,\"revision\":\"bad\"}"})
+    @DisplayName("Should refuse a missing, negative or non-integer operator revision")
+    void shouldRefuseAnInvalidOperatorRevision(String content) {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, content);
+
+        assertEquals(ConfigFileReader.Status.INVALID, reading.status(), "An invalid revision should refuse the file");
+        assertEquals("/revision", reading.findings().getFirst().pointer(), "The finding should name the revision");
+    }
+
+    @Test
+    @DisplayName("Should refuse a member name that contains a dot")
+    void shouldRefuseAMemberNameWithADot() {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT,
+                "{\"format_version\":1,\"review.currency\":\"exact_sha\"}");
+
+        assertEquals(ConfigFileReader.Status.INVALID, reading.status(), "A dotted member should refuse the file");
+        assertEquals("/review.currency", reading.findings().getFirst().pointer(),
+                "The finding should name the dotted member");
     }
 
     @ParameterizedTest

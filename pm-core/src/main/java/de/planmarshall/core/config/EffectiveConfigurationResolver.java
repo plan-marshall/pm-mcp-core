@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonNode;
@@ -44,7 +45,8 @@ import de.planmarshall.core.profile.JsonNode;
  *
  * @since 0.1
  */
-public final class EffectiveConfigurationResolver {
+@UtilityClass
+public class EffectiveConfigurationResolver {
 
     /** The file name a machine value carries. */
     public static final String MACHINE_FILE = "machine-config.json";
@@ -55,9 +57,6 @@ public final class EffectiveConfigurationResolver {
     private static final String REQUIRED_BOTS = "project.review.required_bots";
     private static final String MERGE_METHOD = "project.merge_method";
     private static final String LANDING = "workflow.landing";
-
-    private EffectiveConfigurationResolver() {
-    }
 
     /** Where an effective value came from. The set is closed and its names are the specification's. */
     public enum Source {
@@ -172,9 +171,9 @@ public final class EffectiveConfigurationResolver {
             var overrides = levels.size() > 1 ? levels.get(1).source().wireName() : null;
             entries.add(EffectiveEntry.builder().key(key).value(chosen.value()).source(chosen.source())
                     .file(chosen.file()).factState(chosen.factState()).overrides(overrides).build());
-            var defaultLevel = levels.stream().filter(level -> level.source() == Source.DEFAULT).findFirst();
-            if (defaultLevel.isPresent() && (chosen.source() == Source.TEAM || chosen.source() == Source.PROJECT)
-                    && !REQUIRED_BOTS.equals(key) && chosen.value().equals(defaultLevel.get().value())) {
+            var next = levels.size() > 1 ? levels.get(1) : null;
+            if (next != null && (chosen.source() == Source.TEAM || chosen.source() == Source.PROJECT)
+                    && !REQUIRED_BOTS.equals(key) && chosen.value().equals(next.value())) {
                 findings.add(redundant(key, chosen.file()));
             }
         }
@@ -196,13 +195,47 @@ public final class EffectiveConfigurationResolver {
         keys.addAll(operator.values().keySet());
         keys.addAll(machine.keySet());
         keys.addAll(plan.keySet());
+        var expanded = new TreeSet<>(keys);
+        keys.forEach(key -> addWildcardDefaults(key, expanded));
         var filtered = new LinkedHashSet<String>();
-        for (var key : keys) {
+        for (var key : expanded) {
             if (EffectiveConfigKeys.find(key).isPresent()) {
                 filtered.add(key);
             }
         }
         return filtered;
+    }
+
+    private static void addWildcardDefaults(String concrete, Set<String> keys) {
+        var actual = concrete.split("\\.", -1);
+        for (var row : CompiledDefaults.rows()) {
+            var pattern = row.key().key().split("\\.", -1);
+            var wildcard = indexOfWildcard(pattern);
+            if (wildcard < 0 || actual.length <= wildcard || !prefixMatches(pattern, actual, wildcard)) {
+                continue;
+            }
+            var expanded = new ArrayList<>(List.of(pattern));
+            expanded.set(wildcard, actual[wildcard]);
+            keys.add(String.join(".", expanded));
+        }
+    }
+
+    private static int indexOfWildcard(String[] pattern) {
+        for (var index = 0; index < pattern.length; index++) {
+            if ("*".equals(pattern[index])) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean prefixMatches(String[] pattern, String[] actual, int wildcard) {
+        for (var index = 0; index < wildcard; index++) {
+            if (!pattern[index].equals(actual[index])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<Level> levels(String key, Map<String, ConfigFileReader.Reading> team,

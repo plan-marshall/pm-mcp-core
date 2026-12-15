@@ -291,6 +291,7 @@ machine, team or project value, the fact state of a derived value, and the origi
 and no compiled default is absent, never `null` or empty. A recorded value equal to its compiled default raises the
 advisory `redundant_config_key`, except `project.review.required_bots`, whose presence is itself the answer.
 
+[#config-hash-and-the-read-model]
 == `config_hash` and the Read Model
 
 `ConfigHash.compute` is the SHA-256 over the canonical serialization of the effective configuration: every effective

@@ -64,7 +64,10 @@ ConfigConsequenceClass consequenceClass) {
         VALUE_OUT_OF_DOMAIN("value_out_of_domain"),
 
         /** An advisory that a value equals its compiled default without it. */
-        REDUNDANT_CONFIG_KEY("redundant_config_key");
+        REDUNDANT_CONFIG_KEY("redundant_config_key"),
+
+        /** An advisory that a configured finalize step is absent from the workflow unit. */
+        CONFIG_STEP_NOT_IN_UNIT("config_step_not_in_unit");
 
         private final String wireName;
 

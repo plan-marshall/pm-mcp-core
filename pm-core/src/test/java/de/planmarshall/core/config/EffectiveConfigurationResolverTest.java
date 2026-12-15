@@ -162,4 +162,42 @@ class EffectiveConfigurationResolverTest {
         assertFalse(resolution.findings().stream().anyMatch(finding -> finding.reason().contains("required_bots")),
                 "required_bots should never be redundant");
     }
+
+    @Test
+    @DisplayName("Should compare redundancy with the next level, not the compiled default")
+    void shouldCompareRedundancyWithTheNextLevel() {
+        var different = EffectiveConfigurationResolver.resolve(
+                List.of(project("{\"format_version\":1}"), workflow("{\"format_version\":1}")),
+                operator("{\"format_version\":1,\"revision\":0,\"cleanup\":{\"plans_after_days\":30}}"),
+                Map.of(), Map.of("local-config.cleanup.plans_after_days", JsonNode.integer(7)), Map.of());
+        var equal = EffectiveConfigurationResolver.resolve(
+                List.of(project("{\"format_version\":1}"), workflow("{\"format_version\":1}")),
+                operator("{\"format_version\":1,\"revision\":0,\"cleanup\":{\"plans_after_days\":30}}"),
+                Map.of(), Map.of("local-config.cleanup.plans_after_days", JsonNode.integer(30)), Map.of());
+
+        assertTrue(different.findings().stream().noneMatch(finding -> finding.reason().contains("plans_after_days")),
+                "A differing next level should not be redundant");
+        assertTrue(equal.findings().stream().anyMatch(finding -> finding.reason().contains("plans_after_days")),
+                "An equal next level should be redundant");
+    }
+
+    @Test
+    @DisplayName("Should add the compiled wildcard defaults of a configured server")
+    void shouldAddCompiledWildcardDefaultsOfAConfiguredServer() {
+        var resolution = EffectiveConfigurationResolver.resolve(
+                List.of(project("{\"format_version\":1}"), workflow("{\"format_version\":1}")),
+                operator("{\"format_version\":1,\"revision\":0,\"upstream_mcp\":{\"servers\":{\"demo\":{\"url\":"
+                        + "\"https://example.test\",\"tools\":[\"tool_a\"]}}}}"),
+                Map.of(), Map.of(), Map.of());
+
+        assertEquals(JsonNode.integer(10), entry(resolution,
+                        "local-config.upstream_mcp.servers.demo.connect_timeout_seconds").value(),
+                "The connect timeout default should be instantiated");
+        assertEquals(JsonNode.integer(60), entry(resolution,
+                        "local-config.upstream_mcp.servers.demo.read_timeout_seconds").value(),
+                "The read timeout default should be instantiated");
+        assertEquals(EffectiveConfigurationResolver.Source.DEFAULT, entry(resolution,
+                        "local-config.upstream_mcp.servers.demo.read_timeout_seconds").source(),
+                "The instantiated timeout should come from the table");
+    }
 }

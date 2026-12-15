@@ -4708,7 +4708,7 @@ link:../pm-core/doc/developer/core-config.adoc#_the_effective_configuration_key_
 link:../pm-core/doc/developer/core-config.adoc#_the_compiled_default_table[Developer Guide § The Compiled Default Table],
 link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
 link:../pm-core/doc/developer/core-config.adoc#_the_resolver[Developer Guide § The Resolver],
-link:../pm-core/doc/developer/core-config.adoc#_config_hash-and-the-read-model[Developer Guide § config_hash and the Read Model],
+link:../pm-core/doc/developer/core-config.adoc#config-hash-and-the-read-model[Developer Guide § config_hash and the Read Model],
 link:../pm-core/doc/adr/core-config/004-the-key-table-is-compiled-code-pinned-by-a-parity-test.adoc[ADR core-config/004],
 link:../pm-core/doc/adr/core-config/005-the-stems-are-the-three-configuration-files.adoc[ADR core-config/005],
 link:../pm-core/doc/adr/core-config/006-a-key-is-any-addressable-node.adoc[ADR core-config/006],
