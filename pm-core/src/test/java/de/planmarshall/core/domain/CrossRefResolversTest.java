@@ -28,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 
@@ -168,6 +170,59 @@ class CrossRefResolversTest {
                     () -> assertTrue(forms.contains("alpha-beta"),
                             "The collapsed slug form is present too"));
         }
+
+        @Test
+        @DisplayName("a raw title without whitespace is not an accepted anchor form")
+        void nonWhitespaceRawTitleIsNotAnAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [c](../marketplace/bundles/plugin-b/docs/guide.md#c++)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n\n## C++\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The raw title of a non-whitespace heading",
+                    () -> assertFalse(CrossRefDocuments.headingForms("C++").contains("c++"),
+                            "The raw title of C++ is not an anchor form"),
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor yields no edge"),
+                    () -> assertTrue(result.notes().stream()
+                                    .anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The invalid anchor is reported as a dropped reference"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the confinement of the document read")
+    class Confinement {
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a symbolic link to a file outside the root is never read")
+        void symlinkOutsideRootIsRefused(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root.resolve("doc"));
+            var outside = base.resolve("outside.md");
+            Files.writeString(outside, "# Outside\n\n[back](doc/source.md)\n", StandardCharsets.UTF_8);
+            Files.writeString(root.resolve("doc/source.md"),
+                    "# Source\n\n[x](outside.md)\n", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(root.resolve("doc/outside.md"), outside);
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The escaping symbolic link",
+                    () -> assertTrue(result.edges().isEmpty(), "The escaping link yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("doc/source.md:3")
+                                    && note.contains("outside.md")
+                                    && note.contains("target escapes the repository root")),
+                            "The escaping target is reported as dropped"));
+        }
     }
 
     @Nested
@@ -293,6 +348,22 @@ class CrossRefResolversTest {
 
             assertEquals(List.of(value("markdown.edge")), edgeStrings(result),
                     "The bundle component reference yields the ported edge");
+        }
+
+        @Test
+        @DisplayName("an unowned documentation component reference is dropped with a note")
+        void unownedDocumentationComponentReferenceIsNoted(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of("scratch/file.md"));
+            var context = context(root, List.of(docs));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The unowned component reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The unowned component reference yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("component_refs:")
+                                    && note.contains("scratch/file.md")
+                                    && note.contains("no module owns the target")),
+                            "The component reference note names the target and reason"));
         }
 
         @Test

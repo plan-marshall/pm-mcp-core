@@ -108,13 +108,13 @@ final class CrossRefDocuments {
      * @throws ResolverException if the tree cannot be walked
      */
     static List<Document> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules) throws ResolverException {
-        var absoluteRoot = root.toAbsolutePath().normalize();
+        var absoluteRoot = canonicalRoot(root);
         if (!Files.isDirectory(absoluteRoot)) {
             return List.of();
         }
         var documents = new ArrayList<Document>();
         try (Stream<Path> stream = Files.walk(absoluteRoot)) {
-            stream.filter(Files::isRegularFile)
+            stream.filter(file -> confinedRegularFile(absoluteRoot, file))
                     .filter(file -> file.getFileName().toString().endsWith(MARKDOWN_SUFFIX))
                     .filter(file -> !underSkippedDirectory(absoluteRoot, file))
                     .sorted()
@@ -133,16 +133,21 @@ final class CrossRefDocuments {
      * @throws ResolverException if the tree cannot be walked
      */
     static List<Document> documentationDocuments(Path root, DiscoveredModuleFacts module) throws ResolverException {
-        var absoluteRoot = root.toAbsolutePath().normalize();
+        var absoluteRoot = canonicalRoot(root);
         var directory = absoluteRoot.resolve(module.path()).normalize();
-        if (!directory.startsWith(absoluteRoot) || !Files.isDirectory(directory)) {
+        if (!directory.startsWith(absoluteRoot)) {
             return List.of();
         }
+        var confinedDirectory = confined(absoluteRoot, directory);
+        if (confinedDirectory.isEmpty() || !Files.isDirectory(confinedDirectory.get())) {
+            return List.of();
+        }
+        var walkedDirectory = confinedDirectory.get();
         var documents = new ArrayList<Document>();
-        try (Stream<Path> stream = Files.walk(directory)) {
-            stream.filter(Files::isRegularFile)
+        try (Stream<Path> stream = Files.walk(walkedDirectory)) {
+            stream.filter(file -> confinedRegularFile(absoluteRoot, file))
                     .filter(file -> isDocument(file.getFileName().toString()))
-                    .filter(file -> !".".equals(module.path()) || directory.equals(file.getParent()))
+                    .filter(file -> !".".equals(module.path()) || walkedDirectory.equals(file.getParent()))
                     .filter(file -> !underSkippedDirectory(absoluteRoot, file))
                     .sorted()
                     .forEach(file -> documents.add(document(absoluteRoot, module.moduleId(), file)));
@@ -155,19 +160,21 @@ final class CrossRefDocuments {
     /**
      * Resolves the documents' cross-references and adds the static component-reference edges.
      *
-     * @param resolverId  the resolver id
-     * @param root        the repository root
-     * @param modules     the discovered modules
-     * @param documents   the document corpus
-     * @param staticEdges the edges of the module component references
+     * @param resolverId   the resolver id
+     * @param root         the repository root
+     * @param modules      the discovered modules
+     * @param documents    the document corpus
+     * @param staticEdges  the edges of the module component references
+     * @param staticNotes  the notes of the module component references
      * @return the resolver result
      * @throws ResolverException if a document cannot be read
      */
     static ResolverExecutionResult resolve(String resolverId, Path root, List<DiscoveredModuleFacts> modules,
-            List<Document> documents, List<RawEdge> staticEdges) throws ResolverException {
-        var absoluteRoot = root.toAbsolutePath().normalize();
+            List<Document> documents, List<RawEdge> staticEdges, List<String> staticNotes)
+            throws ResolverException {
+        var absoluteRoot = canonicalRoot(root);
         var edgeDetails = new TreeMap<EdgeKey, TreeSet<String>>();
-        var notes = new ArrayList<String>();
+        var notes = new ArrayList<String>(staticNotes);
         for (var edge : staticEdges) {
             if (edge.fromModule() != null && edge.toModule() != null && !edge.fromModule().equals(edge.toModule())) {
                 addEdge(edgeDetails, edge.fromModule(), edge.toModule(), edge.detail());
@@ -203,16 +210,24 @@ final class CrossRefDocuments {
                     + " (target escapes the repository root)");
             return;
         }
-        if (!Files.isRegularFile(targetFile)) {
+        var confinedTarget = confined(root, targetFile);
+        if (confinedTarget.isEmpty()) {
+            var reason = Files.exists(targetFile) ? "target escapes the repository root"
+                    : "target file does not exist";
+            notes.add(locator + ": dropped cross-reference " + reference.token() + " (" + reason + ")");
+            return;
+        }
+        var target = confinedTarget.get();
+        if (!Files.isRegularFile(target)) {
             notes.add(locator + ": dropped cross-reference " + reference.token() + " (target file does not exist)");
             return;
         }
-        if (!reference.anchor().isEmpty() && isDocument(targetFile.getFileName().toString())
-                && !anchorsOf(targetFile, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+        if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
+                && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
             notes.add(locator + ": dropped cross-reference " + reference.token() + " (anchor does not resolve)");
             return;
         }
-        var targetModule = moduleOf(modules, repositoryPath(root, targetFile));
+        var targetModule = moduleOf(modules, repositoryPath(root, target));
         if (targetModule.isEmpty()) {
             notes.add(locator + ": dropped cross-reference " + reference.token() + " (no module owns the target)");
             return;
@@ -382,11 +397,36 @@ final class CrossRefDocuments {
         return root.relativize(file).toString().replace('\\', '/');
     }
 
-    private static Set<String> anchorsOf(Path file, Map<Path, Set<String>> cache) {
+    private static Path canonicalRoot(Path root) {
+        try {
+            return root.toRealPath();
+        } catch (IOException _) {
+            return root.toAbsolutePath().normalize();
+        }
+    }
+
+    private static Optional<Path> confined(Path root, Path candidate) {
+        try {
+            var canonical = candidate.toRealPath();
+            return canonical.startsWith(root) ? Optional.of(canonical) : Optional.empty();
+        } catch (IOException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean confinedRegularFile(Path root, Path file) {
+        return confined(root, file).filter(Files::isRegularFile).isPresent();
+    }
+
+    private static Set<String> anchorsOf(Path root, Path file, Map<Path, Set<String>> cache) {
         return cache.computeIfAbsent(file, key -> {
+            var confined = confined(root, key);
+            if (confined.isEmpty()) {
+                return Set.of();
+            }
             try {
-                return extractAnchors(Files.readString(key, StandardCharsets.UTF_8));
-            } catch (IOException e) {
+                return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8));
+            } catch (IOException _) {
                 return Set.of();
             }
         });

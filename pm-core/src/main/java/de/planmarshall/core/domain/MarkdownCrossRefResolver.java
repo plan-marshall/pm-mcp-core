@@ -62,6 +62,6 @@ public final class MarkdownCrossRefResolver implements EdgeDerivationAxis {
                 staticEdges.add(new RawEdge(module.moduleId(), target, "component_refs: " + target));
             }
         }
-        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, documents, List.copyOf(staticEdges));
+        return CrossRefDocuments.resolve(RESOLVER_ID, root, modules, documents, List.copyOf(staticEdges), List.of());
     }
 }
