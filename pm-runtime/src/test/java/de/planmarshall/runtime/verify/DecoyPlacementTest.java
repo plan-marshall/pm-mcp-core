@@ -918,12 +918,12 @@ class DecoyPlacementTest {
     @DisplayName("a failed close keeps its own unremoved file and directories in the manifest")
     void aFailedCloseKeepsItsSurvivorsInTheManifest(@TempDir Path home) throws Exception {
         var canary = canaries().next();
+        assumeCannotWriteRestrictedDirectory(home);
         var placement = DecoyPlacement.place(home, List.of(DecoyPlacement.Layouts.claudeSkill(canary)), canary,
                 manifest(home));
         var file = placement.files().getFirst();
         var directory = file.getParent();
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-x------"));
-        Assumptions.assumeFalse(Files.isWritable(directory), "the process cannot write the decoy directory");
         try {
             assertThrows(IllegalStateException.class, placement::close, "the decoy file cannot be removed");
             var lines = Files.readAllLines(manifest(home), StandardCharsets.UTF_8);
