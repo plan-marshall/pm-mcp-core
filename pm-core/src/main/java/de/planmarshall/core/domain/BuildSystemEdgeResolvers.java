@@ -183,18 +183,16 @@ final class BuildSystemEdgeResolvers {
         var selected = ".";
         var selectedLength = -1;
         for (var candidate : modules) {
-            if (!candidate.hasBuildSystem(buildSystem) || !hasSettingsDescriptor(candidate.files())) {
-                continue;
-            }
-            var candidatePath = normalizePath(candidate.path());
-            if (!".".equals(candidatePath) && !modulePath.equals(candidatePath)
-                    && !modulePath.startsWith(candidatePath + "/")) {
-                continue;
-            }
-            var length = ".".equals(candidatePath) ? 0 : candidatePath.length();
-            if (length > selectedLength) {
-                selected = candidatePath;
-                selectedLength = length;
+            if (candidate.hasBuildSystem(buildSystem) && hasSettingsDescriptor(candidate.files())) {
+                var candidatePath = normalizePath(candidate.path());
+                if (".".equals(candidatePath) || modulePath.equals(candidatePath)
+                        || modulePath.startsWith(candidatePath + "/")) {
+                    var length = ".".equals(candidatePath) ? 0 : candidatePath.length();
+                    if (length > selectedLength) {
+                        selected = candidatePath;
+                        selectedLength = length;
+                    }
+                }
             }
         }
         return selected;

@@ -55,8 +55,7 @@ final class CrossRefDocuments {
     private static final String TARGET_ESCAPES = "target escapes the repository root";
     private static final String TARGET_MISSING = "target file does not exist";
     private static final Pattern INLINE_CODE = Pattern.compile("(`+)[^`\\n]*?\\1");
-    private static final Pattern MARKDOWN_LINK = Pattern.compile(
-            "\\[[^\\]]*\\]\\(\\s*+([^)\\s]++)(?:\\s++\"[^\"]*+\"|\\s++'[^']*+'|\\s++\\([^)]*+\\))?\\s*+\\)");
+    private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[[^\\]]*\\]\\(([^)]*)\\)");
     private static final Pattern ANGLE_REFERENCE = Pattern.compile("<<([^,>]+?)(?:,[^>]*)?>>");
     private static final Pattern MACRO_REFERENCE = Pattern.compile("(xref|link|include)::?([^\\[\\s]+)\\[[^\\]]*\\]");
     private static final Pattern HEADING = Pattern.compile("^\\s*+(?:={1,6}|#{1,6}+)\\s++(\\S.*)$");
@@ -214,72 +213,84 @@ final class CrossRefDocuments {
     static ResolverExecutionResult resolve(String resolverId, Path root, List<DiscoveredModuleFacts> modules,
             List<Document> documents, List<StaticEdge> staticEdges, List<String> staticNotes) {
         var absoluteRoot = canonicalRoot(root);
-        var edgeDetails = new TreeMap<EdgeKey, TreeSet<String>>();
-        var notes = new ArrayList<String>(staticNotes);
-        var droppedAnchorTargets = new HashSet<String>();
-        var anchors = new HashMap<Path, Set<String>>();
+        var resolution = new Resolution(absoluteRoot, modules, staticNotes);
         for (var document : documents) {
             String text;
             try {
                 text = Files.readString(document.path(), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                notes.add(document.repositoryPath() + ":1: unreadable cross-reference source: " + e.getMessage());
+                resolution.notes.add(document.repositoryPath() + ":1: unreadable cross-reference source: "
+                        + e.getMessage());
                 continue;
             }
             for (var reference : extractReferences(text, document.repositoryPath())) {
-                resolveReference(absoluteRoot, modules, anchors, document, reference, edgeDetails, notes,
-                        droppedAnchorTargets);
+                resolution.resolve(document, reference);
             }
         }
         for (var edge : staticEdges) {
             if (!edge.fromModule().equals(edge.toModule())
-                    && (edge.targetPath() == null || !droppedAnchorTargets.contains(edge.targetPath()))) {
-                addEdge(edgeDetails, edge.fromModule(), edge.toModule(), edge.detail());
+                    && (edge.targetPath() == null || !resolution.droppedAnchorTargets.contains(edge.targetPath()))) {
+                addEdge(resolution.edges, edge.fromModule(), edge.toModule(), edge.detail());
             }
         }
         var edges = new ArrayList<RawEdge>();
-        edgeDetails.forEach((key, details) -> edges.add(new RawEdge(key.from(), key.to(),
+        resolution.edges.forEach((key, details) -> edges.add(new RawEdge(key.from(), key.to(),
                 details.isEmpty() ? null : String.join("; ", details))));
-        return ResolverSupport.ran(resolverId, List.copyOf(edges), List.copyOf(notes));
+        return ResolverSupport.ran(resolverId, List.copyOf(edges), List.copyOf(resolution.notes));
     }
 
-    private static void resolveReference(Path root, List<DiscoveredModuleFacts> modules,
-            Map<Path, Set<String>> anchors, Document document, Reference reference,
-            Map<EdgeKey, TreeSet<String>> edges, List<String> notes, Set<String> droppedAnchorTargets) {
-        var targetFile = reference.target().isEmpty() ? document.path()
-                : document.path().getParent().resolve(reference.target()).normalize();
-        var locator = reference.sourceFile() + ":" + reference.line();
-        if (!targetFile.startsWith(root)) {
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_ESCAPES + ")");
-            return;
+    /** The state one cross-reference resolution collects. */
+    private static final class Resolution {
+
+        private final Path root;
+        private final List<DiscoveredModuleFacts> modules;
+        private final Map<Path, Set<String>> anchors = new HashMap<>();
+        private final Map<EdgeKey, TreeSet<String>> edges = new TreeMap<>();
+        private final List<String> notes;
+        private final Set<String> droppedAnchorTargets = new HashSet<>();
+
+        private Resolution(Path root, List<DiscoveredModuleFacts> modules, List<String> staticNotes) {
+            this.root = root;
+            this.modules = modules;
+            notes = new ArrayList<>(staticNotes);
         }
-        var confinedTarget = confined(root, targetFile);
-        if (confinedTarget.isEmpty()) {
-            var reason = Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING;
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + reason + ")");
-            return;
+
+        private void resolve(Document document, Reference reference) {
+            var targetFile = reference.target().isEmpty() ? document.path()
+                    : document.path().getParent().resolve(reference.target()).normalize();
+            var locator = reference.sourceFile() + ":" + reference.line();
+            if (!targetFile.startsWith(root)) {
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_ESCAPES + ")");
+                return;
+            }
+            var confinedTarget = confined(root, targetFile);
+            if (confinedTarget.isEmpty()) {
+                var reason = Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING;
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + reason + ")");
+                return;
+            }
+            var target = confinedTarget.get();
+            if (!Files.isRegularFile(target)) {
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_MISSING + ")");
+                return;
+            }
+            if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
+                    && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
+                droppedAnchorTargets.add(repositoryPath(root, target));
+                return;
+            }
+            var targetModule = moduleOf(modules, repositoryPath(root, target));
+            if (targetModule.isEmpty()) {
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (no module owns the target)");
+                return;
+            }
+            if (targetModule.get().equals(document.moduleId())) {
+                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (self-reference)");
+                return;
+            }
+            addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
         }
-        var target = confinedTarget.get();
-        if (!Files.isRegularFile(target)) {
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_MISSING + ")");
-            return;
-        }
-        if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
-                && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
-            droppedAnchorTargets.add(repositoryPath(root, target));
-            return;
-        }
-        var targetModule = moduleOf(modules, repositoryPath(root, target));
-        if (targetModule.isEmpty()) {
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (no module owns the target)");
-            return;
-        }
-        if (targetModule.get().equals(document.moduleId())) {
-            notes.add(locator + DROPPED_REFERENCE + reference.token() + " (self-reference)");
-            return;
-        }
-        addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
     }
 
     private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to,
@@ -364,11 +375,27 @@ final class CrossRefDocuments {
             }
         }
         for (Matcher match = MARKDOWN_LINK.matcher(line); match.find(); ) {
-            var token = match.group(1).strip();
-            if (!isExternal(token)) {
+            var token = markdownDestination(match.group(1));
+            if (!token.isEmpty() && !isExternal(token)) {
                 addReference(references, seen, sourceFile, lineNumber, token, false);
             }
         }
+    }
+
+    private static String markdownDestination(String raw) {
+        var content = raw.strip();
+        if (content.isEmpty()) {
+            return "";
+        }
+        if (content.startsWith("<")) {
+            var close = content.indexOf('>');
+            return close > 1 ? content.substring(1, close).strip() : "";
+        }
+        var end = 0;
+        while (end < content.length() && !Character.isWhitespace(content.charAt(end))) {
+            end++;
+        }
+        return content.substring(0, end);
     }
 
     private static boolean isAnchorOnlyXref(String token) {

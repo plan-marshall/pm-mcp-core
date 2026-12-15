@@ -178,7 +178,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
 
         private static boolean isStringList(JsonValue value) {
             return value instanceof JsonList(var entries)
-                    && entries.stream().allMatch(entry -> entry instanceof JsonString);
+                    && entries.stream().allMatch(JsonString.class::isInstance);
         }
 
         private static Validation validateFacts(Map<String, JsonValue> facts) {
