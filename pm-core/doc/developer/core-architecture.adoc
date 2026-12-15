@@ -85,7 +85,8 @@ a collision note.
 |`gradle`
 |`GradleEdgeResolver`
 |The same join over `gradle.modules`, matching each module's project path relative to its nearest ancestor module with a
-`settings.gradle(.kts)` descriptor and scoping the key by that build root, so nested Gradle builds stay distinct.
+`settings.gradle(.kts)` descriptor and scoping the key by that build root so separate Gradle builds stay distinct; the
+discovery job facts must use the same build-root-scoped key for a nested build.
 
 |`npm`
 |`NpmEdgeResolver`
@@ -105,9 +106,9 @@ form; a dropped reference's note names the source file, locator and target.
 
 |`documentation`
 |`DocumentationCrossRefResolver`
-|Reads the documentation modules' `.adoc` and `.md` documents and their `componentRefs` with the same resolution; a
-dropped anchor also suppresses the component-reference edge for its target path. Its overlap with `markdown` on `.md`
-makes a shared edge carry both ids in `DerivationMerge`.
+|Reads the documentation modules' `.adoc` and `.md` documents with the same resolution; a module whose corpus is
+present is resolved from that corpus, while `componentRefs` are the fallback for a module with no documents. Its overlap
+with `markdown` on `.md` makes a shared edge carry both ids in `DerivationMerge`.
 
 |`lsp`
 |`LspSymbolEdgeResolver`

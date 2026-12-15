@@ -118,11 +118,11 @@ class LspAndProjectScriptResolversTest {
 
         private String json(String from, String to, String longDetail) {
             return switch (this) {
-                case DETAIL_TOO_LONG -> succeeded(edgeJson(from, to, longDetail));
+                case DETAIL_TOO_LONG -> succeeded("[" + edgeJson(from, to, longDetail) + "]");
                 case NON_EMPTY_FINDINGS -> succeededDocument("{\"edges\":[]}",
                         "[{\"category\":\"c\",\"severity\":\"major\",\"message\":\"m\"}]");
                 case EXTRA_FACTS_KEY -> succeededDocument("{\"edges\":[],\"other\":[]}", "[]");
-                case EDGE_WITHOUT_TO -> succeeded("{\"from\":\"" + from + "\"}");
+                case EDGE_WITHOUT_TO -> succeeded("[{\"from\":\"" + from + "\"}]");
             };
         }
     }

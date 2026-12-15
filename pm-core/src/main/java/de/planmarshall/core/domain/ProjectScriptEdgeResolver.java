@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
@@ -134,46 +135,44 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
 
         private static Validation validateObject(Map<String, JsonValue> members) {
             var headerFailure = headerFailure(members);
-            if (headerFailure != null) {
-                return refused(headerFailure);
-            }
-            return validateFacts(((JsonObject) members.get(FACTS)).members());
+            return headerFailure.map(Validation::refused)
+                    .orElseGet(() -> validateFacts(((JsonObject) members.get(FACTS)).members()));
         }
 
-        private static @Nullable String headerFailure(Map<String, JsonValue> members) {
+        private static Optional<String> headerFailure(Map<String, JsonValue> members) {
             var undeclared = unknownMember(members.keySet(), OUTPUT_MEMBERS);
-            if (undeclared != null) {
-                return "the output declares the undeclared member '" + undeclared + "'";
+            if (undeclared.isPresent()) {
+                return Optional.of("the output declares the undeclared member '" + undeclared.get() + "'");
             }
             if (!(members.get("format_version") instanceof JsonNumber(var version, boolean integral))
                     || !integral || version.compareTo(BigDecimal.ONE) != 0) {
-                return "the output does not carry format_version 1";
+                return Optional.of("the output does not carry format_version 1");
             }
             if (!(members.get("status") instanceof JsonString(var status))) {
-                return "the output carries no readable status";
+                return Optional.of("the output carries no readable status");
             }
             if (!"succeeded".equals(status)) {
-                return "the script status is " + status;
+                return Optional.of("the script status is " + status);
             }
             if (!(members.get("summary") instanceof JsonString(var summary))
                     || summary.isBlank()
                     || summary.codePointCount(0, summary.length()) > MAX_SUMMARY_LENGTH) {
-                return "the output carries no valid summary";
+                return Optional.of("the output carries no valid summary");
             }
             if (!(members.get("findings") instanceof JsonList(var findings))) {
-                return "the output carries no findings list";
+                return Optional.of("the output carries no findings list");
             }
             if (!findings.isEmpty()) {
-                return "the output carries findings although an edge resolver leaves them empty";
+                return Optional.of("the output carries findings although an edge resolver leaves them empty");
             }
             if (!(members.get(FACTS) instanceof JsonObject)) {
-                return "the output carries no facts object";
+                return Optional.of("the output carries no facts object");
             }
             var diagnostics = members.get("diagnostics");
             if (diagnostics != null && !isStringList(diagnostics)) {
-                return "the output carries an invalid diagnostics list";
+                return Optional.of("the output carries an invalid diagnostics list");
             }
-            return null;
+            return Optional.empty();
         }
 
         private static boolean isStringList(JsonValue value) {
@@ -191,49 +190,49 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             var edges = new ArrayList<RawEdge>();
             for (var declaration : declarations) {
                 var failure = addEdge(edges, declaration);
-                if (failure != null) {
-                    return refused(failure);
+                if (failure.isPresent()) {
+                    return refused(failure.get());
                 }
             }
             return valid(edges);
         }
 
-        private static @Nullable String addEdge(List<RawEdge> edges, JsonValue declaration) {
+        private static Optional<String> addEdge(List<RawEdge> edges, JsonValue declaration) {
             if (!(declaration instanceof JsonObject(var edgeMembers))) {
-                return "an edge entry is not a JSON object";
+                return Optional.of("an edge entry is not a JSON object");
             }
             var undeclared = unknownMember(edgeMembers.keySet(), EDGE_MEMBERS);
-            if (undeclared != null) {
-                return "an edge entry declares the undeclared member '" + undeclared + "'";
+            if (undeclared.isPresent()) {
+                return Optional.of("an edge entry declares the undeclared member '" + undeclared.get() + "'");
             }
             var from = edgeMembers.get("from");
             var to = edgeMembers.get("to");
             if (!(from instanceof JsonString(var fromValue)) || fromValue.isBlank()
                     || !(to instanceof JsonString(var toValue)) || toValue.isBlank()) {
-                return "an edge entry carries no from and to module names";
+                return Optional.of("an edge entry carries no from and to module names");
             }
             var detail = edgeMembers.get("detail");
             if (detail == null) {
                 edges.add(new RawEdge(fromValue, toValue, null));
-                return null;
+                return Optional.empty();
             }
             if (!(detail instanceof JsonString(var text))) {
-                return "an edge entry carries a non-string detail";
+                return Optional.of("an edge entry carries a non-string detail");
             }
             if (text.codePointCount(0, text.length()) > MAX_DETAIL_LENGTH) {
-                return "an edge entry detail exceeds " + MAX_DETAIL_LENGTH + " characters";
+                return Optional.of("an edge entry detail exceeds " + MAX_DETAIL_LENGTH + " characters");
             }
             edges.add(new RawEdge(fromValue, toValue, text));
-            return null;
+            return Optional.empty();
         }
 
-        private static @Nullable String unknownMember(Set<String> members, Set<String> allowed) {
+        private static Optional<String> unknownMember(Set<String> members, Set<String> allowed) {
             for (var member : members) {
                 if (!allowed.contains(member)) {
-                    return member;
+                    return Optional.of(member);
                 }
             }
-            return null;
+            return Optional.empty();
         }
     }
 }

@@ -51,7 +51,11 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
         var staticEdges = new ArrayList<CrossRefDocuments.StaticEdge>();
         var staticNotes = new ArrayList<String>();
         for (var module : documentationModules) {
-            documents.addAll(CrossRefDocuments.documentationDocuments(root, module));
+            var moduleDocuments = CrossRefDocuments.documentationDocuments(root, module);
+            documents.addAll(moduleDocuments);
+            if (!moduleDocuments.isEmpty()) {
+                continue;
+            }
             for (var reference : module.componentRefs()) {
                 var target = reference.strip();
                 while (target.startsWith("./")) {

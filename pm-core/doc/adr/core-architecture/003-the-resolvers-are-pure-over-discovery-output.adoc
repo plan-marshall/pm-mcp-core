@@ -36,19 +36,21 @@ the context and is invoked by its resolver id, never by a file pattern:
 * `maven` and `gradle` read the parsed `DiscoveryJobOutput` of the module's `maven.modules` or `gradle.modules` job and
   join its `moduleDependencies` against the discovered modules' coordinates; they never parse a build file. The Gradle
   join names a module by its project path relative to the nearest ancestor module that carries a `settings.gradle(.kts)`
-  descriptor, and scopes the key by that build root, so a nested Gradle build resolves its own `:project` references and
-  stays distinct from the repository-root build. An absent entry is `NOT_RUN`/`ABSENT`; `failed_to_start` and `refused`
+  descriptor, and scopes the key by that build root so separate Gradle builds stay distinct. The discovery job facts must
+  key a nested build's output by the same build root for the join to match; composing those facts is discovery's
+  responsibility and lies outside this plan. An absent entry is `NOT_RUN`/`ABSENT`; `failed_to_start` and `refused`
   map to `FAILED_TO_START`, `timeout` to `TIMEOUT`; an ambiguous coordinate yields no edge and a note.
 * `npm` and `pyproject` join the descriptors' `declaredDependencies` against the modules' published names, scoped to
   their build system; an import or a string that looks like a dependency yields no edge.
-* `markdown` and `documentation` read the materialized `componentRefs` and their document corpora under the repository
-  root, resolve relative targets and anchors by reading the target documents under that root through both the exact
-  GitHub slug form and the collapsed form (the materialized references carry no anchors or locators), and report every
-  dropped reference with its source file, locator and target; a reference to a module outside the discovered set is
-  emitted for `DerivationMerge` to drop with a `merge: ` note, while a target no discovered module owns is dropped with
-  a resolver note. A reference whose anchor does not resolve suppresses the materialized component-reference edge for
-  that target path, because the materialized reference carries no anchor to validate. No document outside the repository
-  root is read.
+* `markdown` and `documentation` read their document corpora under the repository root and the materialized
+  `componentRefs`, resolve relative targets and anchors by reading the target documents under that root through both
+  the exact GitHub slug form and the collapsed form, and report every dropped reference with its source file, locator
+  and target (the materialized references carry no anchors, locators or code-block state); a reference to a module
+  outside the discovered set is emitted for `DerivationMerge` to drop with a `merge: ` note, while a target no
+  discovered module owns is dropped with a resolver note. A documentation module whose document corpus is present is
+  resolved from that corpus, so a fenced example or a stripped query/anchor in discovery's materialized references
+  neither creates an edge nor hides one; the materialized `componentRefs` are the fallback for a documentation module
+  with no documents. No document outside the repository root is read.
 * `lsp` answers `NOT_RUN`/`ABSENT` with an explicit reason until the language-server milestone.
 * `project-script` folds the recorded `edge_resolver` outputs (`facts.edges` of `{from, to, detail}`, detail at most 200
   characters, empty `findings`, no other facts key); it starts no job. A failed or contract-violating script is reported

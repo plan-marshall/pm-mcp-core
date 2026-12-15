@@ -130,6 +130,29 @@ class GradleDiscoveryOutputParserTest {
         }
 
         @Test
+        @DisplayName("keeps an apostrophe and a spaced dash inside a subproject heading")
+        void keepsAnApostropheAndASpacedDashInsideASubprojectName() {
+            var lines = List.of(
+                    "> Task :team' - service:dependencies",
+                    "",
+                    "------------------------------------------------------------",
+                    "Project ':team' - service'",
+                    "------------------------------------------------------------",
+                    "",
+                    "No dependencies",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            var outputs = GradleDiscoveryOutputParser.parse(String.join("\n", lines));
+
+            assertAll("A subproject name with an apostrophe and a spaced dash",
+                    () -> assertTrue(outputs.containsKey(":team' - service"),
+                            "The subproject heading keeps its full path"),
+                    () -> assertFalse(outputs.containsKey(":team"),
+                            "The prefix is not a separate project"));
+        }
+
+        @Test
         @DisplayName("reads the source sets the configuration descriptions name")
         void readsTheSourceSets() {
             var outputs = GradleDiscoveryOutputParser.parse(fixture());

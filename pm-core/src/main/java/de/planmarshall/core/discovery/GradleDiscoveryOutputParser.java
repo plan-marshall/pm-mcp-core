@@ -123,7 +123,7 @@ public final class GradleDiscoveryOutputParser {
         }
         if (state.heading) {
             state.heading = false;
-            var project = projectPath(line);
+            var project = projectPath(line, state.project);
             if (project.isPresent()) {
                 reading.project(project.get());
                 state.project = project.get();
@@ -182,11 +182,17 @@ public final class GradleDiscoveryOutputParser {
         return line.length() >= MINIMUM_DASHES && line.chars().allMatch(character -> DASH.charAt(0) == character);
     }
 
-    private static Optional<String> projectPath(String line) {
+    private static Optional<String> projectPath(String line, String currentProject) {
         if (line.startsWith(ROOT_PROJECT)) {
             return quotedName(line, ROOT_PROJECT).map(ignored -> ROOT_PATH);
         }
         if (line.startsWith(PROJECT)) {
+            var expected = PROJECT + currentProject + QUOTE;
+            if (!ROOT_PATH.equals(currentProject) && line.startsWith(expected)
+                    && (line.length() == expected.length()
+                            || line.startsWith(CONFIGURATION_SEPARATOR, expected.length()))) {
+                return Optional.of(currentProject);
+            }
             return quotedName(line, PROJECT);
         }
         return Optional.empty();

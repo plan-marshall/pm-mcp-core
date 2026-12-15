@@ -274,6 +274,29 @@ class CrossRefResolversTest {
         }
 
         @Test
+        @DisplayName("does not open a backtick fence when its info string carries a backtick")
+        void inlineBacktickCodeSpanIsNotAFenceOpener(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ```code```
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The inline backtick code span",
+                    () -> assertTrue(result.notes().isEmpty(), "The inline code span is not a fence"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The link after the inline code span still resolves"));
+        }
+
+        @Test
         @DisplayName("keeps a heading inside a fenced block out of the target anchors")
         void fencedHeadingIsNotATargetAnchor(@TempDir Path root) throws Exception {
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());
@@ -316,6 +339,48 @@ class CrossRefResolversTest {
 
                 assertEquals(ResolverStatus.RAN, result.status(),
                         "The walk skips an unreadable excluded tree");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("prunes an inaccessible skipped directory itself")
+        void prunesAnInaccessibleSkippedDirectory(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            write(root, "doc/source.md", "# Source\n");
+            var locked = root.resolve("node_modules");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var context = context(root, List.of(docs));
+
+                var result = new MarkdownCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The walk skips an unreadable excluded directory itself");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("does not descend below an inaccessible root documentation child")
+        void rootDocumentationCorpusDoesNotDescend(@TempDir Path root) throws Exception {
+            var docs = module("documentation", ".", Set.of("documentation"), List.of());
+            write(root, "README.md", "# Root\n");
+            var locked = root.resolve("locked");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var context = context(root, List.of(docs));
+
+                var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The root documentation corpus reads only its direct files");
             } finally {
                 Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
             }
@@ -512,6 +577,51 @@ class CrossRefResolversTest {
                     () -> assertTrue(result.edges().isEmpty(), "The invalid anchor drops the component edge"),
                     () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
                             "The dangling anchor is reported as dropped"));
+        }
+
+        @Test
+        @DisplayName("drops the component edge for a link with a query and a missing anchor")
+        void queryBeforeAnchorStillValidatesTheAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/README.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../marketplace/bundles/plugin-b/README.md?view=plain#missing)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The query before an invalid anchor",
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor drops the component edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The query is removed before the anchor is validated"));
+        }
+
+        @Test
+        @DisplayName("drops a component reference that only names a fenced example link")
+        void fencedExampleDoesNotProduceAComponentEdge(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/docs/guide.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ```
+                    [example](../marketplace/bundles/plugin-b/docs/guide.md)
+                    ```
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The fenced example link",
+                    () -> assertTrue(result.edges().isEmpty(), "The fenced example yields no component edge"),
+                    () -> assertTrue(result.notes().isEmpty(), "The fenced example yields no dropped note"));
         }
 
         @Test

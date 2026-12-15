@@ -10,6 +10,7 @@
 package de.planmarshall.core.domain;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -168,15 +169,15 @@ final class CrossRefDocuments {
 
     private static List<Path> walkFiles(Path start, Path root, boolean directOnly, Predicate<String> acceptName,
             String failureMessage) throws ResolverException {
+        if (directOnly) {
+            return listDirectFiles(start, root, acceptName, failureMessage);
+        }
         var files = new ArrayList<Path>();
         try {
             Files.walkFileTree(start, new SimpleFileVisitor<>() {
 
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                    if (directOnly && !directory.equals(start)) {
-                        return FileVisitResult.SKIP_SUBTREE;
-                    }
                     if (!directory.equals(start)
                             && SKIPPED_DIRECTORIES.contains(directory.getFileName().toString())) {
                         return FileVisitResult.SKIP_SUBTREE;
@@ -191,12 +192,45 @@ final class CrossRefDocuments {
                     }
                     return FileVisitResult.CONTINUE;
                 }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException exception) throws IOException {
+                    if (isSkippedPath(start, file)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    throw exception;
+                }
             });
         } catch (IOException e) {
             throw new ResolverException(failureMessage + ": " + e.getMessage(), e);
         }
         files.sort(Comparator.naturalOrder());
         return List.copyOf(files);
+    }
+
+    private static List<Path> listDirectFiles(Path start, Path root, Predicate<String> acceptName,
+            String failureMessage) throws ResolverException {
+        var files = new ArrayList<Path>();
+        try (var stream = Files.list(start)) {
+            stream.filter(file -> acceptName.test(file.getFileName().toString()) && confinedRegularFile(root, file))
+                    .forEach(files::add);
+        } catch (IOException | UncheckedIOException e) {
+            throw new ResolverException(failureMessage + ": " + e.getMessage(), e);
+        }
+        files.sort(Comparator.naturalOrder());
+        return List.copyOf(files);
+    }
+
+    private static boolean isSkippedPath(Path start, Path file) {
+        if (!file.startsWith(start) || file.equals(start)) {
+            return false;
+        }
+        for (var segment : start.relativize(file)) {
+            if (SKIPPED_DIRECTORIES.contains(segment.toString())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -433,6 +467,10 @@ final class CrossRefDocuments {
                 target = token.substring(0, hash).strip();
                 anchor = token.substring(hash + 1).strip();
             }
+            var query = target.indexOf('?');
+            if (query >= 0) {
+                target = target.substring(0, query).strip();
+            }
             if (target.isEmpty() && anchor.isEmpty()) {
                 return;
             }
@@ -612,7 +650,16 @@ final class CrossRefDocuments {
                     return false;
                 }
                 var candidate = content.charAt(0);
-                return (candidate == '`' || candidate == '~') && opening(candidate, runLength(content, candidate), 3);
+                if (candidate != '`' && candidate != '~') {
+                    return false;
+                }
+                var run = runLength(content, candidate);
+                if (run < 3 || candidate == '`' && content.indexOf('`', run) >= 0) {
+                    return false;
+                }
+                marker = candidate;
+                length = run;
+                return true;
             }
             if (stripped.isEmpty()) {
                 return false;
@@ -623,13 +670,10 @@ final class CrossRefDocuments {
                 return false;
             }
             if (candidate == '`') {
-                return opening(candidate, run, 3);
-            }
-            return (candidate == '-' || candidate == '.') && opening(candidate, run, 4);
-        }
-
-        private boolean opening(char candidate, int run, int minimum) {
-            if (run < minimum) {
+                if (run < 3) {
+                    return false;
+                }
+            } else if ((candidate != '-' && candidate != '.') || run < 4) {
                 return false;
             }
             marker = candidate;
