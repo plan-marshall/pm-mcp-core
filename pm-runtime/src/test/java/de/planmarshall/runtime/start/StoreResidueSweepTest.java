@@ -512,9 +512,10 @@ class StoreResidueSweepTest {
                     () -> assertTrue(queue.read(oldId).isEmpty(), "the old task record is removed"),
                     () -> assertTrue(queue.read(youngId).isPresent(), "the young task record is kept"),
                     () -> assertTrue(done.report().contains("removed 1"), "the step reports its count"),
-                    () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
-                                    .equals(event.event()) && oldId.equals(event.details().get(AuditEvent.DETAIL_ID))),
-                            "one removal record names the task"));
+                    () -> assertEquals(1, events.stream()
+                                    .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                            && oldId.equals(event.details().get(AuditEvent.DETAIL_ID)))
+                                    .count(), "exactly one removal record names the task"));
         }
 
         @Test
@@ -673,6 +674,27 @@ class StoreResidueSweepTest {
                             "the queue task record stays after the failed audit record"),
                     () -> assertTrue(Files.exists(store.recordPath(job.jobId())),
                             "the job record stays after the failed audit record"));
+        }
+
+        @Test
+        @DisplayName("a workspace job record past the window is removed with exactly one audit record")
+        void workspaceJobRecordRemovedWithOneAuditRecord() {
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
+            writeJob(store, job);
+
+            var outcome = sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertAll("the workspace job record",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(Files.notExists(store.recordPath(job.jobId())),
+                            "the workspace job record is removed"),
+                    () -> assertEquals(1, events.stream()
+                                    .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                                            && job.jobId().value().equals(
+                                                    event.details().get(AuditEvent.DETAIL_ID)))
+                                    .count(), "exactly one removal record names the job"));
         }
 
         @Test

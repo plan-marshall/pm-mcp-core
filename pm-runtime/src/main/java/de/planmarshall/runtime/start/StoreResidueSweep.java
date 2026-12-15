@@ -65,9 +65,9 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * Both steps select by the retention kind of {@link SweepStep.Selection#RETENTION}: the item's end must be positively
  * evidenced — a closed finding's resolution, an answered question, a closed decision, a cached screen verdict, a
  * recorded task row, a closed queue task, a settled job — and the store must record the instant that end was recorded,
- * older than the step's window. A row whose evidence or recorded instant cannot be read is kept; an unknown resolution,
- * a decision-log line without a {@code decision_id}, or a malformed line that skips its whole store is counted as
- * {@code skipped_no_evidence}. A row whose end carries no recorded instant is kept as well.
+ * older than the step's window. A row whose evidence or recorded instant cannot be read is kept; an unknown resolution
+ * of an identified finding, a decision-log line without a {@code decision_id}, or a malformed line that skips its whole
+ * store is counted as {@code skipped_no_evidence}. A row whose end carries no recorded instant is kept as well.
  * <p>
  * The workspace rows are removed one store per transaction of the workspace scope: the store is replaced without the
  * swept rows, the scope's digest sidecar covers the replacement, and every removed row owes one
@@ -500,10 +500,13 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             var id = candidate.task().queueTaskId();
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(queue.lockKey());
+                var skippedBefore = skipped.size();
                 var current = readQueueTask(queue, id, skipped)
                         .flatMap(task -> queueCandidate(projectId, queue, task, cutoff, skipped));
                 if (current.isEmpty()) {
-                    skipped.add(id + " (kept: evidence changed)");
+                    if (skipped.size() == skippedBefore) {
+                        skipped.add(id + " (kept: evidence changed)");
+                    }
                     continue;
                 }
                 var closedAt = current.get().task().closedAt();
@@ -534,10 +537,13 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             var jobId = candidate.job().jobId();
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(store.lockKey(candidate.job().scope()));
+                var skippedBefore = skipped.size();
                 var current = readJob(store, jobId, skipped)
                         .flatMap(job -> jobCandidate(store, job, cutoff, skipped));
                 if (current.isEmpty()) {
-                    skipped.add(jobId.value() + " (kept: evidence changed)");
+                    if (skipped.size() == skippedBefore) {
+                        skipped.add(jobId.value() + " (kept: evidence changed)");
+                    }
                     continue;
                 }
                 var endedAt = current.get().job().endedAt();

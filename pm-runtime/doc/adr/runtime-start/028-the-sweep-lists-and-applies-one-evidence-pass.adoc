@@ -20,8 +20,9 @@ residue, so it must never run in a periodic pass.
 
 A step that takes part in the operator's listing implements `ResidueLister`, and its `list` and its `run` share one
 selection function per step. `PendingEntryRecordsSweep` implements `SweepStep` and `ResidueLister` with one
-`selectResidue` selection function whose evidence predicate is the read-only check of the four stores and their sidecar
-entries for the listing and the locked verification for the removal. `StoreResidueSweep` derives both its workspace-row
+`selectResidue` selection function: the listing checks read-only that the four stores and their sidecar entries are
+absent, while the removal selects an entry whose record is absent and then verifies the four stores and their sidecar
+entries under the workspace lock. `StoreResidueSweep` derives both its workspace-row
 selection (findings, questions, decisions, verdicts and metrics) and its ended-record selection (project and machine
 queue tasks, project and machine job records) from one selection per step, and its removal re-judges a candidate
 through the same selection; `FilesystemResidueSweep` builds the candidates and their removal actions in one selection,
