@@ -4595,7 +4595,7 @@ link:../pm-core/doc/adr/core-store/056-the-derivation-runs-outside-the-lock.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1]
 
-Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, and the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor; the eight Axis-C resolvers, the dispatch that builds a workspace context and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative domain descriptor `classpath:/domains/<domain_id>.json` with its closed schema and fail-closed validation, the discovered module facts Axis A evaluates, Axis A's skill loading, profile mapping, applicability and promotion, Axis B's file-to-build classification with its canonical and discovery argument templates, the Axis C and D contracts — the resolver result values, the path claim set and the Axis-D adapter — over the validated descriptor, and the eight Axis-C resolvers over the widened `WorkspaceDiscoveryContext`; the dispatch that builds the workspace context, the registration of the resolvers and the `pm://architecture/*` queries are not built here, and the shipped descriptors are content of `plan-marshall-mcp`, owed to that repository after the `SNAPSHOT` deploy): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptors.java[DomainDescriptors],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
@@ -4617,7 +4617,16 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverException.java
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathClaimSet.java[PathClaimSet],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipClaim.java[PathOwnershipClaim],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/AttributorException.java[AttributorException],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext]
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WorkspaceDiscoveryContext.java[WorkspaceDiscoveryContext],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeResolverJobOutput.java[EdgeResolverJobOutput],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
@@ -4627,13 +4636,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java[ResolverEnablementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
-link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-systems-array.adoc[ADR core-domain/001],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
 Implementation (the domain detection of a plan's footprint: the three inclusion legs with the per-domain match
@@ -4660,26 +4673,38 @@ core-domain/005]
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2]
 
-Implementation (the declarative carrier of the two axes and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the eight concrete resolvers, the dispatch that builds the workspace context and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
+Implementation (the declarative carrier of the two axes, the eight concretely sealed Axis-C resolvers over the widened `WorkspaceDiscoveryContext` and the two provenance-preserving merges: a domain descriptor declares its Axis-C `edge_resolvers` and its Axis-D `claim_paths`, the validator refuses an undeclared resolver id or a malformed claim before any consumer reads it, the additive chain resolves each link's contribution in order, the eight resolvers derive the build-system, cross-reference, lsp and project-script edges from the discovery job output, the declared dependencies, the component references and the recorded project-script outputs, and `DerivationMerge` merges the Axis-C results and `PathAttributionMerge` the Axis-D claim sets — reporting every drop, isolating a failing producer, choosing no collision winner and ordering every output; the dispatch that builds the workspace context, the registration of the resolvers and the architecture queries are not built here): link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptor.java[DomainDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/DerivationMerge.java[DerivationMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/PathAttributionMerge.java[PathAttributionMerge],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverCall.java[ResolverCall],
-link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall]
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/AttributorCall.java[AttributorCall],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MavenEdgeResolver.java[MavenEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/GradleEdgeResolver.java[GradleEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/NpmEdgeResolver.java[NpmEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/PyprojectEdgeResolver.java[PyprojectEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/MarkdownCrossRefResolver.java[MarkdownCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DocumentationCrossRefResolver.java[DocumentationCrossRefResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/LspSymbolEdgeResolver.java[LspSymbolEdgeResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ProjectScriptEdgeResolver.java[ProjectScriptEdgeResolver]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/DerivationMergeTest.java[DerivationMergeTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest]
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/BuildSystemEdgeResolversTest.java[BuildSystemEdgeResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/CrossRefResolversTest.java[CrossRefResolversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/LspAndProjectScriptResolversTest.java[LspAndProjectScriptResolversTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
-link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002]
+link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
+link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]
 
 [#PM-EXT-3]
 === PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment
