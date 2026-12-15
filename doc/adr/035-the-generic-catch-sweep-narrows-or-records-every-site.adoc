@@ -16,7 +16,11 @@ Accepted
 that a specification names carries a `@SuppressWarnings` with its reason. The closing register of the
 predecessor epic named ten sites, and a re-read at `d9f4aa11` found twenty-four sites across
 `pm-workflow` and `pm-runtime`: one in `pm-workflow` (`RoleGrader`), five `Throwable` sites forced by
-`MethodHandle` downcalls, and eighteen `RuntimeException` or `IOException | RuntimeException` sites.
+`MethodHandle` downcalls, and eighteen last-resort sites that catch `RuntimeException`,
+`IOException | RuntimeException` or `RuntimeException | Error`. Eight of them are in
+`SubprocessJobRunner` (`:1546`, `:1615`, `:1865`, `:1874`, `:1900`, `:2072`, `:2080` and `:2294`), which catch
+`RuntimeException | Error`; five of those log a WARN and continue (`:1546`, `:1615`, `:2072`, `:2080` and `:2294`),
+while `:1900` is left to the recovery.
 The sites are not uniform: one guards a call whose only failure is a typed `InvalidPathException`, while
 the others guard last-resort cleanup, audit, sweep or settlement paths where a narrower catch would let
 a fault escape and replace the primary outcome or leave a job unsettled. Re-read at the head of `main`
@@ -27,7 +31,7 @@ a fault escape and replace the primary outcome or leave a job unsettled. Re-read
 
 Every generic catch of production code is put in exactly one class:
 
-* **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:273`
+* **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:274`
   catches `InvalidPathException` around `Path.of(entry)` and answers empty (no git resolved) rather than
   skipping the malformed entry, so an unparseable `PATH` entry reached before a match fails the resolution
   closed; another runtime fault of the path conversion propagates. Its
@@ -36,9 +40,11 @@ Every generic catch of production code is put in exactly one class:
 * **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact`
   downcalls keep their catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an
   `Error` unchanged.
-* **(c) a last-resort handler that a specification names**: the remaining sites keep their catch with
-  `@SuppressWarnings` and the specification section or ADR that names the obligation. The section
-  reference is carried in the annotation's reason and in the table below.
+* **(c) a last-resort handler recorded in this ADR**: the remaining sites keep their catch with
+  `@SuppressWarnings`, and this ADR records them as last-resort handlers. No specification section names a
+  catch, a last-resort handler or a sink fault: the specification section or ADR cited in the annotation's
+  reason and in the table below is context only. `JobSettlement`'s Javadoc says so explicitly: its handler
+  is not one the specification names.
 * **(d) removable**: none; nothing in the sweep was a catch nothing needed.
 
 A new generic catch is a visible deviation: it must belong to one of the classes above and be added to
@@ -53,7 +59,7 @@ build-failing gate, so review and this ADR's record are the gate (operator-deleg
 
 | Site | Class | Reason |
 |------|-------|--------|
-| `pm-workflow/.../workflow/model/RoleGrader.java:191` | (c) | A failed harness close is reported and must not replace the grading outcome (Model Work § Grading; ADR core-role/009). |
+| `pm-workflow/.../workflow/model/RoleGrader.java:192` | (c) | Last-resort handler recorded in this ADR class (c); a failed harness close is reported and must not replace the grading outcome (Model Work § Grading and ADR core-role/009 are context only). |
 | `pm-runtime/.../runtime/start/BootTimeTicker.java:154` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/credentials/Posix.java:38` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/credentials/MacSecurity.java:316` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
@@ -77,7 +83,7 @@ build-failing gate, so review and this ADR's record are the gate (operator-deleg
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299` | (c) | The release port is the assembly's; a failed release must not replace the item's answer (Model Work § Grading; ADR runtime-worker/027). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378` | (c) | The end-path collaborators may fail any runtime way; the item's outcome must survive the rotation (Model Work § Grading; ADR runtime-worker/027). |
 
-The narrowed site, `pm-runtime/.../runtime/job/GitConfigurationListing.java:273`, is not in the kept
+The narrowed site, `pm-runtime/.../runtime/job/GitConfigurationListing.java:274`, is not in the kept
 table: it catches `InvalidPathException` and fails the resolution closed for a malformed `PATH` entry.
 
 == Alternatives Considered
@@ -90,8 +96,12 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 * **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these
   guards sit around injected ports, audit sinks, process primitives and assembly seams that may fail any
   runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.
-* **Swallowing the faults without rethrowing.** Rejected: a last-resort handler reports or suppresses the
-  fault; it never hides a programming fault from the caller.
+* **Swallowing the faults without rethrowing.** Rejected: the kept handlers log the fault or attach it to
+  the primary failure as suppressed, or rethrow it. The settlement and verification handlers rethrow or
+  attach the fault as suppressed (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and
+  last-resort sites of `SubprocessJobRunner`); the sink, audit and seam handlers log a WARN and continue
+  (`SubprocessJobRunner`'s audit, sink and sweep sites, `StageWorkerJobs`, `WorkerGradingHarness` and
+  `RoleGrader`). None swallows a fault silently.
 * **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM
   cannot parse is an environment the resolver cannot trust; failing closed refuses the listing instead of
   running a later entry.
@@ -100,7 +110,7 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 
 * The only remaining generic catches in `src/main` of `pm-core`, `pm-workflow`, `pm-runtime` and
   `pm-providers` are the twenty-three sites of the table, each carrying a `@SuppressWarnings` with its
-  reason and, for class (c), its specification section or ADR.
+  reason and, for class (c), the context section or ADR; the specification itself names none of them.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
   malformed `PATH` entry reached before a match, so an unparseable entry refuses the listing (fail closed)
   rather than skipping to a later entry; any other runtime fault of the path conversion propagates. A
