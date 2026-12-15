@@ -60,44 +60,27 @@ List<String> modifyingPaths) {
 
     private static void validateState(Status status, @Nullable Basis basis, @Nullable Reason reason,
             List<String> modifyingPaths) {
-        if (status == Status.FRESH) {
-            validateFresh(basis, reason, modifyingPaths);
-        } else if (status == Status.EXEMPT) {
-            validateExempt(basis, reason, modifyingPaths);
-        } else if (status == Status.STALE) {
-            validateStale(basis, reason, modifyingPaths);
-        } else {
-            validateUndecidable(basis, reason, modifyingPaths);
-        }
-    }
-
-    private static void validateFresh(@Nullable Basis basis, @Nullable Reason reason, List<String> modifyingPaths) {
-        if (basis == null || reason != null || !modifyingPaths.isEmpty()) {
-            throw new IllegalArgumentException("fresh verdict requires a basis and no reason or modifying paths");
-        }
-    }
-
-    private static void validateExempt(@Nullable Basis basis, @Nullable Reason reason, List<String> modifyingPaths) {
-        if (basis != null || reason != null || !modifyingPaths.isEmpty()) {
-            throw new IllegalArgumentException("exempt verdict carries no basis, reason or modifying paths");
-        }
-    }
-
-    private static void validateStale(@Nullable Basis basis, @Nullable Reason reason, List<String> modifyingPaths) {
-        if (basis != null || reason == null || reason == Reason.WORKTREE_SHA_UNAVAILABLE) {
-            throw new IllegalArgumentException("stale verdict requires a stale reason and no basis");
-        }
-        if ((reason == Reason.TREE_MODIFIED_SINCE_BUILD) == modifyingPaths.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "tree_modified_since_build names modifying paths; other stale reasons name none");
-        }
-    }
-
-    private static void validateUndecidable(@Nullable Basis basis, @Nullable Reason reason,
-            List<String> modifyingPaths) {
-        if (basis != null || reason != Reason.WORKTREE_SHA_UNAVAILABLE || !modifyingPaths.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "undecidable verdict carries worktree_sha_unavailable and no basis or paths");
+        @Nullable String error = switch (status) {
+            case FRESH -> basis == null || reason != null || !modifyingPaths.isEmpty()
+                    ? "fresh verdict requires a basis and no reason or modifying paths"
+                    : null;
+            case EXEMPT -> basis != null || reason != null || !modifyingPaths.isEmpty()
+                    ? "exempt verdict carries no basis, reason or modifying paths"
+                    : null;
+            case STALE -> {
+                @Nullable String pathError = (reason == Reason.TREE_MODIFIED_SINCE_BUILD) == modifyingPaths.isEmpty()
+                        ? "tree_modified_since_build names modifying paths; other stale reasons name none"
+                        : null;
+                yield basis != null || reason == null || reason == Reason.WORKTREE_SHA_UNAVAILABLE
+                        ? "stale verdict requires a stale reason and no basis"
+                        : pathError;
+            }
+            case UNDECIDABLE -> basis != null || reason != Reason.WORKTREE_SHA_UNAVAILABLE || !modifyingPaths.isEmpty()
+                    ? "undecidable verdict carries worktree_sha_unavailable and no basis or paths"
+                    : null;
+        };
+        if (error != null) {
+            throw new IllegalArgumentException(error);
         }
     }
 
