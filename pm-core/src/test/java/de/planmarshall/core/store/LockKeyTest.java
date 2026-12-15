@@ -203,6 +203,7 @@ class LockKeyTest {
             var audit = LockKey.auditLog(BASE);
             var mailbox = LockKey.mailbox(BASE, project, plan);
             var reports = LockKey.reports(BASE);
+            var cleanup = LockKey.cleanup(BASE);
 
             assertAll("the leaf keys name the append-only file itself",
                     () -> assertEquals(LockLevel.LEAF, audit.level(), "the audit key carries the leaf level"),
@@ -213,7 +214,10 @@ class LockKeyTest {
                             mailbox.lockFile(), "the mailbox key names the plan's file"),
                     () -> assertEquals(LockLevel.LEAF, reports.level(), "the reports key carries the leaf level"),
                     () -> assertEquals(BASE.resolve("state/reports.jsonl"), reports.lockFile(),
-                            "the reports key names its journal file"));
+                            "the reports key names its journal file"),
+                    () -> assertEquals(LockLevel.LEAF, cleanup.level(), "the cleanup key carries the leaf level"),
+                    () -> assertEquals(BASE.resolve("state/cleanup.jsonl"), cleanup.lockFile(),
+                            "the cleanup key names its journal file"));
         }
 
         @Test

@@ -12,10 +12,13 @@ package de.planmarshall.core.testing.generators;
 import de.cuioss.test.generator.TypedGenerator;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.profile.EndpointProfile;
+import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.spi.Command;
+import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -41,6 +44,19 @@ public class CoreGenerators {
     /** @return a generator of valid role skills */
     public static TypedGenerator<RoleSkill> roleSkills() {
         return new RoleSkillGenerator();
+    }
+
+    /** @return a generator of valid chat ids */
+    public static TypedGenerator<ChatId> chatIds() {
+        return new ChatIdGenerator();
+    }
+
+    /**
+     * @param name the role name the artifact and its skill URI carry
+     * @return a generator of valid read-only effective roles
+     */
+    public static TypedGenerator<EffectiveRole> effectiveRoles(String name) {
+        return new EffectiveRoleGenerator(name);
     }
 
     /** @return a generator of valid project enrolments */
@@ -86,6 +102,11 @@ public class CoreGenerators {
     /** @return a generator of valid report events with every member of a report set */
     public static TypedGenerator<ReportEvent> reportEvents() {
         return new ReportEventGenerator();
+    }
+
+    /** @return a generator of valid cleanup job events with every member of a job item set */
+    public static TypedGenerator<CleanupEvent> cleanupEvents() {
+        return new CleanupEventGenerator();
     }
 
     /** @return a generator of valid open register items */

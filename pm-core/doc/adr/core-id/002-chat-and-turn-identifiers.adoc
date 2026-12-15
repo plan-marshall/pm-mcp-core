@@ -1,0 +1,47 @@
+= ADR 002: The chat and turn identifiers have typed definitions in core.id
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+The identifier registry names `chat_id` (`^chat-[0-9a-f]{16}$`, minted at `chat.open`, random, never reused) and
+`turn_id` (`^t-[0-9]{4,}$`, at most 32 characters, monotonic within its chat). Before this plan the only code that held
+the chat reference was `QuestionRecord.ChatReference`, with private `CHAT_ID`, `TURN_ID` and `MAX_TURN_ID` constants.
+The chat record and its primitives need the two identifiers as first-class types with their own parsing and minting.
+
+== Decision
+
+`ChatId` and `TurnId` are records in `core.id`. `ChatId` is `chat-` and 16 lower-case hexadecimal digits, validates in
+its canonical constructor, parses to `Optional`, and mints random ids through `random()` and
+`random(RandomGenerator)`. `TurnId` is `t-` and at least four digits, at most 32 characters, validates in its
+constructor, parses to `Optional`, and carries `of(long)`, `number()` and `next()` for monotonic numbering within a chat.
+
+`QuestionRecord.ChatReference` validates its `chatId` and `turnId` through `ChatId.parse` and `TurnId.parse` and keeps
+no pattern or length constant of its own; its record shape, wire form and refusal behaviour stay unchanged.
+
+== Alternatives Considered
+
+* *A single identifier type parameterised by prefix.* Rejected: the two identifiers have different grammars, lengths
+  and minting rules; the same reasoning as the separate `CommandId` and `CorrelationId` types of `core.id`.
+* *Keeping the patterns private in `QuestionRecord.ChatReference` and repeating them in the chat record.* Rejected: a
+  grammar change would have to be made in two places, and the identifier registry is the single authority.
+* *Putting the types in `core.store`.* Rejected: `core.id` owns the shared identifier types and depends on nothing.
+
+== Consequences
+
+* A malformed chat or turn id is refused through the same typed validation everywhere; the existing refusal tests of
+  `QuestionRecord` stay green without change.
+* The chat record's `chat_id` property and `QuestionRecord`'s chat reference share `ChatId.PATTERN`.
+* `TurnId.of` and `next` keep turns ordered by number, never by the text of the id.
+
+== Source
+
+Plan `PLAN-CL-75-chat-engine` deliverable 2; identifiers/02-registry-stores-to-web.adoc entries `id-chat-id` and
+`id-turn-id`; state-catalogue.adoc § Transcript and § The Reply as It Is Written.

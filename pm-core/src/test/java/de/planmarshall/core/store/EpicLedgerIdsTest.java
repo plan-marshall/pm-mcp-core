@@ -27,9 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The ledger identity allocation is one above the highest number ever written, taken from the raw text of every complete
- * line — a line the codec cannot read still holds its number — and refuses a number too large for the next identity
- * rather than wrapping it.
+ * The ledger identity allocation is one above the highest number ever written, taken from the decoded record or the
+ * top-level identity member of a refused line — the raw text only for a line that does not parse, so a line the codec
+ * cannot read still holds its number when it does not parse, while a parsed object without a top-level id holds none —
+ * and refuses a number too large for the next identity rather than wrapping it.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -92,6 +93,15 @@ class EpicLedgerIdsTest {
     }
 
     @Test
+    @DisplayName("a line with trailing text after the JSON object is unparseable and holds its number")
+    void trailingTextAfterObjectIsUnparseable() {
+        append("{\"payload\":{}} \"message_id\":\"msg-0007\"");
+
+        assertEquals("msg-0008", EpicLedgerIds.nextMessageId(store()),
+                "the trailing text makes the line fall back to raw text");
+    }
+
+    @Test
     @DisplayName("a number too large for the next identity is refused, not wrapped")
     void overflowIsRefused() {
         append("{\"message_id\":\"msg-99999999999999999999\"}");
@@ -132,9 +142,21 @@ class EpicLedgerIdsTest {
         append("{\"format_version\":1,\"event\":\"message\",\"message_id\":\"msg-0001\","
                 + "\"at\":\"2026-12-11T09:00:00Z\","
                 + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
+        append("{\"format_version\":1,\"event\":\"message\","
+                + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
 
         assertEquals("msg-0002", EpicLedgerIds.nextMessageId(store()),
                 "the payload's nested identity is ignored");
+    }
+
+    @Test
+    @DisplayName("a parsed line without a top-level id contributes no nested identity to the next allocation")
+    void parsedLineWithoutTopLevelIdIgnoresNestedIdentity() {
+        append("{\"format_version\":1,\"event\":\"message\","
+                + "\"payload\":{\"message_id\":\"msg-99999999999999999999\"}}");
+
+        assertEquals("msg-0001", EpicLedgerIds.nextMessageId(store()),
+                "the parsed line holds no identity to allocate above");
     }
 
     @Test

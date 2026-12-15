@@ -1,0 +1,60 @@
+= ADR 114: A Mailbox Delivery Refuses an Unreadable Target Status
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-14
+
+== Context
+
+`MailboxDelivery.originRefusal` gates a delivery on the target plan's `origin.epic_id`: a readable origin naming another
+epic is refused as `epic_pointer_mismatch`, a readable one naming no epic as `target_undeliverable`. When the target's
+`mcp/status.json` cannot be read, the gate returned no refusal and delivered the message anyway (landing of PLAN-CL-81,
+L3-2). `OutboxSend` refuses the same case: a plan whose status is unreadable cannot show which epic it belongs to, and
+absence of a fact is indeterminate, never ok (ADR core-store/019).
+
+The operator was asked at the start of PLAN-CL-91 (R07) between two readings:
+
+* (A) an unreadable status is refused as `target_undeliverable`, because the ownership of the target cannot be shown,
+  matching the outbox; or
+* (B) the delivery stays open on an unreadable status because the specification's rule that no failure withholds
+  delivery covers it, and the Javadoc and the developer guide say so.
+
+The operator selected (A) on 2026-12-14.
+
+== Decision
+
+`MailboxDelivery.originRefusal` refuses an unreadable or absent target status as `target_undeliverable`, as it refuses a
+readable origin that names no epic; a readable status naming this epic still delivers and one naming another epic still
+answers `epic_pointer_mismatch`. The row, location and origin checks of `send` run before the delivery's transaction,
+and the window between those checks and the append under the mailbox lock is accepted and named in the Javadoc of
+`MailboxDelivery`.
+
+== Alternatives Considered
+
+1. *Keep the delivery open on an unreadable status (option B).*
+_Rejected_ by the operator's selection: the outbox already refuses an unreadable origin and the ownership of the target
+cannot be shown, so delivering would let the message enter a mailbox that may belong to another epic.
+2. *Repeat the row, location and origin checks under the delivery's lock.*
+_Not taken_: the checks span the queue store and the plan's status document and the window before the append is
+accepted; the Javadoc names it rather than reshaping the lock order.
+
+== Consequences
+
+* A delivery to a target whose status is unreadable or absent writes nothing and answers `target_undeliverable`; a
+  readable status naming this epic still delivers and one naming another epic still answers `epic_pointer_mismatch`.
+* `MailboxDeliveryTest` pins both refusals and the matched controls.
+* `liveness(planId)` still answers `indeterminate` for an unreadable status.
+
+== Source
+
+* PLAN-CL-91 deliverable 4
+* landing of PLAN-CL-81, L3-2
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#plan-scope-outbox-link[Model Work § Plan-Scope
+  Outbox Link]
+* `pm-core/src/main/java/de/planmarshall/core/store/MailboxDelivery.java`, `MailboxDeliveryTest.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/epic/OutboxSend.java`

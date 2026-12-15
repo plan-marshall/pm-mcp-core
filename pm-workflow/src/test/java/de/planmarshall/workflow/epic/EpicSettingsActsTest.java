@@ -1,0 +1,253 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.EpicSettingsSource;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeader.Lifecycle;
+import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.testing.LockDoubles;
+
+/**
+ * {@link EpicSettings} resolves and validates an epic's three settings, and {@link EpicSettingsActs} writes them as
+ * audited header writes through the one read-modify-write (Model Work § Epic Workflow; PM-WF-23).
+ */
+@EnableGeneratorController
+@DisplayName("Epic settings and acts")
+class EpicSettingsActsTest {
+
+    private static final Instant AT = Instant.parse("2026-12-14T09:00:00Z");
+
+    @TempDir
+    Path base;
+
+    private String epicId;
+    private String projectId;
+    private EpicHeaderStore store;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        var suffix = Generators.integers(1_000, 999_999).next();
+        epicId = "epic-" + suffix;
+        projectId = "project-" + suffix;
+        var directory = base.resolve("epics").resolve(epicId);
+        Files.createDirectories(directory);
+        LockTransaction lock = LockDoubles.holdingEverything();
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(lock).anyTimes();
+        replay(locks);
+        store = new EpicHeaderStore(directory, LockKey.epic(base, projectId, epicId), locks);
+    }
+
+    private EpicHeader header(int scope, boolean autoStart, int overlapMaxFiles, Lifecycle lifecycle) {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(epicId)
+                .title("Epic " + epicId)
+                .createdAt(AT)
+                .sources(List.of())
+                .workstreams(List.of())
+                .parallelizationScope(scope)
+                .autoStart(autoStart)
+                .overlapMaxFiles(overlapMaxFiles)
+                .lifecycle(lifecycle)
+                .terminalReason(lifecycle == Lifecycle.TERMINAL ? TerminalReason.COMPLETED : null)
+                .build();
+    }
+
+    @Nested
+    @DisplayName("Settings resolution")
+    class Resolution {
+
+        @Test
+        @DisplayName("takes the three values from the source port")
+        void takesValuesFromSource() {
+            EpicSettingsSource source = createMock(EpicSettingsSource.class);
+            expect(source.parallelizationScope()).andReturn(4);
+            expect(source.autoStart()).andReturn(true);
+            expect(source.overlapMaxFiles()).andReturn(7);
+            replay(source);
+
+            var settings = EpicSettings.resolve(source);
+
+            assertAll("the resolved settings",
+                    () -> assertEquals(4, settings.parallelizationScope(), "the scope comes from the source"),
+                    () -> assertTrue(settings.autoStart(), "the toggle comes from the source"),
+                    () -> assertEquals(7, settings.overlapMaxFiles(), "the overlap comes from the source"));
+            verify(source);
+        }
+
+        @Test
+        @DisplayName("resolves the machine defaults through the port when none is set")
+        void resolvesDefaultsThroughPort() {
+            EpicSettingsSource source = createMock(EpicSettingsSource.class);
+            expect(source.parallelizationScope()).andReturn(1);
+            expect(source.autoStart()).andReturn(true);
+            expect(source.overlapMaxFiles()).andReturn(0);
+            replay(source);
+
+            var settings = EpicSettings.resolve(source);
+
+            assertAll("the machine defaults",
+                    () -> assertEquals(1, settings.parallelizationScope(), "the default scope is one"),
+                    () -> assertTrue(settings.autoStart(), "the default toggle is on"),
+                    () -> assertEquals(0, settings.overlapMaxFiles(), "the default overlap is zero"));
+            verify(source);
+        }
+
+        @Test
+        @DisplayName("refuses a value outside the bounds EffectiveConfigKeys declares")
+        void refusesOutOfBoundValues() {
+            assertAll("the bounds",
+                    () -> assertThrows(IllegalArgumentException.class, () -> new EpicSettings(0, true, 0),
+                            "a scope below one is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new EpicSettings(1, true, 21),
+                            "an overlap above twenty is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new EpicSettings(1, true, -1),
+                            "a negative overlap is refused"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Settings acts")
+    class Acts {
+
+        @Test
+        @DisplayName("the toggle is an audited header write leaving every other member unchanged")
+        void toggleLeavesOtherMembers() {
+            var original = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(original);
+            var acts = new EpicSettingsActs(store, null);
+
+            var result = assertInstanceOf(EpicSettingsActs.Applied.class,
+                    acts.toggleAuto("cli", null, AT), "the toggle is applied by an active epic");
+
+            assertAll("the toggled header",
+                    () -> assertTrue(result.header().autoStart(), "the toggle is switched on"),
+                    () -> assertEquals(original.withSettings(2, true, 3), result.header(),
+                            "every other header member stays unchanged"),
+                    () -> assertEquals(EpicSettingsActs.OPERATOR_ACTION, result.operatorAction(),
+                            "the act yields the operator_action event"),
+                    () -> assertEquals(EpicSettingsActs.AUDIT_EVENT, result.audit().event(),
+                            "the act carries its audit record"),
+                    () -> assertEquals(result.header(), store.read().orElseThrow(),
+                            "the stored header is the new one"));
+        }
+
+        @Test
+        @DisplayName("two acts in a row do not lose one another")
+        void twoActsInARow() {
+            store.create(header(2, false, 3, Lifecycle.ACTIVE));
+            var acts = new EpicSettingsActs(store, null);
+
+            acts.toggleAuto("cli", null, AT);
+            acts.changeOverlapMaxFiles(8, "cli", null, AT);
+            var raised = assertInstanceOf(EpicSettingsActs.Applied.class,
+                    acts.raiseScope("cli", null, AT), "the raise is applied");
+
+            assertAll("both writes are kept",
+                    () -> assertEquals(3, raised.header().parallelizationScope(), "the scope was raised by one"),
+                    () -> assertTrue(raised.header().autoStart(), "the toggle survived the later act"),
+                    () -> assertEquals(8, raised.header().overlapMaxFiles(), "the overlap change survived"),
+                    () -> assertEquals(3, store.read().orElseThrow().parallelizationScope(),
+                            "the stored header holds the raised scope"));
+        }
+
+        @Test
+        @DisplayName("an ended epic refuses every settings act without writing")
+        void endedEpicRefuses() {
+            var terminal = header(2, false, 3, Lifecycle.TERMINAL);
+            store.create(terminal);
+            var acts = new EpicSettingsActs(store, null);
+
+            var toggle = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.toggleAuto("cli", null, AT), "the toggle is refused on an ended epic");
+            var change = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeOverlapMaxFiles(5, "cli", null, AT), "the change is refused on an ended epic");
+            var scope = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeScope(4, "cli", null, AT), "the scope is refused on an ended epic");
+
+            assertAll("the refusals",
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, toggle.refusal(),
+                            "the toggle refuses act_not_available"),
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, change.refusal(),
+                            "the change refuses act_not_available"),
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, scope.refusal(),
+                            "the scope refuses act_not_available"),
+                    () -> assertEquals(terminal, store.read().orElseThrow(),
+                            "the stored header stays unchanged"));
+        }
+
+        @Test
+        @DisplayName("an out-of-bound settings value is refused without writing")
+        void outOfBoundValuesRefused() {
+            var original = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(original);
+            var acts = new EpicSettingsActs(store, null);
+
+            var overlap = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeOverlapMaxFiles(21, "cli", null, AT), "an overlap above twenty is refused");
+            var scope = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.changeScope(0, "cli", null, AT), "a scope below one is refused");
+
+            assertAll("the bound refusals",
+                    () -> assertEquals(EpicSettingsActs.VALUE_OUT_OF_BOUNDS, overlap.refusal(),
+                            "the overlap refusal names its bound"),
+                    () -> assertEquals(EpicSettingsActs.VALUE_OUT_OF_BOUNDS, scope.refusal(),
+                            "the scope refusal names its bound"),
+                    () -> assertEquals(original, store.read().orElseThrow(),
+                            "an out-of-bound act leaves the header unchanged"));
+        }
+
+        @Test
+        @DisplayName("a released epic, its header still active, refuses the acts too")
+        void releasedEpicRefuses() {
+            var active = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(active);
+            var acts = new EpicSettingsActs(store, "released");
+
+            var result = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.toggleAuto("cli", null, AT), "a released epic refuses the toggle");
+
+            assertFalse(result.refusal().isBlank(), "the refusal names its code");
+            assertEquals(active, store.read().orElseThrow(), "the stored header stays unchanged");
+        }
+    }
+}

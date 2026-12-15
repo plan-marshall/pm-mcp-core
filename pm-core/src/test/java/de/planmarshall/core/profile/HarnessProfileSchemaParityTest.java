@@ -191,6 +191,21 @@ class HarnessProfileSchemaParityTest {
                         "an unknown accumulation is refused"));
     }
 
+    @Test
+    @DisplayName("the schema's idiom dispositions are the shared vocabulary")
+    void idiomDispositionsMatchTheSchema() {
+        var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
+        var toolsProperties = SchemaResource.object(SchemaResource.object(properties.get("tools")).get("properties"));
+        var idioms = SchemaResource.object(toolsProperties.get("idioms"));
+        var idiomProperties = SchemaResource.object(
+                SchemaResource.object(idioms.get("additionalProperties")).get("properties"));
+        var disposition = SchemaResource.object(idiomProperties.get("disposition"));
+        var declared = names(SchemaResource.array(disposition.get("enum")));
+
+        assertEquals(Set.copyOf(declared), Set.copyOf(IdiomDisposition.wireNames()),
+                "The schema's dispositions are the shared vocabulary");
+    }
+
     private static Map<?, ?> document() {
         return SchemaResource.object(SchemaResource.parse(new String(ProfileFixtures.validBytes(), UTF_8)));
     }

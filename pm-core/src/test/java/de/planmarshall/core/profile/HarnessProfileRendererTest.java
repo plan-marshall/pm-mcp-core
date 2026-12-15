@@ -13,6 +13,7 @@ import static de.planmarshall.core.profile.RendererTestSupport.GUARDED;
 import static de.planmarshall.core.profile.RendererTestSupport.SKILL_URI;
 import static de.planmarshall.core.profile.RendererTestSupport.TEMPLATE;
 import static de.planmarshall.core.profile.RendererTestSupport.interleave;
+import static de.planmarshall.core.profile.RendererTestSupport.loaded;
 import static de.planmarshall.core.profile.RendererTestSupport.rendered;
 import static de.planmarshall.core.profile.RendererTestSupport.resolvedValues;
 import static de.planmarshall.core.profile.RendererTestSupport.sha256;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -285,6 +287,59 @@ class HarnessProfileRendererTest {
         assertEquals("Intro\n\nUse Java 25.\n\nOutro", rendered, "a met precondition keeps the wording");
     }
 
+    static Stream<Arguments> dispositionVariants() {
+        return Stream.of(
+                Arguments.of("rewrite", rewriteIdiom("say hi to the user"), "before say hi to the user after"),
+                Arguments.of("preserve", plainIdiom("preserve"), "before " + CANONICAL_IDIOM_TEXT + " after"),
+                Arguments.of("omit", plainIdiom("omit"), "before  after"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("dispositionVariants")
+    @DisplayName("each idiom disposition renders its variant between the same literals")
+    void rendersEachIdiomDisposition(String disposition, Map<String, Object> idioms, String expected) {
+        var profile = loaded(ProfileFixtures.valid().set("/tools/idioms", idioms));
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
+                "before " + idiomSpan(CANONICAL_IDIOM_TEXT) + " after", profile, TechniqueStates.none()));
+
+        assertEquals(expected, rendered, "the idiom disposition renders its variant");
+    }
+
+    @Test
+    @DisplayName("an idiom the profile does not declare renders its canonical text")
+    void rendersTheCanonicalTextForAnUndeclaredIdiom() {
+        var profile = loaded(ProfileFixtures.valid());
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE, idiomSpan(CANONICAL_IDIOM_TEXT), profile,
+                TechniqueStates.none()));
+
+        assertEquals(CANONICAL_IDIOM_TEXT, rendered, "an undeclared idiom renders its canonical text");
+    }
+
+    @Test
+    @DisplayName("a declared idiom name outside the lower-case grammar renders")
+    void rendersAnIdiomNameOutsideTheOldGrammar() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/tools/idioms", Map.of("Say_Hi", Map.of("disposition", "omit"))));
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#idiom:Say_Hi}}canonical{{/idiom}}", profile, TechniqueStates.none()));
+
+        assertEquals("", rendered, "a declared mixed-case idiom name renders its disposition");
+    }
+
+    @Test
+    @DisplayName("a template without an idiom span renders as it did")
+    void leavesATemplateWithoutAnIdiomSpanUnchanged() {
+        var template = "A {{tool:read_file}} B{{#technique:java-25}}C{{/technique}}D";
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE, template, shipped("claude"),
+                TechniqueStates.of(Map.of("java-25", true))));
+
+        assertEquals("A Read BCD", rendered, "a template without an idiom span renders as it did");
+    }
+
     @Test
     @DisplayName("the precondition result enters the digest")
     void preconditionEntersTheDigest() {
@@ -299,5 +354,21 @@ class HarnessProfileRendererTest {
                 () -> assertEquals("A" + HarnessProfileRenderer.TECHNIQUE_NOT_ADOPTED_MARKER + "C",
                         new String(unmet.bytes(), UTF_8), "an unmet precondition renders the marker"),
                 () -> assertNotEquals(met.digest(), unmet.digest(), "the precondition enters the digest"));
+    }
+
+    // the idiom name and canonical text are fixture values of the notation under test
+    private static final String IDIOM = "greet";
+    private static final String CANONICAL_IDIOM_TEXT = "say hello to the user";
+
+    private static Map<String, Object> rewriteIdiom(String replacement) {
+        return Map.of(IDIOM, Map.of("disposition", "rewrite", "replacement", replacement));
+    }
+
+    private static Map<String, Object> plainIdiom(String disposition) {
+        return Map.of(IDIOM, Map.of("disposition", disposition));
+    }
+
+    private static String idiomSpan(String canonical) {
+        return "{{#idiom:" + IDIOM + "}}" + canonical + "{{/idiom}}";
     }
 }

@@ -803,24 +803,14 @@ Source:: PLAN-11.
 Anchor:: link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Launchable),
 link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[§ Server-Derived Landing Facts, Staged Specifications & Cross-Plan Locks] (item 2)
 Hazard:: A staged spec decays against a moving tree; emitting it unchecked nearly re-shipped finished work.
-Guard:: A test lands a plan whose change covers a staged row's surface and asserts the landing task's downstream impact judgment reaches the row through `epic.recut` (re-ordered or amended without the review, re-scoped through the decomposition's review) before the row starts; a staged row with an `unreadable` claim section does not start. Matched control: a row whose prerequisites shipped and whose claim sections parse starts in the next `epic.next-work` without a model task over its specification.
+Guard:: The launchability half is covered by `EpicAdmissionTest` and `EpicRowSourceReadTest`: a staged row waits for an
+unanalysed landing or a pending re-cut, an `unreadable` claim section, a held lock or a prerequisite not shipped, and a
+row whose prerequisites shipped with recorded, analysed landings and applied re-cuts is launchable. The landing task's
+downstream impact producer that re-orders a staged row through `epic.recut` remains with `PLAN-CL-10` and
+`PLAN-CL-12`.
 Fixture:: two staged plans were one emit from re-shipping finished work; the oldest staged specs are the least
 trustworthy.
 Source:: epic F0.
-
-[#PM-WATCH-DISP-59]
-=== PM-WATCH-DISP-59: Open: whether starting an epic plan takes a model slot
-
-Anchor:: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15],
-link:../specification/model-work/08-epic-coordination.adoc#server-started-plans[Model Work § Server-Started Plans] (Admission)
-Hazard:: Undecided: the requirement starts every launchable plan of an epic "within the epic's `parallelization_scope`
-and the machine's model slots", while the specification's admission has a start taking no model slot, only its tasks
-bounded by them. Options: align the requirement to the specification, or the specification to the requirement.
-Recommendation: the first, a start running only server logic while every model task is already bounded by the slots.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records the
-result in the specification and requirement it touches, and deletes this item.
-Source:: `requirements/02-workflow.adoc` § `PM-WF-15` (the start of launchable plans),
-`model-work/08-epic-coordination.adoc` § Server-Started Plans (Admission).
 
 [#PM-WATCH-DISP-23]
 === PM-WATCH-DISP-23: The landing commit is found under a squash merge queue
@@ -855,9 +845,10 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-1
 Hazard:: Mapping `handed_back` onto a shipped status reports unmerged work as shipped and lets a dependent row start on a
 base lacking it; a row that nothing observes after the hand-back stays live, with its dependants and its lesson, after
 the pull request merged, closed, or never existed.
-Guard:: Reconciliation test per plan state and outcome: `merged` -> `merged`, `no_change` -> `completed`,
+Guard:: The mapping half is covered by `EpicPlanFollowTest`: `merged` -> `merged`, `no_change` -> `completed`,
 `aborted`/`abandoned` -> `abandoned`, `cancelled`/`returned` -> as named, `handed_back` -> `handed_back` (live),
-pausing/paused -> `pausing`/`paused` (live, `running` again on start), `released` changes no row.
+pausing/paused -> `pausing`/`paused` (live, `running` again on start), `released` changes no row; the outcome table's
+completeness test derives its expected set from `PlanOutcome` at run time.
 `epic.next-work` observes every `handed_back` row that has a pull request through `ci.pr-observe` in the reconciliation
 pass: merged at the plan's last recorded push, the row becomes `merged`, its landing facts derive as for a shipped row and
 the lesson the plan was started from is retired `applied` in that step, and a row that depends on it is not started before; merged at another head, row `abandoned` and lesson `active`;
