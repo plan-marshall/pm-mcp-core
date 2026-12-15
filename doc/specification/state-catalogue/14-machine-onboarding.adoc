@@ -270,7 +270,7 @@ Each aspect is a compiled sub-workflow of the machine scope (`scope subworkflow`
 |`ecosystems.consent`.
 |Looks for the toolchains of the release's ecosystems on the login `PATH` and runs their version probes.
 |`scanned` -> `ecosystems.choose`.
-|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-ecosystems-first[MCP Tools Specification, Ecosystems First]
+|link:../kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits Specification, Ecosystems First]
 
 |[[state-ecosystems.choose]]`ecosystems.choose`
 |`machine`
@@ -328,7 +328,7 @@ Called with an item's source and pin by the machine's settings (`kit_add`, `kit_
 |`kit-intake.screen` (`suspicious`).
 |The flagged spans. `reject`; `accept` with a reason (the item stays marked untrusted).
 |`accept` -> `kit-intake.label`; `reject` -> `kit-intake.done` (nothing written).
-|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-intake[MCP Tools Specification, Intake]
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 
 |[[state-kit-intake.label]]`kit-intake.label`
 |`machine`
@@ -344,7 +344,7 @@ Called with an item's source and pin by the machine's settings (`kit_add`, `kit_
 |`kit-intake.label`.
 |The proposal beside the author's own labels and, for an update, the diff against the recorded digests. `confirm` with the labels and `provides` as edited, the overlap resolved (keep one, or `replaces`), a proposed technology accepted or not; `reject`. A placement outside the machine's ecosystems is refused `ecosystem_not_on_machine`; a name a registered item holds is refused `name_taken`.
 |`confirm` -> `kit-intake.record`; `reject` -> `kit-intake.done` (nothing written).
-|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-intake[MCP Tools Specification, Intake]
+|link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 
 |[[state-kit-intake.record]]`kit-intake.record`
 |`machine`

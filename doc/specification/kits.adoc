@@ -1,0 +1,42 @@
+= Kits Specification
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../Specification.adoc[Specification] » Kits
+
+== Overview
+
+The skills and the MCP servers a worker gets are managed by one mechanism, the _kit_: one registry of items on the machine, a whitelist per project and a selection per epic, each narrowing the level above, and a selection per plan task that the server computes from labels. A worker gets exactly its task's kit and never sees the registry; it never chooses among competing skills or servers, because two items for one job in one context cost tokens and make its behaviour non-deterministic (link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills]).
+
+image::../../../plan-marshall-documentation/doc/resources/kits-levels.svg[Sources enter the machine registry only through the intake; the project whitelist, the epic selection, the plan's kit, and the task's kit each narrow the level above; the task's kit is pushed to the worker, align=center]
+
+The server side of the kit, the offer of an upstream server's tools through the job relay and the operator's endpoints, is specified in the link:../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kits[MCP Tools Specification, Kits]; the stores in link:store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]; the screening of an item and the labeller in link:model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]; the intake's states in link:state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]; the operator's acts in link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#kit-acts[CLI, Coordination & Security Specification, Kit Acts].
+
+== Traceability
+
+_See Requirements:_
+
+* _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+* _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3: Selective Upstream MCP Proxy & Provenance Tagging]_
+
+== Status: PLANNED
+
+== Modules
+
+Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
+
+* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: the registry, the vocabulary, the labels, the match rule, and the check of `provides`
+* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: the intake's sub-workflow, the deliverable labels, and the selection per task
+* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-runtime[`pm-runtime`]: the intake's jobs and the delivery to the worker
+
+== Parts
+
+* link:kits/01-items-and-registry.adoc[Items, Origins & the Machine Registry] — the rules of the kit, the kinds and origins of items, the shipped items and their labels, and the machine registry with check, update, and removal
+* link:kits/02-intake.adoc[Intake] — the one digestion of every item from outside the release: fetch and pin, level 1, the screener, the labeller, and the operator's confirmation
+* link:kits/03-labels-and-match.adoc[Labels, Vocabulary & the Match Rule] — the four axes, the vocabulary, what makes an ecosystem, documentation, layers and reference material, ecosystems first, the match rule, and `provides`
+* link:kits/04-levels-and-selection.adoc[Levels & Selection per Task] — the machine, project, and epic levels, the project's own skills, and the automatic selection per plan and task
+* link:kits/05-delivery.adoc[Delivery to the Running Worker] — the skills and tools of a task's kit in a worker generation

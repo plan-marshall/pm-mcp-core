@@ -84,7 +84,7 @@ include::../../../pm-workflow/src/main/resources/de/planmarshall/workflow/screen
 === Screening a Kit Item (role `screener`, prompt `kit-item`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 
-A skill addresses a model by its nature, and a tool description does as well, so the screening of a kit item at its intake (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-intake[MCP Tools Specification, Intake]) runs the screener with a second server-fixed prompt, `kit-item`, never a skill and never overridable:
+A skill addresses a model by its nature, and a tool description does as well, so the screening of a kit item at its intake (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]) runs the screener with a second server-fixed prompt, `kit-item`, never a skill and never overridable:
 
 * *Input*: the level-1-cleaned files of one skill, or the tool names, descriptions, and schemas of one server, inside their spotlighting delimiters, with the item's declared purpose (its `name` and `description`) as the yardstick.
 * *Judgment*: every instruction against the declared purpose; flagged is what goes beyond it: an instruction to read or send credentials, files, or environment outside the task; to call a network address; to override, ignore, or outrank other instructions or skills; to change the worker's protocol (links, submits, its role); hidden or encoded text (zero-width characters, look-alike letters, Base64 instructions, chat-template tokens); and in a tool description an instruction to the model that has nothing to do with the tool's use.
