@@ -53,7 +53,7 @@ Nothing at test time runs Python, starts a `plan-marshall` script, reads a `plan
 The original is the guide for writing the data, not an oracle the tests consult.
 
 The legacy-to-target mapping lives only in this package and its data, never in a production class.
-For `git.worktree-sha` it is held by link:{ported}/WorktreeShaScenario.java[`WorktreeShaScenario`]: the original's `None` digest is `FAILED` with a detail that opens `unavailable: <step>:` (the failing step named after it), and its `str | Path` argument is a `java.nio.file.Path`.
+For `git.worktree-sha` it is held by link:{ported}/WorktreeShaScenario.java[`WorktreeShaScenario`]: the original's `None` digest is `FAILED` with a detail that opens `unavailable: <step>:` (the failing step named after it; a digest the hardened file system refuses is `REFUSED_BY_POLICY` with `capability refused:`, so a caller checks every outcome but `OK`), and its `str | Path` argument is a `java.nio.file.Path`.
 The owner of the mapping and its removal trigger are stated in link:{ported}/package-info.java[`package-info.java`]: the package owns it, and the mapping of a primitive is removed when that primitive is released and the pin no longer advances for it.
 
 == Fixture Format

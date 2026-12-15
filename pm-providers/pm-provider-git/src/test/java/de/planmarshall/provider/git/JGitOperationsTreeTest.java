@@ -202,7 +202,8 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
             config.setBoolean("uploadpack", null, "allowAnySHA1InWant", true);
             config.save();
         }
-        Path cache = temp.resolve("cache.git");
+        // generated bare repository directory name with standard .git suffix
+        Path cache = temp.resolve(names.next() + ".git");
         assertTrue(git.initCache(cache).isOk(), "the bare cache is initialised");
         assertTrue(git.fetchCommit(new FetchCommitInput(cache, source.toUri().toString(), committed.id(),
                 RemotePolicy.localOnly())).isOk(), "the oversized commit is fetched into the bare cache");

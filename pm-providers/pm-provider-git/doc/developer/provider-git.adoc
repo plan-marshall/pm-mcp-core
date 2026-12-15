@@ -52,7 +52,8 @@ link:{src}/GitCoreMapping.java[`GitCoreMapping`]: `NOT_FOUND` for an unknown rev
 `git-document-repository` — on the local worktree operations that can reach `RefusingFS` — `worktreeSha`, `status`,
 `commit`, `captureSnapshot` — and the library-delegated operations routed through `withoutValue` — `worktreeAdd`,
 `worktreeList`, `worktreeRemove`, `releaseBranchReservation`, `fetch`, `push`, `fetchCommit`, `init`, `open`, `log`,
-`initCache`, `readFile`; pure object- and ref-store reads `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`,
+`initCache`, `readFile` (no real stimulus reaches `worktreeList`, `releaseBranchReservation` and `fetchCommit`, so
+their prefix is proved only by a delegation test with an injected collaborator); pure object- and ref-store reads `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`,
 `logRange` and `captureRefWrite` start no process and cannot raise a capability refusal) — while a
 `REFUSED_BY_POLICY` of
 `fetch`, `push` and `fetchCommit` (a remote outside the policy, a non-URL remote, the push-destination limit, a

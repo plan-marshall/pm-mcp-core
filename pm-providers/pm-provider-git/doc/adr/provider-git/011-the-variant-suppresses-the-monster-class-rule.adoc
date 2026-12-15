@@ -8,7 +8,7 @@ Accepted
 
 == Date
 
-2026-12-12
+2026-12-12, amended in place 2026-12-15 (the suppression stays after the migration to `git-core`)
 
 == Context
 
@@ -44,6 +44,19 @@ the rule for the file.
 The finding is closed at the declaration, with its reason in the source and here. A new operation adds another contract
 record and does not change the decision; a genuine structural split of the variant would revisit it. The suppression is
 visible in review, unlike a file-level rule exclusion.
+
+== Amendment 2026-12-15: the suppression stays after the migration
+
+The operator's decision of 2026-12-12 was to keep the suppression and to re-evaluate it when the migration to `git-core`
+had reduced `JGitOperations` to the facade: remove it if the class-dependency count was then at most 20, and ask again
+if it was still above. The count did not fall: it was 23 here before the migration, and `JGitOperations` has 38 imports,
+28 of them outside the JDK, at the time of this amendment. Sonar's own figure for the class is not observed here. The
+cause is no longer only the contract's nested records: the types of `git-core` the facade maps, and the package-private
+helpers it calls, add to them. The condition for removal is not met, so the suppression stays (operator, 2026-12-15).
+
+The one split that would remove it is the local operations (`commit` with paths, `worktreeSha`, `status`,
+`captureSnapshot`, `logRange`) behind a package-private class, leaving the variant only the delegations. It is a refactor
+of code that the migration did not otherwise touch and has its own review; nothing is planned for it.
 
 == Source
 

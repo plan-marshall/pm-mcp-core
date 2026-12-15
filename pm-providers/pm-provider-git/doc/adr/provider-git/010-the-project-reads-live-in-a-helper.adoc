@@ -27,8 +27,9 @@ The three reads are implemented in the package-private `ProjectReads`, a Lombok 
 * `blame(repository, input)` — the line attribution at a revision.
 
 Both callers read the same package-private collaborators (`GitIdentity.resolveCommit`, `GitPathRule`), so the behaviour is
-unchanged; only the file that holds the JGit types moves. `JGitOperations` drops the five imports and stays at 20
-dependencies, inside the budget.
+unchanged; only the file that holds the JGit types moves. `JGitOperations` drops the five imports, which takes the
+class-dependency count from 25 to 23: still above the 20 Sonar allows, so the move alone does not meet the budget
+(link:011-the-variant-suppresses-the-monster-class-rule.adoc[ADR 011] records the suppression that closes the finding).
 
 == Alternatives Considered
 
@@ -41,8 +42,9 @@ dependencies, inside the budget.
 
 == Consequences
 
-The class-dependency budget is met without a dismissal. A future read is added to `ProjectReads` and delegated, so the
-variant class does not grow. The developer guide names `ProjectReads`; the traceability lines still point at
+The helper lowers the class-dependency count and is not what keeps the class inside the budget: the count stays above 20
+and the finding is closed by the inline suppression of ADR 011, not by this move. A future read is added to
+`ProjectReads` and delegated, so the variant class does not grow because of it. The developer guide names `ProjectReads`; the traceability lines still point at
 `GitOperations` and `JGitOperations`, which remain the contract and its variant.
 
 == Source
