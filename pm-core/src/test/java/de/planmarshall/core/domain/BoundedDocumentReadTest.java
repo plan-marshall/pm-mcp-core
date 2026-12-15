@@ -49,9 +49,9 @@ class BoundedDocumentReadTest {
             Files.writeString(file, text, UTF_8);
 
             var outcome = BoundedDocumentRead.read(root, file);
+            var document = assertInstanceOf(Document.class, outcome, "A document within the limit is read");
 
-            assertEquals(text, assertInstanceOf(Document.class, outcome).text(),
-                    "A document within the limit is read whole");
+            assertEquals(text, document.text(), "A document within the limit is read whole");
         }
 
         @Test
@@ -63,12 +63,10 @@ class BoundedDocumentReadTest {
             Files.write(file, bytes);
 
             var outcome = BoundedDocumentRead.read(root, file);
+            var oversized = assertInstanceOf(Oversized.class, outcome, "One byte over the limit is refused");
 
             assertAll("The oversized document",
-                    () -> assertInstanceOf(Oversized.class, outcome,
-                            "One byte over the limit is refused as oversized"),
-                    () -> assertEquals(BoundedDocumentRead.MAX_BYTES,
-                            assertInstanceOf(Oversized.class, outcome).limitBytes(),
+                    () -> assertEquals(BoundedDocumentRead.MAX_BYTES, oversized.limitBytes(),
                             "The refusal names the limit"));
         }
     }

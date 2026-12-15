@@ -153,15 +153,17 @@ class AsciidoctorDiagnosticsTest {
             var validate = AsciidoctorDiagnostics.validate(withoutTools, document.getFileName().toString(), "", 0);
             var linkOutcome = AsciidocLinkChecker.check(new WorkspaceRoots(projectRoot, Set.of()), document);
             var formatOutcome = AsciidocFormatter.check(Files.readString(document), "same-file.adoc");
+            var linkFindings = assertInstanceOf(Findings.class, linkOutcome, "The link checker yields findings");
+            var formatFindings = assertInstanceOf(Findings.class, formatOutcome, "The formatter yields findings");
 
             assertAll("The compiled verbs without the enrolment",
                     () -> assertInstanceOf(CapabilityMissing.class, validate,
                             "The validate verb ends capability_missing"),
                     () -> assertTrue(((CapabilityMissing) validate).detail().contains("pm-operator project add"),
                             "The detail names the enrolment command"),
-                    () -> assertTrue(!assertInstanceOf(Findings.class, linkOutcome).findings().isEmpty(),
+                    () -> assertTrue(!linkFindings.findings().isEmpty(),
                             "The link checker still reports on the file"),
-                    () -> assertTrue(!assertInstanceOf(Findings.class, formatOutcome).findings().isEmpty(),
+                    () -> assertTrue(!formatFindings.findings().isEmpty(),
                             "The formatter still reports on the file"));
         }
     }

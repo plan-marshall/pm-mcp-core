@@ -322,7 +322,7 @@ class DomainNarrowingTest {
                     () -> assertEquals(List.of(DOCUMENTATION), detected.domains(),
                             "The detection offers the evidenced domain"),
                     () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
-                            "The evidenced domain survives deliverables that do not match it"));
+                            "The evidenced domain survives unmatched deliverables"));
         }
 
         @Test

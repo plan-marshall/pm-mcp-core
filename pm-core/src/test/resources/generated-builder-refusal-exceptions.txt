@@ -18,6 +18,7 @@ de.planmarshall.core.config.RoleAssignmentValue=validated
 de.planmarshall.core.discovery.DiscoveryJobFacts$JobOutcome=null
 de.planmarshall.core.discovery.DiscoveryJobKey=validated
 de.planmarshall.core.domain.ClassifiedPathRoute=validated
+de.planmarshall.core.domain.DiscoveryJobOutput=validated
 de.planmarshall.core.findings.Finding=validated
 de.planmarshall.core.profile.CandidateAssembler=validated
 de.planmarshall.core.profile.CandidateValue=validated

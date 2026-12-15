@@ -147,12 +147,12 @@ class AsciidocFormatterTest {
         void checkFormReturnsFindingsOnly() {
             var outcome = AsciidocFormatter.check(fixture("trailing.adoc"), "trailing.adoc");
             var result = AsciidocFormatter.format(fixture("trailing.adoc"), "trailing.adoc");
+            var outcomeFindings = assertInstanceOf(Findings.class, outcome, "The check form ends in findings");
 
             assertAll("The check form",
-                    () -> assertInstanceOf(Findings.class, outcome, "The check form ends in findings"),
-                    () -> assertEquals(result.findings(), assertInstanceOf(Findings.class, outcome).findings(),
+                    () -> assertEquals(result.findings(), outcomeFindings.findings(),
                             "The check form reports the same findings"),
-                    () -> assertEquals(2, assertInstanceOf(Findings.class, outcome).findings().size(),
+                    () -> assertEquals(2, outcomeFindings.findings().size(),
                             "Both changed lines are reported"));
         }
     }

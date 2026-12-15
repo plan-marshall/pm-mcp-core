@@ -67,7 +67,7 @@ class AsciidoctorInvocationTest {
         var ready = assertInstanceOf(Ready.class, invocation, "The enrolled host tools produce an invocation");
         assertAll("The invocation vector",
                 () -> assertEquals(List.of(RUBY_PATH, ASCIIDOCTOR_PATH, "-v", "--failure-level=WARN", "-o", "/dev/null",
-                        "guide.adoc"), ready.argv(), "The vector starts with the interpreter and carries the contract"),
+                        "guide.adoc"), ready.argv(), "The vector starts with the interpreter as contract"),
                 () -> assertEquals(RUBY_DIGEST, ready.interpreter().sha256(), "The interpreter digest is carried"),
                 () -> assertEquals(ASCIIDOCTOR_DIGEST, ready.script().sha256(), "The script digest is carried"));
     }
