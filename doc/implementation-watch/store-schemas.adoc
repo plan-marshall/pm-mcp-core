@@ -176,13 +176,22 @@ Source:: `store-schemas/02-workflow-state-store.adoc#plan-history`; link:../../p
 === PM-WATCH-STORE-4: Producers emit only values the store accepts
 
 Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+
+**Remainder (PLAN-CL-51 deliverable 1):** the record `Finding` and its schema now agree on every member, the security
+and triage members included, and `FindingSchemaParityTest` and `FindingTest` pin them; the codec and ledger of
+deliverable 2 round-trip a record with every member. Still owed by each producer: the enumeration of its emitted values
+against the schema enums (including `ci-verify`'s source `ci` with every `failure_class` and `failure_kind`), the
+round-trip test per producer writing and reading back all fields, and the recording of mid-execute footprint growth as
+unplanned changes with provenance, never written into the declared footprint.
+
 Hazard:: A guard produced a finding classification outside the store's closed type set, so the finding was lost
 (`finding_persist_failed`); a persisted finding lost type, title or detail on read-back.
-Guard:: Finding records are validated against the closed schema at write, `blocking` against the producer's
-declared class for the finding type; a test enumerates all producers' emitted values against the schema enums
-(including `ci-verify`'s source `ci` with every `failure_class` and `failure_kind`), and a round-trip test per
-producer writes and reads back all fields. Footprint growth mid-execute is recorded as unplanned changes with
-provenance, never written into the declared footprint.
+
+Guard:: The finding record is validated against the closed schema at write, `blocking` against the producer's declared
+class for the finding type; `FindingSchemaParityTest` pins the record and its enumerations to the schema and the codec
+refuses every document the schema refuses. Each producer's emitted values and full round-trip remain as named in the
+remainder.
+
 Fixture:: scope-creep threshold 5 with residuals 9 / 11 / 28 (API-Sheriff plan-28-closeout-residual-hardening); a
 charter assembled at run time over 16 files with `finding_persist_failed`; scope-creep `finding_persist_failed`
 counts: ledger-decomposition 7 failures (residual 12 vs 5), the-comment-pipeline 10 failures (residual 44).

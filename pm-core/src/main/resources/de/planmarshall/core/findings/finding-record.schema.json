@@ -76,6 +76,8 @@
     },
     "blocking": { "type": "boolean", "description": "Set at write time from the producer's declared class for this finding type; later changed only by triage." },
     "status": { "type": "string", "enum": ["open", "triaged_fix", "triaged_dismiss", "triaged_accept", "resolved", "carried"] },
+    "rule_id": { "type": ["string", "null"], "minLength": 1, "description": "The producer's identifier of the rule that produced the finding; with domain the grouping key of triage." },
+    "domain": { "type": ["string", "null"], "minLength": 1, "description": "The domain of the rule that produced the finding; with rule_id the grouping key of triage." },
     "disposition": { "type": ["string", "null"], "enum": ["FIX", "SUPPRESS", "ACCEPT", null], "description": "The triage disposition submitted by the triage job of the gather firing (submit:triage-groups: one disposition per (domain, rule_id) group, with per-finding exceptions); written per finding by the server." },
     "suppress_reason": {
       "type": ["string", "null"],

@@ -30,8 +30,11 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 |link:{src}/Finding.java[`Finding`]
 |One finding as the findings ledger records it: a record with exactly the members of the ledger record, in schema
-order, with nested records for the object-valued members. Its constructor refuses every rule the schema states. It has
-no codec; writing the ledger is not part of this package.
+order, with nested records for the object-valued members (`Security` with `Ingress`, `ProviderRef`, `Evidence`,
+`CiFailure`, `Screen`, `CarriedTo`, `IntroducedBy`) and the closed enumerations of the record. Its constructor refuses
+every rule the schema states, including that `security` is present exactly for source `security_audit` and
+`submitted_severity` is set only there. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
+is the one-valued `none` (ADR 003).
 
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
@@ -166,5 +169,7 @@ dependency.
 * Decisions: link:../adr/core-findings/001-registry-keyed-by-the-store-source-vocabulary.adoc[ADR 001] the registry is
   keyed by the store's source vocabulary,
   link:../adr/core-findings/002-provider-neutrality-guard-with-one-exemption.adoc[ADR 002] the provider-neutrality
-  guard and its one exemption
+  guard and its one exemption,
+  link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
+  the security and triage members and `evidence.class` stays `none`
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]
