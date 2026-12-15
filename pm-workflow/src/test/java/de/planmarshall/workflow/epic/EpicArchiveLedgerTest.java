@@ -338,8 +338,11 @@ class EpicArchiveLedgerTest {
                     .policyCounters(Map.of())
                     .waiverRequests(List.of())
                     .retryCounters(RetryCounters.empty())
-                    .activeJobs(Map.of())
-                    .activeTasks(Map.of())
+                    .activeJob(new WorkflowStatus.ActiveJob("epic.next-work", "epic.next-work"))
+                    .activeJobs(Map.of("build", new WorkflowStatus.JobEntry("b-0000000000000001", "build",
+                            "running", AT)))
+                    .activeTasks(Map.of("envelope", new WorkflowStatus.TaskEntry("qt-0000000000000001",
+                            "coordinator", "leased", null, null)))
                     .createdAt(AT)
                     .phaseEnteredAt(AT)
                     .updatedAt(AT)
@@ -376,6 +379,12 @@ class EpicArchiveLedgerTest {
                     () -> assertEquals("epic.archived", read.state(), "the state is epic.archived"),
                     () -> assertEquals("completed", read.terminalReason(), "the terminal reason is completed"),
                     () -> assertEquals("completed", read.phase(), "the phase is completed"),
+                    () -> assertTrue(read.callStack().isEmpty(), "the terminal status clears the call stack"),
+                    () -> assertNull(read.activeJob(), "the terminal status clears the active job"),
+                    () -> assertTrue(read.activeJobs().isEmpty(), "the terminal status clears the active jobs"),
+                    () -> assertTrue(read.activeTasks().isEmpty(), "the terminal status clears the active tasks"),
+                    () -> assertNull(read.pause(), "the terminal status clears the pause"),
+                    () -> assertNull(read.pendingCondition(), "the terminal status clears the condition"),
                     () -> assertEquals("epic.archived", updated.orElseThrow().state(),
                             "the returned status is the written one"));
             verify(resolver);

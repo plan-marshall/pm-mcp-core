@@ -124,7 +124,8 @@ public final class EpicArchiveCheck {
     /**
      * The archive check failed with what is open.
      *
-     * @param open         what holds the archive, one item per offending thing
+     * @param open         what holds the archive, one item per failing condition and offending plan, row, finding,
+     *                     the ledger or the review; a running row appears under both plan-running and row-not-terminal
      * @param keptFindings the kept findings the archive carries
      * @param watches      the watches the archive carries
      */
@@ -163,10 +164,11 @@ public final class EpicArchiveCheck {
         }
         var keptFindings = new ArrayList<EpicRegisterItem>();
         var watches = new ArrayList<EpicRegisterItem>();
-        for (var finding : request.register().openFindings()) {
+        var registers = request.register().current();
+        for (var finding : registers.openFindings()) {
             open.add(new OpenItem(OPEN_FINDING, finding.itemId()));
         }
-        for (var item : request.register().current().items()) {
+        for (var item : registers.items()) {
             if (item.register() == EpicRegisterItem.Register.WATCHES) {
                 watches.add(item);
             } else if (item.register() == EpicRegisterItem.Register.FINDINGS

@@ -160,8 +160,7 @@ public final class EpicRegisterStore {
      * @throws UncheckedIOException if the register exists and cannot be read
      */
     public List<EpicRegisterItem> openFindings() {
-        return current().items().stream()
-                .filter(item -> item.register() == Register.FINDINGS && item.state() == State.OPEN).toList();
+        return current().openFindings();
     }
 
     /**
@@ -226,6 +225,15 @@ public final class EpicRegisterStore {
         public Optional<EpicRegisterItem> current(String itemId) {
             Objects.requireNonNull(itemId, "itemId");
             return items.stream().filter(item -> item.itemId().equals(itemId)).findFirst();
+        }
+
+        /**
+         * @return the open findings of this snapshot, in the order of their first line; every kept, dropped and
+         *         promoted item and every watch is not among them
+         */
+        public List<EpicRegisterItem> openFindings() {
+            return items.stream()
+                    .filter(item -> item.register() == Register.FINDINGS && item.state() == State.OPEN).toList();
         }
     }
 }

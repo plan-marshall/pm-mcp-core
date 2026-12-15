@@ -134,6 +134,10 @@ public final class EpicCancel {
         if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.CANCEL)) {
             return new Refused(ACT_NOT_AVAILABLE);
         }
+        var archivePrecheck = archiveLedger.precheck(TerminalReason.CANCELLED, request.at());
+        if (archivePrecheck.isPresent()) {
+            return new Refused(archivePrecheck.get());
+        }
         var cancelledPlans = new ArrayList<String>();
         if (request.plans() == PlanDisposition.CANCEL_PLANS) {
             for (var planId : request.planIds()) {

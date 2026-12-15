@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import de.planmarshall.core.service.AuditSink;
@@ -32,6 +33,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 
@@ -141,32 +143,80 @@ public final class EpicArchiveLedger {
                     .orElseGet(() -> new Refused("ledger_absent"));
         }
         var store = headerStore(active);
-        var header = store.read().orElse(null);
-        if (header == null) {
+        if (store.read().isEmpty()) {
             return new Refused("header_absent");
         }
-        var effectiveAt = header.archivedAt() != null ? header.archivedAt() : at;
-        var archived = resolver.archivedDirectory(epicId, effectiveAt);
-        if (Files.exists(archived)) {
-            return new Refused(ARCHIVE_TARGET_EXISTS);
-        }
-        var terminal = header.lifecycle() == EpicHeader.Lifecycle.TERMINAL;
-        if (terminal && header.terminalReason() != terminalReason) {
-            return new Refused("already_terminal");
-        }
+        final var archivedRef = new AtomicReference<Path>();
         final EpicHeader updated;
-        if (terminal && header.archivedAt() != null) {
-            updated = header;
-        } else {
-            updated = store.update(current -> current.terminated(terminalReason, at));
+        try {
+            updated = store.update(current -> {
+                var terminal = current.lifecycle() == EpicHeader.Lifecycle.TERMINAL;
+                if (terminal && current.terminalReason() != terminalReason) {
+                    throw new RefusalSignal("already_terminal");
+                }
+                var effectiveAt = current.archivedAt() != null ? current.archivedAt() : at;
+                var target = resolver.archivedDirectory(epicId, effectiveAt);
+                if (Files.exists(target)) {
+                    throw new RefusalSignal(ARCHIVE_TARGET_EXISTS);
+                }
+                archivedRef.set(target);
+                return terminal && current.archivedAt() != null ? current : current.terminated(terminalReason, at);
+            });
+        } catch (RefusalSignal refusal) {
+            return new Refused(refusal.reason);
         }
+        var archived = archivedRef.get();
         hook.after(Step.AFTER_HEADER_WRITE);
         try (var lock = locks.openTransaction()) {
             lock.acquire(LockKey.epic(base, projectId, epicId));
+            if (Files.exists(archived)) {
+                return new Refused(ARCHIVE_TARGET_EXISTS);
+            }
             move(active, archived);
         }
         hook.after(Step.AFTER_MOVE);
         return new Archived(archived, updated);
+    }
+
+    /**
+     * Checks under the epic lock whether the archive can run: the active ledger and header exist, no other terminal
+     * reason is recorded, and the archived target is free.
+     *
+     * @param terminalReason the terminal reason the archive writes
+     * @param at             when the archive runs
+     * @return a refusal code, or empty when the archive may run
+     */
+    public Optional<String> precheck(TerminalReason terminalReason, Instant at) {
+        Objects.requireNonNull(terminalReason, "terminalReason");
+        Objects.requireNonNull(at, "at");
+        var active = resolver.ledgerDirectory(epicId);
+        if (!Files.exists(active)) {
+            return Optional.of(resolver.existingArchivedDirectory(epicId).isPresent()
+                    ? "already_ended" : "ledger_absent");
+        }
+        var store = headerStore(active);
+        final var refusal = new AtomicReference<String>();
+        final var archivedRef = new AtomicReference<Path>();
+        try {
+            store.update(current -> {
+                var terminal = current.lifecycle() == EpicHeader.Lifecycle.TERMINAL;
+                if (terminal && current.terminalReason() != terminalReason) {
+                    refusal.set("already_terminal");
+                    return current;
+                }
+                var effectiveAt = current.archivedAt() != null ? current.archivedAt() : at;
+                var target = resolver.archivedDirectory(epicId, effectiveAt);
+                if (Files.exists(target)) {
+                    refusal.set(ARCHIVE_TARGET_EXISTS);
+                    return current;
+                }
+                archivedRef.set(target);
+                return current;
+            });
+        } catch (StoreRefusal absent) {
+            return Optional.of("header_absent");
+        }
+        return Optional.ofNullable(refusal.get());
     }
 
     private void move(Path active, Path archived) {
@@ -190,6 +240,16 @@ public final class EpicArchiveLedger {
 
     private EpicHeaderStore headerStore(Path ledgerDirectory) {
         return new EpicHeaderStore(ledgerDirectory, LockKey.epic(base, projectId, epicId), locks);
+    }
+
+    private static final class RefusalSignal extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final String reason;
+
+        private RefusalSignal(String reason) {
+            super(null, null, false, false);
+            this.reason = reason;
+        }
     }
 
     /**

@@ -152,10 +152,11 @@ result; at an archive request with `completion_review_pending` it runs the revie
 `EpicArchiveLedger` is `epic.archive-ledger`: it asks `EpicLedgerResolverPort` for the active and archived ledger
 directories, writes the header terminal with its terminal reason and `archived_at` through `EpicHeader.terminated`, and
 moves the directory under the epic lock. No path is composed in `pm-workflow`. The header write and the move are one
-resumable protocol: a crash between them leaves the terminal header active and the next run moves it to the archived
-directory selected by the persisted `archived_at`; a crash after the move leaves the archived ledger and the next run
-finds it by identity through the resolver's `existingArchivedDirectory` and answers `AlreadyArchived` without writing
-anything, whatever the UTC date of the rerun. The dated suffix is never parsed for identity.
+resumable protocol: the update callback re-checks the terminal reason and the free target under the epic lock, a crash
+between the header write and the move leaves the terminal header active and the next run moves it to the archived
+directory selected by the persisted `archived_at`, and a crash after the move leaves the archived ledger found by
+identity through the resolver's `existingArchivedDirectory` and answered `AlreadyArchived` without writing anything,
+whatever the UTC date of the rerun. The dated suffix is never parsed for identity.
 
 `EpicNextWork` owns the archive outcomes in their fixed order (link:../adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005]): while `archived_at` is set it starts and serves nothing and takes only `archive_uncommitted`, `ledger_unlanded`, `archive_landed`, `cancel_landed` and `idle`. `EpicArchiveLandingPort` supplies whether the archive commit stepped out and whether the ledger landed; `EpicArchiveLedger.archivePredicates` turns those facts and the header's terminal reason into the outcome predicates. `archive_landed` selects only for `completed` and `cancel_landed` only for `cancelled`; `EpicNextWork.terminalState` maps them to `epic.archived` and `epic.aborted`, and the assembly calls `EpicArchiveLedger.settleTerminal` with the selected landed outcome to write the epic-scope machine status terminal (clearing its active bindings), never on the move alone. A commit that stepped out and a failing landing keep the epic non-terminal and resume at the next ledger commit or default-branch advance. `epic.ended` is reported once through `ReportSink` on the landed archive. Tests: `EpicArchiveLedgerTest` (including the outcome selected by `EpicNextWork` settling the status) and the archive assertions of `EpicNextWorkTest`; the design decision is link:../adr/workflow-epic/007-the-archive-moves-the-ledger-in-two-resumable-steps.adoc[ADR workflow-epic/007].
 
@@ -166,10 +167,12 @@ plans (`cancel_plans` ends each through `ScopeEnd.endPlan` with the outcome `can
 untouched), the withdrawal of the epic's open tasks through `TaskProtocol.endEpic`, and the worker-end request of kind
 `WorkerEndPort.CANCEL` naming the epic scope. The worker-end request is refused `kind_unmapped` until `PLAN-CL-13`
 maps the kind; the withdrawal of the tasks and the archive still commit, and the result carries the refusal reason. The
-cancel is refused on an ended epic through `EpicActGuard`. The header's terminal reason `cancelled` is written with the
-archive move; the reason text goes only to the audit record, never into the header. The epic-scope machine status turns
-terminal (`epic.aborted`, `cancelled`) only through the landed archive outcome `cancel_landed` of
-`EpicArchiveLedger.settleTerminal`.
+cancel is refused on an ended epic through `EpicActGuard`, and an epic whose ledger already moved is refused
+`act_not_available` because its archived ledger names it as ended; the archive target is prechecked under the epic lock
+before any side effect. A refused plan end refuses the cancel before the epic's tasks, workers and ledger are touched. The
+header's terminal reason `cancelled` is written with the archive move; the reason text goes only to the audit record,
+never into the header. The epic-scope machine status turns terminal (`epic.aborted`, `cancelled`) only through the landed
+archive outcome `cancel_landed` of `EpicArchiveLedger.settleTerminal`.
 
 `EpicScopeEnd` implements the epic half of `ScopeEnd`: `cancelled` delegates to the operator cancel with the port's no
 plan choice (the plans run detached), `aborted` delegates to the integrity direct entry, and `endPlan` answers

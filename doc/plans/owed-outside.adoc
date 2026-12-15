@@ -313,7 +313,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The archive and cancel acts
 |staged `PLAN-CL-09` (epic-archive-cancel-and-through)
-|The routes `POST …/archive`, `POST …/cancel` and the `pm-operator epic cancel <epic_id> --reason …` verb; the registrations of the reports `epic.through` and `epic.ended`; the archive and landing job wiring in the assembly.
+|The routes `POST …/archive`, `POST …/cancel` and the `pm-operator epic cancel <epic_id> --reason …` verb; the registrations of the reports `epic.through` and `epic.ended`; the archive and landing job wiring in the assembly, including mapping `EpicThrough.Action.REVIEW_COMPLETION` to the completion review task, running the review before the archive check when `completion_review_pending` holds, calling `EpicThrough.recordReview` with the result, and calling `EpicArchiveLedger.settleTerminal` with the landed outcome `EpicNextWork` selected.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-resource-and-release`
 

@@ -117,9 +117,9 @@ public interface WorkerEndPort {
     sealed interface EndResult permits EndResult.Ended, EndResult.Refused {
 
         /**
-         * The runtime ended the plan's workers and jobs; a plan with none ends nothing and is no refusal.
+         * The runtime ended the scope's workers and jobs; a plan or epic with none ends nothing and is no refusal.
          *
-         * @param jobsCancelled the number of the plan's jobs the request cancelled
+         * @param jobsCancelled the number of the scope's jobs the request cancelled
          * @since 0.1
          */
         record Ended(int jobsCancelled) implements EndResult {

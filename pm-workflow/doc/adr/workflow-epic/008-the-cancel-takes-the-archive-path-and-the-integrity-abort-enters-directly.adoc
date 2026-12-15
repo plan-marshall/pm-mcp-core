@@ -55,7 +55,9 @@ collaborators; composing the two halves in the assembly keeps each class to its 
 == Consequences
 
 * `EpicCancelTest`, `TaskProtocolEndEpicTest`, `WorkerEndPortCancelTest` and the integrity arm of `EpicCancelTest` pin
-  the choices, refusals, worker request, direct entry and unchanged ledger bytes.
+  the choices, refusals, worker request, direct entry and unchanged ledger bytes. A refused plan end fails closed before
+  the epic's tasks, workers and ledger are touched; a plan already ended earlier in the same plan loop stays cancelled,
+  since each plan end is its own transaction.
 * The `pm-runtime` mapping of `cancel` and the assembly endpoint remain `PLAN-CL-13` and `plan-marshall-mcp`.
 
 == Source
