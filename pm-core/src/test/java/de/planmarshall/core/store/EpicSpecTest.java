@@ -98,7 +98,7 @@ class EpicSpecTest {
                         "a blank claim section is empty"),
                 () -> assertEquals(ClaimSectionState.UNREADABLE,
                         EpicSpec.claimSectionState("### Claim Labels\n\nprose where a list belongs\n"),
-                        "prose is unreadable"),
+                        "prose where a list belongs is unreadable"),
                 () -> assertEquals(ClaimSectionState.UNREADABLE,
                         EpicSpec.claimSectionState("### Claim Labels\n\n| label | text |\n| --- | --- |\n"),
                         "a table is unreadable"),
@@ -147,7 +147,7 @@ class EpicSpecTest {
 
         assertAll("the hidden-character refusal",
                 () -> assertTrue(refusal.getMessage().contains("hidden"), "the refusal names hidden characters"),
-                () -> assertFalse(Files.exists(file), "nothing was written"));
+                () -> assertFalse(Files.exists(file), "nothing is written to the spec file"));
     }
 
     @Test

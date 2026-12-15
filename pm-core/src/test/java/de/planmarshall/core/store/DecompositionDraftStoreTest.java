@@ -152,7 +152,7 @@ class DecompositionDraftStoreTest {
 
         assertAll("the hidden-character refusal",
                 () -> assertTrue(refusal.getMessage().contains("hidden"), "the refusal names the hidden character"),
-                () -> assertFalse(Files.exists(file()), "nothing was written"));
+                () -> assertFalse(Files.exists(file()), "nothing is written to the draft file"));
     }
 
     @Test

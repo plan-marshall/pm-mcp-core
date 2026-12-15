@@ -303,9 +303,9 @@ class RecutEvaluationTest {
         assertInstanceOf(Applied.class, resumed, "the resumed reorder completes");
         assertAll("the resumed order",
                 () -> assertTrue(queue.list().duplicatePositions().isEmpty(), "no duplicate position remains"),
-                () -> assertEquals(0, committed(planB).position(), "planB is first"),
-                () -> assertEquals(1, committed(planA).position(), "planA is second"),
-                () -> assertEquals(2, committed(planC).position(), "planC is third"));
+                () -> assertEquals(0, committed(planB).position(), "planB takes the first position"),
+                () -> assertEquals(1, committed(planA).position(), "planA takes the second position"),
+                () -> assertEquals(2, committed(planC).position(), "planC takes the third position"));
         verify(reports);
     }
 

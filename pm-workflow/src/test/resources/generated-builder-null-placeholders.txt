@@ -2,3 +2,4 @@
 # canonical constructor accepts that null. A dropped setter would pass for such a component, so the
 # record is a named exception with the reason the placeholder cannot be filled.
 de.planmarshall.workflow.ast.CallFrame=commandId has no placeholder and null is accepted
+de.planmarshall.workflow.epic.DecompositionChecks$Context=header is nullable and has no placeholder

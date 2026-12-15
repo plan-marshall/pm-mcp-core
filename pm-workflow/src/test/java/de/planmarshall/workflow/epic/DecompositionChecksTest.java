@@ -160,7 +160,7 @@ class DecompositionChecksTest {
 
         assertAll("the valid draft",
                 () -> assertTrue(checks.findings().isEmpty(), "a valid draft has no finding"),
-                () -> assertTrue(checks.passes(), "the checks pass"),
+                () -> assertTrue(checks.passes(), "every decomposition check passes"),
                 () -> assertTrue(checks.ready(), "the draft is decomposition-ready"),
                 () -> assertTrue(checks.agreeOffered(), "agree is offered while every check passes"));
     }

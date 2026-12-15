@@ -256,7 +256,7 @@ class DecompositionSubmitsTest {
                         "the refusal is invalid_link_args"),
                 () -> assertEquals(DecompositionSubmits.HIDDEN_CHARACTERS, refused.reason(),
                         "the detail is hidden_characters"),
-                () -> assertEquals("done_when", refused.field(), "the field is named"),
+                () -> assertEquals("done_when", refused.field(), "the refusing field is named"),
                 () -> assertTrue(refused.position() != null && refused.position() >= 0, "the position is named"));
     }
 

@@ -293,7 +293,7 @@ class DecompositionCommitTest {
                         "the staged row is amended"),
                 () -> assertEquals(Status.RETIRED, byId.get(dropped).status(), "the dropped row is retired"),
                 () -> assertTrue(byId.containsKey(newPlan), "the new row is staged"),
-                () -> assertTrue(drafts.read().isEmpty(), "the draft is gone"));
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is deleted after the commit"));
     }
 
     @Test
