@@ -1,0 +1,71 @@
+= ADR 015: The Icon Store Refuses Declared Unreadable Encodings and Keeps Its Debris Sweep
+:nofooter:
+
+== Status
+
+Accepted. Amends link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012] and
+link:013-the-icon-store-serves-only-a-file-that-matches-its-entry.adoc[ADR 013].
+
+== Date
+
+2026-12-14
+
+== Context
+
+Three minors of the PLAN-V2-261 landing remained without a carrier (predecessor open-defects register,
+line 49): `SvgSanitiser.requireDecodable` judged only the first bytes (a mark or a NUL) and not an ASCII
+XML declaration naming an encoding the DOCTYPE scan cannot decode; `IconStore.quarantineUnreadableIndex`
+also quarantined a transient `UncheckedIOException` from reading the index, after which `recover()`
+swept every icon because no index remained; and the sweep's deletion of a regular `.svg` or `.png` file
+the index does not name was questioned, although the icon directory belongs to the store.
+
+== Decision
+
+* **The declaration is judged too.** A document with a readable byte order mark is decoded by it. A
+  document without one is refused as `icon_not_svg_or_png` when its first four bytes contain a NUL, a
+  UTF-32 mark is present, or its ASCII start carries an XML declaration whose `encoding` attribute names
+  `UTF-16` or `UTF-32` (`SvgSanitiser.requireDecodable`, `declaresUnreadableEncoding`, which reads the
+  whole candidate up to its closing `?>`). The DOCTYPE scan
+  therefore never misses a document the reader would decode in an encoding the scan cannot read. A
+  document that starts with ASCII and names another encoding (`Cp037`, `ISO-8859-1`) still reaches the
+  reader, whose DTD event refuses a DOCTYPE.
+* **Only an unreadable index is quarantined.** `IconStore.quarantineUnreadableIndex` moves the index
+  aside only when `index()` refuses it with `IconRefusal.INDEX_UNREADABLE` (a malformed document or a
+  wrong format version). A transient `UncheckedIOException` from reading the index propagates out of
+  `recover()` and `remove()` before any sweep, so the index stays in place and every icon remains
+  stored and served.
+* **The sweep keeps deleting an unnamed regular icon file.** The icon directory belongs to the store:
+  a regular `.svg` or `.png` file the index does not name under that media type is the store's own
+  debris (an interrupted write, an old media file, a hand-planted file in the store's directory), so
+  `recover()` deletes it. The sweep still deletes only regular files, leaves `index.json`, every
+  `index.json.corrupt*` name, directories and symbolic links alone (operator decision of 2026-12-11,
+  grilling pass 2, H12). `IconStoreTest.sweepsDotOnlyIconNames`, `sweepsOrphansAndStaged` and
+  `sweepsTheOtherMediaOfAnEntry` pin the deletion.
+
+== Alternatives Considered
+
+* **Quarantining every read failure of the index.** Rejected: a transient I/O failure would turn a
+  recoverable store into a store whose every icon has been deleted, and no index remains to name them.
+* **Accepting an ASCII declaration naming UTF-16 or UTF-32.** Rejected: the scan would decode it as
+  ISO-8859-1 while the reader would decode it in the declared encoding, hiding a DOCTYPE from the scan.
+* **Keeping an unnamed `.svg` or `.png` file as an operator's file.** Rejected: the directory is the
+  store's; leaving unknown icon files would let a stale or planted file outlive the index indefinitely.
+
+== Consequences
+
+* A document whose ASCII start declares UTF-16 or UTF-32 without a mark is refused before the reader;
+  a UTF-16 or UTF-32 document with its mark (`UTF-16` mark accepted, `UTF-32` mark refused) keeps the
+  behaviour of ADR 012.
+* A failing index read surfaces as `UncheckedIOException` to the caller of `recover()` or `remove()`;
+  the index and the icons are untouched. Only `IconRefusal.INDEX_UNREADABLE` is moved to
+  `index.json.corrupt`.
+* Every regular `.svg` or `.png` file in the store's directory that the index does not name is swept on
+  the next `recover()`, as the icon directory belongs to the store.
+
+== Source
+
+* PLAN-V2-261 landing minors (predecessor open-defects register, line 49)
+* plan `PLAN-CL-04-conformance-sweep-and-closing-minors` (pm-mcp-core-closure), deliverable 2
+* operator decision of 2026-12-11 (grilling pass 2, H12)
+* `pm-runtime/src/main/java/de/planmarshall/runtime/icon/SvgSanitiser.java`, `IconStore.java`
+* link:012-the-icon-sanitiser-is-an-allow-list.adoc[ADR 012], link:013-the-icon-store-serves-only-a-file-that-matches-its-entry.adoc[ADR 013]

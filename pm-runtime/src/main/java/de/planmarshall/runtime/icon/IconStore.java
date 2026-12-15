@@ -229,6 +229,8 @@ public final class IconStore {
      * dot-only names {@code .svg} and {@code .png}, whose harness id is empty, among them. It
      * leaves {@code index.json}, every name that begins with {@code index.json.corrupt}, every path that is not a
      * regular file and every other name alone. An icon removed here is shown by its monogram until the next accept.
+     * A transient read failure of the index ({@link UncheckedIOException}) is not a quarantine: the failure propagates
+     * and the directory is not swept, so the icons stay in place.
      *
      * @throws IconRefusal if the index or the directory is a symbolic link
      */
@@ -284,8 +286,6 @@ public final class IconStore {
             if (!IconRefusal.INDEX_UNREADABLE.equals(unreadable.code())) {
                 throw unreadable;
             }
-            quarantine();
-        } catch (UncheckedIOException _) {
             quarantine();
         }
     }
