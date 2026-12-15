@@ -42,8 +42,10 @@ Every generic catch of production code is put in exactly one class:
 * **(d) removable**: none; nothing in the sweep was a catch nothing needed.
 
 A new generic catch is a visible deviation: it must belong to one of the classes above and be added to
-the table of this ADR. There is no standing scan guard; the OpenRewrite `InvalidExceptionUsageRecipe`
-and Sonar S1181, with this ADR's record, are the gate (operator-delegated decision of 2026-12-10).
+the table of this ADR, which is maintained by review rather than generated. There is no standing scan
+guard: the OpenRewrite `InvalidExceptionUsageRecipe` and Sonar S1181 cover the `Throwable` and `Error`
+catches, but S1181 does not flag a catch of `RuntimeException` and no automated check covers that
+class; review and this ADR's record are its gate (operator-delegated decision of 2026-12-10).
 
 === Kept sites
 
@@ -79,8 +81,9 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 == Alternatives Considered
 
 * **A standing scan test that fails on any new generic catch.** Rejected: the OpenRewrite recipe and
-  Sonar S1181 cover the rule, and a source scan would duplicate them for little gain (operator-delegated
-  decision, ~75 % confidence).
+  Sonar S1181 cover the `Throwable`/`Error` catches; for a `RuntimeException` catch neither flags it, so
+  a source scan would be the only automated check, and the operator delegated decision rejected one for
+  little gain (operator-delegated decision, ~75 % confidence); the ADR table and review record it.
 * **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these
   guards sit around injected ports, audit sinks, process primitives and assembly seams that may fail any
   runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.

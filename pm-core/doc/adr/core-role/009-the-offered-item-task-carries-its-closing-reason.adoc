@@ -47,6 +47,8 @@ again. An item without an answer is never right, whatever its pass threshold say
 
 `GradingHarness` carries a `default void close()` that the engine calls once its forms are graded, in a `finally` so a
 refused form closes the run too. The runtime adapter ends its last warm worker and releases the worktree it ran in.
+The engine's call is a cleanup last-resort handler: a failing close is reported by the grading-harness close WARN
+record and never replaces the grading outcome the run writes (Model Work § Grading).
 
 == Alternatives Considered
 
