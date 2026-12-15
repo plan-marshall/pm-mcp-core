@@ -2606,7 +2606,8 @@ The document is `{"format_version": 1, "windows": {"<org>/<bot_kind>": {"owner",
 "attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id", "wait_started_at"}}}`; `ReviewBotWindowCodec`
 is its strict codec, `format_version` 1, and no schema file is added because the other machine lease stores carry
 none. `wait_started_at` is the persisted start of an open wait (null when no wait is open), so a reopened store
-resumes the wait and hands its slice once. Every update is one short transaction on the machine-store lock and writes
+resumes the wait and hands its slice at least once with a stable hand-over id, the adapter idempotent per id. Every
+update is one short transaction on the machine-store lock and writes
 only a changed document; a read is the lock-free `snapshot()`.
 
 `ReviewBotWindows` holds the pure decisions beside the store. `resetAt(claimedAt, rules, eta)` derives `reset_at` as

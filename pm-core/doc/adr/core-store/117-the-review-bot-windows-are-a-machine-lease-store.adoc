@@ -28,7 +28,8 @@ built here.
 * A window keyed by `<org>/<bot_kind>` stores `owner`, `claimed_at`, the absolute `reset_at`, `attempts` keyed by
   `<repository>#<pr_number>#<bot_kind>`, `answers_trigger_id` (null for an attempts-only window created by an allowed
   trigger before any refusal) and `wait_started_at` (null while no wait is open; the start instant of a wait opened by
-  a trigger refused inside the closed window, persisted so the wait resumes across a reopen and is handed once).
+  a trigger refused inside the closed window, persisted so the wait resumes across a reopen and is handed at least
+  once with a stable hand-over id, the adapter idempotent per id).
 * `ReviewBotWindows` holds the pure decisions beside the store: `reset_at` is the published and parsed ETA, else
   `claimed_at + rate_interval_seconds`, else the compiled floor read through
   `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` (no constant of its own); a detected but unparsed ETA records

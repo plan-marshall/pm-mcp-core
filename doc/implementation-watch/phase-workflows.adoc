@@ -809,7 +809,7 @@ the floor is `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` without an inte
 records `eta_unparsed` and falls back; the same refusal (`answers_trigger_id`) never restarts a waited-out window; the
 remainder is computed from the persisted `reset_at`, resuming after a reopen; the attempt ceiling per
 `(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
-`auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window hands
+`auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window
 hands one `review_bot_window` wait slice with a stable hand-over id to the `ReviewBotWaitSlices` port (at least once,
 the adapter idempotent per id) while an open wait hands none. Owed to
 `plan-marshall-mcp`: the matrix's `refused_awaitable` routing where `PLAN-CL-54` deliverable 3 has not covered it, the
