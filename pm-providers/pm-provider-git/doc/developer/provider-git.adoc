@@ -99,7 +99,8 @@ repository, and `CommitPathRefusalsTest` proves the opened repository carries th
 The linked worktrees are the library's (`de.cuioss.git.document.core.worktrees`): it claims its administration directory
 atomically, reserves the branch until the working tree is complete, and refuses a bare root as `PATH_REFUSED`, an
 unknown branch as `NOT_FOUND` and an invalid branch name as `REFUSED_BY_POLICY`. A reservation a process left behind is
-released with the contract's `releaseBranchReservation` operation
+released with `releaseBranchReservation`, which deletes the reservation unconditionally whoever holds it because the
+lock file carries no owner identifier — callers must ensure no `worktreeAdd` for that branch is running
 (link:../adr/provider-git/024-the-branch-reservation-release-is-exposed-on-the-contract.adoc[ADR 024]).
 
 `WorktreeShaDigest` is the digest the `worktreeSha` operation answers: the content digest and the version of the rule that
@@ -419,7 +420,8 @@ directory, and the refusals of a magic, a directory, an absolute, a parent, an o
 below a link to outside and of a path whose nearest existing ancestor is a dangling link.
 link:{test}/JGitOperationsWorktreeTest.java[`JGitOperationsWorktreeTest`]:: the version-1 digest framing, the linked
 worktrees created, listed and removed natively with the dirty and locked refusals and the git CLI's own view, and
-branch reservation release through the contract.
+branch reservation release through the contract against a real left reservation file, another branch's untouched
+reservation, and a live checked-out branch.
 link:{test}/JGitOperationsStatusTest.java[`JGitOperationsStatusTest`]:: every set of `git.status` (a changed, a deleted,
 an untracked, a conflicting and an ignored path), the ignored directory collapsed, the ignored set empty unless asked,
 the digest hashing the union of the four non-ignored sets, and a plain directory refused.

@@ -95,6 +95,11 @@ public interface GitOperations {
     /**
      * {@code git.release-branch-reservation}: frees a branch reservation left behind by a process that ended during
      * {@link #worktreeAdd}.
+     * <p>
+     * The library's reservation is an empty lock file carrying no owner process identifier, so this operation deletes
+     * the branch's reservation file unconditionally whoever holds it; invoking it while a {@link #worktreeAdd} of the
+     * same branch is running can drop a live lock and allow a concurrent addition past the check. Callers must ensure
+     * no {@link #worktreeAdd} for that branch is active before calling this operation.
      *
      * @param root   the main worktree root
      * @param branch the branch name whose reservation to release

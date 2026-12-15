@@ -24,6 +24,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import org.easymock.EasyMock;
 import org.eclipse.jgit.util.FileUtils;
@@ -314,17 +316,65 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("releasing a live checked-out branch reservation reports not found and keeps it checked out")
-    void liveCheckedOutBranchIsUnaffectedByReservationRelease() {
+    void liveCheckedOutBranchIsUnaffectedByReservationRelease() throws Exception {
         var held = names.next();
         add(names.next(), held);
+        var commonDir = git.open(repo).value().commonDir();
 
         var released = git.releaseBranchReservation(repo, held);
         var reAdd = git.worktreeAdd(new WorktreeAddInput(repo, worktrees().resolve(names.next()), held, false, HEAD));
 
         assertAll(
+                () -> assertFalse(Files.exists(reservationFile(commonDir, held)),
+                        "live checked-out branch holds no reservation lock"),
                 () -> assertEquals(GitOutcome.NOT_FOUND, released.outcome(),
                         "releasing without reservation returns not found"),
                 () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, reAdd.outcome(),
                         "checked out branch remains blocked on add"));
+    }
+
+    @Test
+    @DisplayName("releases a left branch reservation against the real library without disturbing another branch")
+    void releasesLeftBranchReservationAndAllowsSubsequentWorktreeAdd() throws Exception {
+        var reserved = names.next();
+        var other = names.next();
+        Worktree first = add(names.next(), reserved);
+        Worktree second = add(names.next(), other);
+        assertTrue(git.worktreeRemove(repo, first.path()).isOk(), "first branch worktree is removed before lock");
+        assertTrue(git.worktreeRemove(repo, second.path()).isOk(), "second branch worktree is removed before lock");
+        var commonDir = git.open(repo).value().commonDir();
+        Path reservedLock = Files.createFile(reservationFile(commonDir, reserved));
+        Path otherLock = Files.createFile(reservationFile(commonDir, other));
+
+        var blocked = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), reserved, false, HEAD));
+        var released = git.releaseBranchReservation(repo, reserved);
+        var otherStillBlocked = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), other, false, HEAD));
+        var reAdded = git.worktreeAdd(
+                new WorktreeAddInput(repo, worktrees().resolve(names.next()), reserved, false, HEAD));
+
+        assertAll(
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, blocked.outcome(),
+                        "left reservation blocks worktreeAdd on the branch"),
+                () -> assertEquals(GitOutcome.OK, released.outcome(),
+                        "releasing left reservation returns OK"),
+                () -> assertEquals("refs/heads/" + reserved, released.value(),
+                        "release returns full branch ref name"),
+                () -> assertFalse(Files.exists(reservedLock),
+                        "released branch reservation lock file is deleted"),
+                () -> assertTrue(Files.exists(otherLock),
+                        "another branch reservation lock stays untouched"),
+                () -> assertEquals(GitOutcome.BRANCH_CHECKED_OUT, otherStillBlocked.outcome(),
+                        "other branch stays blocked by its reservation"),
+                () -> assertEquals(GitOutcome.OK, reAdded.outcome(),
+                        "subsequent worktreeAdd succeeds after release"));
+    }
+
+    /** Computes {@code worktree-branch-<sha1(refs/heads/<branch>)>.lock} in {@code commonDir} (LinkedWorktrees). */
+    private static Path reservationFile(Path commonDir, String branchName) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-1")
+                .digest(("refs/heads/" + branchName).getBytes(StandardCharsets.UTF_8));
+        return commonDir.resolve("worktree-branch-" + HexFormat.of().formatHex(digest) + ".lock");
     }
 }
