@@ -44,6 +44,15 @@ malformed member is refused. No production schema validator is consulted; the te
 codec to `finding-record.schema.json` through `SchemaValidation`. The ledger itself is `FindingLedger` of `core.store`
 (link:core-store.adoc#_the_findings_ledger[`core.store` § The Findings Ledger]).
 
+|link:{src}/CommitFileReader.java[`CommitFileReader`], link:{src}/FindingGrounding.java[`FindingGrounding`]
+|The port that reads a file's raw bytes at a commit and the located-finding grounding check at filing (Store Schemas §
+Located Finding Grounding): a model-filed finding (`self_review`, `security_audit`, `code_review`, `qgate`) with a
+`file_path` must exist at its `raised_at_head` and its `line` must not lie beyond the last line there, and a
+`security.ingress` is checked the same way; a finding without `file_path` is not checked. A refusal carries the code
+`invalid_link_args` and names the finding and the cause; it files nothing. The lines are counted from LF bytes (CRLF
+is one ending; a file without a final newline still has its last line). The adapter over `GitOperations.readFile` with
+`commonDir` and the filing route are owed to `plan-marshall-mcp`; the seam is tested over the port with EasyMock.
+
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
 |The closed enumerations of the ledger record. Each constant carries its name on the wire (`wireName()`,
@@ -154,6 +163,10 @@ read from the class path through `SchemaResource` of `pm-core:tests`; document 0
 (link:../../../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]).
 link:{test}/FindingCodecTest.java[`FindingCodecTest`]:: the round trip of every member, the member list in schema
 order, every written document valid against the schema, and every strict refusal a document the schema refuses.
+link:{test}/FindingGroundingTest.java[`FindingGroundingTest`]:: every case of the grounding check over the
+`CommitFileReader` port with EasyMock — an existing line, an absent path, a line beyond the last, a file without a
+final newline, a `security.ingress` on an absent path or beyond the last line, a file deleted in the working tree, a
+finding without `file_path`, a source outside the model sources and the LF line-count rule.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.
