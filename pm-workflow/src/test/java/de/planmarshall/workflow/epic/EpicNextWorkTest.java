@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.EpicArchiveLandingPort;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -311,13 +312,13 @@ class EpicNextWorkTest {
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var steppedOut = new EpicNextWork(PROJECT, epicId, sink,
                     EpicArchiveLedger.archivePredicates(header,
-                            new de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding(true, false)));
+                            new EpicArchiveLandingPort.ArchiveLanding(true, false)));
             var unlanded = new EpicNextWork(PROJECT, epicId, sink,
                     EpicArchiveLedger.archivePredicates(header,
-                            new de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding(false, false)));
+                            new EpicArchiveLandingPort.ArchiveLanding(false, false)));
             var landed = new EpicNextWork(PROJECT, epicId, sink,
                     EpicArchiveLedger.archivePredicates(header,
-                            new de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding(false, true)));
+                            new EpicArchiveLandingPort.ArchiveLanding(false, true)));
 
             var first = steppedOut.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
             var second = unlanded.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));

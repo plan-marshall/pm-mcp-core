@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -184,7 +185,7 @@ class EpicArchiveCheckTest {
                         .ledgerLanded(true).build();
                 var result = notThrough(request);
                 assertTrue(result.open().stream().anyMatch(item ->
-                                item.condition().equals(EpicArchiveCheck.PLAN_RUNNING)),
+                                EpicArchiveCheck.PLAN_RUNNING.equals(item.condition())),
                         "a live plan holds the archive with plan_running for " + status.wireName());
             }
         }
@@ -199,8 +200,8 @@ class EpicArchiveCheckTest {
             var result = notThrough(request);
 
             assertTrue(result.open().stream().anyMatch(item ->
-                            item.condition().equals(EpicArchiveCheck.ROW_NOT_TERMINAL)
-                                    && item.detail().equals("plan-staged")),
+                            EpicArchiveCheck.ROW_NOT_TERMINAL.equals(item.condition())
+                                    && "plan-staged".equals(item.detail())),
                     "a staged row holds the archive with row_not_terminal");
         }
 
@@ -216,8 +217,8 @@ class EpicArchiveCheckTest {
 
             assertAll("the open finding",
                     () -> assertTrue(result.open().stream().anyMatch(item ->
-                                    item.condition().equals(EpicArchiveCheck.OPEN_FINDING)
-                                            && item.detail().equals("EI-3")),
+                                    EpicArchiveCheck.OPEN_FINDING.equals(item.condition())
+                                            && "EI-3".equals(item.detail())),
                             "the open finding holds the archive"),
                     () -> assertEquals(List.of(kept), result.keptFindings(),
                             "only the kept finding is carried"));
@@ -232,7 +233,7 @@ class EpicArchiveCheckTest {
             var result = notThrough(request);
 
             assertTrue(result.open().stream().anyMatch(item ->
-                            item.condition().equals(EpicArchiveCheck.LEDGER_UNLANDED)),
+                            EpicArchiveCheck.LEDGER_UNLANDED.equals(item.condition())),
                     "the unlanded ledger holds the archive");
         }
 
@@ -247,10 +248,10 @@ class EpicArchiveCheckTest {
 
             assertAll("the completion review condition",
                     () -> assertTrue(notThrough(missing).open().stream().anyMatch(item ->
-                                    item.condition().equals(EpicArchiveCheck.COMPLETION_REVIEW_PENDING)),
+                                    EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
                             "no completion review holds the archive"),
                     () -> assertTrue(notThrough(continued).open().stream().anyMatch(item ->
-                                    item.condition().equals(EpicArchiveCheck.COMPLETION_REVIEW_PENDING)),
+                                    EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
                             "a continue review is no completion"));
         }
 
@@ -266,10 +267,10 @@ class EpicArchiveCheckTest {
             assertAll("the open items",
                     () -> assertTrue(result.open().stream().map(OpenItem::condition)
                                     .toList().containsAll(List.of(EpicArchiveCheck.PLAN_RUNNING,
-                                            EpicArchiveCheck.ROW_NOT_TERMINAL, EpicArchiveCheck.LEDGER_UNLANDED)),
+                                    EpicArchiveCheck.ROW_NOT_TERMINAL, EpicArchiveCheck.LEDGER_UNLANDED)),
                             "every failing condition has its item"),
                     () -> assertTrue(result.open().stream().anyMatch(item ->
-                                    item.condition().equals(EpicArchiveCheck.LEDGER_UNLANDED)),
+                                    EpicArchiveCheck.LEDGER_UNLANDED.equals(item.condition())),
                             "the ledger item is present"));
         }
     }

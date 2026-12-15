@@ -11,7 +11,6 @@ package de.planmarshall.core.spi;
 
 import java.time.Instant;
 import java.util.Objects;
-
 import lombok.Builder;
 
 /**

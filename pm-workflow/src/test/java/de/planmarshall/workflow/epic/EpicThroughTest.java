@@ -20,13 +20,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -249,7 +249,7 @@ class EpicThroughTest {
             var decision = next.run(EpicNextWork.RunRequest.builder()
                     .header(header).settings(new EpicSettings(2, true, 0)).rows(throughFacts().rows())
                     .duplicatePositions(List.of()).launchFacts(new EpicLaunchability.Facts(Map.of(), Map.of(),
-                            Set.of(), Set.of()))
+                    Set.of(), Set.of()))
                     .declaredSurfaces(Map.of()).footprints(Map.of())
                     .at(AT).channel("cli").deviceId(null).build());
 
@@ -262,7 +262,7 @@ class EpicThroughTest {
 
         @Test
         @DisplayName("the review result is recorded through the header store update")
-        void recordReviewUpdatesHeader() throws IOException {
+        void recordReviewUpdatesHeader() throws Exception {
             var directory = base.resolve("epics").resolve(epicId);
             Files.createDirectories(directory);
             LockManager locks = createMock(LockManager.class);

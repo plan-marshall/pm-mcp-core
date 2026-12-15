@@ -14,7 +14,6 @@ import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
@@ -23,10 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -35,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
 
 import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +52,6 @@ import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.service.AuditEvent;
-import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
@@ -66,6 +67,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
@@ -229,7 +231,7 @@ class EpicCancelTest {
             var done = assertInstanceOf(EpicCancel.Cancelled.class, result, "the cancel archives the epic");
             var archivedHeader = EpicHeaderCodec.read(archived.resolve("epic.json"),
                     read(archived.resolve("epic.json")));
-            var rawHeader = new String(read(archived.resolve("epic.json")), java.nio.charset.StandardCharsets.UTF_8);
+            var rawHeader = new String(read(archived.resolve("epic.json")), StandardCharsets.UTF_8);
             assertAll("the cancelled epic",
                     () -> assertEquals(Lifecycle.TERMINAL, archivedHeader.lifecycle(), "the header is terminal"),
                     () -> assertEquals(TerminalReason.CANCELLED, archivedHeader.terminalReason(),
@@ -243,7 +245,7 @@ class EpicCancelTest {
                     () -> assertEquals(2, planRequests.size(), "each plan end is called once"),
                     () -> assertTrue(planRequests.stream().allMatch(p -> p.outcome() == ScopeEnd.Outcome.CANCELLED),
                             "each plan ends with the outcome cancelled"),
-                    () -> assertTrue(planRequests.stream().allMatch(p -> p.reason().equals(REASON)),
+                    () -> assertTrue(planRequests.stream().allMatch(p -> REASON.equals(p.reason())),
                             "each plan end carries the operator's reason"),
                     () -> assertEquals(1, done.withdrawnTasks(), "the epic's open task is withdrawn"),
                     () -> assertEquals(1, events.size(), "one audit record is appended"),
@@ -260,7 +262,7 @@ class EpicCancelTest {
             assertAll("the status before the landed archive",
                     () -> assertEquals("epic.next-work", afterCancel.state(),
                             "the epic status stays live until the landed archive"),
-                    () -> assertTrue(afterCancel.terminalReason() == null,
+                    () -> assertNull(afterCancel.terminalReason(),
                             "the status terminal reason follows only the landed archive"));
             verify(planEnds, workers);
         }
@@ -337,7 +339,7 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("refuses a terminal and a released epic and writes nothing")
-        void refusesEndedEpic() throws IOException {
+        void refusesEndedEpic() throws Exception {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
             var cancelled = cancel(planEnds, null);
@@ -370,14 +372,14 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("the integrity cancel enters epic.aborted directly with the ledger bytes unchanged")
-        void integrityAbortTouchesNoLedger() throws IOException {
+        void integrityAbortTouchesNoLedger() throws Exception {
             var before = Files.readAllBytes(active.resolve("epic.json"));
             EpicLedgerResolverPort untouched = createMock(EpicLedgerResolverPort.class);
             replay(untouched);
             Capture<EndRequest> workerRequest = newCapture();
             expectWorkerCancel(workers, workerRequest);
             replay(workers);
-            expect(reports.report(eq(de.planmarshall.core.store.ReportKind.EPIC_ENDED), anyObject(), anyObject(),
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(),
                     anyObject(), anyObject())).andReturn(null).times(1);
             replay(reports);
             ScopeEnd planEnds = idlePlanEnds();
@@ -398,9 +400,9 @@ class EpicCancelTest {
                     () -> assertFalse(Files.exists(archived), "no archive directory is created"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the active ledger stays untouched"),
-                    () -> assertEquals(new String(before, java.nio.charset.StandardCharsets.UTF_8),
+                    () -> assertEquals(new String(before, StandardCharsets.UTF_8),
                             new String(Files.readAllBytes(active.resolve("epic.json")),
-                                    java.nio.charset.StandardCharsets.UTF_8),
+                                    StandardCharsets.UTF_8),
                             "the ledger bytes are unchanged"),
                     () -> assertEquals("integrity hold resolved", events.getFirst().details().get("reason"),
                             "the reason goes to the audit record"),
@@ -436,7 +438,7 @@ class EpicCancelTest {
             ScopeEnd planEnds = idlePlanEnds();
             expect(workers.end(anyObject(EndRequest.class))).andReturn(new EndResult.Ended(0));
             replay(workers);
-            expect(reports.report(eq(de.planmarshall.core.store.ReportKind.EPIC_ENDED), anyObject(), anyObject(),
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(),
                     anyObject(), anyObject())).andReturn(null).times(1);
             replay(reports);
             var scopeEnd = new EpicScopeEnd(cancel(planEnds, null));
@@ -458,7 +460,7 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("the epic half refuses a cancel on an ended epic with already_ended")
-        void scopeEndRefusesEndedEpic() throws IOException {
+        void scopeEndRefusesEndedEpic() throws Exception {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
             var store = new EpicHeaderStore(active, LockKey.epic(base, PROJECT, epicId), locks);

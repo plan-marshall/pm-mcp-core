@@ -201,7 +201,7 @@ public final class EpicArchiveLedger {
             lock.acquire(scope.lockKey());
             var current = store.read().orElseThrow(() -> new IllegalStateException(
                     "The epic %s has no status document".formatted(epicId)));
-            var phase = targetState.equals("epic.archived") ? "completed" : "aborted";
+            var phase = "epic.archived".equals(targetState) ? "completed" : "aborted";
             var updated = current.toBuilder()
                     .phase(phase)
                     .state(targetState)
