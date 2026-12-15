@@ -61,6 +61,24 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("an untouched intermediate commit preserves the stored parent id on a later matching commit")
+    void untouchedIntermediateCommitPreservesStoredParent() throws Exception {
+        var seed = commited(Map.of("seed.txt", text()));
+        var first = commitOn(seed, Map.of(PREFIX + "one.md", text()));
+        var untouching = commitOn(first, Map.of("src/a.txt", text()));
+        var second = commitOn(untouching, Map.of(PREFIX + "two.md", text()));
+
+        var result = range(second, seed, List.of(PREFIX), 10);
+
+        assertAll(result.detail(),
+                () -> assertEquals(GitOutcome.OK, result.outcome(), "the range with intermediate skip is read"),
+                () -> assertEquals(List.of(second, first), ids(result.value()),
+                        "matching range commits appear newest first"),
+                () -> assertEquals(List.of(untouching), result.value().getFirst().commit().parents(),
+                        "stored parent is preserved when intermediate skipped"));
+    }
+
+    @Test
     @DisplayName("an empty prefix is refused with the fixed non-blank detail")
     void emptyPrefixIsRefused() throws Exception {
         var base = commited(Map.of("seed.txt", text()));

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
@@ -120,31 +121,32 @@ public final class CommitPathRefusals {
      * @return whether the path is no legal file location inside the root
      */
     public static boolean isRefusedLocation(Path root, String path) {
-        Path resolved = resolveConfined(root, path);
-        return resolved == null || Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS);
+        return resolveConfined(root, path)
+                .map(resolved -> Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS))
+                .orElse(true);
     }
 
     /**
      * Resolves a path inside the confined worktree root, without refusing a real directory target: a path that is
      * illegal on the platform, absolute, outside the root lexically, equal to the root, or traverses a parent
-     * symbolic link outside the real root answers {@code null}.
+     * symbolic link outside the real root answers empty.
      */
-    static @Nullable Path resolveConfined(Path root, String path) {
+    static Optional<Path> resolveConfined(Path root, String path) {
         try {
             var relative = root.getFileSystem().getPath(path);
             if (relative.isAbsolute()) {
-                return null;
+                return Optional.empty();
             }
             var normalRoot = root.toAbsolutePath().normalize();
             var resolved = normalRoot.resolve(relative).normalize();
             if (!resolved.startsWith(normalRoot) || resolved.equals(normalRoot)) {
-                return null;
+                return Optional.empty();
             }
             return isParentConfined(normalRoot, Objects.requireNonNull(resolved.getParent(), "parent"))
-                    ? resolved
-                    : null;
+                    ? Optional.of(resolved)
+                    : Optional.empty();
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

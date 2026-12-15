@@ -276,8 +276,9 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("releases a branch reservation, reports absent reservations and refuses invalid names")
     void releasesBranchReservation() throws Exception {
-        Path plain = Files.createDirectories(temp.resolve("plain"));
+        Path plain = Files.createDirectories(temp.resolve(names.next()));
         var released = git.releaseBranchReservation(repo, branch);
+        // Git branch-name contract: '..' is forbidden in branch names
         var invalid = git.releaseBranchReservation(repo, "bad..branch");
         var missingRepo = git.releaseBranchReservation(plain, branch);
 
@@ -296,6 +297,7 @@ class JGitOperationsWorktreeTest extends JGitOperationsFixtures {
         RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
         WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
         var targetBranch = names.next();
+        // Git reference-format contract: full local branch ref prefix
         var refName = "refs/heads/" + targetBranch;
         EasyMock.expect(worktrees.releaseBranchReservation(repo, targetBranch))
                 .andReturn(GitResult.ok(refName));

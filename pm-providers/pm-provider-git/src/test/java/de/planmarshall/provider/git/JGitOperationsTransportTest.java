@@ -34,6 +34,8 @@ import org.eclipse.jgit.transport.URIish;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import de.planmarshall.provider.git.GitOperations.CommitInfo;
 import de.planmarshall.provider.git.GitOperations.FetchCommitInput;
@@ -152,6 +154,7 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a push with a present pre-push hook is a capability refusal, never remote refused")
     void pushWithPrePushHookIsCapabilityRefusal() throws Exception {
         Path hook = repo.resolve(".git/hooks/pre-push");
@@ -223,7 +226,7 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("fetchCommit answers a refused remote and non-URL text by the same rule as fetch")
-    void fetchCommitRefusedRemoteMatchesFetchRule() throws Exception {
+    void fetchCommitRefusedRemoteMatchesFetchRule() {
         Path cache = temp.resolve("cache.git");
         assertTrue(git.initCache(cache).isOk(), "the bare cache is initialised");
         var httpsOnly = RemotePolicy.httpsOrigin(URI.create("https://github.com"));

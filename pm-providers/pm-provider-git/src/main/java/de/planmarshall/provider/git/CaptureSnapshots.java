@@ -146,10 +146,11 @@ final class CaptureSnapshots {
         if (CommitPathRefusals.isRefusedText(path)) {
             return;
         }
-        Path file = CommitPathRefusals.resolveConfined(workTree, path);
-        if (file == null) {
+        Optional<Path> confined = CommitPathRefusals.resolveConfined(workTree, path);
+        if (confined.isEmpty()) {
             return;
         }
+        Path file = confined.get();
         if (Files.isSymbolicLink(file)) {
             insert(inserter, entries, path, tracked, FileMode.SYMLINK,
                     Files.readSymbolicLink(file).toString().getBytes(StandardCharsets.UTF_8));

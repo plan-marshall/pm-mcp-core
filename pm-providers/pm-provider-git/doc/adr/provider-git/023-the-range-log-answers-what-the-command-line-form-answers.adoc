@@ -31,10 +31,11 @@ contract in `GitOperations.java`, `provider-git.adoc`, and ADR 015 were the only
 
 `git.log-range` answers what `git log <head> ^<base> -- <prefixes>` answers under git's default history simplification:
 
-1. `RevWalk` carries `AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF)`, pruning
-   side branches and merges that are `TREESAME` to any parent under the prefixes.
+1. `RevWalk` carries `AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF)` with
+   `setRewriteParents(false)`, pruning side branches and merges that are `TREESAME` to any parent under the prefixes
+   while keeping `CommitInfo.parents` equal to each commit's stored parent IDs.
 2. For each remaining commit, `changedPaths` computes the paths under the prefixes in which the commit differs from
-   *every* parent (and against the empty tree for a root commit):
+   *every* parent (and against the empty tree for a root commit), listing a commit when `changedPaths` is non-empty:
    * A merge that is `TREESAME` to any parent has an empty intersection and is not listed.
    * A clean merge that brings disjoint changes from two parents (for instance local changes on `local tip` and base
      changes on `origin tip`) agrees with one parent on each path, so its own `changedPaths` is empty and only the

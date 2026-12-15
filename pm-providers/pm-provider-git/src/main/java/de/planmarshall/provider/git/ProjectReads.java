@@ -543,6 +543,7 @@ final class ProjectReads {
         }
         try (RevWalk walk = new RevWalk(repository)) {
             walk.setTreeFilter(AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF));
+            walk.setRewriteParents(false);
             walk.markStart(walk.parseCommit(Objects.requireNonNull(head.value(), "head")));
             walk.markUninteresting(walk.parseCommit(Objects.requireNonNull(base.value(), "base")));
             var commits = new ArrayList<LoggedCommit>();

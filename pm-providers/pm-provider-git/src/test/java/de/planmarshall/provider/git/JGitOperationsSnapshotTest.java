@@ -246,6 +246,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a directory replacing a tracked file drops the file and captures descendants")
     void directoryReplacingTrackedFile() throws Exception {
+        // fixture paths: tracked file replaced by directory holding an untracked descendant
         write("d", text());
         commit(text());
         Files.delete(repo.resolve("d"));
@@ -275,6 +276,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
             for (int index = 0; index < dirCache.getEntryCount(); index++) {
                 builder.add(dirCache.getEntry(index));
             }
+            // fixture path: tracked submodule entry in the index with a matching directory on disk
             var gitlink = new DirCacheEntry("sub");
             gitlink.setFileMode(FileMode.GITLINK);
             gitlink.setObjectId(ObjectId.fromString(targetId));
@@ -301,6 +303,7 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a regular file replacing a tracked directory replaces its descendants")
     void fileReplacingTrackedDirectory() throws Exception {
+        // fixture paths: tracked directory entry replaced by a regular file at the directory name
         write("dir/tracked.txt", text());
         commit(text());
         Files.delete(repo.resolve("dir/tracked.txt"));
