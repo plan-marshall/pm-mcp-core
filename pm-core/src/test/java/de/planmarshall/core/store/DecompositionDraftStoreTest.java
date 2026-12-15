@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -140,7 +141,7 @@ class DecompositionDraftStoreTest {
     @Test
     @DisplayName("an unreadable draft is refused, never read as empty")
     void unreadableDraftIsRefused() throws Exception {
-        Files.writeString(file(), "{}", java.nio.charset.StandardCharsets.UTF_8);
+        Files.writeString(file(), "{}", StandardCharsets.UTF_8);
 
         var refusal = assertThrows(StoreRefusal.class, () -> store.read(), "an unreadable draft is refused");
 
@@ -173,11 +174,11 @@ class DecompositionDraftStoreTest {
         var withHidden = DecompositionDraft.builder()
                 .formatVersion(draft.formatVersion()).run(draft.run()).instruction(draft.instruction())
                 .intent(draft.intent()).rows(List.of(Row.builder().planId(row.planId()).replaces(row.replaces())
-                        .workstreamId(row.workstreamId()).prerequisites(row.prerequisites())
-                        .declaredSurface(new EpicQueueRow.DeclaredSurface(
-                                List.of("pm-core/a\u200Bb.java"), List.of()))
-                        .specSection(row.specSection()).doneWhen(row.doneWhen())
-                        .editedByOperator(row.editedByOperator()).build()))
+                .workstreamId(row.workstreamId()).prerequisites(row.prerequisites())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(
+                        List.of("pm-core/a\u200Bb.java"), List.of()))
+                .specSection(row.specSection()).doneWhen(row.doneWhen())
+                .editedByOperator(row.editedByOperator()).build()))
                 .sections(draft.sections()).workstreams(draft.workstreams()).dropped(draft.dropped())
                 .operatorDropped(draft.operatorDropped()).updatedAt(draft.updatedAt()).build();
 

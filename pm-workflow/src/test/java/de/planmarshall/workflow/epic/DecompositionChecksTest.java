@@ -52,7 +52,6 @@ import de.planmarshall.core.store.EpicIntent.SourceClaim;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.testing.LockDoubles;

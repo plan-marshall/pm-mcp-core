@@ -403,7 +403,7 @@ class EpicHeaderSchemaParityTest {
                         SchemaParity.required(sourceClaimItem),
                         "the source claim item requires the file's members"),
                 () -> assertDoesNotThrow(() -> new EpicIntent.SourceClaim("c".repeat(5), "d".repeat(landedFloor),
-                                null), "a landed_in at the floor is accepted"),
+                        null), "a landed_in at the floor is accepted"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new EpicIntent.SourceClaim("c".repeat(5), "", null),
                         "a landed_in below the floor is refused"),
