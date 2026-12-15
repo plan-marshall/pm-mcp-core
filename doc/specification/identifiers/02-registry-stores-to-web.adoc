@@ -189,7 +189,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |server (from the fetched tool list)
 |Worker generation
 |Stable while the server's tool list holds the tool
-|The tools of a task's kit offered through the job relay link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-delivery[MCP Tools, Kit Delivery]
+|The tools of a task's kit offered through the job relay link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-server[MCP Tools, Kits: the Server Side]
 
 |[[id-kit-item]]Kit item id
 |`^[a-z][a-z0-9-]{1,47}$`, 2–48: for a skill its extension skill name (<<id-extension-skill-name>>), for a server its `server_id`, for a shipped skill `shipped:<domain>/<name>`.
@@ -203,14 +203,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |build (the compiled vocabulary), operator (a technology)
 |Machine
 |A compiled label changes only with a release; an operator's technology is immutable while an item carries it
-|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-label-vocabulary[MCP Tools, The Label Vocabulary]
+|link:../kits/03-labels-and-match.adoc#kit-label-vocabulary[Kits, The Label Vocabulary]
 
 |[[id-kit-provides]]`provides`
 |`^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$`: `<kind>:<subject>` (`standards:java-testing`, `browser:page-control`, `practice:testing`).
 |build (shipped items), operator (the intake's confirmation)
 |Each enabled set of a level: held by at most one item
 |Free; a `refines` names one of the layer above
-|link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-provides[MCP Tools, `provides`]
+|link:../kits/03-labels-and-match.adoc#kit-provides[Kits, `provides`]
 
 |[[id-event-name]]Event name
 |`^[a-z][a-z_]*(\.[a-z][a-z_]*)*$`, at most 64 (for example `state.entered`, `runtime.upgrade_failed`, `reset`): one name of the closed event catalogue.

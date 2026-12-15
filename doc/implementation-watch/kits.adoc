@@ -1,0 +1,33 @@
+= Kits Implementation Watch
+:toc: left
+:toclevels: 2
+:toc-title: Table of Contents
+:sectnums:
+:nofooter:
+
+link:../ImplementationWatch.adoc[Implementation Watch] » Kits
+
+== Overview
+
+Watch items for the link:../specification/kits.adoc[Kits Specification]: the selection of a task's kit by labels and the rule of one item per job. The items keep the area code `TOOL` of the MCP tools watch of the documentation, where they were first written.
+
+== Selection per Task
+
+[#PM-WATCH-TOOL-26]
+=== PM-WATCH-TOOL-26: A task's kit holds no two items for one job and nothing of another ecosystem
+
+Anchor:: link:../specification/kits/03-labels-and-match.adoc#kit-match-rule[Kits § The Match Rule],
+link:../specification/kits/03-labels-and-match.adoc#kit-provides[§ `provides`],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+Hazard:: A match that treats a missing axis as "any" on the task's side, a parent that crosses an axis, or an implied
+label that names an ecosystem pulls items of another ecosystem into a task; a `provides` check that runs only on the
+registry and not on every narrowed level, or a replacement applied to one level only, delivers two items for one job
+into one worker, which the evidence shows costs a third of the rules' adherence.
+Guard:: The fixture projects of the shipped catalogue (a Maven module with Quarkus and JUnit, a SvelteKit module, an
+AsciiDoc tree, a repository with all three) yield per task profile exactly the recorded kits; a property test over
+random vocabularies and items asserts that no task's kit holds an item whose ecosystem is neither `general` nor one
+of the task's, and that no task's kit and no worker generation's delivery record holds two items of one `provides`;
+switching on an overlapping item at the project and at the epic level is refused with `provides_conflict`. Matched
+control: a `general` item without other labels is in every task's kit, and a refining item is delivered after the
+item it refines.
+Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].
