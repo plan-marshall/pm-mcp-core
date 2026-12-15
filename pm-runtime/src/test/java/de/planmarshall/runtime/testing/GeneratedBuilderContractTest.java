@@ -271,7 +271,7 @@ class GeneratedBuilderContractTest {
                 "A dropped odd-position boolean setter fails the check");
     }
 
-    record KeptOddBoolean(String name, boolean flag, int count, String tail) {
+    record KeptOddBoolean(String name, boolean flag) {
 
         static Builder builder() {
             return new Builder();
@@ -281,8 +281,6 @@ class GeneratedBuilderContractTest {
 
             private String name;
             private boolean flag;
-            private int count;
-            private String tail;
 
             Builder name(String value) {
                 name = value;
@@ -294,23 +292,13 @@ class GeneratedBuilderContractTest {
                 return this;
             }
 
-            Builder count(int value) {
-                count = value;
-                return this;
-            }
-
-            Builder tail(String value) {
-                tail = value;
-                return this;
-            }
-
             KeptOddBoolean build() {
-                return new KeptOddBoolean(name, flag, count, tail);
+                return new KeptOddBoolean(name, flag);
             }
         }
     }
 
-    record DroppedOddBoolean(String name, boolean flag, int count, String tail) {
+    record DroppedOddBoolean(String name, boolean flag) {
 
         static Builder builder() {
             return new Builder();
@@ -320,8 +308,6 @@ class GeneratedBuilderContractTest {
 
             private String name;
             private boolean flag;
-            private int count;
-            private String tail;
 
             Builder name(String value) {
                 name = value;
@@ -334,18 +320,8 @@ class GeneratedBuilderContractTest {
                 return this;
             }
 
-            Builder count(int value) {
-                count = value;
-                return this;
-            }
-
-            Builder tail(String value) {
-                tail = value;
-                return this;
-            }
-
             DroppedOddBoolean build() {
-                return new DroppedOddBoolean(name, flag, count, tail);
+                return new DroppedOddBoolean(name, flag);
             }
         }
     }

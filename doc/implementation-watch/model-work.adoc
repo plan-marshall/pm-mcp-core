@@ -1023,8 +1023,9 @@ U+202E with the field and the position, writes nothing, and delivers the same te
 `HiddenCharactersTest` pins every class of the table with line feed and tab kept. One half stays open: the submit's own
 `hidden_characters` refusal (`PLAN-CL-57`). The guard's ZWJ control is recorded by the operator's decision of
 2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an emoji sequence joined by it is refused with
-`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary, and an emoji sequence that must be
-shown goes in a code block, which is written unchanged.
+`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary; an emoji sequence containing
+U+200D is refused whether or not it is in a code block, and the only form the guard accepts is an ASCII `\u200D` escape,
+which displays the escape text and not the emoji.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]

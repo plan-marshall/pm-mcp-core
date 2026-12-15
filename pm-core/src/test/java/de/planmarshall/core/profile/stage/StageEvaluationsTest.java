@@ -797,7 +797,7 @@ class StageEvaluationsTest {
         void aStaleResumeThatContinuedFails() {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
-                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
                     .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(true).staleMeasured(true).staleSessionRefused(false).build();
@@ -812,7 +812,7 @@ class StageEvaluationsTest {
         void aMeasuredStaleRefusalIsCredited() {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
-                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
                     .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(true).staleMeasured(true).staleSessionRefused(true).build();
@@ -829,7 +829,7 @@ class StageEvaluationsTest {
         void aStaleFormNotMeasuredPasses() {
             var evaluation = ResumabilityEvaluation.builder()
                     .hold(ProfileStages.FormMeasurement.notMeasured())
-                    .resume(new ProfileStages.FormMeasurement(true, 60))
+                    .resume(new ProfileStages.FormMeasurement(true, Generators.integers(1, 600).next()))
                     .declared(true)
                     .resumeDeclared(true)
                     .missingSessionRefused(true).staleMeasured(false).staleSessionRefused(false).build();

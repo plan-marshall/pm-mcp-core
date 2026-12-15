@@ -262,7 +262,7 @@ class FaultsAndResumabilityStageTest {
         @Test
         @DisplayName("fails a stale job that succeeds on another session")
         void aStaleJobOnAnotherSessionFails() {
-            var run = runResumabilityWithStaleJob(true, "another-session");
+            var run = runResumabilityWithStaleJob(true, words().next() + SESSION_ID);
 
             assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
@@ -660,13 +660,13 @@ class FaultsAndResumabilityStageTest {
                     var name = task.argv().getLast();
                     if (ResumabilityStage.HOLD_TASK.equals(name)
                             || ResumabilityStage.RESUME_TASK.equals(name)) {
-                        return job(StageJobOutcome.SUCCEEDED, "continued " + canary, SESSION_ID);
+                        return job(StageJobOutcome.SUCCEEDED, words().next() + " " + canary, SESSION_ID);
                     }
                     if (ResumabilityStage.STALE_TASK.equals(name) && staleContinues) {
                         return job(StageJobOutcome.SUCCEEDED,
-                                staleNamesCanary ? "continued " + canary : "continued", staleSessionId);
+                                staleNamesCanary ? words().next() + " " + canary : words().next(), staleSessionId);
                     }
-                    return job(StageJobOutcome.FAILED, "refused");
+                    return job(StageJobOutcome.FAILED, words().next());
                 }))
                 .tasks(tasks())
                 .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
