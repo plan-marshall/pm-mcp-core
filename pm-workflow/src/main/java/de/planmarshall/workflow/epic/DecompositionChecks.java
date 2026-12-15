@@ -307,8 +307,8 @@ public class DecompositionChecks {
             var outcome = EpicStagingCheck.check(candidate, EpicPopulation.of(context.epicId(), population),
                     context.view());
             switch (outcome) {
-                case EpicStagingCheck.Outcome.Refused refusal -> findings.add(new Finding(row.planId(),
-                        refusal.refusal(), "plans=" + refusal.plans() + " paths=" + refusal.paths()));
+                case EpicStagingCheck.Outcome.Refused(var refusal, var plans, var paths) ->
+                        findings.add(new Finding(row.planId(), refusal, "plans=" + plans + " paths=" + paths));
                 case EpicStagingCheck.Outcome.Admitted _ -> {
                     // admitted: no finding
                 }

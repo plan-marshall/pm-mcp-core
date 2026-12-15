@@ -430,9 +430,8 @@ public class DecompositionSubmits {
         var check = EpicStagingCheck.check(candidate, EpicPopulation.of(context.epicId(), populationRows),
                 context.view());
         switch (check) {
-            case EpicStagingCheck.Outcome.Refused refusal -> {
-                return new Refused(refusal.refusal(), "plans=" + refusal.plans() + " paths=" + refusal.paths(),
-                        null, null);
+            case EpicStagingCheck.Outcome.Refused(var refusal, var plans, var paths) -> {
+                return new Refused(refusal, "plans=" + plans + " paths=" + paths, null, null);
             }
             case EpicStagingCheck.Outcome.Admitted _ -> {
                 // admitted: the row is persisted into the draft
