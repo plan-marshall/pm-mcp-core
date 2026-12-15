@@ -84,8 +84,48 @@ public final class AsciidocLinkChecker {
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//");
 
-    private record Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
-    Map<String, String> defined, List<DocumentFinding> findings) {
+    private static final class Scan {
+
+        private final WorkspaceRoots roots;
+        private final Path document;
+        private final String file;
+        private final AnchorCache anchors;
+        private final Map<String, String> defined;
+        private final List<DocumentFinding> findings;
+
+        private Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
+                Map<String, String> defined, List<DocumentFinding> findings) {
+            this.roots = roots;
+            this.document = document;
+            this.file = file;
+            this.anchors = anchors;
+            this.defined = defined;
+            this.findings = findings;
+        }
+
+        private WorkspaceRoots roots() {
+            return roots;
+        }
+
+        private Path document() {
+            return document;
+        }
+
+        private String file() {
+            return file;
+        }
+
+        private AnchorCache anchors() {
+            return anchors;
+        }
+
+        private Map<String, String> defined() {
+            return defined;
+        }
+
+        private List<DocumentFinding> findings() {
+            return findings;
+        }
     }
 
     /**
