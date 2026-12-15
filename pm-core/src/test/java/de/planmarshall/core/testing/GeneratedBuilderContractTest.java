@@ -324,6 +324,7 @@ class GeneratedBuilderContractTest {
             }
 
             // The setter exists and drops its value, as a dropped boolean setter does.
+            @SuppressWarnings("java:S1172") // the setter ignores its value by design
             Builder flag(boolean value) {
                 return this;
             }

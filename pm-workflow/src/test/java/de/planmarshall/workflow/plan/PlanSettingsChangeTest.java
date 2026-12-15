@@ -316,6 +316,8 @@ class PlanSettingsChangeTest {
 
     @Test
     @DisplayName("an accepted change writes the next revision, composes it and audits it")
+    // S5778 presumes a checked exception; the refusal here is an unchecked IllegalArgumentException.
+    @SuppressWarnings("java:S5778")
     void appliedChangeComposesAndAudits() {
         var previous = storedVersionTwo();
         var result = assertInstanceOf(Result.Applied.class, change(

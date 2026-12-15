@@ -280,8 +280,8 @@ public class PlanSettingsChange {
                     request.waivers(), request.position(), request.previous(), request.verificationSteps(),
                     request.finalizeSteps());
             return switch (composer.compose(requestWithValues, project)) {
-                case CompositionResult.Composed composed ->
-                    new Composed.Version(composed.instance().version());
+                case CompositionResult.Composed(PlanInstance composed) ->
+                    new Composed.Version(composed.version());
                 case CompositionResult.Refused refused -> refusal(refused);
             };
         }
