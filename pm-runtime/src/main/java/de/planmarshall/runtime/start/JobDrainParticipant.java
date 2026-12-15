@@ -86,6 +86,15 @@ public final class JobDrainParticipant implements DrainParticipant {
         // a job is never idle: it runs until it ends, is cancelled or is terminated by the drain
     }
 
+    /**
+     * Readmits jobs: the runner admits new jobs again and settles the jobs it recorded queued during the drain, so no
+     * job stays queued without a drain to close it ({@link SubprocessJobRunner#readmit()}).
+     */
+    @Override
+    public void readmit() {
+        runner.readmit();
+    }
+
     @Override
     public boolean awaitQuiet(Instant deadline) throws InterruptedException {
         Objects.requireNonNull(deadline, "deadline");
