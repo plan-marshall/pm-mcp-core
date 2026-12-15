@@ -200,30 +200,35 @@ public final class CleanupJournal {
             if (entry instanceof Refused<CleanupEvent> refusedLine) {
                 refused.add(refusedLine);
                 failingLine = failingLine == null ? refusedLine.line() : failingLine;
-                continue;
-            }
-            var event = ((Accepted<CleanupEvent>) entry).value();
-            position++;
-            var job = jobs.computeIfAbsent(event.jobId(), JobPart::new);
-            if (!job.apply(event)) {
-                continue;
-            }
-            switch (event.event()) {
-                case DECIDED -> decisionPositions.putIfAbsent(event.jobId(), position);
-                case KEPT -> keptJobs.put(Objects.requireNonNull(event.ref()), event.jobId());
-                case RELEASED -> {
-                    var ref = Objects.requireNonNull(event.ref());
-                    keptJobs.remove(ref);
-                    released.add(ref);
-                    releasePositions.put(ref, position);
-                }
-                default -> {
-                    // the job part of every other event is folded into its job
+            } else {
+                var event = ((Accepted<CleanupEvent>) entry).value();
+                position++;
+                var job = jobs.computeIfAbsent(event.jobId(), JobPart::new);
+                if (job.apply(event)) {
+                    foldEvent(event, position, keptJobs, released, decisionPositions, releasePositions);
                 }
             }
         }
         var folded = jobs.values().stream().filter(JobPart::isOpened).map(JobPart::toJob).toList();
         return new Fold(folded, keptJobs, released, decisionPositions, releasePositions, refused, failingLine);
+    }
+
+    private static void foldEvent(CleanupEvent event, long position, Map<ItemRef, CleanupJobId> keptJobs,
+            Set<ItemRef> released, Map<CleanupJobId, Long> decisionPositions,
+            Map<ItemRef, Long> releasePositions) {
+        switch (event.event()) {
+            case DECIDED -> decisionPositions.putIfAbsent(event.jobId(), position);
+            case KEPT -> keptJobs.put(Objects.requireNonNull(event.ref()), event.jobId());
+            case RELEASED -> {
+                var ref = Objects.requireNonNull(event.ref());
+                keptJobs.remove(ref);
+                released.add(ref);
+                releasePositions.put(ref, position);
+            }
+            default -> {
+                // the job part of every other event is folded into its job
+            }
+        }
     }
 
     /** @return the highest job number the journal has ever carried; 0 if it holds none */

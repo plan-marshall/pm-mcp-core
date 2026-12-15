@@ -306,24 +306,45 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static DecisionsSelection decisionSelection(List<Row> rows, Instant cutoff) {
         var keptDigests = new LinkedHashSet<String>();
         var removable = removable(rows, cutoff);
+        retainReferencedDigests(rows, removable, keptDigests);
+        return new DecisionsSelection(rows, removable, factsToDelete(rows, removable, keptDigests));
+    }
+
+    private static void retainReferencedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
         boolean changed;
         do {
-            changed = false;
-            for (var row : rows) {
-                if (row.factsDigest() != null && (row.id() == null || !removable.contains(row.id()))
-                        && keptDigests.add(row.factsDigest())) {
-                    changed = true;
-                }
-            }
-            for (var iterator = removable.iterator(); iterator.hasNext(); ) {
-                var id = iterator.next();
-                if (rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
-                        && keptDigests.contains(row.factsDigest()))) {
-                    iterator.remove();
-                    changed = true;
-                }
-            }
+            var added = addRetainedDigests(rows, removable, keptDigests);
+            var removed = removeDecisionsWithKeptDigest(rows, removable, keptDigests);
+            changed = added || removed;
         } while (changed);
+    }
+
+    private static boolean addRetainedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
+        var changed = false;
+        for (var row : rows) {
+            if (row.factsDigest() != null && (row.id() == null || !removable.contains(row.id()))
+                    && keptDigests.add(row.factsDigest())) {
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean removeDecisionsWithKeptDigest(List<Row> rows, Set<String> removable,
+            Set<String> keptDigests) {
+        var changed = false;
+        for (var iterator = removable.iterator(); iterator.hasNext();) {
+            var id = iterator.next();
+            if (rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
+                    && keptDigests.contains(row.factsDigest()))) {
+                iterator.remove();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static Set<String> factsToDelete(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
         var factsToDelete = new LinkedHashSet<String>();
         for (var row : rows) {
             if (row.id() != null && removable.contains(row.id()) && row.factsDigest() != null
@@ -331,7 +352,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 factsToDelete.add(row.factsDigest());
             }
         }
-        return new DecisionsSelection(rows, removable, factsToDelete);
+        return factsToDelete;
     }
 
     private RecoveryStep.Outcome workspaceRows(String projectId, Instant at) {
