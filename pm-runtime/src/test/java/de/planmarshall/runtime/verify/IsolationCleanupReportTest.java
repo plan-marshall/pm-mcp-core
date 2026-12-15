@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.verify;
 
 import static de.planmarshall.runtime.testing.generators.RuntimeGenerators.words;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -36,6 +37,7 @@ import de.planmarshall.core.profile.stage.IsolationEvaluation;
 import de.planmarshall.core.profile.stage.StageEvaluation;
 import de.planmarshall.core.profile.stage.StageStatus;
 import de.planmarshall.runtime.job.ProbeCandidate;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.worker.DecoyServers;
 
 /**
@@ -83,7 +85,10 @@ class IsolationCleanupReportTest {
         }
         // The warning names the component the stage removed as the link, so the stage's own act is what this pins and
         // not the workspace the runner removes afterwards.
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
+        assertAll(
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.ISOLATION_CLEANUP_NOT_ANCHORED.resolveIdentifierString()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString()));
     }
 
     @Test
@@ -114,7 +119,10 @@ class IsolationCleanupReportTest {
         }
         // The warning is emitted only from the branch that leaves a replaced component alone, so it is the witness of
         // the stage's own act; the workspace the runner removes afterwards proves nothing about it.
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
+        assertAll(
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.ISOLATION_CLEANUP_NOT_ANCHORED.resolveIdentifierString()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString()));
     }
 
     @Test
@@ -142,7 +150,10 @@ class IsolationCleanupReportTest {
             assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.ISOLATION),
                     "A replaced job root is no reason to fail the stage");
         }
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString());
+        assertAll(
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        RuntimeLogMessages.WARN.ISOLATION_CLEANUP_NOT_ANCHORED.resolveIdentifierString()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, replaced.get().toString()));
     }
 
     private StageRunRequest request(DecoyServers decoys, StageWorkers workers) {
