@@ -23,7 +23,7 @@ import de.planmarshall.runtime.start.RuntimeSelfWatch.LateHeartbeat;
  * <p>
  * The runtime's own status answer is {@link #statusOf(RuntimeSelfWatch)}: it carries {@code not responding} with the
  * age of the late heartbeat ({@link LateHeartbeat}) when the self-watch reports a late one, and {@code running} while
- * the heartbeats are fresh. {@link #classify(Optional, boolean, StatusCall)} is the pure classifier the client calls
+ * the heartbeats are fresh. {@link #classify} is the pure classifier the client calls
  * with values it read: the record of {@code state/runtime.json} (pid and start instant), the liveness of that process,
  * and the outcome of its own status call (answered with the runtime's own status, or no answer within the runtime start
  * timeout). It yields:

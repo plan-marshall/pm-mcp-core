@@ -99,10 +99,9 @@ public final class RuntimeDrain {
     private boolean cut;
     private boolean stopBegun;
     private boolean withdrawRequested;
-    private boolean readmitFailed;
     private @Nullable Instant startedAt;
     private @Nullable Instant deadline;
-    private CompletableFuture<Void> readmitted = new CompletableFuture<>();
+    private CompletableFuture<Withdrawal> readmitted = new CompletableFuture<>();
 
     /**
      * Who asked the drain and what it does.
@@ -406,7 +405,6 @@ public final class RuntimeDrain {
         cut = false;
         stopBegun = false;
         withdrawRequested = false;
-        readmitFailed = false;
         startedAt = null;
         deadline = null;
         readmitted = new CompletableFuture<>();
@@ -452,7 +450,7 @@ public final class RuntimeDrain {
      * @return the accepted withdrawal or the refusal
      */
     public Withdrawal withdraw() {
-        CompletableFuture<Void> readmittedNow;
+        CompletableFuture<Withdrawal> readmittedNow;
         synchronized (monitor) {
             if (!withdrawable()) {
                 return Withdrawal.notWithdrawable();
@@ -463,16 +461,10 @@ public final class RuntimeDrain {
             monitor.notifyAll();
         }
         try {
-            readmittedNow.join();
+            return readmittedNow.join();
         } catch (CompletionException _) {
             return Withdrawal.notWithdrawable();
         }
-        synchronized (monitor) {
-            if (readmitFailed) {
-                return new Withdrawal(false, READMIT_FAILED);
-            }
-        }
-        return Withdrawal.accepted();
     }
 
     @SuppressWarnings("java:S3776") // the drain runs the specified phases in their order; the orchestration is one sequence
@@ -580,9 +572,10 @@ public final class RuntimeDrain {
                 return Boolean.TRUE;
             }, failures);
         }
-        CompletableFuture<Void> toComplete;
+        var withdrawal = failures.size() > failuresBefore ? new Withdrawal(false, READMIT_FAILED)
+                : Withdrawal.accepted();
+        CompletableFuture<Withdrawal> toComplete;
         synchronized (monitor) {
-            readmitFailed = failures.size() > failuresBefore;
             phase = Phase.RUNNING;
             run.set(null);
             stopBegun = false;
@@ -593,7 +586,7 @@ public final class RuntimeDrain {
             toComplete = readmitted;
             monitor.notifyAll();
         }
-        toComplete.complete(null);
+        toComplete.complete(withdrawal);
         return Outcome.builder().exitCode(EXIT_DRAINED).ended(ended).terminated(terminated).failures(failures)
                 .withdrawn(true).build();
     }
