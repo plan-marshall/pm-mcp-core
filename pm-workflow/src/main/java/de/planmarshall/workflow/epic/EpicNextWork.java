@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
@@ -67,6 +68,8 @@ public final class EpicNextWork {
     private static final String SURFACES_ARGUMENT = "declaredSurfaces";
     private static final String FOOTPRINTS_ARGUMENT = "footprints";
     private static final String AT_ARGUMENT = "at";
+    private static final String OUTCOME_ARGUMENT = "outcome";
+    private static final String EPIC_DETAIL_PREFIX = "/api/v1/epics/";
 
     private final String projectId;
     private final String epicId;
@@ -77,6 +80,7 @@ public final class EpicNextWork {
     private final Set<String> reportedOverlap = new HashSet<>();
     private final Set<String> plannedStarts = new HashSet<>();
     private boolean settingsChanged;
+    private boolean endedReported;
 
     /**
      * @param projectId  the project of the epic
@@ -143,7 +147,7 @@ public final class EpicNextWork {
      * @throws IllegalArgumentException if the outcome is not an operator request
      */
     public void request(Outcome outcome) {
-        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
         if (!isOperatorRequest(outcome)) {
             throw new IllegalArgumentException("Not an operator request: " + outcome.wireName());
         }
@@ -241,7 +245,7 @@ public final class EpicNextWork {
 
         /** Validates the non-null components and copies the collections. */
         public Decision {
-            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
             started = List.copyOf(Objects.requireNonNull(started, "started"));
             waiting = List.copyOf(Objects.requireNonNull(waiting, "waiting"));
             launchableReported = List.copyOf(Objects.requireNonNull(launchableReported, "launchableReported"));
@@ -298,7 +302,9 @@ public final class EpicNextWork {
     public Decision run(RunRequest request) {
         Objects.requireNonNull(request, "request");
         if (request.header().archivedAt() != null) {
-            return new Decision(selectArchiveOutcome(), true, List.of(), List.of(), List.of(), List.of());
+            var archiveOutcome = selectArchiveOutcome(request.header());
+            reportEndedOnce(request.header(), archiveOutcome);
+            return new Decision(archiveOutcome, true, List.of(), List.of(), List.of(), List.of());
         }
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
@@ -345,7 +351,7 @@ public final class EpicNextWork {
                 reported.add(planId);
                 reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.of(PLAN_ID_ARGUMENT, planId),
-                        ReportKind.EPIC_LAUNCHABLE.detailPath("/api/v1/epics/" + epicId));
+                        ReportKind.EPIC_LAUNCHABLE.detailPath(EPIC_DETAIL_PREFIX + epicId));
             }
         }
         return List.copyOf(reported);
@@ -354,15 +360,59 @@ public final class EpicNextWork {
     private record Starting(List<EpicAdmission.Admitted> started, List<String> launchableReported) {
     }
 
-    private Outcome selectArchiveOutcome() {
+    private Outcome selectArchiveOutcome(EpicHeader header) {
         for (var outcome : List.of(Outcome.ARCHIVE_UNCOMMITTED, Outcome.LEDGER_UNLANDED,
                 Outcome.ARCHIVE_LANDED, Outcome.CANCEL_LANDED)) {
-            var predicate = predicates.get(outcome);
-            if (predicate != null && predicate.getAsBoolean()) {
-                return outcome;
+            if (eligibleArchiveOutcome(header, outcome)) {
+                var predicate = predicates.get(outcome);
+                if (predicate != null && predicate.getAsBoolean()) {
+                    return outcome;
+                }
             }
         }
         return Outcome.IDLE;
+    }
+
+    private static boolean eligibleArchiveOutcome(EpicHeader header, Outcome outcome) {
+        if (outcome == Outcome.ARCHIVE_LANDED) {
+            return header.terminalReason() == EpicHeader.TerminalReason.COMPLETED;
+        }
+        if (outcome == Outcome.CANCEL_LANDED) {
+            return header.terminalReason() == EpicHeader.TerminalReason.CANCELLED;
+        }
+        return true;
+    }
+
+    private void reportEndedOnce(EpicHeader header, Outcome outcome) {
+        if (terminalState(header, outcome).isEmpty() || endedReported) {
+            return;
+        }
+        var reason = header.terminalReason();
+        var body = reason == null ? Map.<String, String>of() : Map.of("terminal_reason", reason.wireName());
+        reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                Map.of(EPIC_ID_ARGUMENT, epicId), body,
+                ReportKind.EPIC_ENDED.detailPath(EPIC_DETAIL_PREFIX + epicId));
+        endedReported = true;
+    }
+
+    /**
+     * @param header  the epic header
+     * @param outcome the archive outcome next work selected
+     * @return {@code epic.archived} only on {@code archive_landed} of a completed epic and {@code epic.aborted} only on
+     *         {@code cancel_landed} of a cancelled one; empty otherwise
+     */
+    public static Optional<String> terminalState(EpicHeader header, Outcome outcome) {
+        Objects.requireNonNull(header, HEADER_ARGUMENT);
+        Objects.requireNonNull(outcome, OUTCOME_ARGUMENT);
+        if (outcome == Outcome.ARCHIVE_LANDED
+                && header.terminalReason() == EpicHeader.TerminalReason.COMPLETED) {
+            return Optional.of("epic.archived");
+        }
+        if (outcome == Outcome.CANCEL_LANDED
+                && header.terminalReason() == EpicHeader.TerminalReason.CANCELLED) {
+            return Optional.of("epic.aborted");
+        }
+        return Optional.empty();
     }
 
     private Outcome selectOutcome() {
@@ -402,7 +452,7 @@ public final class EpicNextWork {
                 body.put(RUNNING_PLAN_ID_ARGUMENT, waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
                 reports.report(ReportKind.EPIC_WAITS_OVERLAP, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.copyOf(body),
-                        ReportKind.EPIC_WAITS_OVERLAP.detailPath("/api/v1/epics/" + epicId));
+                        ReportKind.EPIC_WAITS_OVERLAP.detailPath(EPIC_DETAIL_PREFIX + epicId));
             }
         }
         return List.copyOf(reported);
