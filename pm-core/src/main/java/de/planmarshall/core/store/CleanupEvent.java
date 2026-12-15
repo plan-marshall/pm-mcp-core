@@ -364,15 +364,23 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
      */
     public record ItemRef(Kind kind, String id, @Nullable String projectId) {
 
+        /** The greatest length of an item reference id, the registry's identifier limit. */
+        public static final int MAX_ID_LENGTH = 64;
+
         /**
          * @throws NullPointerException     if the kind or the id is {@code null}
-         * @throws IllegalArgumentException if the id is empty or the project id breaks its grammar
+         * @throws IllegalArgumentException if the id is empty or longer than {@value #MAX_ID_LENGTH}, or the project
+         *                                  id breaks its grammar
          */
         public ItemRef {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(id, "id");
             if (id.isEmpty()) {
                 throw new IllegalArgumentException("'id' of an item reference is not empty");
+            }
+            if (id.length() > MAX_ID_LENGTH) {
+                throw new IllegalArgumentException("'id' of an item reference is at most %d characters"
+                        .formatted(MAX_ID_LENGTH));
             }
             if (projectId != null && !PROJECT_ID.matcher(projectId).matches()) {
                 throw new IllegalArgumentException("Not a project identifier: " + projectId);
@@ -396,10 +404,13 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
     public record Item(ItemRef ref, @Nullable String title, @Nullable String outcome, Instant endedAt, long sizeBytes,
     int durationDays, DurationSource durationSource) {
 
+        /** The greatest length of an item outcome, the same limit as its title. */
+        public static final int MAX_OUTCOME_LENGTH = 200;
+
         /**
          * @throws NullPointerException     if the ref, the ended instant or the duration source is {@code null}
-         * @throws IllegalArgumentException if the title exceeds 200 characters, the size is negative or the duration
-         *                                  lies below 7 days
+         * @throws IllegalArgumentException if the title or outcome exceeds 200 characters, the size is negative or the
+         *                                  duration lies below 7 days
          */
         public Item {
             Objects.requireNonNull(ref, "ref");
@@ -407,6 +418,10 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
             Objects.requireNonNull(durationSource, "durationSource");
             if (title != null && title.codePointCount(0, title.length()) > 200) {
                 throw new IllegalArgumentException("'title' has at most 200 characters");
+            }
+            if (outcome != null && outcome.codePointCount(0, outcome.length()) > MAX_OUTCOME_LENGTH) {
+                throw new IllegalArgumentException("'outcome' has at most %d characters"
+                        .formatted(MAX_OUTCOME_LENGTH));
             }
             if (sizeBytes < 0) {
                 throw new IllegalArgumentException("'size_bytes' is not negative: " + sizeBytes);

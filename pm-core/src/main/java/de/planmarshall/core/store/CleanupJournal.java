@@ -12,8 +12,8 @@ package de.planmarshall.core.store;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -112,9 +112,6 @@ public final class CleanupJournal {
      * @return the fold of the readable lines and the refused lines
      */
     public Fold fold() {
-        if (!Files.exists(store.store(), LinkOption.NOFOLLOW_LINKS)) {
-            return Fold.empty();
-        }
         return fold(store.snapshot());
     }
 
@@ -151,7 +148,7 @@ public final class CleanupJournal {
         var event = CleanupEvent.builder()
                 .formatVersion(CleanupEvent.FORMAT_VERSION)
                 .event(Event.JOB)
-                .jobId(CleanupJobId.of(nextNumber(content) + 1))
+                .jobId(CleanupJobId.of(nextNumber(content).add(BigInteger.ONE)))
                 .at(at)
                 .items(List.copyOf(items))
                 .build();
@@ -194,7 +191,10 @@ public final class CleanupJournal {
         var jobs = new LinkedHashMap<CleanupJobId, JobPart>();
         var keptJobs = new LinkedHashMap<ItemRef, CleanupJobId>();
         var released = new LinkedHashSet<ItemRef>();
+        var decisionPositions = new LinkedHashMap<CleanupJobId, Long>();
+        var releasePositions = new LinkedHashMap<ItemRef, Long>();
         @Nullable Long failingLine = null;
+        long position = 0;
         for (var entry : content.decode(CleanupEvent.FORMAT_VERSION,
                 line -> CleanupEventCodec.read(store.store(), line))) {
             if (entry instanceof Refused<CleanupEvent> refusedLine) {
@@ -203,31 +203,36 @@ public final class CleanupJournal {
                 continue;
             }
             var event = ((Accepted<CleanupEvent>) entry).value();
+            position++;
             var job = jobs.computeIfAbsent(event.jobId(), JobPart::new);
-            job.apply(event);
+            if (!job.apply(event)) {
+                continue;
+            }
             switch (event.event()) {
+                case DECIDED -> decisionPositions.putIfAbsent(event.jobId(), position);
                 case KEPT -> keptJobs.put(Objects.requireNonNull(event.ref()), event.jobId());
                 case RELEASED -> {
                     var ref = Objects.requireNonNull(event.ref());
                     keptJobs.remove(ref);
                     released.add(ref);
+                    releasePositions.put(ref, position);
                 }
                 default -> {
                     // the job part of every other event is folded into its job
                 }
             }
         }
-        var folded = jobs.values().stream().map(JobPart::toJob).toList();
-        return new Fold(folded, keptJobs, released, refused, failingLine);
+        var folded = jobs.values().stream().filter(JobPart::isOpened).map(JobPart::toJob).toList();
+        return new Fold(folded, keptJobs, released, decisionPositions, releasePositions, refused, failingLine);
     }
 
     /** @return the highest job number the journal has ever carried; 0 if it holds none */
-    private long nextNumber(JsonlStoreFile.Content content) {
-        var highest = 0L;
+    private BigInteger nextNumber(JsonlStoreFile.Content content) {
+        var highest = BigInteger.ZERO;
         for (var entry : content.decode(CleanupEvent.FORMAT_VERSION,
                 line -> CleanupEventCodec.read(store.store(), line))) {
             if (entry instanceof Accepted<CleanupEvent> accepted) {
-                highest = Math.max(highest, accepted.value().jobId().number());
+                highest = highest.max(accepted.value().jobId().number());
             }
         }
         return highest;
@@ -337,15 +342,18 @@ public final class CleanupJournal {
      * The fold of the cleanup journal: the jobs in the order of their first event, the kept items with the job that
      * kept each, and the refused lines.
      *
-     * @param jobs        the jobs, in the order of their first event
-     * @param keptJobs    the items kept for good by their job, in the order they were kept; an item released is gone
-     * @param released    the items that carry a {@code released} event, whether they were kept again since
-     * @param refused     the refused lines, in the order of the journal
-     * @param failingLine the first line that makes the journal unreadable; {@code null} when it is readable
+     * @param jobs              the jobs that have a {@code job} event, in the order of their first event
+     * @param keptJobs          the items kept for good by their job, in the order they were kept; an item released is gone
+     * @param released          the items that carry a {@code released} event, whether they were kept again since
+     * @param decisionPositions the position of the first {@code decided} event per job
+     * @param releasePositions  the position of the last {@code released} event per item
+     * @param refused           the refused lines, in the order of the journal
+     * @param failingLine       the first line that makes the journal unreadable; {@code null} when it is readable
      * @since 0.1
      */
     @Builder
     public record Fold(List<Job> jobs, Map<ItemRef, CleanupJobId> keptJobs, Set<ItemRef> released,
+    Map<CleanupJobId, Long> decisionPositions, Map<ItemRef, Long> releasePositions,
     List<Refused<CleanupEvent>> refused, @Nullable Long failingLine) {
 
         /** @throws NullPointerException if a required component is {@code null} */
@@ -354,11 +362,11 @@ public final class CleanupJournal {
             keptJobs = Collections.unmodifiableMap(
                     new LinkedHashMap<>(Objects.requireNonNull(keptJobs, "keptJobs")));
             released = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(released, "released")));
+            decisionPositions = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(Objects.requireNonNull(decisionPositions, "decisionPositions")));
+            releasePositions = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(Objects.requireNonNull(releasePositions, "releasePositions")));
             refused = List.copyOf(Objects.requireNonNull(refused, "refused"));
-        }
-
-        static Fold empty() {
-            return new Fold(List.of(), Map.of(), Set.of(), List.of(), null);
         }
 
         /**
@@ -403,6 +411,19 @@ public final class CleanupJournal {
         }
 
         /**
+         * @param jobId a cleanup job
+         * @param ref   an item reference
+         * @return whether the item carries a {@code released} event after the first decision of the job
+         */
+        public boolean wasReleasedAfterDecision(CleanupJobId jobId, ItemRef ref) {
+            Objects.requireNonNull(jobId, JOB_ID);
+            Objects.requireNonNull(ref, "ref");
+            var decision = decisionPositions.get(jobId);
+            var release = releasePositions.get(ref);
+            return decision != null && release != null && release > decision;
+        }
+
+        /**
          * The population input of a later job: the due items whose reference is not kept for good. An item kept by a
          * decision is never offered again until it is released by writing the kept list whole.
          *
@@ -428,16 +449,34 @@ public final class CleanupJournal {
             this.jobId = jobId;
         }
 
-        private void apply(CleanupEvent event) {
+        private boolean isOpened() {
+            return opened;
+        }
+
+        private boolean apply(CleanupEvent event) {
             var kind = event.event();
-            if (kind == Event.JOB && !opened) {
+            if (kind == Event.JOB) {
+                if (opened) {
+                    return false;
+                }
                 items = List.copyOf(Objects.requireNonNull(event.items()));
                 opened = true;
-            } else if (kind == Event.DECIDED && decided == null) {
+                return true;
+            }
+            if (!opened) {
+                return false;
+            }
+            if (kind == Event.DECIDED) {
+                if (decided != null) {
+                    return false;
+                }
                 decided = event;
-            } else if ((kind == Event.DELETED || kind == Event.DELETE_FAILED) && event.ref() != null) {
+                return true;
+            }
+            if ((kind == Event.DELETED || kind == Event.DELETE_FAILED) && event.ref() != null) {
                 terminal.add(event.ref());
             }
+            return true;
         }
 
         private Job toJob() {

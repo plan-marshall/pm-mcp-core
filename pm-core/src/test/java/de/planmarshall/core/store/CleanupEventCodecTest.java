@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -294,6 +295,21 @@ class CleanupEventCodecTest {
             assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(members)),
                     "the malformed wire value is refused");
         }
+
+        @Test
+        @DisplayName("an oversized item reference id or outcome is refused before writing")
+        void oversizedItemFieldsAreRefused() {
+            var tooLongId = "i".repeat(CleanupEvent.ItemRef.MAX_ID_LENGTH + 1);
+            var item = job().items().getFirst();
+            var tooLongOutcome = "o".repeat(CleanupEvent.Item.MAX_OUTCOME_LENGTH + 1);
+
+            assertAll("the item length bounds",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ItemRef(Kind.PLAN, tooLongId, null), "an oversized item id is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> item.toBuilder().outcome(tooLongOutcome).build(),
+                            "an oversized item outcome is refused"));
+        }
     }
 
     @Nested
@@ -301,20 +317,25 @@ class CleanupEventCodecTest {
     class Identity {
 
         static Stream<Arguments> jobIds() {
+            var longId = "cln-1000000000000000000";
+            var maxLengthId = "cln-" + "1".repeat(60);
             return Stream.of(
-                    Arguments.of("cln-0001", 1L, true),
-                    Arguments.of("cln-4000", 4_000L, true),
-                    Arguments.of("cln-12", 0L, false),
-                    Arguments.of("CLN-0001", 0L, false));
+                    Arguments.of("cln-0001", BigInteger.ONE, true),
+                    Arguments.of("cln-4000", BigInteger.valueOf(4_000), true),
+                    Arguments.of(longId, new BigInteger("1000000000000000000"), true),
+                    Arguments.of(maxLengthId, new BigInteger("1".repeat(60)), true),
+                    Arguments.of("cln-12", BigInteger.ZERO, false),
+                    Arguments.of("CLN-0001", BigInteger.ZERO, false),
+                    Arguments.of("cln-" + "1".repeat(61), BigInteger.ZERO, false));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("jobIds")
-        @DisplayName("a cleanup job id of four or more digits is accepted and a shorter one refused")
-        void jobIdGrammar(String value, long number, boolean accepted) {
+        @DisplayName("a cleanup job id of four digits up to the length limit is accepted and a shorter one refused")
+        void jobIdGrammar(String value, BigInteger number, boolean accepted) {
             if (accepted) {
                 assertAll("the cleanup job id grammar",
-                        () -> assertEquals(CleanupJobId.of(number).value(), value, "the id is four digits wide"),
+                        () -> assertEquals(CleanupJobId.of(number).value(), value, "the id has four digits or more"),
                         () -> assertEquals(number, new CleanupJobId(value).number(), "the id carries its number"));
             } else {
                 assertThrows(IllegalArgumentException.class, () -> new CleanupJobId(value),

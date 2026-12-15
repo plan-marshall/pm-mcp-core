@@ -196,6 +196,23 @@ class CleanupJournalTest {
         }
 
         @Test
+        @DisplayName("events of a job without a job event expose no job and no kept item")
+        void orphanEventsDoNotExposeJob() {
+            var ref = ref(planId());
+            var jobId = CleanupJobId.of(42);
+            append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETED)
+                    .jobId(jobId).at(now).ref(ref).build());
+            append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)
+                    .jobId(jobId).at(now).ref(ref).channel(Channel.CLI).build());
+
+            var fold = journal.fold();
+
+            assertAll("the unopened job",
+                    () -> assertTrue(fold.job(jobId).isEmpty(), "an unopened job is not exposed"),
+                    () -> assertTrue(fold.kept().isEmpty(), "its kept event is ignored"));
+        }
+
+        @Test
         @DisplayName("kept items are in the kept list and a released item is gone from it")
         void keptAndReleased() {
             var jobEvent = openJob(item(planId()), item(planId()));

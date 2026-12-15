@@ -347,7 +347,7 @@ class StoreResidueSweepTest {
             var file = store("decision-log.jsonl");
             var digest = Generators.strings("0123456789abcdef", 64, 64).next();
             var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
-            Files.writeString(facts, "facts");
+            Files.writeString(facts, Generators.letterStrings(3, 40).next());
             var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
                     + "\",\"evidence\":{\"facts_digest\":\"" + digest + "\",\"uris\":[]}}";
             writeLines(file, idless, decision("D-0001", digest, old()));
@@ -362,6 +362,37 @@ class StoreResidueSweepTest {
                     () -> assertEquals(2, Files.readAllLines(file).size(),
                             "the id-less line and the identified decision are both kept"),
                     () -> assertTrue(Files.exists(facts), "the facts snapshot referenced by the id-less line is kept"));
+        }
+
+        @Test
+        @DisplayName("retaining a decision through an id-less digest preserves its other referenced snapshot too")
+        void retainedDecisionDigestsReachFixedPoint() throws Exception {
+            var file = store("decision-log.jsonl");
+            var firstDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var secondDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            while (secondDigest.equals(firstDigest)) {
+                secondDigest = Generators.strings("0123456789abcdef", 64, 64).next();
+            }
+            final var x = firstDigest;
+            final var y = secondDigest;
+            var facts = Files.createDirectories(store("decision-facts"));
+            Files.writeString(facts.resolve(x + ".toon"), Generators.letterStrings(3, 40).next());
+            Files.writeString(facts.resolve(y + ".toon"), Generators.letterStrings(3, 40).next());
+            var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
+                    + "\",\"evidence\":{\"facts_digest\":\"" + x + "\",\"uris\":[]}}";
+            var corrected = decision("D-A", y, old()).replace("\"event\":\"decided\"", "\"event\":\"corrected\"");
+            writeLines(file, idless, decision("D-A", x, old()), corrected, decision("D-B", y, old()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            assertAll("the retained decision digests",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> "D-A".equals(candidate.id())
+                            || "D-B".equals(candidate.id())), "the retained decisions are not listed"),
+                    () -> assertEquals(4, Files.readAllLines(file).size(), "all four decision lines are kept"),
+                    () -> assertTrue(Files.exists(facts.resolve(x + ".toon")), "the first snapshot is kept"),
+                    () -> assertTrue(Files.exists(facts.resolve(y + ".toon")), "the second snapshot is kept"));
         }
 
         @Test

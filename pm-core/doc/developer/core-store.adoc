@@ -917,11 +917,12 @@ released with one `released` event, an item added is kept with one `kept` event.
 === Recurring Waivers
 
 `RecurringWaivers` counts the `waiver_waived` records of the audit log of the last 90 days: per gate identifier, the
-plans that waived it, and the gates waived in three or more plans. It reads the current `logs/audit.jsonl` and every
-rotated `logs/audit-*.jsonl` file (the audit index excluded), never a plan's store, so a plan the cleanup deleted still
-counts while its audit record is kept. `AuditEvent.waiverWaived` and `AuditEvent.waiverRevoked` type the two mirrored
-operator records; no production code of this repository appends a waiver (the append of the mirror beside each
-`waivers.jsonl` line is owed to the waiver act's route in `plan-marshall-mcp`).
+project-scoped plans that waived it, and the gates waived in three or more plans. It reads the current `logs/audit.jsonl`
+and every rotated `logs/audit-*.jsonl` file (the audit index excluded), never a plan's store, so a plan the cleanup
+deleted still counts while its audit record is kept. `AuditEvent.waiverWaived` and `AuditEvent.waiverRevoked` type the
+two mirrored operator records, carrying the `project_id`, the `plan_id`, the waiver, the gate, the mode and the reason
+class; no production code of this repository appends a waiver (the append of the mirror beside each `waivers.jsonl` line
+is owed to the waiver act's route in `plan-marshall-mcp`).
 
 === Failure Modes
 

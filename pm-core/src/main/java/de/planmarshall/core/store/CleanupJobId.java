@@ -9,7 +9,7 @@
  */
 package de.planmarshall.core.store;
 
-import java.util.Locale;
+import java.math.BigInteger;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -32,12 +32,11 @@ public record CleanupJobId(String value) implements Comparable<CleanupJobId> {
 
     private static final String PREFIX = "cln-";
     private static final int PREFIX_LENGTH = PREFIX.length();
-    private static final int MAX_DIGITS = 18;
+    private static final int MIN_DIGITS = 4;
 
     /**
      * @throws NullPointerException     if the value is {@code null}
-     * @throws IllegalArgumentException if the value is not a cleanup job id, exceeds {@link #MAX_LENGTH}, or carries
-     *                                  more than 18 digits and so no id the journal can count
+     * @throws IllegalArgumentException if the value is not a cleanup job id or exceeds {@link #MAX_LENGTH}
      */
     public CleanupJobId {
         Objects.requireNonNull(value, "value");
@@ -48,10 +47,6 @@ public record CleanupJobId(String value) implements Comparable<CleanupJobId> {
             throw new IllegalArgumentException("A cleanup job id is at most %d characters, not %d"
                     .formatted(MAX_LENGTH, value.length()));
         }
-        if (value.length() - PREFIX_LENGTH > MAX_DIGITS) {
-            throw new IllegalArgumentException("A cleanup job id counts at most %d digits, not %d"
-                    .formatted(MAX_DIGITS, value.length() - PREFIX_LENGTH));
-        }
     }
 
     /**
@@ -60,20 +55,33 @@ public record CleanupJobId(String value) implements Comparable<CleanupJobId> {
      * @throws IllegalArgumentException if the number is below 1
      */
     public static CleanupJobId of(long number) {
-        if (number < 1) {
+        return of(BigInteger.valueOf(number));
+    }
+
+    /**
+     * @param number the number of the job, from 1
+     * @return the id of that number, {@code cln-} and at least four digits
+     * @throws NullPointerException     if the number is {@code null}
+     * @throws IllegalArgumentException if the number is below 1 or its id exceeds {@link #MAX_LENGTH}
+     */
+    public static CleanupJobId of(BigInteger number) {
+        Objects.requireNonNull(number, "number");
+        if (number.signum() <= 0) {
             throw new IllegalArgumentException("A cleanup job id counts from 1: " + number);
         }
-        return new CleanupJobId(PREFIX + String.format(Locale.ROOT, "%04d", number));
+        var digits = number.toString();
+        var padded = digits.length() < MIN_DIGITS ? "0".repeat(MIN_DIGITS - digits.length()) + digits : digits;
+        return new CleanupJobId(PREFIX + padded);
     }
 
     /** @return the number of the job, from 1 */
-    public long number() {
-        return Long.parseLong(value.substring(PREFIX_LENGTH));
+    public BigInteger number() {
+        return new BigInteger(value.substring(PREFIX_LENGTH));
     }
 
     /** Compares by the number of the job, never by the text of the digits. */
     @Override
     public int compareTo(CleanupJobId other) {
-        return Long.compare(number(), other.number());
+        return number().compareTo(other.number());
     }
 }

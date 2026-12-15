@@ -141,7 +141,7 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
     }
 
     private static boolean storesAbsent(JournalScope workspace, DigestSidecar sidecar, EntryId entryId) {
-        for (var path : entryStorePaths(entryId)) {
+        for (var path : PendingEntryStore.storePaths(entryId)) {
             if (sidecar.digest(path).isPresent() || pathThroughLink(workspace, path)
                     || Files.exists(workspace.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
                 return false;
@@ -159,13 +159,6 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
             }
         }
         return false;
-    }
-
-    private static List<String> entryStorePaths(EntryId entryId) {
-        return List.of(PendingEntryStore.storePath(entryId),
-                PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCE_MANIFEST),
-                PendingEntryStore.entryPath(entryId, PendingEntryStore.QUESTIONS),
-                PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
     }
 
     /**

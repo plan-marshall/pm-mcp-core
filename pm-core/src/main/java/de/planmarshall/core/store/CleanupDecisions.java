@@ -13,8 +13,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
@@ -37,8 +39,8 @@ import de.planmarshall.core.store.CleanupEvent.ItemRef;
  * {@code kept} event for every item kept for good. The first decision of a job is the one taken: a later act on a
  * decided job answers that first decision unchanged and appends no new decision; if a stopped write of the first
  * decision left some of its {@code kept} events missing, the later act restores them from the first decision, while a
- * {@code released} event keeps its effect. A decision on a job the journal does not hold is refused with
- * {@link IllegalArgumentException}.
+ * {@code released} event after the decision keeps its effect. A decision on a job the journal does not hold is refused
+ * with {@link IllegalArgumentException}.
  * <p>
  * The kept list can be written whole: an item left out of the list is released with one {@code released} event and is
  * due again at the next check, an item added to the list is kept with one {@code kept} event. The check that reopens a
@@ -206,7 +208,8 @@ public final class CleanupDecisions {
     }
 
     /**
-     * Writes the kept list whole: every item currently kept that the list leaves out is released with one
+     * Writes the kept list whole: every item currently kept — including an item a first decision keeps whose
+     * {@code kept} event a stopped write left missing — that the list leaves out is released with one
      * {@code released} event and is due again at the next check, and every item the list adds is kept with one
      * {@code kept} event. The events carry the channel and the device of the act and the instant of the write.
      *
@@ -225,21 +228,23 @@ public final class CleanupDecisions {
         Objects.requireNonNull(kept, "kept");
         Objects.requireNonNull(channel, ARG_CHANNEL);
         var fold = journal.fold(transaction);
-        var current = fold.kept();
+        var current = currentKept(fold);
         var wanted = new LinkedHashSet<>(kept);
         var at = clock.instant();
         var events = new ArrayList<CleanupEvent>();
-        for (var ref : current) {
-            if (!wanted.contains(ref)) {
-                var jobId = fold.keptIn(ref).orElseThrow();
-                events.add(itemEvent(Event.RELEASED, jobId, at, ref, channel, deviceId));
+        for (var entry : current.entrySet()) {
+            if (!wanted.contains(entry.getKey())) {
+                events.add(itemEvent(Event.RELEASED, entry.getValue(), at, entry.getKey(), channel, deviceId));
             }
         }
         for (var ref : wanted) {
             if (!fold.isKept(ref)) {
-                var jobId = jobHolding(fold, ref)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "The kept item belongs to no cleanup job: " + ref));
+                var jobId = current.get(ref);
+                if (jobId == null) {
+                    jobId = jobHolding(fold, ref)
+                            .orElseThrow(() -> new IllegalArgumentException(
+                                    "The kept item belongs to no cleanup job: " + ref));
+                }
                 events.add(itemEvent(Event.KEPT, jobId, at, ref, channel, deviceId));
             }
         }
@@ -247,6 +252,29 @@ public final class CleanupDecisions {
             journal.appendAll(transaction, auditSink, events);
         }
         return List.copyOf(events);
+    }
+
+    private static Map<ItemRef, CleanupJobId> currentKept(CleanupJournal.Fold fold) {
+        var current = new LinkedHashMap<ItemRef, CleanupJobId>();
+        for (var ref : fold.kept()) {
+            current.put(ref, fold.keptIn(ref).orElseThrow());
+        }
+        for (var job : fold.jobs()) {
+            if (job.decision() == null) {
+                continue;
+            }
+            var expected = switch (job.decision()) {
+                case DELETE -> job.unchecked();
+                case IGNORE -> job.items().stream().map(CleanupEvent.Item::ref).toList();
+                case REMIND -> List.<ItemRef>of();
+            };
+            for (var ref : expected) {
+                if (!current.containsKey(ref) && !fold.wasReleasedAfterDecision(job.jobId(), ref)) {
+                    current.put(ref, job.jobId());
+                }
+            }
+        }
+        return current;
     }
 
     private static void requireItemsOfJob(CleanupJournal.Job job, List<ItemRef> unchecked) {
@@ -265,7 +293,7 @@ public final class CleanupDecisions {
             case REMIND -> List.<ItemRef>of();
         };
         var missing = expected.stream()
-                .filter(ref -> !fold.isKept(ref) && !fold.wasReleased(ref))
+                .filter(ref -> !fold.isKept(ref) && !fold.wasReleasedAfterDecision(job.jobId(), ref))
                 .map(ref -> keptEvent(job.jobId(), Objects.requireNonNull(job.at(), "at"), ref,
                         Objects.requireNonNull(job.channel(), ARG_CHANNEL), job.deviceId()))
                 .toList();

@@ -243,6 +243,58 @@ class CleanupDecisionsTest {
         }
 
         @Test
+        @DisplayName("a whole-list write releases a decision-kept item whose kept event is still missing")
+        void wholeListWriteReleasesPendingKeptItem() throws Exception {
+            var ref = itemRef();
+            var jobEvent = openJob(item(ref));
+            appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
+                    .jobId(jobEvent.jobId()).at(now).decision(Decision.IGNORE).channel(Channel.CLI).deviceId(null)
+                    .build());
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                var released = decisions.writeKept(transaction, auditSink, List.of(), Channel.CLI, null);
+                assertEquals(1, released.size(), "the whole-list write releases the pending item");
+            }
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                decisions.ignore(transaction, auditSink, jobEvent.jobId(), Channel.CLI, null);
+            }
+
+            var fold = journal.fold();
+            assertAll("the released pending item",
+                    () -> assertFalse(fold.isKept(ref), "the released item stays out of the kept list"),
+                    () -> assertTrue(fold.wasReleasedAfterDecision(jobEvent.jobId(), ref),
+                            "the release follows the first decision"));
+        }
+
+        @Test
+        @DisplayName("a release before a later decision does not prevent restoring that decision's kept item")
+        void releaseBeforeLaterDecisionDoesNotPreventRestore() throws Exception {
+            var ref = itemRef();
+            var firstJob = openJob(item(ref));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                decisions.ignore(transaction, auditSink, firstJob.jobId(), Channel.CLI, null);
+            }
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                decisions.writeKept(transaction, auditSink, List.of(), Channel.CLI, null);
+            }
+            var secondJob = openJob(item(ref));
+            appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
+                    .jobId(secondJob.jobId()).at(now).decision(Decision.IGNORE).channel(Channel.CLI).deviceId(null)
+                    .build());
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                decisions.ignore(transaction, auditSink, secondJob.jobId(), Channel.CLI, null);
+            }
+
+            assertTrue(journal.fold().isKept(ref), "the later decision keeps the released item");
+        }
+
+        @Test
         @DisplayName("a retry restores a missing kept event of a delete and keeps a release in effect")
         void retryRestoresDeleteKeptAndHonoursRelease() throws Exception {
             var deleteKept = itemRef();
@@ -257,10 +309,8 @@ class CleanupDecisionsTest {
                     .build());
             appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)
                     .jobId(releasedJob.jobId()).at(now).ref(releasedRef).channel(Channel.CLI).build());
-            try (var transaction = locks.openTransaction()) {
-                transaction.acquire(journal.lockKey());
-                decisions.writeKept(transaction, auditSink, List.of(), Channel.CLI, null);
-            }
+            appendRaw(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.RELEASED)
+                    .jobId(releasedJob.jobId()).at(now).ref(releasedRef).channel(Channel.CLI).build());
             var before = lineCount();
 
             try (var transaction = locks.openTransaction()) {

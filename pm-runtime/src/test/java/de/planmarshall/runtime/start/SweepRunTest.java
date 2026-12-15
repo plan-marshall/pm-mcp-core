@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -76,17 +77,22 @@ class SweepRunTest {
     }
 
     private SweepRun run(QuietWindowRetirement retirement, MachineStoreSize diskUse) {
+        return new SweepRun(Arrays.stream(SweepStep.Name.values()).map(this::stepFor).toList(), diskUse, retirement);
+    }
+
+    private SweepStep stepFor(SweepStep.Name name) {
         var retention = new SweepRetention(90, 5, 0, 90);
-        var steps = List.<SweepStep>of(new StoreResidueSweep(SweepStep.Name.WORKSPACE_ROWS, base, locks,
-                        events::add, clock, retention),
-                new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, events::add, clock,
-                        retention),
-                new PendingEntryRecordsSweep(base, locks, events::add, clock),
-                new FilesystemResidueSweep(SweepStep.Name.FILESYSTEM_RESIDUE, base, events::add, clock, 365,
-                        Set::of, FilesystemResidueSweep.DaemonProcesses.NONE),
-                new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base, events::add, clock, 365,
-                        Set::of, FilesystemResidueSweep.DaemonProcesses.NONE));
-        return new SweepRun(steps, diskUse, retirement);
+        return switch (name) {
+            case WORKSPACE_ROWS -> new StoreResidueSweep(SweepStep.Name.WORKSPACE_ROWS, base, locks, events::add,
+                    clock, retention);
+            case ENDED_TASK_AND_JOB_RECORDS -> new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS,
+                    base, locks, events::add, clock, retention);
+            case PENDING_ENTRY_RECORDS -> new PendingEntryRecordsSweep(base, locks, events::add, clock);
+            case FILESYSTEM_RESIDUE -> new FilesystemResidueSweep(SweepStep.Name.FILESYSTEM_RESIDUE, base,
+                    events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
+            case ROTATED_AUDIT_FILES -> new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base,
+                    events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
+        };
     }
 
     private DiskUse diskUse() {
@@ -109,7 +115,9 @@ class SweepRunTest {
         verify(retirement, diskUse);
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
-                () -> assertEquals(5, listing.steps().size(), "the listing names every step"),
+                () -> assertEquals(Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList(),
+                        listing.steps().stream().map(step -> step.step().name()).toList(),
+                        "the listing names every sweep step"),
                 () -> assertTrue(listing.steps().stream().allMatch(step -> step.candidates().isEmpty()),
                         "an empty base has no candidate"));
     }
@@ -139,7 +147,9 @@ class SweepRunTest {
                         "the measurement carries its instant"),
                 () -> assertEquals(applied.diskUse(), diskUse.last(),
                         "the port answers the last measurement without walking"),
-                () -> assertEquals(5, applied.steps().size(), "every step reports its count"),
+                () -> assertEquals(Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList(),
+                        applied.steps().stream().map(step -> step.step().name()).toList(),
+                        "the run reports every sweep step"),
                 () -> assertTrue(applied.steps().stream()
                                 .filter(step -> step.step() != SweepStep.Name.PENDING_ENTRY_RECORDS)
                                 .allMatch(step -> "none".equals(step.report())

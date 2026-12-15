@@ -28,7 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,6 +53,7 @@ class RecurringWaiversTest {
     private Path logs;
     private Instant now;
     private Instant old;
+    private String projectId;
     private String actor;
 
     @BeforeEach
@@ -60,7 +61,12 @@ class RecurringWaiversTest {
         logs = Files.createDirectories(base.resolve("logs"));
         now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
         old = now.minus(RecurringWaivers.WINDOW_DAYS + 1L, ChronoUnit.DAYS);
+        projectId = projectId();
         actor = Generators.letterStrings(3, 12).next();
+    }
+
+    private static String projectId() {
+        return "project-" + CoreGenerators.lowerCaseWords(3, 8).next();
     }
 
     private static String planId() {
@@ -87,11 +93,19 @@ class RecurringWaiversTest {
         return List.copyOf(ids);
     }
 
+    private static List<String> distinctProjectIds(int count) {
+        var ids = new LinkedHashSet<String>();
+        while (ids.size() < count) {
+            ids.add(projectId());
+        }
+        return List.copyOf(ids);
+    }
+
     private static String eventId(int number) {
         return "00000000-0000-7000-8000-" + "%012x".formatted(number);
     }
 
-    private String waiverRecord(int number, String plan, String gate, Instant at) {
+    private String waiverRecord(int number, String project, String plan, String gate, Instant at) {
         var auditRecord = AuditRecord.builder()
                 .eventId(eventId(number))
                 .prevHash(AuditCodec.GENESIS_HASH)
@@ -100,7 +114,7 @@ class RecurringWaiversTest {
                 .event(AuditEvent.WAIVER_WAIVED)
                 .actor(actor)
                 .outcome(AuditRecord.Outcome.SUCCEEDED)
-                .details(Map.of(AuditEvent.DETAIL_PLAN_ID, plan,
+                .details(Map.of(AuditEvent.DETAIL_PROJECT_ID, project, AuditEvent.DETAIL_PLAN_ID, plan,
                         AuditEvent.DETAIL_WAIVER_ID, "W-" + Generators.integers(1, 999_999).next(),
                         AuditEvent.DETAIL_GATE, gate, AuditEvent.DETAIL_MODE, "once",
                         AuditEvent.DETAIL_REASON_CLASS, "timeout"))
@@ -126,21 +140,43 @@ class RecurringWaiversTest {
         var plansB = distinctPlanIds(2);
         var at = now.minusSeconds(Generators.longs(1, 3600).next());
         writeLines(logs.resolve("audit.jsonl"),
-                waiverRecord(1, plansA.get(0), gateA, at),
-                waiverRecord(2, plansA.get(1), gateA, at),
-                waiverRecord(3, plansA.get(2), gateA, at),
-                waiverRecord(4, plansB.get(0), gateB, at),
-                waiverRecord(5, plansB.get(1), gateB, at));
+                waiverRecord(1, projectId, plansA.get(0), gateA, at),
+                waiverRecord(2, projectId, plansA.get(1), gateA, at),
+                waiverRecord(3, projectId, plansA.get(2), gateA, at),
+                waiverRecord(4, projectId, plansB.get(0), gateB, at),
+                waiverRecord(5, projectId, plansB.get(1), gateB, at));
 
         var report = reader().count();
+        var expectedA = plansA.stream().map(plan -> new RecurringWaivers.Plan(projectId, plan))
+                .collect(Collectors.toSet());
+        var expectedB = plansB.stream().map(plan -> new RecurringWaivers.Plan(projectId, plan))
+                .collect(Collectors.toSet());
 
         assertAll("the recurring count",
                 () -> assertTrue(report.isRecurring(gateA), "the gate waived in three plans recurs"),
                 () -> assertFalse(report.isRecurring(gateB), "the gate waived in two plans does not recur"),
-                () -> assertEquals(Set.copyOf(plansA), report.plans(gateA),
-                        "the plans that waived the gate are named"),
-                () -> assertEquals(Set.copyOf(plansB), report.plans(gateB),
+                () -> assertEquals(expectedA, report.plans(gateA), "the plans that waived the gate are named"),
+                () -> assertEquals(expectedB, report.plans(gateB),
                         "the two plans of the second gate are named"));
+    }
+
+    @Test
+    @DisplayName("the same plan id in three projects counts as three distinct plans")
+    void samePlanIdAcrossProjectsIsDistinct() throws Exception {
+        var gate = gateId();
+        var sharedPlan = planId();
+        var projects = distinctProjectIds(3);
+        var at = now.minusSeconds(Generators.longs(1, 3600).next());
+        writeLines(logs.resolve("audit.jsonl"),
+                waiverRecord(1, projects.get(0), sharedPlan, gate, at),
+                waiverRecord(2, projects.get(1), sharedPlan, gate, at),
+                waiverRecord(3, projects.get(2), sharedPlan, gate, at));
+
+        var report = reader().count();
+
+        assertAll("the project-scoped plans",
+                () -> assertTrue(report.isRecurring(gate), "three project-scoped plans make the gate recur"),
+                () -> assertEquals(3, report.plans(gate).size(), "all three project-scoped plans are counted"));
     }
 
     @Test
@@ -149,9 +185,9 @@ class RecurringWaiversTest {
         var gate = gateId();
         var plans = distinctPlanIds(3);
         writeLines(logs.resolve("audit.jsonl"),
-                waiverRecord(1, plans.get(0), gate, old),
-                waiverRecord(2, plans.get(1), gate, old),
-                waiverRecord(3, plans.get(2), gate, old));
+                waiverRecord(1, projectId, plans.get(0), gate, old),
+                waiverRecord(2, projectId, plans.get(1), gate, old),
+                waiverRecord(3, projectId, plans.get(2), gate, old));
 
         var report = reader().count();
 
@@ -166,10 +202,10 @@ class RecurringWaiversTest {
         var gate = gateId();
         var plans = distinctPlanIds(3);
         writeLines(logs.resolve("audit.jsonl"),
-                waiverRecord(1, plans.get(0), gate, now.minusSeconds(3600)),
-                waiverRecord(2, plans.get(1), gate, now.minusSeconds(3600)));
+                waiverRecord(1, projectId, plans.get(0), gate, now.minusSeconds(3600)),
+                waiverRecord(2, projectId, plans.get(1), gate, now.minusSeconds(3600)));
         writeLines(logs.resolve("audit-audit-0001.jsonl"),
-                waiverRecord(3, plans.get(2), gate, now.minusSeconds(7200)));
+                waiverRecord(3, projectId, plans.get(2), gate, now.minusSeconds(7200)));
 
         var report = reader().count();
 
@@ -183,12 +219,13 @@ class RecurringWaiversTest {
         var plans = distinctPlanIds(3);
         var at = now.minusSeconds(Generators.longs(1, 3600).next());
         writeLines(logs.resolve("audit.jsonl"),
-                waiverRecord(1, plans.get(0), gate, at),
-                waiverRecord(2, plans.get(1), gate, at),
-                waiverRecord(3, plans.get(2), gate, at));
+                waiverRecord(1, projectId, plans.get(0), gate, at),
+                waiverRecord(2, projectId, plans.get(1), gate, at),
+                waiverRecord(3, projectId, plans.get(2), gate, at));
         var stores = new ArrayList<Path>();
         for (var plan : plans) {
-            var file = base.resolve("projects").resolve(plan).resolve("status.json");
+            var file = base.resolve("projects").resolve(projectId).resolve("plans").resolve(plan)
+                    .resolve("status.json");
             Files.createDirectories(file.getParent());
             Files.writeString(file, "{}", UTF_8);
             stores.add(file);
@@ -204,24 +241,26 @@ class RecurringWaiversTest {
     }
 
     @Test
-    @DisplayName("the waiver audit events carry the operator category and the five details")
+    @DisplayName("the waiver audit events carry the operator category and the six details")
     void waiverAuditEvents() {
+        var project = projectId();
         var plan = planId();
         var waiverId = "W-" + Generators.integers(1, 999_999).next();
         var gate = gateId();
         var mode = Generators.letterStrings(3, 12).next();
         var reasonClass = Generators.letterStrings(3, 12).next();
-        var waived = AuditEvent.waiverWaived(plan, waiverId, gate, mode, reasonClass);
-        var revoked = AuditEvent.waiverRevoked(plan, waiverId, gate, mode, reasonClass);
+        var waived = AuditEvent.waiverWaived(project, plan, waiverId, gate, mode, reasonClass);
+        var revoked = AuditEvent.waiverRevoked(project, plan, waiverId, gate, mode, reasonClass);
 
         assertAll("the waiver audit events",
                 () -> assertEquals(AuditEvent.WAIVER_WAIVED, waived.event(), "the waived event is named"),
                 () -> assertEquals(AuditEvent.WAIVER_REVOKED, revoked.event(), "the revoked event is named"),
                 () -> assertEquals(AuditEvent.CATEGORY_OPERATOR, waived.category(),
                         "a waiver event is an operator record"),
-                () -> assertEquals(Map.of(AuditEvent.DETAIL_PLAN_ID, plan, AuditEvent.DETAIL_WAIVER_ID, waiverId,
+                () -> assertEquals(Map.of(AuditEvent.DETAIL_PROJECT_ID, project,
+                                AuditEvent.DETAIL_PLAN_ID, plan, AuditEvent.DETAIL_WAIVER_ID, waiverId,
                                 AuditEvent.DETAIL_GATE, gate, AuditEvent.DETAIL_MODE, mode,
                                 AuditEvent.DETAIL_REASON_CLASS, reasonClass), waived.details(),
-                        "the waiver record carries the five details"));
+                        "the waiver record carries the six details"));
     }
 }

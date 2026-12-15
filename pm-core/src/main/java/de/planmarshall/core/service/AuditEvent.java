@@ -696,9 +696,10 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /**
      * The record that mirrors one {@code waiver_waived} line of a plan's {@code waivers.jsonl} (Store Schemas § Audit
-     * Log, Waiver records): an {@code operator} record with outcome {@code succeeded} and the plan, the waiver, the
-     * gate, the mode and the reason class.
+     * Log, Waiver records): an {@code operator} record with outcome {@code succeeded} and the project, the plan, the
+     * waiver, the gate, the mode and the reason class.
      *
+     * @param projectId   the project the plan belongs to
      * @param planId      the plan whose gate was waived
      * @param waiverId    the id of the waiver
      * @param gate        the waived gate identifier
@@ -707,15 +708,17 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @return the record of the mirror
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent waiverWaived(String planId, String waiverId, String gate, String mode, String reasonClass) {
-        return waiver(WAIVER_WAIVED, planId, waiverId, gate, mode, reasonClass);
+    public static AuditEvent waiverWaived(String projectId, String planId, String waiverId, String gate, String mode,
+            String reasonClass) {
+        return waiver(WAIVER_WAIVED, projectId, planId, waiverId, gate, mode, reasonClass);
     }
 
     /**
      * The record that mirrors one {@code waiver_revoked} line of a plan's {@code waivers.jsonl} (Store Schemas § Audit
-     * Log, Waiver records): an {@code operator} record with outcome {@code succeeded} and the plan, the waiver, the
-     * gate, the mode and the reason class.
+     * Log, Waiver records): an {@code operator} record with outcome {@code succeeded} and the project, the plan, the
+     * waiver, the gate, the mode and the reason class.
      *
+     * @param projectId   the project the plan belongs to
      * @param planId      the plan whose waiver was revoked
      * @param waiverId    the id of the waiver
      * @param gate        the gate identifier
@@ -724,14 +727,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @return the record of the mirror
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent waiverRevoked(String planId, String waiverId, String gate, String mode,
+    public static AuditEvent waiverRevoked(String projectId, String planId, String waiverId, String gate, String mode,
             String reasonClass) {
-        return waiver(WAIVER_REVOKED, planId, waiverId, gate, mode, reasonClass);
+        return waiver(WAIVER_REVOKED, projectId, planId, waiverId, gate, mode, reasonClass);
     }
 
-    private static AuditEvent waiver(String event, String planId, String waiverId, String gate, String mode,
-            String reasonClass) {
+    private static AuditEvent waiver(String event, String projectId, String planId, String waiverId, String gate,
+            String mode, String reasonClass) {
         var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT));
         details.put(DETAIL_PLAN_ID, Objects.requireNonNull(planId, DETAIL_PLAN_ID));
         details.put(DETAIL_WAIVER_ID, Objects.requireNonNull(waiverId, DETAIL_WAIVER_ID));
         details.put(DETAIL_GATE, Objects.requireNonNull(gate, DETAIL_GATE));

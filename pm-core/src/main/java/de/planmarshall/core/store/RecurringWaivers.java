@@ -33,13 +33,13 @@ import de.planmarshall.core.service.AuditEvent;
 
 /**
  * The recurring-waiver count over the audit log (Timeouts &amp; Budgets § One Cleanup; Phase Workflows § Planning
- * Transition Guards, Recurring Waivers): per gate identifier, the plans that waived it in the last 90 days, and the
- * gates waived in three or more plans.
+ * Transition Guards, Recurring Waivers): per gate identifier, the project-scoped plans that waived it in the last 90
+ * days, and the gates waived in three or more plans.
  * <p>
  * The reader reads the audit log only — the current {@code logs/audit.jsonl} and every rotated
  * {@code logs/audit-*.jsonl} file, the audit index excluded — never a plan's stores, so a plan the cleanup has deleted
- * still counts while its audit record is kept. Only {@code waiver_waived} records count; the record carries the plan
- * and the gate in its details.
+ * still counts while its audit record is kept. Only {@code waiver_waived} records count; the record carries the
+ * project, the plan and the gate in its details, and a plan is its project and its plan id together.
  *
  * @since 0.1
  */
@@ -82,7 +82,7 @@ public final class RecurringWaivers {
     public Report count(Instant now) {
         Objects.requireNonNull(now, "now");
         var start = now.minus(WINDOW_DAYS, ChronoUnit.DAYS);
-        var plansByGate = new LinkedHashMap<String, Set<String>>();
+        var plansByGate = new LinkedHashMap<String, Set<Plan>>();
         var log = new AuditLog(base, AuditAnchor.NONE, clock, "recurring-waivers");
         collect(log.snapshot(), start, now, plansByGate);
         for (var file : rotatedFiles()) {
@@ -93,7 +93,7 @@ public final class RecurringWaivers {
     }
 
     private void collect(JsonlStoreFile.Content content, Instant start, Instant now,
-            Map<String, Set<String>> plansByGate) {
+            Map<String, Set<Plan>> plansByGate) {
         for (var line : content.lines()) {
             try {
                 accept(AuditCodec.readRecord(content.store(), line.content()), start, now, plansByGate);
@@ -104,7 +104,7 @@ public final class RecurringWaivers {
     }
 
     private void collectLines(Path file, List<byte[]> lines, Instant start, Instant now,
-            Map<String, Set<String>> plansByGate) {
+            Map<String, Set<Plan>> plansByGate) {
         for (var line : lines) {
             try {
                 accept(AuditCodec.readRecord(file, line), start, now, plansByGate);
@@ -127,7 +127,7 @@ public final class RecurringWaivers {
     }
 
     private void accept(AuditRecord auditRecord, Instant start, Instant now,
-            Map<String, Set<String>> plansByGate) {
+            Map<String, Set<Plan>> plansByGate) {
         if (!AuditEvent.WAIVER_WAIVED.equals(auditRecord.event())) {
             return;
         }
@@ -135,12 +135,14 @@ public final class RecurringWaivers {
         if (timestamp.isBefore(start) || timestamp.isAfter(now)) {
             return;
         }
+        var projectId = stringDetail(auditRecord, AuditEvent.DETAIL_PROJECT_ID);
         var planId = stringDetail(auditRecord, AuditEvent.DETAIL_PLAN_ID);
         var gate = stringDetail(auditRecord, AuditEvent.DETAIL_GATE);
-        if (planId.isEmpty() || gate.isEmpty()) {
+        if (projectId.isEmpty() || planId.isEmpty() || gate.isEmpty()) {
             return;
         }
-        plansByGate.computeIfAbsent(gate.get(), ignored -> new LinkedHashSet<>()).add(planId.get());
+        plansByGate.computeIfAbsent(gate.get(), ignored -> new LinkedHashSet<>())
+                .add(new Plan(projectId.get(), planId.get()));
     }
 
     private static Optional<String> stringDetail(AuditRecord auditRecord, String key) {
@@ -164,25 +166,41 @@ public final class RecurringWaivers {
     }
 
     /**
+     * One plan that waived a gate: its project and its plan id, because a plan id is unique only within a project.
+     *
+     * @param projectId the project the plan belongs to
+     * @param planId    the plan id within the project
+     * @since 0.1
+     */
+    public record Plan(String projectId, String planId) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Plan {
+            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(planId, "planId");
+        }
+    }
+
+    /**
      * The recurring-waiver count: the plans that waived each gate in the window, and the gates waived in three or more
      * plans.
      *
-     * @param plansByGate the plans per gate identifier, in the order the gates were first seen
+     * @param plansByGate the project-scoped plans per gate identifier, in the order the gates were first seen
      * @param recurring   the gate identifiers waived in three or more plans
      * @since 0.1
      */
-    public record Report(Map<String, Set<String>> plansByGate, Set<String> recurring) {
+    public record Report(Map<String, Set<Plan>> plansByGate, Set<String> recurring) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Report {
-            var copied = new LinkedHashMap<String, Set<String>>();
+            var copied = new LinkedHashMap<String, Set<Plan>>();
             Objects.requireNonNull(plansByGate, "plansByGate")
                     .forEach((gate, plans) -> copied.put(gate, Set.copyOf(plans)));
             plansByGate = Collections.unmodifiableMap(copied);
             recurring = Set.copyOf(Objects.requireNonNull(recurring, "recurring"));
         }
 
-        static Report of(Map<String, Set<String>> plansByGate) {
+        static Report of(Map<String, Set<Plan>> plansByGate) {
             var recurring = new LinkedHashSet<String>();
             plansByGate.forEach((gate, plans) -> {
                 if (plans.size() >= RECURRING_PLANS) {
@@ -194,9 +212,9 @@ public final class RecurringWaivers {
 
         /**
          * @param gate a gate identifier
-         * @return the plans that waived the gate in the window
+         * @return the project-scoped plans that waived the gate in the window
          */
-        public Set<String> plans(String gate) {
+        public Set<Plan> plans(String gate) {
             return plansByGate.getOrDefault(Objects.requireNonNull(gate, "gate"), Set.of());
         }
 

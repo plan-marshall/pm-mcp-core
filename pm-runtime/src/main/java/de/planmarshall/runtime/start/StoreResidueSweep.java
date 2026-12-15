@@ -172,17 +172,17 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private WorkspaceRowsSelection selectWorkspaceRows(JournalScope workspace, Instant cutoff, List<String> skipped) {
         var candidates = new ArrayList<Candidate>();
         var findings = selectFindingsRows(workspace, skipped);
-        var findingsRemovable = removableOrEmpty(findings, cutoff);
+        var findingsRemovable = removableOrEmpty(findings.orElse(null), cutoff);
         addCandidates(findings.orElse(null), FINDING_CLOSED, findingsRemovable, candidates);
         var questions = selectQuestionsRows(workspace, skipped);
-        var questionsRemovable = removableOrEmpty(questions, cutoff);
+        var questionsRemovable = removableOrEmpty(questions.orElse(null), cutoff);
         addCandidates(questions.orElse(null), QUESTION_ANSWERED, questionsRemovable, candidates);
         var decisions = selectDecisionRows(workspace, cutoff, skipped).orElse(null);
         if (decisions != null) {
             addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
         }
         var verdicts = selectVerdictRows(workspace, skipped);
-        var verdictsRemovable = removableOrEmpty(verdicts, cutoff);
+        var verdictsRemovable = removableOrEmpty(verdicts.orElse(null), cutoff);
         addCandidates(verdicts.orElse(null), SCREEN_VERDICT, verdictsRemovable, candidates);
         var metrics = selectMetrics(workspace, cutoff, skipped, candidates).orElse(null);
         return new WorkspaceRowsSelection(List.copyOf(candidates), findings.orElse(null), findingsRemovable,
@@ -190,8 +190,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 metrics);
     }
 
-    private static Set<String> removableOrEmpty(Optional<List<Row>> rows, Instant cutoff) {
-        return rows.map(value -> removable(value, cutoff)).orElseGet(Set::of);
+    private static Set<String> removableOrEmpty(@Nullable List<Row> rows, Instant cutoff) {
+        return rows == null ? Set.of() : removable(rows, cutoff);
     }
 
     private Optional<List<Row>> selectFindingsRows(JournalScope workspace, List<String> skipped) {
@@ -306,13 +306,24 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static DecisionsSelection decisionSelection(List<Row> rows, Instant cutoff) {
         var keptDigests = new LinkedHashSet<String>();
         var removable = removable(rows, cutoff);
-        for (var row : rows) {
-            if ((row.id() == null || !removable.contains(row.id())) && row.factsDigest() != null) {
-                keptDigests.add(row.factsDigest());
+        boolean changed;
+        do {
+            changed = false;
+            for (var row : rows) {
+                if (row.factsDigest() != null && (row.id() == null || !removable.contains(row.id()))
+                        && keptDigests.add(row.factsDigest())) {
+                    changed = true;
+                }
             }
-        }
-        removable.removeIf(id -> rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
-                && keptDigests.contains(row.factsDigest())));
+            for (var iterator = removable.iterator(); iterator.hasNext(); ) {
+                var id = iterator.next();
+                if (rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
+                        && keptDigests.contains(row.factsDigest()))) {
+                    iterator.remove();
+                    changed = true;
+                }
+            }
+        } while (changed);
         var factsToDelete = new LinkedHashSet<String>();
         for (var row : rows) {
             if (row.id() != null && removable.contains(row.id()) && row.factsDigest() != null
