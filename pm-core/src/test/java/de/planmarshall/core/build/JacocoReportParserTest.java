@@ -463,6 +463,40 @@ class JacocoReportParserTest {
                         "lines with zero covered instructions and branches miss"));
     }
 
+    @Test
+    @DisplayName("excludes ambiguous sourcefile records appearing under two JaCoCo groups")
+    void dropsAmbiguousCrossGroupSourcefileRecords() {
+        CoverageReport report = CoverageReportFixtures.reportOf(JacocoReportParser.parse("""
+                <report name="grouped">
+                  <group name="mod-a">
+                    <package name="com/example">
+                      <sourcefile name="Shared.java">
+                        <line nr="7" mi="0" ci="3" mb="0" cb="0"/>
+                      </sourcefile>
+                      <sourcefile name="UniqueA.java">
+                        <line nr="10" mi="2" ci="0" mb="0" cb="0"/>
+                      </sourcefile>
+                    </package>
+                  </group>
+                  <group name="mod-b">
+                    <package name="com/example">
+                      <sourcefile name="Shared.java">
+                        <line nr="7" mi="2" ci="0" mb="0" cb="0"/>
+                      </sourcefile>
+                    </package>
+                  </group>
+                  <counter type="LINE" missed="2" covered="1"/>
+                </report>
+                """));
+
+        assertAll(
+                () -> assertNull(report.lineRecords().files().get("com/example/Shared.java"),
+                        "cross-group duplicate path is omitted"),
+                () -> assertEquals(Set.of(10),
+                        report.lineRecords().files().get("com/example/UniqueA.java").uncoveredLines(),
+                        "unique path inside one group stays recorded"));
+    }
+
     private static CoverageParseResult.Refused assertRefused(CoverageParseResult result, String message) {
         return assertInstanceOf(CoverageParseResult.Refused.class, result, message);
     }

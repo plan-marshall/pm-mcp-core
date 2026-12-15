@@ -20,7 +20,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -155,6 +157,7 @@ public final class EvidenceDirectory {
         if (envelopes.isEmpty()) {
             return List.of();
         }
+        ensureDirectory(evidenceDir);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             return append(transaction, auditSink, envelopes);
@@ -273,15 +276,21 @@ public final class EvidenceDirectory {
 
     private static void writeAtomicOwnerOnly(Path target, byte[] bytes) {
         var temp = target.resolveSibling(target.getFileName() + ".tmp." + UUID.randomUUID());
+        Set<StandardOpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        FileAttribute<?>[] attributes = temp.getFileSystem().supportedFileAttributeViews().contains("posix")
+                ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(OWNER_READ_WRITE)}
+                : new FileAttribute<?>[0];
         try {
-            try (var channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            try (var channel = FileChannel.open(temp, options, attributes)) {
                 var buffer = ByteBuffer.wrap(bytes);
                 while (buffer.hasRemaining()) {
                     channel.write(buffer);
                 }
                 channel.force(true);
             }
-            Files.setPosixFilePermissions(temp, OWNER_READ_WRITE);
+            if (attributes.length == 0 && temp.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                Files.setPosixFilePermissions(temp, OWNER_READ_WRITE);
+            }
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             try {

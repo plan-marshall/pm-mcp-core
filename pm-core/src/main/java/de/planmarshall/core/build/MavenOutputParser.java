@@ -105,6 +105,8 @@ public class MavenOutputParser {
 
     private static final String NOTHING_TO_COMPILE = "Nothing to compile";
 
+    private static final String NO_SOURCES_TO_COMPILE = "No sources to compile";
+
     private static final String TESTS_SKIPPED = "Tests are skipped.";
 
     private static final String COMPILATION_ERROR_BANNER = "COMPILATION ERROR";
@@ -352,13 +354,13 @@ public class MavenOutputParser {
             if (isCompileOutputLine(stripped)) {
                 compiled = true;
             }
-            if (stripped.contains(NOTHING_TO_COMPILE)) {
+            if (stripped.contains(NOTHING_TO_COMPILE) || stripped.contains(NO_SOURCES_TO_COMPILE)) {
                 compilerNoOp = true;
             }
             if (TESTS_RUN.matcher(stripped).find() || TEST_BANNER.equals(stripped)) {
                 tested = true;
             }
-            if (stripped.contains(TESTS_SKIPPED)) {
+            if (stripped.contains(TESTS_SKIPPED) || stripped.contains(NO_TESTS_MARKER)) {
                 testSkipped = true;
             }
         }
@@ -389,8 +391,7 @@ public class MavenOutputParser {
         }
 
         private static boolean isTestPluginGoal(String artifact) {
-            return RUNNER_SUREFIRE.equals(artifact) || "maven-surefire-plugin".equals(artifact)
-                    || RUNNER_FAILSAFE.equals(artifact) || "maven-failsafe-plugin".equals(artifact);
+            return TEST_RUNNERS.containsKey(artifact);
         }
     }
 

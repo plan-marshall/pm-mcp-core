@@ -198,4 +198,44 @@ class FootprintLabelsTest {
                 () -> assertEquals(List.of("Alpha Module", "beta"), multiResolved.labels(),
                         "resolved labels are distinct and sorted"));
     }
+
+    @Test
+    @DisplayName("accepts ModuleDiscovery root sentinel '.' across families while rejecting '.' as label")
+    void acceptsDiscoveryRootSentinelAcrossFamilies() {
+        var mavenRoot = DiscoveredModuleFacts.builder()
+                .moduleId("root-pom").path(".").declaredDependencies(List.of())
+                .buildSystems(Set.of("maven")).testDirectoryPresent(true).files(Set.of("pom.xml"))
+                .coordinates(Map.of("maven", "de.example:root-pom")).componentRefs(List.of())
+                .descriptorHash("0".repeat(64)).build();
+        var gradleRoot = DiscoveredModuleFacts.builder()
+                .moduleId("root").path(".").declaredDependencies(List.of())
+                .buildSystems(Set.of("gradle")).testDirectoryPresent(true).files(Set.of("build.gradle.kts"))
+                .coordinates(Map.of("gradle", ".")).componentRefs(List.of())
+                .descriptorHash("0".repeat(64)).build();
+        var jestRoot = DiscoveredModuleFacts.builder()
+                .moduleId("js-root").path(".").declaredDependencies(List.of())
+                .buildSystems(Set.of("npm")).testDirectoryPresent(true).files(Set.of("package.json"))
+                .coordinates(Map.of("npm", ".")).componentRefs(List.of())
+                .descriptorHash("0".repeat(64)).build();
+
+        var mavenInput = ModuleInput.fromDiscovery(mavenRoot, BuildFamily.MAVEN, "Root App", null).orElseThrow();
+        var gradleInput = ModuleInput.fromDiscovery(gradleRoot, BuildFamily.GRADLE, null, null).orElseThrow();
+        var jestInput = ModuleInput.fromDiscovery(jestRoot, BuildFamily.JEST, null, "tests/app.test.ts")
+                .orElseThrow();
+
+        var mavenPass = FootprintLabels.evaluate(ExaminedPopulation.of(List.of("Root App")), List.of(mavenInput));
+        var gradlePass = FootprintLabels.evaluate(ExaminedPopulation.of(List.of("root")), List.of(gradleInput));
+        var jestPass = FootprintLabels.evaluate(ExaminedPopulation.of(List.of("tests")), List.of(jestInput));
+        var dotAsLabel = FootprintLabels.resolve(List.of(ModuleInput.maven(".", ".")));
+
+        assertAll("root discovery sentinel resolves via family label",
+                () -> assertEquals(PopulationCheck.Verdict.PASS, mavenPass.verdict(),
+                        "root Maven module resolves via POM project name"),
+                () -> assertEquals(PopulationCheck.Verdict.PASS, gradlePass.verdict(),
+                        "root Gradle module with coordinate '.' resolves to 'root'"),
+                () -> assertEquals(PopulationCheck.Verdict.PASS, jestPass.verdict(),
+                        "root Jest module resolves via test path segment"),
+                () -> assertSame(Resolution.Unknown.INSTANCE, dotAsLabel,
+                        "literal '.' as derived label still fails closed as Unknown"));
+    }
 }

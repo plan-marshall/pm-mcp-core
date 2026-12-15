@@ -10,7 +10,11 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.mock;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,7 +27,9 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.build.UnparsedEvidence;
 import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EvidenceDirectory.ReadResult;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -107,16 +115,52 @@ class EvidenceDirectoryTest {
     }
 
     @Test
+    @DisplayName("creates evidence directory before acquiring leaf lock on first nonempty append")
+    void createsEvidenceDirectoryBeforeAcquiringLock() {
+        var freshPlan = PLAN + "-fresh";
+        var freshPlanDir = LockKey.projectStore(base, PROJECT).resolve("plans").resolve(freshPlan);
+        var freshLock = LockKey.evidenceFailures(base, PROJECT, freshPlan);
+        var delegateLocks = new RecordingLockManager();
+        var delegateTx = delegateLocks.openTransaction();
+        LockManager lockCheckingManager = mock(LockManager.class);
+        LockTransaction tx = mock(LockTransaction.class);
+        expect(lockCheckingManager.openTransaction()).andReturn(tx);
+        tx.acquire(freshLock);
+        expectLastCall().andAnswer(() -> {
+            assertTrue(Files.isDirectory(freshLock.lockFile().getParent()),
+                    "evidence dir exists before leaf lock acquisition");
+            delegateTx.acquire(freshLock);
+            return null;
+        });
+        expect(tx.holds(freshLock)).andAnswer(() -> delegateTx.holds(freshLock)).anyTimes();
+        tx.close();
+        expectLastCall().andAnswer(() -> {
+            delegateTx.close();
+            return null;
+        });
+        replay(lockCheckingManager, tx);
+        var freshDirectory = new EvidenceDirectory(freshPlanDir, freshLock, lockCheckingManager);
+
+        var written = freshDirectory.append(audit, List.of(draft("FL-1", "first error")));
+
+        assertEquals(List.of("FL-1"), written.stream().map(FailureEnvelope::failureId).toList(),
+                "fresh evidence directory appends cleanly pre-lock");
+    }
+
+    @Test
     @DisplayName("redacts and bounds untrusted excerpts and refuses rejected or traversal names")
     void writesSafeExcerptsOnly() throws Exception {
         var excerptPath = directory.writeExcerpt("b-0123456789abcdef.log",
                 "step 1\ntoken=" + SECRET + "\n" + "line ".repeat(2000),
                 text -> false);
         var storedText = Files.readString(excerptPath, UTF_8);
+        var ownerOnly = EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
         assertAll(
                 () -> assertTrue(excerptPath.startsWith(directory.excerptsDirectory()),
                         "excerpt lives under evidence/excerpts"),
+                () -> assertEquals(ownerOnly, Files.getPosixFilePermissions(excerptPath),
+                        "excerpt file keeps owner-only 0600 permissions"),
                 () -> assertFalse(storedText.contains(SECRET), "secret value must be redacted in excerpt"),
                 () -> assertTrue(storedText.contains(SecretRedactor.REDACTED),
                         "redaction marker replaces redacted secret"),

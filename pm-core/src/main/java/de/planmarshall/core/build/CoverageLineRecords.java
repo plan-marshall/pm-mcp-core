@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -104,6 +105,13 @@ public record CoverageLineRecords(Map<String, FileLines> files) {
                 entry.uncovered.remove(line);
             } else if (!entry.covered.contains(line)) {
                 entry.uncovered.add(line);
+            }
+        }
+
+        /** Removes ambiguous file paths (for example across distinct JaCoCo report groups). */
+        void removeFiles(Set<String> paths) {
+            for (String path : paths) {
+                entries.remove(normalizePath(path));
             }
         }
 

@@ -53,6 +53,8 @@ public class JacocoReportParser {
 
     private static final String REPORT = "report";
 
+    private static final String GROUP = "group";
+
     private static final String PACKAGE = "package";
 
     private static final String SOURCEFILE = "sourcefile";
@@ -122,6 +124,9 @@ public class JacocoReportParser {
         private final Map<String, int[]> overall = new HashMap<>();
         private final List<CoverageItem> items = new ArrayList<>();
         private final CoverageLineRecords.Collector lineRecords = CoverageLineRecords.collector();
+        private final Map<String, String> firstGroupByPath = new HashMap<>();
+        private final Set<String> crossGroupAmbiguousPaths = new HashSet<>();
+        private final Deque<String> groups = new ArrayDeque<>();
         private final Deque<String> path = new ArrayDeque<>();
         private ClassState current = ClassState.NONE;
         private String currentPackage = "";
@@ -135,6 +140,7 @@ public class JacocoReportParser {
                 throw new IllegalArgumentException("the root element is " + local + ", not a report");
             }
             switch (local) {
+                case GROUP -> groups.push(CoverageXmlReader.attribute(reader, NAME).strip());
                 case PACKAGE -> currentPackage = CoverageXmlReader.attribute(reader, NAME).strip();
                 case CLASS -> startClass(reader);
                 case SOURCEFILE -> startSourceFile(reader);
@@ -154,7 +160,7 @@ public class JacocoReportParser {
             current = new ClassState(requiredName(reader));
             String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
             if (!sourceFilename.isBlank()) {
-                lineRecords.recordReportedFile(sourcePath(sourceFilename));
+                registerReportedSource(sourcePath(sourceFilename));
             }
         }
 
@@ -168,8 +174,25 @@ public class JacocoReportParser {
             String sourcefileName = CoverageXmlReader.attribute(reader, NAME).strip();
             if (!sourcefileName.isBlank()) {
                 currentSourceFile = sourcePath(sourcefileName);
-                lineRecords.recordReportedFile(currentSourceFile);
+                registerReportedSource(currentSourceFile);
             }
+        }
+
+        private void registerReportedSource(String sourcePath) {
+            String normalized = CoverageLineRecords.normalizePath(sourcePath);
+            String groupKey = currentGroupKey();
+            String priorGroup = firstGroupByPath.putIfAbsent(normalized, groupKey);
+            if (priorGroup != null && !priorGroup.equals(groupKey)) {
+                crossGroupAmbiguousPaths.add(normalized);
+            }
+            lineRecords.recordReportedFile(normalized);
+        }
+
+        private String currentGroupKey() {
+            if (groups.isEmpty()) {
+                return "";
+            }
+            return String.join("\0", groups);
         }
 
         private void recordSourceLine(XMLStreamReader reader, @Nullable String parent) {
@@ -197,6 +220,8 @@ public class JacocoReportParser {
                 currentSourceFile = null;
             } else if (PACKAGE.equals(local)) {
                 currentPackage = "";
+            } else if (GROUP.equals(local) && !groups.isEmpty()) {
+                groups.pop();
             }
         }
 
@@ -213,6 +238,7 @@ public class JacocoReportParser {
                     .branch(percentage(BRANCH).orElse(null))
                     .function(percentage(METHOD_COUNTER).orElse(null))
                     .build();
+            lineRecords.removeFiles(crossGroupAmbiguousPaths);
             return new CoverageParseResult.Parsed(
                     new CoverageReport(FORMAT, metrics, items, lineRecords.build()));
         }

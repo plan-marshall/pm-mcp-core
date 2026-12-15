@@ -167,7 +167,10 @@ public class FootprintLabels {
             }
             return Optional.of(switch (buildFamily) {
                 case MAVEN -> maven(module.path(), mavenProjectName);
-                case GRADLE -> gradle(module.path(), module.coordinate("gradle").orElse(null));
+                case GRADLE -> gradle(module.path(),
+                        module.coordinate("gradle")
+                                .map(coord -> ".".equals(coord.strip()) ? ":" : coord)
+                                .orElse(null));
                 case JEST -> jest(module.path(), testPath);
                 case PYTEST -> pytest(module.path(), testPath);
             });
@@ -256,7 +259,7 @@ public class FootprintLabels {
     }
 
     private static Optional<String> deriveLabel(ModuleInput module) {
-        if (!isValidPathToken(module.modulePath())) {
+        if (!isValidModulePath(module.modulePath())) {
             return Optional.empty();
         }
         Optional<String> candidate = switch (module.buildFamily()) {
@@ -272,15 +275,16 @@ public class FootprintLabels {
         if (!isValidPathToken(raw)) {
             return Optional.empty();
         }
-        String normalized = normalizeGradlePath(raw);
-        if (normalized == null) {
+        Optional<String> normalized = normalizeGradlePath(raw);
+        if (normalized.isEmpty()) {
             return Optional.empty();
         }
-        if (normalized.isEmpty()) {
+        String path = normalized.get();
+        if (path.isEmpty()) {
             return Optional.of("root");
         }
-        int sep = normalized.lastIndexOf('/');
-        String last = sep < 0 ? normalized : normalized.substring(sep + 1);
+        int sep = path.lastIndexOf('/');
+        String last = sep < 0 ? path : path.substring(sep + 1);
         return last.isBlank() ? Optional.empty() : Optional.of(last);
     }
 
@@ -299,28 +303,27 @@ public class FootprintLabels {
     private static String canonicalOwnerKey(ModuleInput module) {
         if (module.buildFamily() == BuildFamily.GRADLE) {
             String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
-            String normalized = normalizeGradlePath(raw);
-            return module.buildFamily().name() + ":" + (normalized == null ? raw : normalized);
+            return module.buildFamily().name() + ":" + normalizeGradlePath(raw).orElse(raw);
         }
         return module.buildFamily().name() + ":" + module.modulePath().strip();
     }
 
-    private static @Nullable String normalizeGradlePath(String raw) {
+    private static Optional<String> normalizeGradlePath(String raw) {
         String trimmed = raw.strip();
         if (":".equals(trimmed)) {
-            return "";
+            return Optional.of("");
         }
         String body = trimmed.startsWith(":") ? trimmed.substring(1) : trimmed;
         if (body.isEmpty() || body.contains("::")) {
-            return null;
+            return Optional.empty();
         }
         String slashed = body.replace(':', '/');
         for (String segment : slashed.split("/", -1)) {
             if (segment.isBlank() || ".".equals(segment) || "..".equals(segment)) {
-                return null;
+                return Optional.empty();
             }
         }
-        return slashed;
+        return Optional.of(slashed);
     }
 
     private static Optional<String> nonBlank(@Nullable String value) {
@@ -328,6 +331,10 @@ public class FootprintLabels {
             return Optional.empty();
         }
         return Optional.of(value.strip());
+    }
+
+    private static boolean isValidModulePath(String path) {
+        return ".".equals(path.strip()) || isValidPathToken(path);
     }
 
     private static boolean isValidPathToken(String path) {

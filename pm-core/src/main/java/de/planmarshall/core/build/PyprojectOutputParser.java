@@ -128,11 +128,12 @@ public class PyprojectOutputParser {
     /** Pytest verbose passing node line, {@code <path>.py::<node> PASSED} or {@code PASSED <path>.py::<node>}. */
     @SuppressWarnings({"java:S5843", "java:S8786"}) // anchored line pattern bounded at MAX_LINE_LENGTH
     private static final Pattern PASSED_NODE_LINE = Pattern.compile(
-            "^(?:PASSED\\s+(.+?\\.py)::.*|(.+?\\.py)::\\S+(?:\\[[^\\]]*])?\\s+PASSED(?:\\s+\\[\\s*\\d+%])?)$");
+            "^(?:PASSED\\s+(.+?\\.py)::.*|(.+?\\.py)::\\S.*?\\s+PASSED(?:\\s+\\[\\s*\\d+%])?)$");
 
     /** Pytest per-file progress line, {@code <path>.py .... [100%]}. */
+    @SuppressWarnings("java:S8786") // anchored line pattern bounded at MAX_LINE_LENGTH
     private static final Pattern PYTEST_PROGRESS_LINE =
-            Pattern.compile("^(\\S+?\\.py)\\s+[.sFxXE]+(?:\\s+\\[\\s*\\d+%])?\\s*$");
+            Pattern.compile("^(.+?\\.py)\\s+[.sFxXE]+(?:\\s+\\[\\s*\\d+%])?\\s*$");
 
     /**
      * The metacharacters that make a pattern of the original's Python table a regular expression rather than a literal.

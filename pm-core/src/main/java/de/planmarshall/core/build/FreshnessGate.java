@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -170,10 +171,11 @@ public class FreshnessGate {
     }
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
-        ChangeLedgerRecord latest = latestBuildRow(input.ledgerRows(), notation);
-        if (latest == null) {
+        Optional<ChangeLedgerRecord> latestOpt = latestBuildRow(input.ledgerRows(), notation);
+        if (latestOpt.isEmpty()) {
             return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
         }
+        ChangeLedgerRecord latest = latestOpt.get();
         if (latest.outcome() != Outcome.SUCCEEDED) {
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
         }
@@ -216,14 +218,14 @@ public class FreshnessGate {
         return false;
     }
 
-    private static @Nullable ChangeLedgerRecord latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
+    private static Optional<ChangeLedgerRecord> latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
         @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
             if (isGateCandidate(row) && notation.equals(row.gateKind())) {
                 latest = row;
             }
         }
-        return latest;
+        return Optional.ofNullable(latest);
     }
 
     private static boolean isGateCandidate(ChangeLedgerRecord row) {

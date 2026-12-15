@@ -169,6 +169,26 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
                 "reactor row covers module alone");
     }
 
+    @Test
+    @DisplayName("no-sources compile paired with no-tests failsafe/surefire stays Unknown")
+    void noSourcesAndNoTestsStaysUnknown() {
+        var logText = """
+                [INFO] Building pm-core 1.0-SNAPSHOT
+                [INFO] --- compiler:3.13.0:compile (default-compile) @ pm-core ---
+                [INFO] No sources to compile
+                [INFO] --- failsafe:3.5.4:integration-test (default) @ pm-core ---
+                [INFO] No tests to run.
+                [INFO] Reactor Summary:
+                [INFO] pm-core ............................................ SUCCESS [  0.2 s]
+                [INFO] BUILD SUCCESS
+                """;
+
+        var build = MavenOutputParser.parse(logText);
+
+        assertSame(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                "no-sources compile and No tests to run yields Unknown");
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return MavenOutputParser.parse(logText);

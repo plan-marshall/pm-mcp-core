@@ -109,4 +109,22 @@ class FailureEnvelopeFingerprintParityTest {
                         "cut-then-normalise agrees across diagnostic and envelope"));
     }
 
+    @Test
+    @DisplayName("keeps fingerprint parity when message has >=400 leading spaces and envelope falls back")
+    void blankPrefixBeyondBoundKeepsFingerprintParity() {
+        var diagnostic = new Diagnostic("src/Blank.java", 1, null, " ".repeat(400) + "x",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var build = new ParsedBuild(List.of(diagnostic), BuildStatus.FAILURE, false, null, false);
+
+        var gathered = FailureGathering.fromBuild(context(), build, null, excerpt -> false);
+        var reloaded = FailureEnvelopeCodec.read(Path.of("failures.jsonl"),
+                FailureEnvelopeCodec.write(gathered.envelopes().getFirst()));
+
+        assertAll(
+                () -> assertEquals("see build log", reloaded.message(),
+                        "blank bounded prefix falls back to nonblank envelope message"),
+                () -> assertEquals(FailureFingerprint.of(diagnostic), reloaded.fingerprint(),
+                        "400-space prefix keeps fingerprint parity"));
+    }
+
 }

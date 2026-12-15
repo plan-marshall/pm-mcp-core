@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -144,10 +145,11 @@ public class FailureGathering {
         int nextId = 1;
         for (Diagnostic diagnostic : parsed.diagnostics()) {
             String kind = FailureFingerprint.kindOf(diagnostic.category());
-            String message = cleanMessage(diagnostic.message());
+            PreparedMessage prepared = prepareMessage(diagnostic.message());
             String file = diagnostic.file();
-            Integer line = validLineOrNull(diagnostic.line());
-            String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, kind, file, message);
+            Integer line = validLine(diagnostic.line()).orElse(null);
+            String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, kind, file,
+                    prepared.fingerprintMessage());
             envelopes.add(FailureEnvelope.builder()
                     .failureId("FL-" + nextId++)
                     .gatherJobId(jobIdValue)
@@ -157,7 +159,7 @@ public class FailureGathering {
                     .source(context.source())
                     .file(file)
                     .line(line)
-                    .message(message)
+                    .message(prepared.envelopeMessage())
                     .fingerprint(fingerprint)
                     .excerptUri(null)
                     .baseline(context.baseline())
@@ -168,11 +170,12 @@ public class FailureGathering {
         }
 
         if (envelopes.isEmpty() && parsed.status() == BuildStatus.FAILURE) {
-            TailParser.@Nullable Result tail = parseTailOrNull(context, rawLog, validator);
-            String message = tail != null ? tail.message() : "Build failed without parsed diagnostics";
-            String fingerprint = tail != null ? tail.fingerprint()
-                    : FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, FailureEnvelope.KIND_UNPARSED, null, message);
-            String excerptUri = tail != null ? tail.excerptUri() : null;
+            Optional<TailParser.Result> tailOpt = parseTail(context, rawLog, validator);
+            String message = tailOpt.map(TailParser.Result::message).orElse("Build failed without parsed diagnostics");
+            String fingerprint = tailOpt.map(TailParser.Result::fingerprint).orElseGet(
+                    () -> FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, FailureEnvelope.KIND_UNPARSED, null,
+                            message));
+            String excerptUri = tailOpt.map(TailParser.Result::excerptUri).orElse(null);
             envelopes.add(FailureEnvelope.builder()
                     .failureId("FL-1")
                     .gatherJobId(jobIdValue)
@@ -190,8 +193,8 @@ public class FailureGathering {
                     .waivable(context.waivable())
                     .recordedAt(context.recordedAt())
                     .build());
-            return new GatherResult(envelopes, excerptUri, tail != null ? tail.excerpt() : null,
-                    tail != null && tail.excerptRefused());
+            return new GatherResult(envelopes, excerptUri, tailOpt.map(TailParser.Result::excerpt).orElse(null),
+                    tailOpt.map(TailParser.Result::excerptRefused).orElse(false));
         }
 
         return new GatherResult(envelopes, null, null, false);
@@ -212,11 +215,11 @@ public class FailureGathering {
         var envelopes = new ArrayList<FailureEnvelope>(violations.size());
         int nextId = 1;
         for (ArchViolation violation : violations) {
-            String message = cleanMessage(violation.message());
+            PreparedMessage prepared = prepareMessage(violation.message());
             String file = violation.file();
-            Integer line = validLineOrNull(violation.line());
+            Integer line = validLine(violation.line()).orElse(null);
             String fingerprint = FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, FailureEnvelope.KIND_ARCH_GATE,
-                    file, message);
+                    file, prepared.fingerprintMessage());
             envelopes.add(FailureEnvelope.builder()
                     .failureId("FL-" + nextId++)
                     .gatherJobId(jobIdValue)
@@ -226,7 +229,7 @@ public class FailureGathering {
                     .source(ARCH_GATE_SOURCE)
                     .file(file)
                     .line(line)
-                    .message(message)
+                    .message(prepared.envelopeMessage())
                     .fingerprint(fingerprint)
                     .excerptUri(null)
                     .baseline(context.baseline())
@@ -238,23 +241,27 @@ public class FailureGathering {
         return List.copyOf(envelopes);
     }
 
-    private static TailParser.@Nullable Result parseTailOrNull(Context context, @Nullable String rawLog,
+    private static Optional<TailParser.Result> parseTail(Context context, @Nullable String rawLog,
             ExcerptValidator validator) {
         if (rawLog == null || context.gatherJobId() == null) {
-            return null;
+            return Optional.empty();
         }
-        return TailParser.parse(context.planId(), context.gatherJobId(), rawLog, validator);
+        return Optional.of(TailParser.parse(context.planId(), context.gatherJobId(), rawLog, validator));
     }
 
-    private static String cleanMessage(String raw) {
+    private static PreparedMessage prepareMessage(String raw) {
         String redacted = SecretRedactor.redactText(raw).orElseThrow()
                 .replace('\r', ' ')
                 .replace('\n', ' ');
         String bounded = FailureFingerprint.bounded(redacted);
-        return bounded.isBlank() ? "see build log" : bounded;
+        String envelopeMessage = bounded.isBlank() ? "see build log" : bounded;
+        return new PreparedMessage(envelopeMessage, bounded);
     }
 
-    private static @Nullable Integer validLineOrNull(@Nullable Integer line) {
-        return line != null && line >= 1 ? line : null;
+    private static Optional<Integer> validLine(@Nullable Integer line) {
+        return line != null && line >= 1 ? Optional.of(line) : Optional.empty();
+    }
+
+    private record PreparedMessage(String envelopeMessage, String fingerprintMessage) {
     }
 }

@@ -231,6 +231,21 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                         "unmapped src misses tests label"));
     }
 
+    @Test
+    @DisplayName("accepts nested brackets in parametrized node IDs and spaces in progress file paths")
+    void nestedBracketsAndSpacedProgressPathsRecordModule() {
+        var nestedBracket = PyprojectOutputParser.parse("pkg/test_ok.py::test_ok[a [b] c] PASSED [100%]\n");
+        var spacedProgress = PyprojectOutputParser.parse("sub dir/test_ok.py . [100%]\n");
+
+        assertAll(
+                () -> assertEquals(List.of("pkg"),
+                        ((ExaminedPopulation.Measured) nestedBracket.examinedPopulation()).modules(),
+                        "nested brackets in pytest param ID still extract module"),
+                () -> assertEquals(List.of("sub dir"),
+                        ((ExaminedPopulation.Measured) spacedProgress.examinedPopulation()).modules(),
+                        "spaced directory progress line extracts first segment"));
+    }
+
     @Override
     ParsedBuild parse(String logText) {
         return PyprojectOutputParser.parse(logText);

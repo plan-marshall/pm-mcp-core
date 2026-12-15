@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.Builder;
@@ -217,7 +218,11 @@ List<FileRanges> files) {
         var normalizedChanged = new TreeMap<String, NavigableSet<Integer>>();
         changedLines.changedLinesByFile().forEach((path, lines) -> {
             if (lines != null && !lines.isEmpty()) {
-                normalizedChanged.put(CoverageLineRecords.normalizePath(path), new TreeSet<>(lines));
+                normalizedChanged.merge(CoverageLineRecords.normalizePath(path), new TreeSet<>(lines),
+                        (left, right) -> {
+                            left.addAll(right);
+                            return left;
+                        });
             }
         });
         if (staleReport) {
@@ -232,13 +237,13 @@ List<FileRanges> files) {
         var derivedFiles = new ArrayList<FileRanges>();
         for (var entry : normalizedChanged.entrySet()) {
             String path = entry.getKey();
-            FileLines reported = resolveFileLines(lineRecords.files(), path);
-            if (reported == null) {
+            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords.files(), path, normalizedChanged.keySet());
+            if (reportedOpt.isEmpty()) {
                 fileNotReported.add(path);
-            } else if (!reported.hasLineData()) {
+            } else if (!reportedOpt.get().hasLineData()) {
                 noLineData.add(path);
             } else {
-                List<LineRange> ranges = toRanges(entry.getValue(), reported.uncoveredLines());
+                List<LineRange> ranges = toRanges(entry.getValue(), reportedOpt.get().uncoveredLines());
                 if (!ranges.isEmpty()) {
                     derivedFiles.add(new FileRanges(path, ranges));
                 }
@@ -255,18 +260,26 @@ List<FileRanges> files) {
         return new UncoveredChanges(Status.DERIVED, null, List.of(), List.copyOf(derivedFiles));
     }
 
-    private static @Nullable FileLines resolveFileLines(Map<String, FileLines> reported, String changedPath) {
+    private static Optional<FileLines> resolveFileLines(Map<String, FileLines> reported, String changedPath,
+            Set<String> allChangedPaths) {
         FileLines exact = reported.get(changedPath);
         if (exact != null) {
-            return exact;
+            return Optional.of(exact);
         }
-        List<FileLines> suffixMatches = new ArrayList<>();
+        List<Map.Entry<String, FileLines>> suffixMatches = new ArrayList<>();
         for (var entry : reported.entrySet()) {
             if (changedPath.endsWith("/" + entry.getKey())) {
-                suffixMatches.add(entry.getValue());
+                suffixMatches.add(entry);
             }
         }
-        return suffixMatches.size() == 1 ? suffixMatches.getFirst() : null;
+        if (suffixMatches.size() != 1) {
+            return Optional.empty();
+        }
+        String reportKey = suffixMatches.getFirst().getKey();
+        long matchingChangedCount = allChangedPaths.stream()
+                .filter(candidate -> candidate.equals(reportKey) || candidate.endsWith("/" + reportKey))
+                .count();
+        return matchingChangedCount == 1 ? Optional.of(suffixMatches.getFirst().getValue()) : Optional.empty();
     }
 
     private static List<LineRange> toRanges(Collection<Integer> changedLines, NavigableSet<Integer> uncoveredLines) {

@@ -134,14 +134,13 @@ public class JestOutputParser {
      * @return the module labels the log named, in log order
      */
     static List<String> examinedModules(List<String> lines) {
-        boolean hasExecutedTestsSummary = hasExecutedTestsSummary(lines);
         var modules = new ArrayList<String>();
-        var pending = new PendingFailState(hasExecutedTestsSummary);
+        var pending = new PendingFailState();
         for (String line : lines) {
             String stripped = line.strip();
             Matcher header = SUITE_HEADER.matcher(line);
             if (header.matches()) {
-                pending.flushInto(modules);
+                pending.endSuite(modules);
                 String module = SkippedTest.moduleOf(header.group(1));
                 if (stripped.startsWith(PASS_PREFIX)) {
                     modules.add(module);
@@ -152,19 +151,15 @@ public class JestOutputParser {
             }
             pending.observeBodyLine(stripped, modules);
         }
-        pending.flushInto(modules);
+        pending.endSuite(modules);
         return List.copyOf(modules);
     }
 
     private static final class PendingFailState {
-        private final boolean hasExecutedTestsSummary;
+        private final List<String> unverifiedInRun = new ArrayList<>();
         private @Nullable String module;
         private boolean sawExecutedTest;
         private boolean rejected;
-
-        private PendingFailState(boolean hasExecutedTestsSummary) {
-            this.hasExecutedTestsSummary = hasExecutedTestsSummary;
-        }
 
         private void start(String failedModule) {
             module = failedModule;
@@ -173,36 +168,45 @@ public class JestOutputParser {
         }
 
         private void observeBodyLine(String stripped, List<String> modules) {
-            if (module == null) {
-                return;
-            }
-            if (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER)) {
+            if (module != null && !sawExecutedTest
+                    && (stripped.contains(SUITE_FAILED_TO_RUN) || stripped.contains(EMPTY_SUITE_MARKER))) {
                 rejected = true;
-            } else if (stripped.startsWith(TEST_MARKER)) {
+            } else if (module != null && stripped.startsWith(TEST_MARKER)) {
                 sawExecutedTest = true;
-            } else if (stripped.startsWith(TESTS_PREFIX) || stripped.startsWith(SUITES_PREFIX)) {
-                flushInto(modules);
+            } else if (stripped.startsWith(TESTS_PREFIX)) {
+                endSuite(modules);
+                if (hasExecutedTests(stripped)) {
+                    modules.addAll(unverifiedInRun);
+                }
+                unverifiedInRun.clear();
+            } else if (module != null && stripped.startsWith(SUITES_PREFIX)) {
+                endSuite(modules);
             }
         }
 
-        private void flushInto(List<String> modules) {
-            if (module != null && !rejected && (sawExecutedTest || hasExecutedTestsSummary)) {
-                modules.add(module);
+        private void endSuite(List<String> modules) {
+            if (module == null) {
+                return;
+            }
+            if (!rejected) {
+                if (sawExecutedTest) {
+                    modules.add(module);
+                } else {
+                    unverifiedInRun.add(module);
+                }
             }
             module = null;
             sawExecutedTest = false;
             rejected = false;
         }
-    }
 
-    private static boolean hasExecutedTestsSummary(List<String> lines) {
-        for (String line : lines) {
+        private static boolean hasExecutedTests(String line) {
             Matcher matcher = SUMMARY.matcher(line);
-            if (matcher.find() && parseCount(matcher.group(4)) > 0) {
-                return true;
+            if (!matcher.find()) {
+                return false;
             }
+            return parseCount(matcher.group(1)) + parseCount(matcher.group(3)) > 0;
         }
-        return false;
     }
 
     /**

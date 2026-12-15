@@ -150,10 +150,11 @@ public class GradleOutputParser {
      * @return the module label, or empty
      */
     private static Optional<String> examinedModule(String line) {
-        ParsedTaskLine task = parseTaskLine(line.strip());
-        if (task == null) {
+        Optional<ParsedTaskLine> taskOpt = parseTaskLine(line.strip());
+        if (taskOpt.isEmpty()) {
             return Optional.empty();
         }
+        ParsedTaskLine task = taskOpt.get();
         String outcome = task.outcome();
         if (outcome != null && NON_EXECUTED_OUTCOMES.contains(outcome)) {
             return Optional.empty();
@@ -169,32 +170,32 @@ public class GradleOutputParser {
         return module.isBlank() ? Optional.empty() : Optional.of(module);
     }
 
-    private static @Nullable ParsedTaskLine parseTaskLine(String stripped) {
+    private static Optional<ParsedTaskLine> parseTaskLine(String stripped) {
         if (stripped.length() <= 1 || stripped.charAt(0) != '>' || !Character.isWhitespace(stripped.charAt(1))) {
-            return null;
+            return Optional.empty();
         }
         String afterMarker = stripped.substring(1).stripLeading();
         if (!afterMarker.startsWith(TASK_HEADER_KEYWORD)
                 || afterMarker.length() <= TASK_HEADER_KEYWORD.length()
                 || !Character.isWhitespace(afterMarker.charAt(TASK_HEADER_KEYWORD.length()))) {
-            return null;
+            return Optional.empty();
         }
         String remainder = afterMarker.substring(TASK_HEADER_KEYWORD.length()).stripLeading();
         if (!remainder.startsWith(":")) {
-            return null;
+            return Optional.empty();
         }
         int firstSpace = indexOfWhitespace(remainder);
         if (firstSpace < 0) {
-            return remainder.length() > 1 ? new ParsedTaskLine(remainder, null) : null;
+            return remainder.length() > 1 ? Optional.of(new ParsedTaskLine(remainder, null)) : Optional.empty();
         }
         String path = remainder.substring(0, firstSpace);
         if (path.length() <= 1) {
-            return null;
+            return Optional.empty();
         }
         String tail = remainder.substring(firstSpace).stripLeading();
         int outcomeEnd = indexOfWhitespace(tail);
         String outcome = outcomeEnd < 0 ? tail : tail.substring(0, outcomeEnd);
-        return new ParsedTaskLine(path, outcome.isEmpty() ? null : outcome);
+        return Optional.of(new ParsedTaskLine(path, outcome.isEmpty() ? null : outcome));
     }
 
     private static int indexOfWhitespace(String text) {
@@ -250,8 +251,9 @@ public class GradleOutputParser {
         boolean testTask = false;
         for (String line : lines) {
             String stripped = line.strip();
-            ParsedTaskLine task = parseTaskLine(stripped);
-            if (task != null) {
+            Optional<ParsedTaskLine> taskOpt = parseTaskLine(stripped);
+            if (taskOpt.isPresent()) {
+                ParsedTaskLine task = taskOpt.get();
                 String outcome = task.outcome();
                 String path = task.path();
                 int lastSeparator = path.lastIndexOf(':');

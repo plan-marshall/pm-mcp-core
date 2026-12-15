@@ -234,6 +234,37 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("keeps summary attribution per run, excludes all-skipped summary, and keeps assertion text")
+    void enforcesPerRunSummaryAndExecutedTestCounts() {
+        var priorSummaryConcatenated = JestOutputParser.parse("""
+                PASS other/b.test.js
+                Tests:       1 passed, 1 total
+                FAIL src/a.test.js
+                """);
+        var allSkippedFail = JestOutputParser.parse("""
+                FAIL src/a.test.js
+                Tests:       1 skipped, 1 total
+                """);
+        var assertionContainsEmptyMarker = JestOutputParser.parse("""
+                FAIL src/a.test.js
+                  ● Suite › throws validation message
+                    Expected substring: "Your test suite must contain at least one test"
+
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(List.of("other"),
+                        ((ExaminedPopulation.Measured) priorSummaryConcatenated.examinedPopulation()).modules(),
+                        "earlier summary does not certify trailing FAIL without tests"),
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, allSkippedFail.examinedPopulation(),
+                        "all-skipped summary carries no executed test evidence"),
+                () -> assertEquals(List.of("src"),
+                        ((ExaminedPopulation.Measured) assertionContainsEmptyMarker.examinedPopulation()).modules(),
+                        "assertion text after ● keeps executed FAIL suite"));
+    }
+
+    @Test
     @DisplayName("Jest names top-level segment for tests/unit and shared packages directory")
     void jestTestsUnitAndSharedPackagesLabels() {
         var logText = """

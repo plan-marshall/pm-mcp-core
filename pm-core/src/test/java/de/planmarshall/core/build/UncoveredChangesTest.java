@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.build;
 
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.mock;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -177,6 +181,40 @@ class UncoveredChangesTest {
                 () -> assertEquals(Status.NOT_DERIVED, stale.status(), "stale report forces not_derived"),
                 () -> assertEquals(NotDerivedReason.STALE_REPORT, stale.reason(),
                         "stale report records stale_report reason"));
+    }
+
+    @Test
+    @DisplayName("rejects shared suffix match across two distinct changed files and merges aliased paths")
+    void rejectsSharedSuffixAndMergesAliasedPaths() {
+        var lcov = LcovReportParser.parse("""
+                SF:src/app.js
+                LF:2
+                LH:1
+                DA:7,1
+                DA:8,0
+                end_of_record
+                """);
+        var report = CoverageReportFixtures.reportOf(lcov);
+        var sharedSuffix = UncoveredChanges.join(report,
+                ChangedLineSet.of(Map.of("a/src/app.js", Set.of(7), "b/src/app.js", Set.of(7))));
+        ChangedLineSet unnormalizedAlias = mock(ChangedLineSet.class);
+        expect(unnormalizedAlias.changedLinesByFile()).andReturn(Map.of(
+                "src/app.js", new TreeSet<>(Set.of(7)),
+                "./src/app.js", new TreeSet<>(Set.of(8))));
+        replay(unnormalizedAlias);
+        var mergedAlias = UncoveredChanges.join(report.lineRecords(), unnormalizedAlias, false);
+
+        assertAll(
+                () -> assertEquals(Status.NOT_DERIVED, sharedSuffix.status(),
+                        "shared suffix across two changed files fails closed"),
+                () -> assertEquals(NotDerivedReason.FILE_NOT_REPORTED, sharedSuffix.reason(),
+                        "ambiguous suffix reports file_not_reported"),
+                () -> assertEquals(List.of("a/src/app.js", "b/src/app.js"), sharedSuffix.unresolvedFiles(),
+                        "both ambiguous changed files are listed"),
+                () -> assertEquals(Status.DERIVED, mergedAlias.status(),
+                        "aliased path keys merge rather than overwriting"),
+                () -> assertEquals(List.of(new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
+                        mergedAlias.files(), "uncovered line from merged alias key is preserved"));
     }
 
     @Test
