@@ -699,7 +699,7 @@ class StoreResidueSweepTest {
 
         @Test
         @DisplayName("a failing audit sink on the job path leaves the job record file present")
-        void failingAuditSinkLeavesJobRecordPresent() throws Exception {
+        void failingAuditSinkLeavesJobRecordPresent() {
             var store = JobRecordStore.ofProject(base, projectId);
             var job = job(jobId(),
                     new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
