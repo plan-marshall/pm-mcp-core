@@ -11,7 +11,6 @@ package de.planmarshall.runtime.start;
 
 import java.io.IOException;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.api.runtime.OnDemandStart;
@@ -40,7 +39,8 @@ public final class RuntimeRestart {
     private final RuntimeDrain.Ask ask;
     private final boolean serviceManaged;
     private final RuntimeStarter successor;
-    private final AtomicBoolean finished = new AtomicBoolean();
+    private boolean started;
+    private @Nullable IOException failure;
     // java:S3077 does not apply: Decision is an immutable record and the reference is replaced as a whole, never mutated.
     @SuppressWarnings("java:S3077")
     private volatile @Nullable Decision decision;
@@ -99,17 +99,25 @@ public final class RuntimeRestart {
             if (current != null) {
                 return current;
             }
+            if (failure != null) {
+                throw failure;
+            }
             Decision result;
             if (ask.then() != PostStopAction.RESTART) {
                 result = new Decision(RuntimeDrain.EXIT_DRAINED, false);
             } else if (serviceManaged) {
                 result = new Decision(EXIT_TEMPFAIL, false);
             } else {
-                var started = finished.compareAndSet(false, true);
-                if (started) {
-                    successor.ensureRunning();
+                if (!started) {
+                    started = true;
+                    try {
+                        successor.ensureRunning();
+                    } catch (IOException e) {
+                        failure = e;
+                        throw e;
+                    }
                 }
-                result = new Decision(RuntimeDrain.EXIT_DRAINED, started);
+                result = new Decision(RuntimeDrain.EXIT_DRAINED, true);
             }
             decision = result;
             return result;

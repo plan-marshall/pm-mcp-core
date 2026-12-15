@@ -11,7 +11,6 @@ package de.planmarshall.runtime.start;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -85,6 +84,9 @@ public final class RuntimeResponsiveness {
         public StatusAnswer {
             Objects.requireNonNull(state, "state");
             lateHeartbeats = List.copyOf(lateHeartbeats);
+            if (state == State.NOT_RUNNING) {
+                throw new IllegalArgumentException("a status answer is running or not responding");
+            }
             if (state == State.NOT_RESPONDING && lateHeartbeats.isEmpty()) {
                 throw new IllegalArgumentException("not responding needs a late heartbeat");
             }
@@ -167,19 +169,18 @@ public final class RuntimeResponsiveness {
     /**
      * Classifies the runtime's responsiveness from the values the caller read.
      *
-     * @param recorded    the record of {@code state/runtime.json}, empty when no readable record exists
+     * @param recorded    the record of {@code state/runtime.json}, {@code null} when no readable record exists
      * @param processLive whether the process recorded by {@code runtime.json} is alive
      * @param call        the outcome of the caller's status call
      * @return the classified answer
-     * @throws NullPointerException if an argument is {@code null}
+     * @throws NullPointerException if the call is {@code null}
      */
-    public static Answer classify(Optional<RuntimeRecord> recorded, boolean processLive, StatusCall call) {
-        Objects.requireNonNull(recorded, "recorded");
+    public static Answer classify(@Nullable RuntimeRecord recorded, boolean processLive, StatusCall call) {
         Objects.requireNonNull(call, "call");
-        if (recorded.isEmpty() || !processLive) {
+        if (recorded == null || !processLive) {
             return new Answer(State.NOT_RUNNING, null, null);
         }
-        var runtime = recorded.get();
+        var runtime = recorded;
         if (call instanceof NoAnswer) {
             return new Answer(State.NOT_RESPONDING, runtime.pid(), null);
         }

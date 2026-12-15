@@ -41,6 +41,9 @@ public final class RuntimeControl {
     /** The refusal of a caller that the operator-channel check did not admit. */
     public static final String NOT_PRIVILEGED = "not_privileged";
 
+    /** The refusal of a stop or restart whose post-stop action conflicts with the running drain. */
+    public static final String DRAIN_CONFLICT = "drain_conflict";
+
     private final RuntimeDrain drain;
     private final AuditSink audit;
     private final EventAnnouncer events;
@@ -154,9 +157,13 @@ public final class RuntimeControl {
         if (!privilege.permitted(caller)) {
             return Result.refused(NOT_PRIVILEGED);
         }
+        var ask = RuntimeDrain.Ask.operator(when, then);
+        if (!drain.accepts(ask)) {
+            return Result.refused(DRAIN_CONFLICT);
+        }
         audit.append(stopRequested(caller, when, then));
-        drain.begin(RuntimeDrain.Ask.operator(when, then));
         events.announce(when == StopAction.NOW ? EventName.RUNTIME_STOPPING : EventName.RUNTIME_DRAINING);
+        drain.begin(ask);
         return Result.ok();
     }
 

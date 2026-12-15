@@ -22,7 +22,6 @@ import de.cuioss.tools.concurrent.Ticker;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,9 +100,9 @@ class RuntimeResponsivenessTest {
     @Test
     @DisplayName("the classifier yields not running when no live runtime is recorded")
     void classifierYieldsNotRunning() {
-        var absent = RuntimeResponsiveness.classify(Optional.empty(), false, new NoAnswer());
+        var absent = RuntimeResponsiveness.classify(null, false, new NoAnswer());
         var runtime = runtimeRecord();
-        var dead = RuntimeResponsiveness.classify(Optional.of(runtime), false, new Answered(runningAnswer()));
+        var dead = RuntimeResponsiveness.classify(runtime, false, new Answered(runningAnswer()));
 
         assertAll(
                 () -> assertEquals(State.NOT_RUNNING, absent.state(), "no record yields not running"),
@@ -117,7 +116,7 @@ class RuntimeResponsivenessTest {
     void classifierYieldsNotRespondingWithPid() {
         var runtime = runtimeRecord();
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new NoAnswer());
+        var answer = RuntimeResponsiveness.classify(runtime, true, new NoAnswer());
 
         assertAll(
                 () -> assertEquals(State.NOT_RESPONDING, answer.state(), "no answer is not responding"),
@@ -133,7 +132,7 @@ class RuntimeResponsivenessTest {
         var heartbeat = new LateHeartbeat(HeartbeatName.DRIVE_LOOP, age);
         var status = new StatusAnswer(State.NOT_RESPONDING, List.of(heartbeat));
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new Answered(status));
+        var answer = RuntimeResponsiveness.classify(runtime, true, new Answered(status));
 
         assertAll(
                 () -> assertEquals(State.NOT_RESPONDING, answer.state(), "a late heartbeat is not responding"),
@@ -147,7 +146,7 @@ class RuntimeResponsivenessTest {
     void classifierYieldsRunning() {
         var runtime = runtimeRecord();
 
-        var answer = RuntimeResponsiveness.classify(Optional.of(runtime), true, new Answered(runningAnswer()));
+        var answer = RuntimeResponsiveness.classify(runtime, true, new Answered(runningAnswer()));
 
         assertAll(
                 () -> assertEquals(State.RUNNING, answer.state(), "fresh heartbeats yield running"),

@@ -185,6 +185,7 @@ class RuntimeControlTest {
     void restartRecordsAndAnnounces() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var closed = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
         participant.stopAdmitting();
@@ -197,7 +198,10 @@ class RuntimeControlTest {
             return true;
         });
         participant.close();
-        expectLastCall();
+        expectLastCall().andAnswer(() -> {
+            closed.countDown();
+            return null;
+        });
         AuditSink audit = createMock(AuditSink.class);
         Capture<AuditEvent> captured = newCapture(CaptureType.ALL);
         audit.append(capture(captured));
@@ -215,6 +219,7 @@ class RuntimeControlTest {
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the restart must start its drain");
         var during = drain.lifecycle("1.0.0");
         release.countDown();
+        awaitClosed(closed);
 
         var event = captured.getValue();
         assertAll(

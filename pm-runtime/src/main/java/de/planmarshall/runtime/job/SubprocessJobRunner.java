@@ -1128,12 +1128,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job != null) {
             return job.cancel(termination(cause));
         }
-        var waiting = queued.remove(jobId);
+        var waiting = queued.get(jobId);
         if (waiting == null) {
             return false;
         }
-        settleQueued(waiting, cause == CancelCause.DRAIN ? QUEUED_AT_DRAIN
-                : new OutcomeDerivation.Outcome(cause.fate(), cause.outcomeRow()));
+        if (!settleQueued(waiting, cause == CancelCause.DRAIN ? QUEUED_AT_DRAIN
+                : new OutcomeDerivation.Outcome(cause.fate(), cause.outcomeRow()))) {
+            return false;
+        }
+        queued.remove(jobId, waiting);
         return true;
     }
 
@@ -1180,22 +1183,24 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     public List<JobId> settleQueued() {
         var settled = new ArrayList<JobId>();
         for (var jobId : queuedJobs()) {
-            var waiting = queued.remove(jobId);
-            if (waiting != null) {
-                settleQueued(waiting, QUEUED_AT_DRAIN);
+            var waiting = queued.get(jobId);
+            if (waiting != null && settleQueued(waiting, QUEUED_AT_DRAIN)) {
+                queued.remove(jobId, waiting);
                 settled.add(jobId);
             }
         }
         return settled;
     }
 
-    private void settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
+    private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
         var settled = waiting.job().toBuilder().status(Status.ENDED).fate(outcome.fate())
                 .outcomeRow(outcome.row()).endedAt(clock.instant()).build();
         if (settleRecord(waiting.store(), settled)) {
             remember(settled);
             stores.remove(settled.jobId());
+            return true;
         }
+        return false;
     }
 
     /**

@@ -101,7 +101,8 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
   return it as a `Failed` outcome (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and
   last-resort sites of `SubprocessJobRunner`); the sink, audit and seam handlers log a WARN and continue
   (`SubprocessJobRunner`'s audit, sink and sweep sites, `StageWorkerJobs`, `WorkerGradingHarness` and
-  `RoleGrader`); no handler swallows a fault without reporting it.
+  `RoleGrader`). One pre-existing exception is `IsolationStage`: a failing `placement.close()` during
+  preparation can replace the preparation fault with its own cleanup failure; this predates the sweep.
 * **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM
   cannot parse is an environment the resolver cannot trust; failing closed refuses the listing instead of
   running a later entry.

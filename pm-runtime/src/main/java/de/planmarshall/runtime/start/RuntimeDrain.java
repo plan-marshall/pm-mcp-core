@@ -78,6 +78,9 @@ public final class RuntimeDrain {
     /** The reason of a withdrawal the drain does not offer. */
     public static final String NOT_WITHDRAWABLE = "not_withdrawable";
 
+    /** The reason of a withdrawal whose participants could not all be readmitted. */
+    public static final String READMIT_FAILED = "readmit_failed";
+
     private final MachinePaths paths;
     private final RuntimeLock lock;
     private final List<DrainParticipant> participants;
@@ -96,6 +99,7 @@ public final class RuntimeDrain {
     private boolean cut;
     private boolean stopBegun;
     private boolean withdrawRequested;
+    private boolean readmitFailed;
     private @Nullable Instant startedAt;
     private @Nullable Instant deadline;
     private CompletableFuture<Void> readmitted = new CompletableFuture<>();
@@ -197,11 +201,12 @@ public final class RuntimeDrain {
         }
 
         /**
+         * Creates the outcome of a completed drain.
+         *
          * @param exitCode   the exit code
          * @param ended      the ended participants
          * @param terminated the terminated work
          * @param failures   the failures
-         * @return the outcome of a completed drain
          */
         public Outcome(int exitCode, List<String> ended, List<String> terminated, List<String> failures) {
             this(exitCode, ended, terminated, failures, false);
@@ -309,44 +314,40 @@ public final class RuntimeDrain {
      */
     public Outcome drain(Ask requestedAsk) {
         Objects.requireNonNull(requestedAsk, "requestedAsk");
-        var mine = new CompletableFuture<Outcome>();
-        CompletableFuture<Outcome> existing = null;
+        final CompletableFuture<Outcome> target;
+        final boolean owner;
         synchronized (monitor) {
-            existing = run.get();
-            if (existing == null) {
-                ask = requestedAsk;
-                phase = Phase.DRAINING;
-                cut = false;
-                stopBegun = false;
-                withdrawRequested = false;
-                startedAt = null;
-                deadline = null;
-                readmitted = new CompletableFuture<>();
-                run.set(mine);
+            var current = run.get();
+            if (current == null) {
+                target = install(requestedAsk);
+                owner = true;
+            } else {
+                applyNowCut(requestedAsk, current);
+                target = current;
+                owner = false;
             }
         }
-        if (existing != null) {
-            if (requestedAsk.when() == StopAction.NOW) {
-                cutNow();
-            }
-            return existing.join();
+        if (!owner) {
+            var outcome = target.join();
+            return requestedAsk.when() == StopAction.NOW && outcome.withdrawn() ? drain(requestedAsk) : outcome;
         }
         // The run is taken on the calling thread; an exceptional end completes the shared future with its cause, so
         // a concurrent caller is told the cause instead of waiting forever or seeing a bare cancellation
         CompletableFuture.supplyAsync(this::runOnce, Runnable::run).whenComplete((Outcome outcome, @Nullable Throwable failure) -> {
             if (failure == null) {
-                mine.complete(outcome);
+                target.complete(outcome);
             } else {
-                mine.completeExceptionally(cause(failure));
+                target.completeExceptionally(cause(failure));
             }
         });
-        return mine.join();
+        return target.join();
     }
 
     /**
      * Starts the drain with the given ask on a virtual thread and returns the future of its outcome, for a caller
-     * that must answer the operator before the drain ends. The drain still runs once: a call while a drain runs waits
-     * for that run, and a stop with {@link StopAction#NOW} cuts its wait.
+     * that must answer the operator before the drain ends. The drain is registered synchronously before this call
+     * returns, so an immediate withdrawal sees it; it still runs once: a call while a drain runs waits for that run,
+     * and a stop with {@link StopAction#NOW} cuts its wait.
      *
      * @param requestedAsk who asked the drain and what it does
      * @return the future of the drain outcome
@@ -354,19 +355,84 @@ public final class RuntimeDrain {
      */
     public CompletableFuture<Outcome> begin(Ask requestedAsk) {
         Objects.requireNonNull(requestedAsk, "requestedAsk");
-        return CompletableFuture.supplyAsync(() -> drain(requestedAsk),
-                task -> Thread.ofVirtual().name("pm-runtime-drain").start(task));
+        final CompletableFuture<Outcome> target;
+        final boolean owner;
+        synchronized (monitor) {
+            var current = run.get();
+            if (current == null) {
+                target = install(requestedAsk);
+                owner = true;
+            } else {
+                applyNowCut(requestedAsk, current);
+                target = current;
+                owner = false;
+            }
+        }
+        if (!owner) {
+            if (requestedAsk.when() == StopAction.NOW) {
+                return target.thenCompose(outcome -> outcome.withdrawn() ? begin(requestedAsk)
+                        : CompletableFuture.completedFuture(outcome));
+            }
+            return target;
+        }
+        CompletableFuture.supplyAsync(this::runOnce,
+                task -> Thread.ofVirtual().name("pm-runtime-drain").start(task))
+                .whenComplete((Outcome outcome, @Nullable Throwable failure) -> {
+                    if (failure == null) {
+                        target.complete(outcome);
+                    } else {
+                        target.completeExceptionally(cause(failure));
+                    }
+                });
+        return target;
+    }
+
+    /**
+     * @param requestedAsk the ask that would start a new drain
+     * @return {@code true} when no drain runs or the running drain has the same post-stop action
+     */
+    public boolean accepts(Ask requestedAsk) {
+        Objects.requireNonNull(requestedAsk, "requestedAsk");
+        synchronized (monitor) {
+            return run.get() == null || ask.then() == requestedAsk.then();
+        }
+    }
+
+    /** Installs a new run; the caller holds {@link #monitor}. */
+    private CompletableFuture<Outcome> install(Ask requestedAsk) {
+        var mine = new CompletableFuture<Outcome>();
+        ask = requestedAsk;
+        phase = Phase.DRAINING;
+        cut = false;
+        stopBegun = false;
+        withdrawRequested = false;
+        readmitFailed = false;
+        startedAt = null;
+        deadline = null;
+        readmitted = new CompletableFuture<>();
+        run.set(mine);
+        return mine;
+    }
+
+    /** Applies a NOW cut to the selected running drain; the caller holds {@link #monitor}. */
+    private void applyNowCut(Ask requestedAsk, CompletableFuture<Outcome> target) {
+        if (requestedAsk.when() == StopAction.NOW && run.get() == target && phase == Phase.DRAINING && !cut
+                && !withdrawRequested) {
+            cut = true;
+            stopBegun = true;
+            monitor.notifyAll();
+        }
     }
 
     /**
      * Cuts the wait of a running drain to zero: what still runs is stopped and settled as after the drain timeout. A
-     * drain whose wait is already over is not affected.
+     * drain whose wait is already over, or whose withdrawal is pending, is not affected.
      *
      * @return {@code true} when a running drain's wait was cut
      */
     public boolean cutNow() {
         synchronized (monitor) {
-            if (phase != Phase.DRAINING || run.get() == null || cut) {
+            if (phase != Phase.DRAINING || run.get() == null || cut || withdrawRequested) {
                 return false;
             }
             cut = true;
@@ -394,7 +460,16 @@ public final class RuntimeDrain {
             readmittedNow = readmitted;
             monitor.notifyAll();
         }
-        readmittedNow.join();
+        try {
+            readmittedNow.join();
+        } catch (CompletionException ended) {
+            return Withdrawal.notWithdrawable();
+        }
+        synchronized (monitor) {
+            if (readmitFailed) {
+                return new Withdrawal(false, READMIT_FAILED);
+            }
+        }
         return Withdrawal.accepted();
     }
 
@@ -483,6 +558,7 @@ public final class RuntimeDrain {
                 }
                 synchronized (monitor) {
                     phase = Phase.DRAINED;
+                    readmitted.completeExceptionally(new IllegalStateException("the drain ended before readmission"));
                 }
             }
         }
@@ -495,13 +571,16 @@ public final class RuntimeDrain {
     }
 
     private Outcome finishWithdrawal(List<String> failures, List<String> ended, List<String> terminated) {
+        var failuresBefore = failures.size();
         for (var participant : participants) {
             call(participant, "readmit", () -> {
                 participant.readmit();
                 return Boolean.TRUE;
             }, failures);
         }
+        CompletableFuture<Void> toComplete;
         synchronized (monitor) {
+            readmitFailed = failures.size() > failuresBefore;
             phase = Phase.RUNNING;
             run.set(null);
             stopBegun = false;
@@ -509,9 +588,10 @@ public final class RuntimeDrain {
             withdrawRequested = false;
             startedAt = null;
             deadline = null;
+            toComplete = readmitted;
             monitor.notifyAll();
         }
-        readmitted.complete(null);
+        toComplete.complete(null);
         return Outcome.builder().exitCode(EXIT_DRAINED).ended(ended).terminated(terminated).failures(failures)
                 .withdrawn(true).build();
     }
