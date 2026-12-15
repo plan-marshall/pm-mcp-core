@@ -344,7 +344,7 @@ class EpicCancelTest {
 
         @Test
         @DisplayName("a pre-populated archive target refuses the cancel before the epic side effects")
-        void prePopulatedArchiveRefusesCancel() throws IOException {
+        void prePopulatedArchiveRefusesCancel() throws Exception {
             Files.createDirectories(archived);
             Files.writeString(archived.resolve("marker.txt"), "existing archive");
             ScopeEnd planEnds = idlePlanEnds();
