@@ -278,7 +278,7 @@ class BuildSystemEdgeResolversTest {
             assertAll("The Gradle join of the nested build",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
                     () -> assertEquals(List.of("root->root-lib", "services-app->services-lib",
-                            "services-root->services-lib"), edgeStrings(result),
+                                    "services-root->services-lib"), edgeStrings(result),
                             "The edges come from each build's own project paths"));
         }
     }

@@ -105,6 +105,7 @@ final class CrossRefDocuments {
      * @param detail     the edge detail
      * @param targetPath the repository-relative target path, or {@code null} for a non-path reference
      */
+    @Builder
     record StaticEdge(String fromModule, String toModule, @Nullable String detail, @Nullable String targetPath) {
     }
 
