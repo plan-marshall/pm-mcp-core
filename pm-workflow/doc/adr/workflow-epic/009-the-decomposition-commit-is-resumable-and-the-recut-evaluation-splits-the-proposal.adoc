@@ -47,7 +47,7 @@ for the `decomposition_pending` outcome.
 
 == Consequences
 
-* A crash Windows resumes to the same ledger bytes and the draft is deleted only after every write.
+* A crash window resumes to the same ledger content and state, and the draft is deleted only after every write.
 * A re-order interrupted after some rows keeps a duplicate position readable and reported, and the resume completes it.
 * `epic.recut_applied` is reported once per applied proposal and never for a proposal routed to the review.
 

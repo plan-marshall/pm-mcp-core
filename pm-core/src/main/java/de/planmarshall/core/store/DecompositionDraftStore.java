@@ -13,27 +13,25 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.text.HiddenCharacters;
 
 /**
  * The writer and reader of an epic's decomposition draft {@code epics/<epic_id>/decomposition.json} in the per-project
- * machine store (Store Schemas § Decomposition Draft).
+ * machine store (Store Schemas § Decomposition Draft, § Epic Drafts).
  * <p>
- * The store takes the epic's machine directory — the directory {@code epics/<epic_id>/} of the project store — and the
- * epic's lock ({@link LockKey#epic}), as {@link EpicHeaderStore} does with the ledger directory. A read takes no lock:
- * an absent file is an empty result, an unreadable one a {@link StoreRefusal}. A write and a delete are one short
- * transaction on the epic lock; the write replaces the document by atomic write-and-rename ({@link AtomicStoreFile}).
- * The draft is the record deleted last by the ledger write ({@code DecompositionCommit}), so a crash before the whole
- * commit leaves it in place for the resume.
+ * The store takes the epic's machine scope ({@link JournalScope#epic}) and writes and deletes the draft through
+ * {@link ScopeTransaction}, so the epic scope's journal and digest sidecar cover it and its deletion is one transaction
+ * of the scope. A read takes no lock: an absent file is an empty result, an unreadable one a {@link StoreRefusal}.
  * <p>
- * Every free text of the draft is checked against the hidden-character table ({@link HiddenCharacters}) before one
- * byte is written; a text carrying one is refused naming its field and position.
+ * Every free text of the draft — including the declared surfaces — is checked against the hidden-character table
+ * ({@link HiddenCharacters}) before one byte is written; a text carrying one is refused naming its field and position.
  *
  * @since 0.1
  */
@@ -44,29 +42,32 @@ public final class DecompositionDraftStore {
 
     private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
-    private final AtomicStoreFile storeFile;
+    private final JournalScope scope;
     private final LockManager lockManager;
+    private final AuditSink auditSink;
+    private final Clock clock;
 
     /**
-     * @param epicMachineDirectory the epic's machine directory, {@code epics/<epic_id>/} of the project store
-     * @param epicLock             the epic's lock key
-     * @param lockManager          the lock manager of the runtime
-     * @throws IllegalArgumentException if the key is not an epic lock
+     * @param epicScope   the epic's machine scope, {@link JournalScope#epic}
+     * @param lockManager the lock manager of the runtime
+     * @param auditSink   where the audit records of the scope transaction are handed over
+     * @param clock       the clock of the scope transaction
+     * @throws IllegalArgumentException if the scope is not an epic scope
      */
-    public DecompositionDraftStore(Path epicMachineDirectory, LockKey epicLock, LockManager lockManager) {
-        Objects.requireNonNull(epicMachineDirectory, "epicMachineDirectory");
-        Objects.requireNonNull(epicLock, "epicLock");
+    public DecompositionDraftStore(JournalScope epicScope, LockManager lockManager, AuditSink auditSink, Clock clock) {
+        this.scope = Objects.requireNonNull(epicScope, "epicScope");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
-        if (epicLock.level() != LockLevel.EPIC) {
+        this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        if (epicScope.type() != JournalScopeType.EPIC) {
             throw new IllegalArgumentException(
-                    "The decomposition draft is guarded by the epic lock: " + epicLock.lockFile());
+                    "The decomposition draft is guarded by an epic scope: " + epicScope.pathBase());
         }
-        this.storeFile = new AtomicStoreFile(epicMachineDirectory.resolve(FILE_NAME), epicLock);
     }
 
     /** @return the draft document, absolute and normalized */
     public Path store() {
-        return storeFile.store();
+        return scope.pathBase().resolve(FILE_NAME).toAbsolutePath().normalize();
     }
 
     /**
@@ -77,52 +78,53 @@ public final class DecompositionDraftStore {
      * @throws UncheckedIOException if the document exists and cannot be read
      */
     public Optional<DecompositionDraft> read() {
-        return StoreSnapshot.read(storeFile.store()).content()
-                .map(document -> DecompositionDraftCodec.read(storeFile.store(), document));
+        return StoreSnapshot.read(store()).content()
+                .map(document -> DecompositionDraftCodec.read(store(), document));
     }
 
     /**
-     * Writes the draft in one transaction on the epic lock.
+     * Writes the draft in one scope transaction on the epic lock.
      *
      * @param draft the draft to write
      * @throws IllegalArgumentException if a free text of the draft holds a hidden character
-     * @throws UncheckedIOException     if the directory or the document cannot be written
-     * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction
+     * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
     public void write(DecompositionDraft draft) {
         Objects.requireNonNull(draft, "draft");
         requireNoHiddenCharacters(draft);
         try (var transaction = lockManager.openTransaction()) {
-            transaction.acquire(storeFile.lockKey());
+            transaction.acquire(scope.lockKey());
             ensureDirectory();
-            storeFile.write(transaction, DecompositionDraftCodec.write(draft));
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
+            scopeTransaction.replace(FILE_NAME, DecompositionDraftCodec.write(draft));
+            scopeTransaction.commit();
         }
     }
 
     /**
-     * Deletes the draft in one transaction on the epic lock, after the ledger write.
+     * Deletes the draft in one scope transaction on the epic lock, after the ledger write.
      *
      * @return whether a draft existed and was deleted
-     * @throws UncheckedIOException   if the document cannot be deleted
-     * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
+     * @throws UncheckedIOException if the transaction cannot be written
      */
     public boolean delete() {
+        var existed = Files.exists(store());
         try (var transaction = lockManager.openTransaction()) {
-            transaction.acquire(storeFile.lockKey());
-            try {
-                return Files.deleteIfExists(storeFile.store());
-            } catch (IOException e) {
-                throw new UncheckedIOException("Decomposition draft cannot be deleted: " + storeFile.store(), e);
-            }
+            transaction.acquire(scope.lockKey());
+            ensureDirectory();
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
+            scopeTransaction.delete(FILE_NAME);
+            scopeTransaction.commit();
         }
+        return existed;
     }
 
     private void ensureDirectory() {
-        var directory = storeFile.store().getParent();
         try {
-            Files.createDirectories(directory);
+            Files.createDirectories(scope.pathBase());
+            Files.createDirectories(scope.journalFile().getParent());
         } catch (IOException e) {
-            throw new UncheckedIOException("Decomposition draft directory cannot be created: " + directory, e);
+            throw new UncheckedIOException("Decomposition draft directory cannot be created: " + scope.pathBase(), e);
         }
     }
 
@@ -141,6 +143,8 @@ public final class DecompositionDraftStore {
         }
         for (var row : draft.rows()) {
             check("rows.done_when", row.doneWhen());
+            checkAll("rows.declared_surface.paths", row.declaredSurface().paths());
+            checkAll("rows.declared_surface.modules", row.declaredSurface().modules());
         }
         for (var entry : draft.sections().entrySet()) {
             check("sections." + entry.getKey(), entry.getValue());

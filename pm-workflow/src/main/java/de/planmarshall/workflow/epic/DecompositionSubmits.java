@@ -78,6 +78,12 @@ public class DecompositionSubmits {
     /** The detail code of a stage submit naming a workstream outside its grammar. */
     public static final String INVALID_WORKSTREAM = "invalid_workstream";
 
+    /** The detail code of a stage submit whose declared surface is malformed. */
+    public static final String INVALID_SURFACE = "invalid_surface";
+
+    /** The detail code of a stage submit whose section anchor another row already uses. */
+    public static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
+
     /** The refusal of a staged row whose surface overlaps another row. */
     public static final String SURFACE_OVERLAP = EpicStagingCheck.SURFACE_OVERLAP;
 
@@ -338,6 +344,22 @@ public class DecompositionSubmits {
         if (!draft.sections().containsKey(stage.specSection())) {
             return refused(INVALID_LINK_ARGS, SPEC_SECTION_MISSING);
         }
+        for (var existingRow : draft.rows()) {
+            if (!existingRow.planId().equals(stage.planId())
+                    && existingRow.specSection().equals(stage.specSection())) {
+                return refused(INVALID_LINK_ARGS, SPEC_SECTION_IN_USE);
+            }
+        }
+        for (var path : stage.surfacePaths()) {
+            if (path == null || path.isEmpty() || path.codePointCount(0, path.length()) > 512) {
+                return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
+            }
+        }
+        for (var module : stage.surfaceModules()) {
+            if (module == null || module.isEmpty() || module.codePointCount(0, module.length()) > 128) {
+                return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
+            }
+        }
         if (draft.operatorDropped().contains(stage.planId()) && !named(draft.instruction(), stage.planId())) {
             return new Refused(OPERATOR_DROPPED, OPERATOR_DROPPED, null, null);
         }
@@ -367,7 +389,12 @@ public class DecompositionSubmits {
                 return refused(INVALID_LINK_ARGS, INVALID_PREREQUISITE);
             }
         }
-        var declaredSurface = new DeclaredSurface(stage.surfacePaths(), stage.surfaceModules());
+        final DeclaredSurface declaredSurface;
+        try {
+            declaredSurface = new DeclaredSurface(stage.surfacePaths(), stage.surfaceModules());
+        } catch (IllegalArgumentException | NullPointerException _) {
+            return refused(INVALID_LINK_ARGS, INVALID_SURFACE);
+        }
         var replaces = existingRow != null ? existingRow.replaces()
                 : committedRow != null ? committedRow.planId() : null;
         var row = Row.builder()
@@ -579,7 +606,11 @@ public class DecompositionSubmits {
     }
 
     private static boolean named(@Nullable String instruction, String planId) {
-        return instruction != null && instruction.contains(planId);
+        if (instruction == null) {
+            return false;
+        }
+        return Pattern.compile("(?<![a-z0-9-])" + Pattern.quote(planId) + "(?![a-z0-9-])")
+                .matcher(instruction).find();
     }
 
     private static @Nullable EpicQueueRow committedRow(Context context, String planId) {

@@ -11,6 +11,7 @@ package de.planmarshall.workflow.epic;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
@@ -44,6 +45,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -61,6 +63,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
@@ -97,9 +100,10 @@ class RecutEvaluationTest {
     private String projectId;
     private String epicId;
     private Path ledgerDirectory;
-    private Path machineDirectory;
+    private JournalScope scope;
     private LockKey epicLock;
     private LockManager locks;
+    private AuditSink auditSink;
     private EpicQueueStore queue;
     private DecompositionDraftStore drafts;
     private WorkspaceView view;
@@ -113,15 +117,17 @@ class RecutEvaluationTest {
         projectId = "project-" + suffix;
         epicId = "epic-" + suffix;
         ledgerDirectory = base.resolve("ledger").resolve(epicId);
-        machineDirectory = base.resolve("machine").resolve("epics").resolve(epicId);
         Files.createDirectories(ledgerDirectory);
-        Files.createDirectories(machineDirectory);
         epicLock = LockKey.epic(base, projectId, epicId);
+        scope = JournalScope.epic(base, projectId, epicId);
+        Files.createDirectories(scope.pathBase());
         locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
+        auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
         queue = new EpicQueueStore(ledgerDirectory, epicLock, locks);
-        drafts = new DecompositionDraftStore(machineDirectory, epicLock, locks);
+        drafts = new DecompositionDraftStore(scope, locks, auditSink, CLOCK);
         view = new WorkspaceView(Set.of(FILE_A, FILE_B, FILE_C, FILE_D),
                 Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"), Set.of(".marshall/local"));
         planA = "plan-a-" + suffix;
@@ -193,7 +199,7 @@ class RecutEvaluationTest {
     }
 
     private RecutEvaluation evaluation(ReportSink reports) {
-        return new RecutEvaluation(ledgerDirectory, machineDirectory, epicLock, locks, reports, projectId, CLOCK);
+        return new RecutEvaluation(ledgerDirectory, scope, locks, auditSink, reports, projectId, CLOCK);
     }
 
     @ParameterizedTest
@@ -279,12 +285,27 @@ class RecutEvaluationTest {
     }
 
     @Test
+    @DisplayName("a changed section for a row not in the rows routes to the review with no report")
+    void sectionRescopeWithoutRowWaitsForReview() {
+        var reports = reportNone();
+        var proposal = proposal(List.of(row(committed(planA))), Map.of(planC, RESCOPED), List.of());
+
+        var outcome = evaluation(reports).evaluate(proposal, view);
+
+        assertAll("the section rescope outcome",
+                () -> assertInstanceOf(Review.class, outcome, "a changed section routes to review"),
+                () -> assertEquals(PARSED, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(planC),
+                        "the section is left untouched"));
+        verify(reports);
+    }
+
+    @Test
     @DisplayName("an interrupted reorder leaves duplicate positions readable and resumes to the agreed order")
     void reorderCrashResume() {
         var reports = reportOnce();
         var proposal = proposal(List.of(row(committed(planB)), row(committed(planA)), row(committed(planC))),
                 Map.of(), List.of());
-        var crashing = new RecutEvaluation(ledgerDirectory, machineDirectory, epicLock, locks, reports, projectId,
+        var crashing = new RecutEvaluation(ledgerDirectory, scope, locks, auditSink, reports, projectId,
                 CLOCK, (index, planId) -> {
                     if (index == 0) {
                         throw new RowWriteCrash(index, planId);

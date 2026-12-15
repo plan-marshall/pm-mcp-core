@@ -389,7 +389,27 @@ class EpicHeaderSchemaParityTest {
         var validClaim = new EpicIntent.SourceClaim("c".repeat(claimFloor), "dropped", "r");
         var atCeiling = new EpicIntent.SourceClaim("c".repeat(claimCeiling), "dropped", "r".repeat(reasonCeiling));
 
+        var sourceClaims = SchemaParity.member(intentSchema(), "source_claims");
+        var sourceClaimItem = SchemaParity.object(sourceClaims.get("items"));
+        var landedIn = SchemaParity.object(SchemaParity.object(sourceClaimItem.get("properties")).get("landed_in"));
+        var landedFloor = SchemaParity.bound(landedIn, "minLength");
+        var landedCeiling = SchemaParity.bound(landedIn, "maxLength");
+
         assertAll("the source claim bounds",
+                () -> assertEquals(EpicIntentCodec.SOURCE_CLAIM_MEMBERS,
+                        SchemaParity.properties(sourceClaimItem),
+                        "the source claim item members are the file's in order"),
+                () -> assertEquals(List.of("claim", "landed_in", "reason"),
+                        SchemaParity.required(sourceClaimItem),
+                        "the source claim item requires the file's members"),
+                () -> assertDoesNotThrow(() -> new EpicIntent.SourceClaim("c".repeat(5), "d".repeat(landedFloor),
+                                null), "a landed_in at the floor is accepted"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent.SourceClaim("c".repeat(5), "", null),
+                        "a landed_in below the floor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicIntent.SourceClaim("c".repeat(5), "d".repeat(landedCeiling + 1), null),
+                        "a landed_in above the ceiling is refused"),
                 () -> assertDoesNotThrow(() -> new EpicIntent("d".repeat(10), validDoneWhen, validNonGoals,
                                 List.of(), Collections.nCopies(maxClaims, validClaim)),
                         "the most source claims are accepted"),

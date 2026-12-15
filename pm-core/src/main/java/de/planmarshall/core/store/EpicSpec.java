@@ -139,7 +139,7 @@ public class EpicSpec {
      */
     public static Map<String, String> parse(String markdown) {
         Objects.requireNonNull(markdown, "markdown");
-        var lines = markdown.split("\n", -1);
+        var lines = splitLines(markdown);
         var fenced = fencedMask(lines);
         var sections = new LinkedHashMap<String, String>();
         var index = 0;
@@ -261,7 +261,7 @@ public class EpicSpec {
      */
     public static ClaimSectionState claimSectionState(String sectionText) {
         Objects.requireNonNull(sectionText, "sectionText");
-        var lines = sectionText.split("\n", -1);
+        var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, CLAIM_HEADING);
         if (start < 0) {
@@ -296,7 +296,7 @@ public class EpicSpec {
      */
     public static List<String> claims(String sectionText) {
         Objects.requireNonNull(sectionText, "sectionText");
-        var lines = sectionText.split("\n", -1);
+        var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, CLAIM_HEADING);
         if (start < 0) {
@@ -327,7 +327,7 @@ public class EpicSpec {
      */
     public static int deliverableCount(String sectionText) {
         Objects.requireNonNull(sectionText, "sectionText");
-        var lines = sectionText.split("\n", -1);
+        var lines = splitLines(sectionText);
         var fenced = fencedMask(lines);
         var start = headingIndex(lines, fenced, DELIVERABLES_HEADING);
         if (start < 0) {
@@ -341,6 +341,10 @@ public class EpicSpec {
             }
         }
         return count;
+    }
+
+    private static String[] splitLines(String text) {
+        return text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
     }
 
     private static int headingIndex(String[] lines, boolean[] fenced, Pattern heading) {

@@ -180,7 +180,7 @@ Every staged row carries its own `done_when`, the observable criterion of that p
 [#decomposition-review]
 === The Decomposition Is Reviewed
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-20[PM-WF-20: Waiting for the Operator], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-24[PM-WF-24: Chatting with the Planning Role]_
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-72[PM-WATCH-DISP-72], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-86[PM-WATCH-DISP-86]_
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-72[PM-WATCH-DISP-72]_
 
 The cut of an initiative into plans shapes all of an epic's work, so the operator sees and shapes it before anything is committed. The compiled-only sub-workflow `decomposition` of the epic (its states `decomposition.<state>`, link:../state-catalogue/06-setup-epic-other.adoc#state-catalogue-epic[State Catalogue, Epic Workflow]) holds the draft, the server's checks, and the review:
 

@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.epic;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
@@ -56,6 +58,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
@@ -77,6 +80,8 @@ class DecompositionCommitTest {
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
     private static final String FILE_C = "pm-core/src/main/java/de/planmarshall/core/store/EpicHeader.java";
+    private static final String FILE_D = "pm-core/src/main/java/de/planmarshall/core/store/EpicSpec.java";
+    private static final String FILE_E = "pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
 
     @TempDir
@@ -86,12 +91,14 @@ class DecompositionCommitTest {
     private String projectId;
     private String epicId;
     private Path ledgerDirectory;
-    private Path machineDirectory;
+    private JournalScope scope;
     private LockKey epicLock;
     private LockManager locks;
+    private AuditSink auditSink;
     private EpicHeaderStore headers;
     private EpicQueueStore queue;
     private DecompositionDraftStore drafts;
+    private WorkspaceView view;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -99,16 +106,20 @@ class DecompositionCommitTest {
         projectId = "project-" + suffix;
         epicId = "epic-" + suffix;
         ledgerDirectory = base.resolve("ledger").resolve(epicId);
-        machineDirectory = base.resolve("machine").resolve("epics").resolve(epicId);
         Files.createDirectories(ledgerDirectory);
-        Files.createDirectories(machineDirectory);
         epicLock = LockKey.epic(base, projectId, epicId);
+        scope = JournalScope.epic(base, projectId, epicId);
+        Files.createDirectories(scope.pathBase());
         locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
+        auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
         headers = new EpicHeaderStore(ledgerDirectory, epicLock, locks);
         queue = new EpicQueueStore(ledgerDirectory, epicLock, locks);
-        drafts = new DecompositionDraftStore(machineDirectory, epicLock, locks);
+        drafts = new DecompositionDraftStore(scope, locks, auditSink, CLOCK);
+        view = new WorkspaceView(Set.of(FILE_A, FILE_B, FILE_C, FILE_D, FILE_E),
+                Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"), Set.of(".marshall/local"));
         headers.create(header(Lifecycle.DECOMPOSING, null));
     }
 
@@ -151,9 +162,14 @@ class DecompositionCommitTest {
 
     private DecompositionDraft draft(EpicIntent intent, List<Row> rows, Map<String, String> sections,
             List<Workstream> workstreams, List<String> dropped) {
+        return draft(Run.FIRST, intent, rows, sections, workstreams, dropped);
+    }
+
+    private DecompositionDraft draft(Run run, EpicIntent intent, List<Row> rows, Map<String, String> sections,
+            List<Workstream> workstreams, List<String> dropped) {
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
-                .run(Run.FIRST)
+                .run(run)
                 .instruction(null)
                 .intent(intent)
                 .rows(rows)
@@ -192,8 +208,8 @@ class DecompositionCommitTest {
 
     private DecompositionCommit commit(Step crashAt) {
         return crashAt == null
-                ? new DecompositionCommit(ledgerDirectory, machineDirectory, epicLock, locks, CLOCK)
-                : new DecompositionCommit(ledgerDirectory, machineDirectory, epicLock, locks, CLOCK,
+                ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK)
+                : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
@@ -221,7 +237,7 @@ class DecompositionCommitTest {
         var draft = firstDraft(planA, planB);
         drafts.write(draft);
 
-        commit(null).commit(draft);
+        commit(null).commit(draft, view);
 
         var header = headers.read().orElseThrow();
         var rows = queue.list().rows();
@@ -252,8 +268,8 @@ class DecompositionCommitTest {
         queue.create(position -> committedRow(shipped, position, Status.MERGED, FILE_A));
         queue.create(position -> committedRow(running, position, Status.RUNNING, FILE_B));
         queue.create(position -> committedRow(paused, position, Status.PAUSED, FILE_C));
-        queue.create(position -> committedRow(staged, position, Status.STAGED, FILE_A));
-        queue.create(position -> committedRow(dropped, position, Status.STAGED, FILE_B));
+        queue.create(position -> committedRow(staged, position, Status.STAGED, FILE_D));
+        queue.create(position -> committedRow(dropped, position, Status.STAGED, FILE_E));
         EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
         var beforeShipped = Files.readAllBytes(ledgerDirectory.resolve("queue").resolve(shipped + ".json"));
         var beforeRunning = Files.readAllBytes(ledgerDirectory.resolve("queue").resolve(running + ".json"));
@@ -266,15 +282,15 @@ class DecompositionCommitTest {
         sections.put(dropped, PARSED);
         sections.put(newPlan, PARSED);
         var amended = Row.builder().planId(staged).replaces(staged).workstreamId("ws-one")
-                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_C), List.of()))
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(FILE_D), List.of()))
                 .specSection(staged).doneWhen("The amended row round-trips to the ledger")
                 .editedByOperator(false).build();
-        var added = row(newPlan, null, FILE_A);
-        var draft = draft(null, List.of(amended, added), sections,
+        var added = row(newPlan, null, FILE_E);
+        var draft = draft(Run.AGAIN, null, List.of(amended, added), sections,
                 headerBefore.workstreams(), List.of(dropped));
         drafts.write(draft);
 
-        commit(null).commit(draft);
+        commit(null).commit(draft, view);
 
         var rows = queue.list().rows();
         var byId = new LinkedHashMap<String, EpicQueueRow>();
@@ -288,7 +304,7 @@ class DecompositionCommitTest {
                         .resolve(running + ".json")), "the running row is unchanged"),
                 () -> assertArrayEquals(beforePaused, Files.readAllBytes(ledgerDirectory.resolve("queue")
                         .resolve(paused + ".json")), "the paused row is unchanged"),
-                () -> assertEquals(List.of(FILE_C), byId.get(staged).declaredSurface().paths(),
+                () -> assertEquals("The amended row round-trips to the ledger", byId.get(staged).doneWhen(),
                         "the staged row is amended"),
                 () -> assertEquals(Status.RETIRED, byId.get(dropped).status(), "the dropped row is retired"),
                 () -> assertTrue(byId.containsKey(newPlan), "the new row is staged"),
@@ -304,7 +320,7 @@ class DecompositionCommitTest {
         var draft = draft(intent(), List.of(row(running, running, FILE_B)),
                 Map.of(running, PARSED), List.of(new Workstream("ws-one", "The first workstream", 1)), List.of());
 
-        assertThrows(RuntimeException.class, () -> commit(null).commit(draft),
+        assertThrows(RuntimeException.class, () -> commit(null).commit(draft, view),
                 "a change to a running row is refused");
 
         assertEquals(before.keySet(), ledgerSnapshot().keySet(), "the ledger files are unchanged");
@@ -325,9 +341,9 @@ class DecompositionCommitTest {
             var caseBase = base.resolve("case-" + crashAt.name());
             var cleanLedger = caseBase.resolve("clean-ledger");
             var crashLedger = caseBase.resolve("crash-ledger");
-            var cleanMachine = caseBase.resolve("clean-machine");
-            var crashMachine = caseBase.resolve("crash-machine");
-            for (var directory : List.of(cleanLedger, crashLedger, cleanMachine, crashMachine)) {
+            var cleanScope = JournalScope.epic(caseBase.resolve("clean-store"), projectId, epicId);
+            var crashScope = JournalScope.epic(caseBase.resolve("crash-store"), projectId, epicId);
+            for (var directory : List.of(cleanLedger, crashLedger, cleanScope.pathBase(), crashScope.pathBase())) {
                 Files.createDirectories(directory);
             }
             LockManager cleanLocks = createMock(LockManager.class);
@@ -336,16 +352,22 @@ class DecompositionCommitTest {
             LockManager crashLocks = createMock(LockManager.class);
             expect(crashLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
             replay(crashLocks);
+            AuditSink cleanSink = createNiceMock(AuditSink.class);
+            replay(cleanSink);
+            AuditSink crashSink = createNiceMock(AuditSink.class);
+            replay(crashSink);
+            var cleanLock = cleanScope.lockKey();
+            var crashLock = crashScope.lockKey();
             var baseHeader = header(Lifecycle.DECOMPOSING, null);
-            new EpicHeaderStore(cleanLedger, epicLock, cleanLocks).create(baseHeader);
-            new EpicHeaderStore(crashLedger, epicLock, crashLocks).create(baseHeader);
-            new EpicQueueStore(cleanLedger, epicLock, cleanLocks).create(position ->
+            new EpicHeaderStore(cleanLedger, cleanLock, cleanLocks).create(baseHeader);
+            new EpicHeaderStore(crashLedger, crashLock, crashLocks).create(baseHeader);
+            new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
                     committedRow(staged, position, Status.STAGED, FILE_A));
-            new EpicQueueStore(crashLedger, epicLock, crashLocks).create(position ->
+            new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
                     committedRow(staged, position, Status.STAGED, FILE_A));
-            new EpicQueueStore(cleanLedger, epicLock, cleanLocks).create(position ->
+            new EpicQueueStore(cleanLedger, cleanLock, cleanLocks).create(position ->
                     committedRow(dropped, position, Status.STAGED, FILE_B));
-            new EpicQueueStore(crashLedger, epicLock, crashLocks).create(position ->
+            new EpicQueueStore(crashLedger, crashLock, crashLocks).create(position ->
                     committedRow(dropped, position, Status.STAGED, FILE_B));
             EpicSpec.write(cleanLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
             EpicSpec.write(crashLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
@@ -354,24 +376,50 @@ class DecompositionCommitTest {
             sections.put(planB, PARSED);
             sections.put(staged, PARSED);
             sections.put(dropped, PARSED);
-            var draft = draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_B)),
+            var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
                     sections, List.of(new Workstream("ws-one", "The first workstream", 1)), List.of(dropped));
-            new DecompositionDraftStore(cleanMachine, epicLock, cleanLocks).write(draft);
-            new DecompositionDraftStore(crashMachine, epicLock, crashLocks).write(draft);
-            new DecompositionCommit(cleanLedger, cleanMachine, epicLock, cleanLocks, CLOCK).commit(draft);
-            var crashed = new DecompositionCommit(crashLedger, crashMachine, epicLock, crashLocks, CLOCK,
+            new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
+            new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
+            new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK).commit(draft, view);
+            var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK,
                     step -> {
                         if (step == crashAt) {
                             throw new CommitCrash(step);
                         }
                     });
-            assertThrows(CommitCrash.class, () -> crashed.commit(draft), "the crash stops the commit");
-            new DecompositionCommit(crashLedger, crashMachine, epicLock, crashLocks, CLOCK).commit(draft);
+            assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
+            new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK).commit(draft, view);
 
             assertAll("the resumed ledger at " + crashAt,
                     () -> assertSameLedger(cleanLedger, crashLedger),
-                    () -> assertTrue(new DecompositionDraftStore(crashMachine, epicLock, crashLocks).read()
-                            .isEmpty(), "the draft is gone after the resume"));
+                    () -> assertTrue(new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK)
+                            .read().isEmpty(), "the draft is gone after the resume"));
+        }
+    }
+
+    @Test
+    @DisplayName("a draft failing a check is refused before any ledger write")
+    void failingCheckRefusesCommit() throws Exception {
+        var planA = planId("plan-a");
+        var planB = planId("plan-b");
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(planA, PARSED);
+        sections.put(planB, PARSED);
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A), row(planB, null, FILE_A)), sections,
+                List.of(new Workstream("ws-one", "The first workstream", 1)), List.of());
+        drafts.write(draft);
+        var before = ledgerSnapshot();
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit(null).commit(draft, view),
+                "the failing surface check refuses the commit");
+
+        assertAll("the refused commit",
+                () -> assertTrue(refusal.getMessage().contains(DecompositionChecks.SURFACE_OVERLAP),
+                        "the refusal names the failing check"),
+                () -> assertEquals(before.keySet(), ledgerSnapshot().keySet(), "no ledger file is created"));
+        for (var path : before.keySet()) {
+            assertArrayEquals(before.get(path), ledgerSnapshot().get(path),
+                    "the ledger bytes are unchanged: " + path);
         }
     }
 

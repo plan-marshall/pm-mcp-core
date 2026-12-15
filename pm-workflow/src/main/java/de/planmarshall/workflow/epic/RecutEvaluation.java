@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -33,6 +34,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
@@ -149,43 +151,45 @@ public final class RecutEvaluation {
     private final ReportSink reports;
     private final String projectId;
     private final String epicId;
+    private final LockManager lockManager;
+    private final LockKey epicLock;
     private final Clock clock;
     private final @Nullable RowWriteHook hook;
 
     /**
-     * @param ledgerDirectory      the epic's ledger directory
-     * @param machineEpicDirectory the epic's machine directory
-     * @param epicLock             the epic's lock key
-     * @param lockManager          the lock manager of the runtime
-     * @param reports              where the {@code epic.recut_applied} report is handed over
-     * @param projectId            the project of the epic
-     * @param clock                the clock of the row writes
+     * @param ledgerDirectory the epic's ledger directory
+     * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
+     * @param lockManager     the lock manager of the runtime
+     * @param auditSink       where the scope transaction hands its audit records
+     * @param reports         where the {@code epic.recut_applied} report is handed over
+     * @param projectId       the project of the epic
+     * @param clock           the clock of the row writes
      */
-    public RecutEvaluation(Path ledgerDirectory, Path machineEpicDirectory, LockKey epicLock,
-            LockManager lockManager, ReportSink reports, String projectId, Clock clock) {
-        this(ledgerDirectory, machineEpicDirectory, epicLock, lockManager, reports, projectId, clock, null);
+    public RecutEvaluation(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
+            AuditSink auditSink, ReportSink reports, String projectId, Clock clock) {
+        this(ledgerDirectory, epicScope, lockManager, auditSink, reports, projectId, clock, null);
     }
 
     /**
-     * @param ledgerDirectory      the epic's ledger directory
-     * @param machineEpicDirectory the epic's machine directory
-     * @param epicLock             the epic's lock key
-     * @param lockManager          the lock manager of the runtime
-     * @param reports              where the report is handed over
-     * @param projectId            the project of the epic
-     * @param clock                the clock of the row writes
-     * @param hook                 a hook called after each re-order row write, or {@code null}
+     * @param ledgerDirectory the epic's ledger directory
+     * @param epicScope       the epic's machine scope
+     * @param lockManager     the lock manager of the runtime
+     * @param auditSink       where the scope transaction hands its audit records
+     * @param reports         where the report is handed over
+     * @param projectId       the project of the epic
+     * @param clock           the clock of the row writes
+     * @param hook            a hook called after each re-order row write, or {@code null}
      */
-    public RecutEvaluation(Path ledgerDirectory, Path machineEpicDirectory, LockKey epicLock,
-            LockManager lockManager, ReportSink reports, String projectId, Clock clock,
+    public RecutEvaluation(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
+            AuditSink auditSink, ReportSink reports, String projectId, Clock clock,
             @Nullable RowWriteHook hook) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
-        Objects.requireNonNull(machineEpicDirectory, "machineEpicDirectory");
-        Objects.requireNonNull(epicLock, "epicLock");
-        Objects.requireNonNull(lockManager, "lockManager");
+        Objects.requireNonNull(epicScope, "epicScope");
+        this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.epicLock = epicScope.lockKey();
         this.queue = new EpicQueueStore(ledgerDirectory, epicLock, lockManager);
         this.headers = new EpicHeaderStore(ledgerDirectory, epicLock, lockManager);
-        this.drafts = new DecompositionDraftStore(machineEpicDirectory, epicLock, lockManager);
+        this.drafts = new DecompositionDraftStore(epicScope, lockManager, auditSink, clock);
         this.specFile = ledgerDirectory.resolve("spec.md");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
@@ -242,6 +246,11 @@ public final class RecutEvaluation {
                 return new Review("amendment_not_allowed");
             }
         }
+        for (var section : proposal.sections().entrySet()) {
+            if (!Objects.equals(section.getValue(), currentSections.get(section.getKey()))) {
+                return new Review("rescope");
+            }
+        }
         var header = headers.read().orElse(null);
         var merged = merged(proposal, committedRows, byId, currentSections, header);
         var findings = DecompositionChecks.recutFindings(merged,
@@ -250,8 +259,13 @@ public final class RecutEvaluation {
             return new Refused(findings);
         }
         var now = clock.instant();
-        var amended = amend(proposal, byId, now);
-        var reordered = reorder(proposal, committedRows, now);
+        var amended = 0;
+        var reordered = 0;
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock);
+            amended = amend(proposal, byId, now);
+            reordered = reorder(proposal, committedRows, now);
+        }
         reports.report(ReportKind.EPIC_RECUT_APPLIED, ReportFrom.epic(projectId, epicId),
                 Map.of("epic_id", epicId), Map.of("epic_id", epicId),
                 ReportKind.EPIC_RECUT_APPLIED.detailPath("/api/v1/epics/" + epicId));

@@ -4044,9 +4044,10 @@ from the row's `done_when` and the non-goals.
 committed staged rows a later run drops (`dropped`) and the plan ids the operator dropped in the review
 (`operator_dropped`), plus `updated_at`. `DecompositionDraftCodec` reads and writes it strictly and
 `DecompositionDraftSchemaParityTest` holds it to `decomposition-draft.schema.json`; `operatorFacts()` hands a new
-decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine directory,
-the epic lock and the `LockManager`: its `read` is lock-free, `write` replaces the document by atomic rename under the
-epic lock, and `delete` removes it last. Every free text is checked against `HiddenCharacters` before a write.
+decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine
+`JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`: its `read` is lock-free, and `write` and `delete`
+run through `ScopeTransaction` under the epic lock so the epic scope's journal and digest sidecar cover the draft.
+Every free text — including the declared surfaces — is checked against `HiddenCharacters` before a write.
 
 `EpicSpec` reads and writes the staged plan sections of `spec.md` by anchor: each section is a level-two heading
 `## <anchor>` with the Identifier Registry grammar, unique within the file, and the body runs to the next level-one or

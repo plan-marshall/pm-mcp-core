@@ -25,9 +25,10 @@ plan's claims from the row's `done_when` and the non-goals.
 
 `DecompositionDraft`, `DecompositionDraftCodec` and `DecompositionDraftStore` are the record, strict codec and store of
 `epics/<epic_id>/decomposition.json`; the schema gains `operator_dropped` for the plan ids the operator dropped in the
-review. The store takes the epic's machine directory and the epic lock and writes through `AtomicStoreFile`; its read
-is lock-free and its delete is the last step of the ledger write. Every free text is checked against the central
-hidden-character table before a write.
+review. The store takes the epic's machine `JournalScope` and writes and deletes through `ScopeTransaction`, so the
+scope's journal and digest sidecar cover the draft; its read is lock-free and its delete is the last step of the ledger
+write. Every free text, including the declared surfaces, is checked against the central hidden-character table before a
+write.
 
 `EpicSpec` reads and writes the staged plan sections of `spec.md` by anchor (the Identifier Registry grammar, unique
 within the file) and parses each claim section into exactly one of `absent`, `empty`, `unreadable` or `parsed`, with

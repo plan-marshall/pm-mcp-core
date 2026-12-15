@@ -156,4 +156,17 @@ class EpicSpecTest {
     void absentSpecReadsEmpty() {
         assertEquals(Map.of(), EpicSpec.read(base.resolve("absent.md")), "an absent file has no sections");
     }
+
+    @Test
+    @DisplayName("a CRLF document parses like its LF twin")
+    void crlfTwinParses() {
+        var lf = "## plan-one\n\n### Claim Labels\n\n- OBSERVED: a claim\n";
+        var crlf = lf.replace("\n", "\r\n");
+
+        assertAll("the CRLF twin",
+                () -> assertEquals(EpicSpec.parse(lf), EpicSpec.parse(crlf), "the sections match the LF twin"),
+                () -> assertEquals(EpicSpec.claimSectionState(lf.substring(lf.indexOf("###"))),
+                        EpicSpec.claimSectionState(crlf.substring(crlf.indexOf("###"))),
+                        "the claim state matches the LF twin"));
+    }
 }

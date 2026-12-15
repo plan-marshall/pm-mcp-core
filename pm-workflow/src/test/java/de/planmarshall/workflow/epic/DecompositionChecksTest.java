@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.epic;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -20,7 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
@@ -47,6 +51,7 @@ import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicIntent.SourceClaim;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
@@ -304,12 +309,15 @@ class DecompositionChecksTest {
     @DisplayName("a failing check never discards the draft")
     void failingCheckKeepsDraft() throws Exception {
         var draft = validDraft();
-        var machine = base.resolve("machine").resolve("epics").resolve(epicId);
-        Files.createDirectories(machine);
+        var scope = JournalScope.epic(base, "project-" + suffix, epicId);
+        Files.createDirectories(scope.pathBase());
         LockManager locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
-        var store = new DecompositionDraftStore(machine, LockKey.epic(base, "project-" + suffix, epicId), locks);
+        AuditSink auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
+        var store = new DecompositionDraftStore(scope, locks, auditSink,
+                Clock.fixed(AT, ZoneOffset.UTC));
         store.write(draft);
         var broken = draft(intent("plan-without-row"), List.of(), Map.of(),
                 List.of(new Workstream("ws-one", "The first workstream", 1)));

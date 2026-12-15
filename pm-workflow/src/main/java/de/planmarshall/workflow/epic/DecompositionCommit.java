@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
@@ -25,6 +26,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
 import org.jspecify.annotations.Nullable;
@@ -95,41 +97,52 @@ public final class DecompositionCommit {
     private final EpicQueueStore queue;
     private final DecompositionDraftStore drafts;
     private final Path specFile;
+    private final LockManager lockManager;
+    private final LockKey epicLock;
     private final Clock clock;
     private final @Nullable CrashHook hook;
 
     /**
-     * @param ledgerDirectory       the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
-     * @param machineEpicDirectory  the epic's machine directory, {@code epics/<epic_id>/} of the project store
-     * @param epicLock              the epic's lock key
-     * @param lockManager           the lock manager of the runtime
-     * @param clock                 the clock of the commit's instants
+     * @param ledgerDirectory the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
+     * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
+     * @param lockManager     the lock manager of the runtime
+     * @param auditSink       where the scope transaction hands its audit records
+     * @param clock           the clock of the commit's instants
      */
-    public DecompositionCommit(Path ledgerDirectory, Path machineEpicDirectory,
-            LockKey epicLock, LockManager lockManager, Clock clock) {
-        this(ledgerDirectory, machineEpicDirectory, epicLock, lockManager, clock, null);
+    public DecompositionCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
+            AuditSink auditSink, Clock clock) {
+        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, null);
     }
 
     /**
-     * @param ledgerDirectory      the epic's ledger directory
-     * @param machineEpicDirectory the epic's machine directory
-     * @param epicLock             the epic's lock key
-     * @param lockManager          the lock manager of the runtime
-     * @param clock                the clock of the commit's instants
-     * @param hook                 a hook called after each step, or {@code null}
+     * @param ledgerDirectory the epic's ledger directory
+     * @param epicScope       the epic's machine scope
+     * @param lockManager     the lock manager of the runtime
+     * @param auditSink       where the scope transaction hands its audit records
+     * @param clock           the clock of the commit's instants
+     * @param hook            a hook called after each step, or {@code null}
      */
-    public DecompositionCommit(Path ledgerDirectory, Path machineEpicDirectory,
-            LockKey epicLock, LockManager lockManager, Clock clock, @Nullable CrashHook hook) {
+    public DecompositionCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
+            AuditSink auditSink, Clock clock, @Nullable CrashHook hook) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
-        Objects.requireNonNull(machineEpicDirectory, "machineEpicDirectory");
-        Objects.requireNonNull(epicLock, "epicLock");
-        Objects.requireNonNull(lockManager, "lockManager");
+        Objects.requireNonNull(epicScope, "epicScope");
+        this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.epicLock = epicScope.lockKey();
         this.headers = new EpicHeaderStore(ledgerDirectory, epicLock, lockManager);
         this.queue = new EpicQueueStore(ledgerDirectory, epicLock, lockManager);
-        this.drafts = new DecompositionDraftStore(machineEpicDirectory, epicLock, lockManager);
+        this.drafts = new DecompositionDraftStore(epicScope, lockManager, auditSink, clock);
         this.specFile = ledgerDirectory.resolve("spec.md");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.hook = hook;
+    }
+
+    /**
+     * @param header the epic's header
+     * @return whether the first decomposition is committed: the epic is past {@code decomposing} and carries an intent
+     */
+    public static boolean firstDecompositionCommitted(EpicHeader header) {
+        Objects.requireNonNull(header, "header");
+        return header.lifecycle() != EpicHeader.Lifecycle.DECOMPOSING && header.intent() != null;
     }
 
     /**
@@ -144,39 +157,48 @@ public final class DecompositionCommit {
     }
 
     /**
-     * Commits the agreed draft to the ledger and deletes the draft last.
+     * Commits the agreed draft to the ledger and deletes the draft last. The whole commit runs under one epic lock
+     * transaction, and the draft must pass every {@link DecompositionChecks} check and the ready condition.
      *
      * @param draft the agreed decomposition draft
+     * @param view  the workspace the declared surfaces resolve against
      * @return the header as written
-     * @throws IllegalStateException if the draft is not ready, the epic is ended, or a row is not staged
+     * @throws IllegalStateException if a check fails, the draft is not ready, the epic is ended, or a row is not staged
      * @throws StoreRefusal          if the header or a row is absent or unreadable
      */
-    public EpicHeader commit(DecompositionDraft draft) {
+    public EpicHeader commit(DecompositionDraft draft, WorkspaceView view) {
         Objects.requireNonNull(draft, "draft");
-        var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
-                EpicHeader.FORMAT_VERSION));
-        if (!DecompositionChecks.ready(draft, current)) {
-            throw new IllegalStateException(DecompositionSubmits.DECOMPOSITION_NOT_READY);
+        Objects.requireNonNull(view, "view");
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock);
+            var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
+                    EpicHeader.FORMAT_VERSION));
+            var checks = DecompositionChecks.check(draft,
+                    new DecompositionChecks.Context(epicLock.id(), current, queue.list().rows(), view));
+            if (!checks.agreeOffered()) {
+                throw new IllegalStateException(DecompositionSubmits.DECOMPOSITION_NOT_READY + ": "
+                        + checks.findings());
+            }
+            validateRows(draft);
+            var now = clock.instant();
+            var written = writeHeader(draft);
+            after(Step.HEADER);
+            writeRows(draft, now);
+            after(Step.QUEUE_ROWS);
+            dropRows(draft, now);
+            after(Step.DROPPED_ROWS);
+            writeSections(draft);
+            after(Step.SECTIONS);
+            drafts.delete();
+            after(Step.DRAFT_DELETE);
+            return written;
         }
-        validateRows(draft);
-        var now = clock.instant();
-        var written = writeHeader(draft);
-        after(Step.HEADER);
-        writeRows(draft, now);
-        after(Step.QUEUE_ROWS);
-        dropRows(draft, now);
-        after(Step.DROPPED_ROWS);
-        writeSections(draft);
-        after(Step.SECTIONS);
-        drafts.delete();
-        after(Step.DRAFT_DELETE);
-        return written;
     }
 
     private void validateRows(DecompositionDraft draft) {
         for (var row : draft.rows()) {
             if (row.replaces() != null && !row.replaces().equals(row.planId())) {
-                throw new IllegalArgumentException("A row amends its own plan id: " + row.planId());
+                throw new IllegalArgumentException("A row may amend only its own plan id: " + row.planId());
             }
             var existing = queue.read(row.planId());
             if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
@@ -210,9 +232,6 @@ public final class DecompositionCommit {
 
     private void writeRows(DecompositionDraft draft, Instant now) {
         for (var row : draft.rows()) {
-            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
-                throw new IllegalArgumentException("A row amends its own plan id: " + row.planId());
-            }
             if (row.replaces() != null) {
                 amend(row, now);
             } else {
