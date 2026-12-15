@@ -439,16 +439,32 @@ The operator opens the start of an epic in either client with `POST /api/v1/proj
 |[[state-start-epic.ready]]`start-epic.ready`
 |— (`entry`)
 |`operator_wait`
-|`start-epic.sources` (`start`); `start-epic.create` (`refused`).
-|`facts`: the epic's title proposed from the sources, the derived `epic_id` and whether it is free, and the values in force from the project, shown and never asked: the automatic mode (`epic.auto_start`), `parallelization_scope`, and `overlap_max_files`. Links: `create` (`title?`, `epic_slug?`); `back`; `abandon`.
-|`create` -> `start-epic.create`; `back` -> `start-epic.sources`; `abandon` -> `start-epic.abandoned`.
+|`start-epic.sources` (`start`); `start-epic.create` (`refused`); `start-epic.kit` (`set`, `back`).
+|`facts`: the epic's title proposed from the sources, the derived `epic_id` and whether it is free, the epic's kit selection (the project's whitelist until the operator chooses), and the values in force from the project, shown and never asked: the automatic mode (`epic.auto_start`), `parallelization_scope`, and `overlap_max_files`. Links: `create` (`title?`, `epic_slug?`); `kit`; `back`; `abandon`.
+|`create` -> `start-epic.create`; `kit` -> `start-epic.kit`; `back` -> `start-epic.sources`; `abandon` -> `start-epic.abandoned`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]
+
+|[[state-start-epic.kit]]`start-epic.kit`
+|— (`entry`)
+|`operator_wait`
+|`start-epic.ready` (`kit`); `start-epic.kit-intake` (`recorded`, `refused`, `rejected`).
+|The epic's kit choice (link:../kits/04-levels-and-selection.adoc#kit-epic[Kits Specification, Epic]): the project's whitelist with the items the epic's sources suggest preselected, and the project's own skills not yet adopted; after an adoption its outcome, and for `refused` the reason. Links: `set` (the selection, kept with the entry until `start-epic.create` writes it as the epic's `kit.json`); `adopt` (one skill of the checkout, `for: enum[project\|epic]`); `back` (nothing chosen: the selection is the project's whitelist).
+|`set`, `back` -> `start-epic.ready`; `adopt` -> `start-epic.kit-intake`.
+|link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]
+
+|[[state-start-epic.kit-intake]]`start-epic.kit-intake`
+|— (`entry`)
+|`call`
+|`start-epic.kit` (`adopt`).
+|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>` and joins, as `adopt` chose, the project's whitelist (`kit` of `local-config.json`) or the entry's selection alone.
+|`recorded`, `refused`, `rejected` -> `start-epic.kit`.
+|xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]
 
 |[[state-start-epic.create]]`start-epic.create`
 |— (`entry`)
 |`auto`
 |`start-epic.ready` (`create`).
-|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, and every source stored and screened; writes the ledger, the machine store, and the deletion of the entry in the fixed order above.
+|`auto start.create-scope` for an epic: re-checks the identifier, the lifecycle gate or the project's pilot enrolment, the configuration state, and every source stored and screened; writes the ledger, the machine store (with the epic's `kit.json` where a selection was set), and the deletion of the entry in the fixed order above.
 |`created` (the epic exists at `epic.decompose`) -> `start-epic.committed`; `refused{reason}` -> `start-epic.ready`.
 |link:../model-work/08-epic-coordination.adoc#epic-workflow[Model Work Specification, Epic Workflow]
 

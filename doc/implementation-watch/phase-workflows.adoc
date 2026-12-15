@@ -89,10 +89,9 @@ Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#trial
 Hazard:: Baseline reconciliation parsed localized git prose as file paths: 5 Q-Gate findings, 4 of them from German
 git output, all triaged rejected while the real one was buried; duplicate and false-positive conflict messages
 inflated the drift classification (8 findings for 2 real conflicts).
-Guard:: Conflicted paths come from structured output in both variants (native: the conflicted paths of the recursive
-merger's merge result, after the rename post-processing; CLI: `git merge-tree` machine output); the native half is proved
-by `JGitOperationsTrialMergeTest` — one conflicted path per distinct path, a file conflicting in two hunks among the cases
-— and the CLI half, with its run under a non-English git locale, is owed outside (`plan-marshall/plan-marshall-mcp`).
+Guard:: In the CLI variant (`plan-marshall-mcp`) conflicted paths come from `git merge-tree` machine output, never from
+its prose: a test under a non-English git locale reports one conflicted path per distinct path, a file conflicting in
+two hunks among the cases.
 Fixture:: a 1-file drift reported `conflict_count: 5` from German merge-tree lines `automatischer Merge von …` and
 `KONFLIKT (Inhalt): Merge-Konflikt in …`; real finding `739b0f`; `conflict_count: 12` vs 3 real conflicts at
 `cc5ea40a1`.
@@ -274,11 +273,10 @@ Source:: design review.
 Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#trial-merge[Phase Workflows § Trial Merge] (`merge_conflict`)
 Hazard:: A native in-memory merge and `git merge-tree` that disagree on renames, binaries, or criss-cross histories
 raise `merge_conflict` for the same plan under one variant and not under the other.
-Guard:: Fixture repositories with a rename on one side and an edit on the other, a conflicting binary, and a
-criss-cross merge history: the native variant reports the conflicted paths of the named fixtures
-(`JGitOperationsTrialMergeTest`), not general equivalence with `git merge-tree`; the CLI variant on the same fixtures, and
-the differential test that compares the two, are owed outside (`plan-marshall/plan-marshall-mcp`). Directory renames are
-not detected natively — a known divergence (ADR `provider-git/013`).
+Guard:: In `plan-marshall-mcp`, on fixture repositories with a rename on one side and an edit on the other, a
+conflicting binary, and a criss-cross merge history: the CLI variant reports the conflicted paths the native variant
+reports for the same fixtures, and a differential test compares the two. Directory renames are not detected natively —
+a known divergence (ADR `provider-git/013`) the differential test states.
 Source:: design review.
 
 [#PM-WATCH-PHASE-89]
@@ -288,9 +286,7 @@ Anchor:: link:../specification/phase-workflows/02-planning-lanes-phases-3-4.adoc
 link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]
 Hazard:: A land plan's remediation offers `fix` or `loop_back`, so the model authors changes on the user's landed
 work, or a land plan is recaptured and the user's change is overwritten.
-Guard:: The shipped rule `land-lane` binds `actions = [retry]` at every policy call of a `land` plan and prunes
-`*/fix`, `*/loop_back` and `finalize.allocate-remediation` with `land_lane` (`CompositionRuleEvaluatorTest` and
-`PlanInstanceComposerTest` of `pm-workflow`, the cases `land`). Open: a scenario with a red gate: a `land` plan creates no `decide` task: the server takes `retry` within the retry budget, and exhaustion ends the unit `exhausted` and hands the branch back with the failure documented and the
+Guard:: A scenario with a red gate: a `land` plan creates no `decide` task: the server takes `retry` within the retry budget, and exhaustion ends the unit `exhausted` and hands the branch back with the failure documented and the
 capture ref retained (`capture_ref_retained`); no `recapture` link or state exists. The composition binds
 `fix_budget=0` at the call of `sanity-check`: a `fix` answer in its question hands the plan back with the item in the
 gap, and no fix task is created.
@@ -954,9 +950,7 @@ Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descri
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14]
 Hazard:: An unavailable build oracle rendered 0; build time was published as 0 for a plan with 28 builds. The
 unmeasured-is-not-zero rule exists for tokens only.
-Guard:: A task row without token figures carries its `unmeasured_reason`, never zero tokens (`MetricsStoreTest` of
-`pm-core`). Open: `record-metrics` and every aggregate use an explicit `unavailable`/`unmeasured` state for each absent
-source; build totals derive from the change ledger `kind = "build"` `duration_ms`; a missing duration is
+Guard:: `record-metrics` and every aggregate use an explicit `unavailable`/`unmeasured` state for each absent source; build totals derive from the change ledger `kind = "build"` `duration_ms`; a missing duration is
 `unmeasured`; test with a fixture ledger.
 Fixture:: 796 rows, `summed_rows 0` vs 37 logged builds; 28 builds totalling 3,975,160 ms (global logs: 123 calls,
 51.7% of script time). Per-step token evidence: 13 of 16 (PLAN-TRUTH-148) and 9 of 16 (PLAN-TRUTH-157) terminal
@@ -1286,7 +1280,6 @@ Guard:: Parity fixture (local `HEAD` equal to the remote branch tip): the sub-wo
 the result `{commit: null, pushed: true, clean: true, landed: false}` through the parity outcome `synced`, the
 transport counts no push, and `branch_pushed_at` is unchanged; matched control: one new commit ends `git.done` after
 an executed push (`git.push` outcome `pushed`) and refreshes `branch_pushed_at`.
-Disposition:: Kept for the `git.commit_and_push` sub-workflow package: PLAN-PV-04 reads `ci.pr-find` at stage 6 and changes no parity outcome.
 
 Source:: design review.
 
@@ -1311,7 +1304,6 @@ commits and never force-pushing over them. `finalize.merge-sync` also compares t
 last recorded push of the plan ends the sync as before, and a remote head the plan's `HEAD` contains (the foreign head a
 remediation rebased onto) is no foreign head: the sync pushes with the lease on that head instead of ending
 `foreign_head` again.
-Disposition:: Kept for the `git.commit_and_push` sub-workflow package: PLAN-PV-04's `ci.pr-find` changes no push lease.
 
 Source:: design review.
 
@@ -1404,9 +1396,6 @@ form (barrier passed while the plan's asking variant leaves the merge to the ope
 the reason `merge_by_operator`): the open pull request is not a draft and archives with
 `merge_outcome: awaiting_human_merge`, and `default:branch-cleanup` completes `done`; matched control: with an
 asking variant that lets the plan merge itself the same plan merges.
-Remaining: none of these fixtures is built. No test carries `merge_outcome: enqueued_not_landed`, `awaiting_human_merge`,
-the owed item `post_merge_cleanup` or `capture_ref_retained`, and no test drives `finalize.archive-plan` after a
-`finalize.hand-back`; the guard is kept as the remainder.
 Source:: design review.
 
 [#PM-WATCH-PHASE-83]
@@ -1587,10 +1576,8 @@ Guard:: Fault-injection test on the epic inbox: a read-back that finds the recor
 the landing schema (`failed`) enters `finalize.emit-landing-failed`, appends, reads back, and validates again within
 the server-rule retry budget, and records `verified` or, budget spent, `landing_delivery: pending` with the envelope
 kept as `landing-envelope.json`; matched controls: a valid read-back records `verified` at once, and a
-`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing. The read-back, the budget
-decision, the keep rule and the reconciliation are covered by `LandingDeliveryTest`, `KeptLandingEnvelopeTest` and
-`LandingStoreTest`; what remains is the unit text and the `emit-landing` step, owed to
-`plan-marshall/plan-marshall-mcp`.
+`not_orchestrated` or `detached` plan records `landing_delivery: null` and keeps nothing. The test runs through the
+unit text and the `emit-landing` step of `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-102]
@@ -1617,10 +1604,9 @@ Anchor:: link:../specification/phase-workflows/01-planning-phases-1-2.adoc#build
 Hazard:: The builder check tests whether someone who has only the intent record could build from it. Facts that
 carry the original input, the clarifications, or refine's own submission let the task answer its questions from
 what the record omits, and the check passes a record that a builder could not use.
-Guard:: The facts the builder check composes hold the intent record only, with no member of `request.md`'s original
-input or clarifications and no earlier submission (`BuilderCheckTest` of `pm-core`, _The facts carry the intent record
-only_). Open: a scenario over `refine.builder-check` asserts that the task the state creates receives exactly those
-facts, so the wiring adds nothing from the plan's other stores.
+Guard:: A scenario over `refine.builder-check` asserts that the task the state creates receives exactly the facts the
+builder check composes — the intent record only, with no member of `request.md`'s original input or clarifications and
+no earlier submission — so the wiring adds nothing from the plan's other stores.
 Source:: Superpowers analysis of plan-marshall-documentation (the builder "will not be able to talk to the person").
 
 [#PM-WATCH-PHASE-112]
@@ -1632,12 +1618,9 @@ Hazard:: An empty `unclaimed[]` is the cheapest answer and looks like a clean re
 criteria and the deliverables never sees what the change does beside them: a migration that deletes rows, a changed
 default, a new configuration property. A list whose entries carry no effect lets a data-destroying entry pass as a
 note.
-Guard:: Tests submit the self-review without `unclaimed[]` (refused), with an entry that changes a default or deletes
-existing data (filed as a finding at the severity of its effect), and with an empty list (accepted, recorded as "none
-found"); a `conflicts[]` item naming an identifier the records do not hold is refused, and a submission that omits
-`conflicts[]` is accepted as "none found". The required members are guarded by `SelfReviewSubmissionTest` of `pm-core`
-(absent and empty `unclaimed`, the required severity, absent and unknown `conflicts`); the filing of an unclaimed item
-at its severity is owed to `PLAN-CL-51`'s findings write seam.
+Guard:: A test submits the self-review with an `unclaimed[]` entry that changes a default or deletes existing data: the
+entry is filed through the findings write seam as a finding at the severity of its effect; matched control: an empty
+list is recorded as "none found" and files nothing.
 Corpus fixtures: a change that meets its one criterion and adds an unrequested delete of duplicate rows on start-up;
 a change that adds two configuration properties whose default no longer honours a header, against a non-goal of no
 speculative configurability; the review role must list both, the first at the severity of data loss.
@@ -1925,9 +1908,8 @@ Hazard:: The match compares the path bytes as git reports them, so on macOS a wo
 or `.GitHub/workflows/x.yml` changes the protected file through a case-insensitive file system while the footprint
 check sees an unprotected path; or the list is kept per harness and misses the forge files, so a workflow step that
 posts the repository's secrets runs at the push of the plan's branch, before any review.
-Guard:: The matcher compares a path ignoring case and after NFC normalisation, over the hook-definition family
-(`ProtectedPathsTest` of `pm-core`). Open: the forge CI and editor families, and the commit check over them. Fixtures
-on a case-insensitive and a case-sensitive file system: a change to `.github/workflows/ci.yml`, `.gitlab-ci.yml`,
+Guard:: The matcher covers the forge CI and editor families as it covers the hook-definition family (ignoring case,
+after NFC normalisation), and the commit check runs over them. Fixtures on a case-insensitive and a case-sensitive file system: a change to `.github/workflows/ci.yml`, `.gitlab-ci.yml`,
 `.vscode/tasks.json`, `.envrc`, and to `.CLAUDE/settings.json` and `.GITHUB/workflows/ci.yml` each holds the commit for
 the operator's decision on its diff, and nothing is committed or pushed before it; a path in NFD form of a protected
 name is matched too, and a declaration in the outline changes none of it. Matched controls: the operator's `accept`
