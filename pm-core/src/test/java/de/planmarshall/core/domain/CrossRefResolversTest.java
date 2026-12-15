@@ -654,8 +654,12 @@ class CrossRefResolversTest {
         void nulTargetDropsOneReferenceOnly(@TempDir Path root) throws Exception {
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", "# Source\n\n[bad](../scratch/bad\u0000.md)\n"
-                    + "[good](../marketplace/bundles/plugin-b/docs/guide.md)\n");
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../scratch/bad\u0000.md)
+                    [good](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
             write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
             var context = context(root, List.of(docs, bundle));
 

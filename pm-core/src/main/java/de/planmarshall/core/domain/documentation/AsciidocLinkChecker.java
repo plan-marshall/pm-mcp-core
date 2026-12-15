@@ -47,14 +47,15 @@ public final class AsciidocLinkChecker {
     static final String RULE_ANCHOR = "asciidoc.anchor";
     static final String RULE_TARGET = "asciidoc.target";
     static final String RULE_ATTRIBUTE = "asciidoc.attribute";
+    private static final String ANCHOR_PREFIX = "anchor '";
 
-    private static final Pattern ATTRIBUTE_DEFINITION = Pattern.compile("^:!?([A-Za-z0-9_][A-Za-z0-9_.-]*)!?:");
+    private static final Pattern ATTRIBUTE_DEFINITION = Pattern.compile("^:!?(\\w[\\w.-]*)!?:");
     private static final Pattern XREF = Pattern.compile("xref:([^\\[\\n]+?)\\[[^\\]]*\\]");
     private static final Pattern ANGLE = Pattern.compile("<<([^,>]+?)(?:,[^>]*)?>>");
     private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\[\\n]+?)\\[[^\\]]*\\]");
     private static final Pattern IMAGE = Pattern.compile("image::?([^\\[\\n]+?)\\[[^\\]]*\\]");
     private static final Pattern INCLUDE = Pattern.compile("include::([^\\[\\n]+?)\\[[^\\]]*\\]");
-    private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{([A-Za-z0-9_][A-Za-z0-9_.-]*)\\}");
+    private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
     private static final Pattern EXPLICIT_ANCHOR_MACRO = Pattern.compile("anchor:([^\\[\\s]+)\\[");
@@ -100,17 +101,16 @@ public final class AsciidocLinkChecker {
         var blocks = new BlockTracker();
         for (int index = 0; index < lines.length; index++) {
             var raw = lines[index];
-            if (blocks.toggled(raw.strip(), raw)) {
-                continue;
+            var stripped = raw.strip();
+            var toggled = blocks.toggled(stripped);
+            if (!toggled && !blocks.inside() && !stripped.startsWith("//")
+                    && !ATTRIBUTE_DEFINITION.matcher(stripped).find()) {
+                var line = index + 1;
+                checkXrefs(roots, document, file, line, raw, anchors, findings);
+                checkAngleReferences(roots, document, file, line, raw, anchors, findings);
+                checkTargetMacros(roots, document, new Position(file, line), raw, findings);
+                checkAttributes(file, line, raw, defined, findings);
             }
-            if (blocks.inside() || raw.strip().startsWith("//") || ATTRIBUTE_DEFINITION.matcher(raw.strip()).find()) {
-                continue;
-            }
-            var line = index + 1;
-            checkXrefs(roots, document, file, line, raw, anchors, findings);
-            checkAngleReferences(roots, document, file, line, raw, anchors, findings);
-            checkTargetMacros(roots, document, file, line, raw, findings);
-            checkAttributes(file, line, raw, defined, findings);
         }
         return new Findings(List.copyOf(findings));
     }
@@ -134,7 +134,7 @@ public final class AsciidocLinkChecker {
         if (targetDocument.isEmpty()) {
             if (!anchors.of(roots, document, document).contains(anchor)) {
                 findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
-                        "anchor '" + anchor + "' is not defined in this document"));
+                        ANCHOR_PREFIX + anchor + "' is not defined in this document"));
             }
             return;
         }
@@ -146,7 +146,7 @@ public final class AsciidocLinkChecker {
         }
         if (!anchor.isEmpty() && !anchors.of(roots, document, resolved.get()).contains(anchor)) {
             findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
-                    "anchor '" + anchor + "' is not defined in '" + targetDocument + "'"));
+                    ANCHOR_PREFIX + anchor + "' is not defined in '" + targetDocument + "'"));
         }
     }
 
@@ -174,29 +174,31 @@ public final class AsciidocLinkChecker {
             String anchor, AnchorCache anchors, List<DocumentFinding> findings) {
         if (!anchors.of(roots, document, document).contains(anchor)) {
             findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_ANCHOR,
-                    "anchor '" + anchor + "' is not defined in this document"));
+                    ANCHOR_PREFIX + anchor + "' is not defined in this document"));
         }
     }
 
-    private static void checkTargetMacros(WorkspaceRoots roots, Path document, String file, int line, String raw,
-            List<DocumentFinding> findings) {
-        checkTargets(roots, document, file, line, raw, LINK, "link", findings);
-        checkTargets(roots, document, file, line, raw, IMAGE, "image", findings);
-        checkTargets(roots, document, file, line, raw, INCLUDE, "include", findings);
+    private record Position(String file, int line) {
     }
 
-    private static void checkTargets(WorkspaceRoots roots, Path document, String file, int line, String raw,
+    private static void checkTargetMacros(WorkspaceRoots roots, Path document, Position position, String raw,
+            List<DocumentFinding> findings) {
+        checkTargets(roots, document, position, raw, LINK, "link", findings);
+        checkTargets(roots, document, position, raw, IMAGE, "image", findings);
+        checkTargets(roots, document, position, raw, INCLUDE, "include", findings);
+    }
+
+    private static void checkTargets(WorkspaceRoots roots, Path document, Position position, String raw,
             Pattern pattern, String kind, List<DocumentFinding> findings) {
         for (Matcher match = pattern.matcher(raw); match.find(); ) {
             var token = match.group(1).strip();
-            if (token.isEmpty() || isExternal(token) || token.startsWith("#") || token.contains("{")) {
-                continue;
-            }
-            var path = stripTargetSuffix(token);
-            var resolved = resolve(roots, document, path);
-            if (resolved.isEmpty() || !Files.exists(resolved.get())) {
-                findings.add(new DocumentFinding(file, line, Severity.ERROR, RULE_TARGET,
-                        kind + " target '" + token + "' does not exist inside the project root"));
+            if (!token.isEmpty() && !isExternal(token) && !token.startsWith("#") && !token.contains("{")) {
+                var path = stripTargetSuffix(token);
+                var resolved = resolve(roots, document, path);
+                if (resolved.isEmpty() || !Files.exists(resolved.get())) {
+                    findings.add(new DocumentFinding(position.file(), position.line(), Severity.ERROR, RULE_TARGET,
+                            kind + " target '" + token + "' does not exist inside the project root"));
+                }
             }
         }
     }
@@ -218,15 +220,13 @@ public final class AsciidocLinkChecker {
         var defined = new LinkedHashSet<String>();
         var blocks = new BlockTracker();
         for (var raw : lines) {
-            if (blocks.toggled(raw.strip(), raw)) {
-                continue;
-            }
-            if (blocks.inside() || raw.strip().startsWith("//")) {
-                continue;
-            }
-            var definition = ATTRIBUTE_DEFINITION.matcher(raw.strip());
-            if (definition.find()) {
-                defined.add(definition.group(1));
+            var stripped = raw.strip();
+            var toggled = blocks.toggled(stripped);
+            if (!toggled && !blocks.inside() && !stripped.startsWith("//")) {
+                var definition = ATTRIBUTE_DEFINITION.matcher(stripped);
+                if (definition.find()) {
+                    defined.add(definition.group(1));
+                }
             }
         }
         return defined;
@@ -241,8 +241,7 @@ public final class AsciidocLinkChecker {
     private static java.util.Optional<Path> resolve(WorkspaceRoots roots, Path document, String target) {
         var candidate = document.getParent().resolve(target).normalize();
         var outcome = PathConfinement.confine(roots, candidate.toString());
-        return outcome instanceof Confined confined ? java.util.Optional.of(confined.path())
-                : java.util.Optional.empty();
+        return outcome instanceof Confined(var path) ? java.util.Optional.of(path) : java.util.Optional.empty();
     }
 
     private static String stripTargetSuffix(String token) {
@@ -289,18 +288,16 @@ public final class AsciidocLinkChecker {
         var anchors = new LinkedHashSet<String>();
         var blocks = new BlockTracker();
         for (var raw : text.split("\\R", -1)) {
-            if (blocks.toggled(raw.strip(), raw)) {
-                continue;
-            }
-            if (blocks.inside()) {
-                continue;
-            }
-            addMatches(anchors, EXPLICIT_HASH.matcher(raw));
-            addMatches(anchors, EXPLICIT_BLOCK.matcher(raw));
-            addMatches(anchors, EXPLICIT_ANCHOR_MACRO.matcher(raw));
-            var heading = HEADING.matcher(raw.strip());
-            if (heading.matches()) {
-                anchors.add(sectionId(heading.group(1)));
+            var stripped = raw.strip();
+            var toggled = blocks.toggled(stripped);
+            if (!toggled && !blocks.inside()) {
+                addMatches(anchors, EXPLICIT_HASH.matcher(raw));
+                addMatches(anchors, EXPLICIT_BLOCK.matcher(raw));
+                addMatches(anchors, EXPLICIT_ANCHOR_MACRO.matcher(raw));
+                var heading = HEADING.matcher(stripped);
+                if (heading.matches()) {
+                    anchors.add(sectionId(heading.group(1)));
+                }
             }
         }
         return Set.copyOf(anchors);
@@ -332,7 +329,7 @@ public final class AsciidocLinkChecker {
             return open;
         }
 
-        private boolean toggled(String stripped, String raw) {
+        private boolean toggled(String stripped) {
             if (open) {
                 if (!stripped.isEmpty() && stripped.charAt(0) == marker
                         && runLength(stripped, marker) == stripped.length() && stripped.length() >= length) {

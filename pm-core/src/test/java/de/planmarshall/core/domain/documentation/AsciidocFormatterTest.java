@@ -24,7 +24,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.planmarshall.core.domain.documentation.AsciidocFormatter.FormatResult;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 

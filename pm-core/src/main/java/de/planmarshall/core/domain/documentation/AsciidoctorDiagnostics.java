@@ -12,7 +12,7 @@ package de.planmarshall.core.domain.documentation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.AsciidoctorInvocation.Missing;
@@ -40,9 +40,8 @@ public final class AsciidoctorDiagnostics {
     /** The stable rule key of every diagnostic finding of {@code asciidoctor}. */
     static final String RULE = "asciidoctor";
 
-    private static final Pattern WITH_LINE = Pattern
-            .compile("^asciidoctor: (WARNING|ERROR): (.+?): line (\\d+): (.*)$");
-    private static final Pattern WITHOUT_LINE = Pattern.compile("^asciidoctor: (WARNING|ERROR): (.+?): (.*)$");
+    private static final String PREFIX = "asciidoctor: ";
+    private static final String LINE_MARKER = ": line ";
 
     /**
      * Validates one file from the enrolment: when {@code asciidoctor} or its Ruby interpreter is not enrolled the
@@ -57,8 +56,8 @@ public final class AsciidoctorDiagnostics {
      */
     public static DocumentVerbOutcome validate(ProjectEnrolment enrolment, String file, String stderr, int exitCode) {
         var invocation = AsciidoctorInvocation.prepare(enrolment, file);
-        if (invocation instanceof Missing missing) {
-            return missing.outcome();
+        if (invocation instanceof Missing(var outcome)) {
+            return outcome;
         }
         return parse(stderr, exitCode);
     }
@@ -79,10 +78,7 @@ public final class AsciidoctorDiagnostics {
             if (line.isBlank()) {
                 continue;
             }
-            var parsed = parseLine(line);
-            if (parsed != null) {
-                findings.add(parsed);
-            }
+            parseLine(line).ifPresent(findings::add);
         }
         if (findings.isEmpty() && exitCode != 0) {
             return new FailedUnparsed(
@@ -91,21 +87,54 @@ public final class AsciidoctorDiagnostics {
         return new Findings(List.copyOf(findings));
     }
 
-    private static DocumentFinding parseLine(String line) {
-        var withLine = WITH_LINE.matcher(line);
-        if (withLine.matches()) {
-            return new DocumentFinding(withLine.group(2), Integer.valueOf(withLine.group(3)),
-                    severity(withLine.group(1)), RULE, withLine.group(4));
+    private static Optional<DocumentFinding> parseLine(String line) {
+        if (!line.startsWith(PREFIX)) {
+            return Optional.empty();
         }
-        var withoutLine = WITHOUT_LINE.matcher(line);
-        if (withoutLine.matches()) {
-            return new DocumentFinding(withoutLine.group(2), null, severity(withoutLine.group(1)), RULE,
-                    withoutLine.group(3));
+        var rest = line.substring(PREFIX.length());
+        var severityEnd = rest.indexOf(": ");
+        if (severityEnd < 0) {
+            return Optional.empty();
         }
-        return null;
+        var severity = severityWord(rest.substring(0, severityEnd));
+        if (severity.isEmpty()) {
+            return Optional.empty();
+        }
+        var body = rest.substring(severityEnd + 2);
+        var lineMarker = body.indexOf(LINE_MARKER);
+        if (lineMarker >= 0) {
+            return withLine(body, lineMarker, severity.get());
+        }
+        var separator = body.indexOf(": ");
+        if (separator <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new DocumentFinding(body.substring(0, separator), null, severity.get(), RULE,
+                body.substring(separator + 2)));
     }
 
-    private static Severity severity(String word) {
-        return "ERROR".equals(word) ? Severity.ERROR : Severity.WARNING;
+    private static Optional<DocumentFinding> withLine(String body, int lineMarker, Severity severity) {
+        var file = body.substring(0, lineMarker);
+        var rest = body.substring(lineMarker + LINE_MARKER.length());
+        var separator = rest.indexOf(": ");
+        if (separator <= 0) {
+            return Optional.empty();
+        }
+        try {
+            var number = Integer.parseInt(rest.substring(0, separator));
+            if (number < 1) {
+                return Optional.empty();
+            }
+            return Optional.of(new DocumentFinding(file, number, severity, RULE, rest.substring(separator + 2)));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Severity> severityWord(String word) {
+        if ("ERROR".equals(word)) {
+            return Optional.of(Severity.ERROR);
+        }
+        return "WARNING".equals(word) ? Optional.of(Severity.WARNING) : Optional.empty();
     }
 }

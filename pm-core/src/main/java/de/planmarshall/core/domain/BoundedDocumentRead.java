@@ -126,7 +126,7 @@ public final class BoundedDocumentRead {
     private static Optional<Path> confine(Path root, Path document) {
         var outcome = PathConfinement.confine(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()),
                 document.toAbsolutePath().normalize().toString());
-        return outcome instanceof Confined confined ? Optional.of(confined.path()) : Optional.empty();
+        return outcome instanceof Confined(var path) ? Optional.of(path) : Optional.empty();
     }
 
     private static String decodeUtf8(byte[] bytes) throws CharacterCodingException {

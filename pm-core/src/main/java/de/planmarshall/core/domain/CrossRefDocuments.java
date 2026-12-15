@@ -255,19 +255,16 @@ final class CrossRefDocuments {
         var resolution = new Resolution(absoluteRoot, modules, staticNotes);
         for (var document : documents) {
             var read = BoundedDocumentRead.read(absoluteRoot, document.path());
-            if (read instanceof BoundedDocumentRead.Oversized) {
+            if (read instanceof BoundedDocumentRead.Document(var text)) {
+                for (var reference : extractReferences(text, document.repositoryPath())) {
+                    resolution.resolve(document, reference);
+                }
+            } else if (read instanceof BoundedDocumentRead.Oversized) {
                 resolution.notes.add(DiagnosticText.sanitize(document.repositoryPath() + ":1: skipped: the document"
                         + " exceeds the " + BoundedDocumentRead.MAX_BYTES + "-byte read limit"));
-                continue;
-            }
-            if (read instanceof BoundedDocumentRead.Unreadable unreadable) {
+            } else if (read instanceof BoundedDocumentRead.Unreadable(var reason)) {
                 resolution.notes.add(DiagnosticText.sanitize(document.repositoryPath()
-                        + ":1: unreadable cross-reference source: " + unreadable.reason()));
-                continue;
-            }
-            var text = ((BoundedDocumentRead.Document) read).text();
-            for (var reference : extractReferences(text, document.repositoryPath())) {
-                resolution.resolve(document, reference);
+                        + ":1: unreadable cross-reference source: " + reason));
             }
         }
         for (var edge : staticEdges) {
@@ -300,42 +297,31 @@ final class CrossRefDocuments {
 
         private void resolve(Document document, Reference reference) {
             var locator = reference.sourceFile() + ":" + reference.line();
-            Path targetFile;
+            var targetFile = targetFile(document, reference, locator);
+            if (targetFile.isPresent()) {
+                resolveTarget(document, reference, locator, targetFile.get());
+            }
+        }
+
+        private Optional<Path> targetFile(Document document, Reference reference, String locator) {
             try {
-                targetFile = reference.target().isEmpty() ? document.path()
-                        : document.path().getParent().resolve(reference.target()).normalize();
+                return Optional.of(reference.target().isEmpty() ? document.path()
+                        : document.path().getParent().resolve(reference.target()).normalize());
             } catch (InvalidPathException _) {
                 dropped(locator, reference.token(), "invalid path");
+                return Optional.empty();
+            }
+        }
+
+        private void resolveTarget(Document document, Reference reference, String locator, Path targetFile) {
+            var target = confinedTarget(targetFile, reference, locator);
+            if (target.isEmpty()) {
                 return;
             }
-            if (!targetFile.startsWith(root)) {
-                dropped(locator, reference.token(), TARGET_ESCAPES);
+            if (!anchorResolves(target.get(), reference, locator)) {
                 return;
             }
-            var confinedTarget = confined(root, targetFile);
-            if (confinedTarget.isEmpty()) {
-                dropped(locator, reference.token(), Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING);
-                return;
-            }
-            var target = confinedTarget.get();
-            if (!Files.isRegularFile(target)) {
-                dropped(locator, reference.token(), TARGET_MISSING);
-                return;
-            }
-            if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())) {
-                var targetAnchors = anchorsOf(target);
-                if (targetAnchors.isEmpty()) {
-                    dropped(locator, reference.token(), "unreadable anchor target");
-                    droppedAnchorTargets.add(repositoryPath(root, target));
-                    return;
-                }
-                if (!targetAnchors.get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
-                    dropped(locator, reference.token(), "anchor does not resolve");
-                    droppedAnchorTargets.add(repositoryPath(root, target));
-                    return;
-                }
-            }
-            var targetModule = moduleOf(modules, repositoryPath(root, target));
+            var targetModule = moduleOf(modules, repositoryPath(root, target.get()));
             if (targetModule.isEmpty()) {
                 dropped(locator, reference.token(), "no module owns the target");
                 return;
@@ -347,6 +333,41 @@ final class CrossRefDocuments {
             addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
         }
 
+        private Optional<Path> confinedTarget(Path targetFile, Reference reference, String locator) {
+            if (!targetFile.startsWith(root)) {
+                dropped(locator, reference.token(), TARGET_ESCAPES);
+                return Optional.empty();
+            }
+            var confinedTarget = confined(root, targetFile);
+            if (confinedTarget.isEmpty()) {
+                dropped(locator, reference.token(), Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING);
+                return Optional.empty();
+            }
+            if (!Files.isRegularFile(confinedTarget.get())) {
+                dropped(locator, reference.token(), TARGET_MISSING);
+                return Optional.empty();
+            }
+            return confinedTarget;
+        }
+
+        private boolean anchorResolves(Path target, Reference reference, String locator) {
+            if (reference.anchor().isEmpty() || !isDocument(target.getFileName().toString())) {
+                return true;
+            }
+            var targetAnchors = anchorsOf(target);
+            if (targetAnchors.isEmpty()) {
+                dropped(locator, reference.token(), "unreadable anchor target");
+                droppedAnchorTargets.add(repositoryPath(root, target));
+                return false;
+            }
+            if (!targetAnchors.get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+                dropped(locator, reference.token(), "anchor does not resolve");
+                droppedAnchorTargets.add(repositoryPath(root, target));
+                return false;
+            }
+            return true;
+        }
+
         private void dropped(String locator, String token, String reason) {
             notes.add(DiagnosticText.sanitize(locator + DROPPED_REFERENCE + token + " (" + reason + ")"));
         }
@@ -354,8 +375,8 @@ final class CrossRefDocuments {
         private Optional<Set<String>> anchorsOf(Path file) {
             return anchors.computeIfAbsent(file, key -> {
                 var read = BoundedDocumentRead.read(root, key);
-                if (read instanceof BoundedDocumentRead.Document decoded) {
-                    return Optional.of(extractAnchors(decoded.text(), key.getFileName().toString()));
+                if (read instanceof BoundedDocumentRead.Document(var text)) {
+                    return Optional.of(extractAnchors(text, key.getFileName().toString()));
                 }
                 return Optional.empty();
             });

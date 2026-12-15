@@ -36,9 +36,7 @@ public final class AsciidocFormatter {
     static final String RULE_BLANK_LINE = "format.blank-line";
     static final String RULE_TAB_INDENT = "format.tab-indent";
 
-    private static final Pattern LIST_ITEM = Pattern.compile("^\\s*(?:[*\\-]|\\.|\\d+\\.|[A-Za-z]\\.)\\s+.*");
     private static final Pattern DELIMITED_BLOCK = Pattern.compile("^([-./+=!])\\1{3,}$");
-    private static final Pattern TRAILING_WHITESPACE = Pattern.compile("[ \\t]+$");
 
     /**
      * The formatted text and the findings of one formatting run.
@@ -84,7 +82,7 @@ public final class AsciidocFormatter {
         }
         var formatted = content.isEmpty() ? "" : join(content) + "\n";
         if (!hasSingleFinalNewline(text) || removedLine != -1) {
-            var finalLine = removedLine != -1 ? removedLine : content.get(content.size() - 1).line();
+            var finalLine = removedLine == -1 ? content.get(content.size() - 1).line() : removedLine;
             findings.add(new DocumentFinding(file, finalLine, Severity.WARNING,
                     RULE_FINAL_NEWLINE, "the file must end with exactly one newline"));
         }
@@ -123,11 +121,15 @@ public final class AsciidocFormatter {
 
     private static void stripTrailingWhitespace(List<Line> content, String file, List<DocumentFinding> findings) {
         for (var line : content) {
-            var stripped = TRAILING_WHITESPACE.matcher(line.text()).replaceFirst("");
-            if (!stripped.equals(line.text())) {
+            var text = line.text();
+            var end = text.length();
+            while (end > 0 && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t')) {
+                end--;
+            }
+            if (end != text.length()) {
                 findings.add(new DocumentFinding(file, line.line(), Severity.WARNING, RULE_TRAILING_WHITESPACE,
                         "the line has trailing whitespace"));
-                line.replace(stripped);
+                line.replace(text.substring(0, end));
             }
         }
     }
@@ -135,66 +137,73 @@ public final class AsciidocFormatter {
     private static void replaceTabIndentation(List<Line> content, String file, List<DocumentFinding> findings) {
         var blocks = new LiteralBlocks();
         for (var line : content) {
-            if (blocks.toggled(line.text().strip())) {
-                continue;
+            var toggled = blocks.toggled(line.text().strip());
+            if (!toggled && !blocks.inside() && line.text().startsWith("\t")) {
+                var text = line.text();
+                var index = 0;
+                while (index < text.length() && text.charAt(index) == '\t') {
+                    index++;
+                }
+                line.replace("    ".repeat(index) + text.substring(index));
+                findings.add(new DocumentFinding(file, line.line(), Severity.WARNING, RULE_TAB_INDENT,
+                        "the line is indented with a tab outside a literal block"));
             }
-            if (blocks.inside()) {
-                continue;
-            }
-            if (!line.text().startsWith("\t")) {
-                continue;
-            }
-            var text = line.text();
-            var index = 0;
-            while (index < text.length() && text.charAt(index) == '\t') {
-                index++;
-            }
-            line.replace("    ".repeat(index) + text.substring(index));
-            findings.add(new DocumentFinding(file, line.line(), Severity.WARNING, RULE_TAB_INDENT,
-                    "the line is indented with a tab outside a literal block"));
         }
     }
 
     private static void insertBlankLines(List<Line> content, String file, List<DocumentFinding> findings) {
         var blocks = new LiteralBlocks();
-        for (int index = 0; index < content.size() - 1; index++) {
+        var expanded = new ArrayList<Line>();
+        for (int index = 0; index < content.size(); index++) {
             var current = content.get(index);
-            if (blocks.toggled(current.text().strip())) {
-                continue;
+            expanded.add(current);
+            var toggled = blocks.toggled(current.text().strip());
+            if (!toggled && !blocks.inside() && index + 1 < content.size()
+                    && isParagraph(current.text()) && startsBlock(content.get(index + 1).text())) {
+                var next = content.get(index + 1);
+                expanded.add(new Line("", next.line()));
+                findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
+                        "a blank line is required before a list, table or delimited block"));
             }
-            if (blocks.inside() || !isParagraph(current.text())) {
-                continue;
-            }
-            var next = content.get(index + 1);
-            if (!isBlockStart(next.text())) {
-                continue;
-            }
-            content.add(index + 1, new Line("", next.line()));
-            findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
-                    "a blank line is required before a list, table or delimited block"));
-            index++;
         }
+        content.clear();
+        content.addAll(expanded);
     }
 
     private static boolean isParagraph(String line) {
         var stripped = line.strip();
-        if (stripped.isEmpty() || startsBlock(line) || stripped.startsWith("[") || stripped.startsWith(":")
-                || stripped.startsWith("//") || stripped.startsWith("=") || stripped.startsWith("|")) {
-            return false;
-        }
-        return true;
-    }
-
-    private static boolean isBlockStart(String line) {
-        return startsBlock(line);
+        return !(stripped.isEmpty() || startsBlock(line) || stripped.startsWith("[") || stripped.startsWith(":")
+                || stripped.startsWith("//") || stripped.startsWith("=") || stripped.startsWith("|"));
     }
 
     private static boolean startsBlock(String line) {
         var stripped = line.strip();
-        if (LIST_ITEM.matcher(line).matches() || stripped.startsWith("|===")) {
-            return true;
+        return isListItem(line) || stripped.startsWith("|===")
+                || !stripped.isEmpty() && DELIMITED_BLOCK.matcher(stripped).matches();
+    }
+
+    private static boolean isListItem(String line) {
+        var index = 0;
+        while (index < line.length() && Character.isWhitespace(line.charAt(index))) {
+            index++;
         }
-        return !stripped.isEmpty() && DELIMITED_BLOCK.matcher(stripped).matches();
+        if (index >= line.length()) {
+            return false;
+        }
+        var first = line.charAt(index);
+        if (first == '*' || first == '-' || first == '.') {
+            return index + 1 < line.length() && Character.isWhitespace(line.charAt(index + 1));
+        }
+        if (Character.isDigit(first)) {
+            index++;
+            while (index < line.length() && Character.isDigit(line.charAt(index))) {
+                index++;
+            }
+            return index + 1 < line.length() && line.charAt(index) == '.'
+                    && Character.isWhitespace(line.charAt(index + 1));
+        }
+        return Character.isLetter(first) && index + 2 < line.length() && line.charAt(index + 1) == '.'
+                && Character.isWhitespace(line.charAt(index + 2));
     }
 
     private static String join(List<Line> content) {
@@ -216,11 +225,11 @@ public final class AsciidocFormatter {
     private static final class Line {
 
         private String text;
-        private final int line;
+        private final int number;
 
-        private Line(String text, int line) {
+        private Line(String text, int number) {
             this.text = text;
-            this.line = line;
+            this.number = number;
         }
 
         private String text() {
@@ -228,7 +237,7 @@ public final class AsciidocFormatter {
         }
 
         private int line() {
-            return line;
+            return number;
         }
 
         private void replace(String updated) {
