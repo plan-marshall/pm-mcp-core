@@ -210,30 +210,28 @@ public final class ConfigFileReader {
             var child = member.getValue();
             var childPath = path + "." + name;
             var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
-            if (METADATA_KEYS.contains(childPath)) {
-                continue;
-            }
-            var registered = EffectiveConfigKeys.find(childPath);
-            if (registered.isEmpty()) {
-                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                        .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
-                        .reason("%s: the file declares '%s', which no configuration key of '%s' declares"
-                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()))
-                        .consequenceClass(kind.consequenceClass()).build());
-                continue;
-            }
-            if (!admits(registered.get().domain(), child, childPath)) {
-                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                        .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
-                        .reason("%s: '%s' has the value %s, which lies outside %s"
-                                .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
-                                        registered.get().domain()))
-                        .consequenceClass(kind.consequenceClass()).build());
-                continue;
-            }
-            values.put(childPath, child);
-            if (child.isObject()) {
-                walk(kind, file, child, childPath, childPointer, values, findings);
+            if (!METADATA_KEYS.contains(childPath)) {
+                var registered = EffectiveConfigKeys.find(childPath);
+                if (registered.isEmpty()) {
+                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                            .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
+                            .reason("%s: the file declares '%s', which no configuration key of '%s' declares"
+                                    .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath,
+                                            kind.stem()))
+                            .consequenceClass(kind.consequenceClass()).build());
+                } else if (!admits(registered.get().domain(), child, childPath)) {
+                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                            .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
+                            .reason("%s: '%s' has the value %s, which lies outside %s"
+                                    .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
+                                            registered.get().domain()))
+                            .consequenceClass(kind.consequenceClass()).build());
+                } else {
+                    values.put(childPath, child);
+                    if (child.isObject()) {
+                        walk(kind, file, child, childPath, childPointer, values, findings);
+                    }
+                }
             }
         }
     }
@@ -243,17 +241,17 @@ public final class ConfigFileReader {
             return NULLABLE_KEYS.contains(key);
         }
         return switch (domain) {
-            case ConfigValueDomain.Enumeration enumeration -> value.isString()
-                    && enumeration.values().contains(value.text().orElseThrow());
-            case ConfigValueDomain.IntegerRange range -> value.isInteger()
-                    && (range.min() == null || value.integerValue().orElseThrow() >= range.min())
-                    && (range.max() == null || value.integerValue().orElseThrow() <= range.max());
+            case ConfigValueDomain.Enumeration(var values) -> value.isString()
+                    && values.contains(value.text().orElseThrow());
+            case ConfigValueDomain.IntegerRange(var min, var max) -> value.isInteger()
+                    && (min == null || value.integerValue().orElseThrow() >= min)
+                    && (max == null || value.integerValue().orElseThrow() <= max);
             case ConfigValueDomain.Bool _ -> value.isBoolean();
             case ConfigValueDomain.Text _ -> value.isString();
-            case ConfigValueDomain.ListOf list -> value.isArray()
-                    && value.elements().stream().allMatch(element -> admits(list.element(), element, key));
+            case ConfigValueDomain.ListOf(var element) -> value.isArray()
+                    && value.elements().stream().allMatch(child -> admits(element, child, key));
             case ConfigValueDomain.Object _ -> value.isObject();
-            case ConfigValueDomain.Union union -> union.alternatives().stream()
+            case ConfigValueDomain.Union(var alternatives) -> alternatives.stream()
                     .anyMatch(alternative -> admits(alternative, value, key));
         };
     }

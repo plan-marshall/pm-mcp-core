@@ -205,17 +205,17 @@ public final class CompiledDefaults {
 
     private static boolean admits(ConfigValueDomain domain, JsonNode value) {
         return switch (domain) {
-            case ConfigValueDomain.Enumeration enumeration -> value.isString()
-                    && enumeration.values().contains(value.text().orElseThrow());
-            case ConfigValueDomain.IntegerRange range -> value.isInteger()
-                    && (range.min() == null || value.integerValue().orElseThrow() >= range.min())
-                    && (range.max() == null || value.integerValue().orElseThrow() <= range.max());
+            case ConfigValueDomain.Enumeration(var values) -> value.isString()
+                    && values.contains(value.text().orElseThrow());
+            case ConfigValueDomain.IntegerRange(var min, var max) -> value.isInteger()
+                    && (min == null || value.integerValue().orElseThrow() >= min)
+                    && (max == null || value.integerValue().orElseThrow() <= max);
             case ConfigValueDomain.Bool _ -> value.isBoolean();
             case ConfigValueDomain.Text _ -> value.isString();
-            case ConfigValueDomain.ListOf list -> value.isArray()
-                    && value.elements().stream().allMatch(element -> admits(list.element(), element));
+            case ConfigValueDomain.ListOf(var element) -> value.isArray()
+                    && value.elements().stream().allMatch(child -> admits(element, child));
             case ConfigValueDomain.Object _ -> value.isObject();
-            case ConfigValueDomain.Union union -> union.alternatives().stream().anyMatch(part -> admits(part, value));
+            case ConfigValueDomain.Union(var alternatives) -> alternatives.stream().anyMatch(part -> admits(part, value));
         };
     }
 }

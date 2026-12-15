@@ -209,34 +209,43 @@ public final class EffectiveConfigurationResolver {
             ConfigFileReader.@Nullable Reading operator, Map<String, DerivedLevel> derived,
             Map<String, JsonNode> machine, Map<String, JsonNode> plan) {
         var levels = new ArrayList<Level>();
-        var stem = key.substring(0, key.indexOf('.'));
         if (plan.containsKey(key)) {
             levels.add(new Level(Source.PLAN, plan.get(key), PLAN_FILE, null));
         }
-        if ("local-config".equals(stem)) {
-            if (operator != null && operator.values().containsKey(key)) {
-                levels.add(new Level(Source.PROJECT, operator.values().get(key), operator.file(), null));
-            }
-            if (machine.containsKey(key)) {
-                levels.add(new Level(Source.MACHINE, machine.get(key), MACHINE_FILE, null));
-            }
+        if ("local-config".equals(key.substring(0, key.indexOf('.')))) {
+            addOperatorLevels(key, operator, machine, levels);
         } else {
-            var reading = team.get(stem);
-            if (reading != null && reading.values().containsKey(key)) {
-                levels.add(new Level(Source.TEAM, reading.values().get(key), reading.file(), null));
-            }
-            var fact = derived.get(key);
-            if (fact != null) {
-                derivedValue(key, fact).ifPresent(value -> levels.add(new Level(Source.DERIVED, value, null,
-                        fact.state())));
-            }
-            if (LANDING.equals(key) && machine.containsKey(key)) {
-                levels.add(new Level(Source.MACHINE, machine.get(key), MACHINE_FILE, null));
-            }
+            addTeamLevels(key, team, derived, machine, levels);
         }
         CompiledDefaults.valueOf(key)
                 .ifPresent(value -> levels.add(new Level(Source.DEFAULT, value, null, null)));
         return levels;
+    }
+
+    private static void addOperatorLevels(String key, ConfigFileReader.@Nullable Reading operator,
+            Map<String, JsonNode> machine, List<Level> levels) {
+        if (operator != null && operator.values().containsKey(key)) {
+            levels.add(new Level(Source.PROJECT, operator.values().get(key), operator.file(), null));
+        }
+        if (machine.containsKey(key)) {
+            levels.add(new Level(Source.MACHINE, machine.get(key), MACHINE_FILE, null));
+        }
+    }
+
+    private static void addTeamLevels(String key, Map<String, ConfigFileReader.Reading> team,
+            Map<String, DerivedLevel> derived, Map<String, JsonNode> machine, List<Level> levels) {
+        var reading = team.get(key.substring(0, key.indexOf('.')));
+        if (reading != null && reading.values().containsKey(key)) {
+            levels.add(new Level(Source.TEAM, reading.values().get(key), reading.file(), null));
+        }
+        var fact = derived.get(key);
+        if (fact != null) {
+            derivedValue(key, fact).ifPresent(value -> levels.add(new Level(Source.DERIVED, value, null,
+                    fact.state())));
+        }
+        if (LANDING.equals(key) && machine.containsKey(key)) {
+            levels.add(new Level(Source.MACHINE, machine.get(key), MACHINE_FILE, null));
+        }
     }
 
     private static Optional<JsonNode> derivedValue(String key, DerivedLevel fact) {
