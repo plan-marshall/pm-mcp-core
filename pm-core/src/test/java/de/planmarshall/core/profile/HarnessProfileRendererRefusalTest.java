@@ -20,8 +20,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.log.CoreLogMessages.ERROR;
 
@@ -182,5 +187,62 @@ class HarnessProfileRendererRefusalTest {
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
                 ERROR.TEMPLATE_DEFECT.resolveIdentifierString());
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR, TEMPLATE);
+    }
+
+    static Stream<Arguments> malformedIdiomMarkers() {
+        return Stream.of(
+                Arguments.of("stray close", "x{{/idiom}}", "{{/idiom}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("blank name", "{{#idiom:}}x{{/idiom}}", "{{#idiom:}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("marker without colon", "{{#idiom}}x{{/idiom}}", "{{#idiom}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("unclosed opening marker", "before {{#idiom:greet", "{{#idiom:greet",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("incomplete opening marker", "before {{#idiom", "{{#idiom",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("incomplete closing marker", "before {{/idiom", "{{/idiom",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("unclosed span", "{{#idiom:greet}} text", "{{#idiom:greet}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("nested span", "{{#idiom:a}}x{{#idiom:b}}y{{/idiom}}z{{/idiom}}", "{{#idiom:b}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("idiom inside technique",
+                        "{{#technique:java-25}}x{{#idiom:greet}}y{{/idiom}}{{/technique}}", "{{#idiom:greet}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION),
+                Arguments.of("technique inside idiom",
+                        "{{#idiom:greet}}x{{#technique:java-25}}y{{/technique}}{{/idiom}}",
+                        "{{#technique:java-25}}",
+                        RenderOutcome.RenderRefusal.Reason.MALFORMED_TECHNIQUE_SECTION));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedIdiomMarkers")
+    @DisplayName("a malformed or nested marker is refused naming template, token and reason")
+    void refusesAMalformedIdiomMarker(String label, String template, String token,
+            RenderOutcome.RenderRefusal.Reason reason) {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals(token, refusal.token(), "the refusal names the token"),
+                () -> assertEquals(reason, refusal.reason(), "the refusal carries the closed reason"));
+    }
+
+    @Test
+    @DisplayName("a rewrite idiom without a replacement is a member-absent refusal")
+    void refusesARewriteWithoutAReplacement() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/tools/idioms", Map.of("greet", Map.of("disposition", "rewrite"))));
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#idiom:greet}}canonical{{/idiom}}", profile, TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(TEMPLATE, refusal.template(), "the refusal names the template"),
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.MEMBER_ABSENT, refusal.reason(),
+                        "a rewrite without a replacement is member-absent"),
+                () -> assertEquals("{{#idiom:greet}}", refusal.token(), "the refusal names the idiom token"));
     }
 }

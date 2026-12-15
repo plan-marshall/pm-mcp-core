@@ -1896,16 +1896,25 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL
 
 Implementation (the digest of a rendered skill variant, as far as `pm-core` carries it: `HarnessProfileRenderer` renders
 a canonical template for the harness profile and the project's technique status and returns the bytes with the SHA-256 of
-exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the enumeration of
-the served set, the domain filtering and the serving of the bytes and their digest are `plan-marshall-mcp`'s):
+exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the resident surface
+of a profile over a served component set, its derived description bounds and the shape rule that names the runtimes and
+models it was reasoned about; the enumeration of the served set, the domain filtering, the published inventory and the
+serving of the bytes and their digest are `plan-marshall-mcp`'s):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
-link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates]
+link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java[ResidentSurface],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[SurfaceBound],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
-link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
+link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java[DescriptionShapeRuleTest]
 
 Documentation: link:../pm-core/doc/developer/core-profile.adoc#placeholder-rendering[Harness Profiles Developer Guide §
-Placeholder Rendering], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
+Placeholder Rendering], link:../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles
+Developer Guide § The Resident Surface Inventory], link:../pm-core/doc/adr/core-profile/022-the-renderer-is-a-pure-function-without-a-model-input.adoc[ADR
 core-profile/022]
 
 [#PM-SKILL-4]
@@ -3206,6 +3215,29 @@ Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git-p
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/001-ported-tests-derived-from-the-original-one-script-at-a-time.adoc[ADR provider-git-ported/001],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/002-test-utilities-stay-in-the-test-tree-until-a-second-module-needs-them.adoc[ADR provider-git-ported/002],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-ported/003-worktree-sha-tested-by-equality-behaviour-over-plain-file-scenarios.adoc[ADR provider-git-ported/003]
+
+[#PM-MIG-5]
+=== PM-MIG-5: The Published Inventory Is a Re-derivable Baseline
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5]
+
+Implementation (the derivation of the resident surface and of the description bounds over a measured component set, as
+far as `pm-core` carries it: `ResidentSurface` measures the resident bytes per component and in total with the population
+it measured, `SurfaceBound` derives the length and shape bounds from the measured distribution and carries its
+derivation, and `DescriptionShapeRule` names the runtimes and models the shape rule was reasoned about; the served set,
+the build-time test over it and the published baseline are `plan-marshall-mcp`'s (`worker-surface-tools`) and
+`plan-marshall`'s, as `doc/plans/owed-outside.adoc` records):
+link:../pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java[ResidentSurface],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[SurfaceBound],
+link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/DescriptionShapeRuleTest.java[DescriptionShapeRuleTest]
+
+Documentation: link:../pm-core/doc/developer/core-profile.adoc#resident-surface-inventory[Harness Profiles Developer
+Guide § The Resident Surface Inventory],
+link:../pm-core/doc/adr/core-profile/025-the-resident-surface-inputs-and-the-derived-bounds.adoc[ADR core-profile/025]
 
 == link:../../plan-marshall-documentation/doc/requirements/12-testing.adoc[Testing]
 
