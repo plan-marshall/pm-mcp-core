@@ -228,7 +228,7 @@ Two compiled size bounds and one per-harness limit shape what a worker receives 
 |Provisional `131072` bytes of a task's kit: the rendered kit skills (a reference item counted by its section index) plus the resident schema bytes of its `tools[]`.
 |fixed
 |—
-|Every task's kit at the outline gate (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-task[MCP Tools Specification, Plan and Task])
+|Every task's kit at the outline gate (link:../kits/04-levels-and-selection.adoc#kit-task[Kits Specification, Plan and Task])
 |A finding of the outline gate that names the items and asks for the deliverable to be split; the kit is never delivered truncated
 |link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#deliverable-labels[Phase Workflows Specification, Deliverable Labels]
 
