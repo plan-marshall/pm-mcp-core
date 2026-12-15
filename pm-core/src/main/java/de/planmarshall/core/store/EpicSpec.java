@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -152,7 +153,7 @@ public class EpicSpec {
         var sections = new LinkedHashMap<String, String>();
         var index = 0;
         while (index < lines.length) {
-            if (!fenced[index] && SECTION_HEADING.matcher(lines[index]).matches()) {
+            if (!fenced.get(index) && SECTION_HEADING.matcher(lines[index]).matches()) {
                 var matcher = SECTION_HEADING.matcher(lines[index]);
                 matcher.matches();
                 var anchor = matcher.group(1).trim();
@@ -162,7 +163,7 @@ public class EpicSpec {
                 var bodyStart = index + 1;
                 var bodyEnd = bodyStart;
                 while (bodyEnd < lines.length
-                        && (fenced[bodyEnd] || !SECTION_TERMINATOR.matcher(lines[bodyEnd]).matches())) {
+                        && (fenced.get(bodyEnd) || !SECTION_TERMINATOR.matcher(lines[bodyEnd]).matches())) {
                     bodyEnd++;
                 }
                 if (sections.containsKey(anchor)) {
@@ -177,9 +178,9 @@ public class EpicSpec {
         return Collections.unmodifiableMap(sections);
     }
 
-    private static String body(String[] lines, boolean[] fenced, int start, int end) {
+    private static String body(String[] lines, BitSet fenced, int start, int end) {
         var from = start;
-        if (from < end && !fenced[from] && lines[from].isBlank()) {
+        if (from < end && !fenced.get(from) && lines[from].isBlank()) {
             from++;
         }
         var to = end;
@@ -190,12 +191,6 @@ public class EpicSpec {
     }
 
     /**
-     * Renders sections as a specification document, one section per anchor in the map's order.
-     *
-     * @param sections the sections by anchor
-     * @return the document text
-     */
-    /**
      * @param sectionText a staged plan section's text
      * @return whether the text holds no unfenced level-one/two heading and closes every code fence
      */
@@ -204,13 +199,19 @@ public class EpicSpec {
         var lines = splitLines(sectionText);
         var scan = scanFences(lines);
         for (var index = 0; index < lines.length; index++) {
-            if (!scan.mask()[index] && SECTION_TERMINATOR.matcher(lines[index]).matches()) {
+            if (!scan.mask().get(index) && SECTION_TERMINATOR.matcher(lines[index]).matches()) {
                 return false;
             }
         }
         return scan.closed();
     }
 
+    /**
+     * Renders sections as a specification document, one section per anchor in the map's order.
+     *
+     * @param sections the sections by anchor
+     * @return the document text
+     */
     public static String render(Map<String, String> sections) {
         Objects.requireNonNull(sections, "sections");
         var text = new StringBuilder("# Epic Specification\n");
@@ -295,7 +296,7 @@ public class EpicSpec {
         var hasContent = false;
         var hasClaim = false;
         for (var index = start + 1; index < end; index++) {
-            if (fenced[index] || lines[index].isBlank()) {
+            if (fenced.get(index) || lines[index].isBlank()) {
                 continue;
             }
             hasContent = true;
@@ -328,7 +329,7 @@ public class EpicSpec {
         var end = nextHeading(lines, fenced, start + 1);
         var claims = new ArrayList<String>();
         for (var index = start + 1; index < end; index++) {
-            if (fenced[index]) {
+            if (fenced.get(index)) {
                 continue;
             }
             var matcher = TOP_LEVEL_BULLET.matcher(lines[index]);
@@ -359,7 +360,7 @@ public class EpicSpec {
         var end = nextHeading(lines, fenced, start + 1);
         var count = 0;
         for (var index = start + 1; index < end; index++) {
-            if (!fenced[index] && NUMBERED_ITEM.matcher(lines[index]).matches()) {
+            if (!fenced.get(index) && NUMBERED_ITEM.matcher(lines[index]).matches()) {
                 count++;
             }
         }
@@ -370,50 +371,50 @@ public class EpicSpec {
         return text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
     }
 
-    private static int headingIndex(String[] lines, boolean[] fenced, Pattern heading) {
+    private static int headingIndex(String[] lines, BitSet fenced, Pattern heading) {
         for (var index = 0; index < lines.length; index++) {
-            if (!fenced[index] && heading.matcher(lines[index]).matches()) {
+            if (!fenced.get(index) && heading.matcher(lines[index]).matches()) {
                 return index;
             }
         }
         return -1;
     }
 
-    private static int nextHeading(String[] lines, boolean[] fenced, int start) {
+    private static int nextHeading(String[] lines, BitSet fenced, int start) {
         for (var index = start; index < lines.length; index++) {
-            if (!fenced[index] && ANY_HEADING.matcher(lines[index]).matches()) {
+            if (!fenced.get(index) && ANY_HEADING.matcher(lines[index]).matches()) {
                 return index;
             }
         }
         return lines.length;
     }
 
-    private record FenceScan(boolean[] mask, boolean closed) {
+    private record FenceScan(BitSet mask, boolean closed) {
     }
 
-    private static boolean[] fencedMask(String[] lines) {
+    private static BitSet fencedMask(String[] lines) {
         return scanFences(lines).mask();
     }
 
     private static FenceScan scanFences(String[] lines) {
-        var mask = new boolean[lines.length];
+        var mask = new BitSet(lines.length);
         char openChar = 0;
         int openLength = 0;
         for (var index = 0; index < lines.length; index++) {
             Matcher matcher = FENCE.matcher(lines[index]);
             if (!matcher.matches()) {
-                mask[index] = openChar != 0;
+                mask.set(index, openChar != 0);
             } else {
                 var run = matcher.group(1);
                 var info = matcher.group(2);
                 if (openChar != 0) {
-                    mask[index] = true;
+                    mask.set(index);
                     if (run.charAt(0) == openChar && run.length() >= openLength && info.strip().isEmpty()) {
                         openChar = 0;
                         openLength = 0;
                     }
                 } else if (!(run.charAt(0) == '`' && info.indexOf('`') >= 0)) {
-                    mask[index] = true;
+                    mask.set(index);
                     openChar = run.charAt(0);
                     openLength = run.length();
                 }

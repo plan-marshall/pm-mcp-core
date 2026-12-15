@@ -233,20 +233,18 @@ public class DecompositionChecks {
             var section = draft.sections().get(row.specSection());
             if (section == null) {
                 findings.add(new Finding(row.planId(), SECTION_ABSENT, row.specSection()));
-                continue;
-            }
-            if (!EpicSpec.hasValidBoundary(section)) {
+            } else if (!EpicSpec.hasValidBoundary(section)) {
                 findings.add(new Finding(row.planId(), SECTION_BOUNDARY_INVALID, row.specSection()));
-                continue;
-            }
-            switch (EpicSpec.claimSectionState(section)) {
-                case ABSENT -> findings.add(new Finding(row.planId(), SECTION_ABSENT, row.specSection()));
-                case EMPTY -> findings.add(new Finding(row.planId(), SECTION_EMPTY, row.specSection()));
-                case UNREADABLE -> findings.add(new Finding(row.planId(), CLAIM_SECTION_UNREADABLE,
-                        row.specSection()));
-                case PARSED -> {
-                    if (EpicSpec.deliverableCount(section) > EpicSpec.MAX_DELIVERABLES) {
-                        findings.add(new Finding(row.planId(), SECTION_TOO_LARGE, row.specSection()));
+            } else {
+                switch (EpicSpec.claimSectionState(section)) {
+                    case ABSENT -> findings.add(new Finding(row.planId(), SECTION_ABSENT, row.specSection()));
+                    case EMPTY -> findings.add(new Finding(row.planId(), SECTION_EMPTY, row.specSection()));
+                    case UNREADABLE -> findings.add(new Finding(row.planId(), CLAIM_SECTION_UNREADABLE,
+                            row.specSection()));
+                    case PARSED -> {
+                        if (EpicSpec.deliverableCount(section) > EpicSpec.MAX_DELIVERABLES) {
+                            findings.add(new Finding(row.planId(), SECTION_TOO_LARGE, row.specSection()));
+                        }
                     }
                 }
             }
