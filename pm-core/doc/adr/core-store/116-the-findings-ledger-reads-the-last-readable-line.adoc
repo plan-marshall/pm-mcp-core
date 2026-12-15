@@ -1,0 +1,51 @@
+= ADR 116: The Findings Ledger Reads the Last Readable Line per Finding
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The findings ledger `findings.jsonl` is a versioned JSONL store: every change of a finding appends the full record
+again with a new `updated_at`, and the current record of a finding is the last readable line with its `finding_id`.
+Nothing read or wrote that ledger, and its location and lock had to be fixed: Filesystem Layout places it at the plan's
+`plans/<plan_id>/findings.jsonl` and at the workspace scope's `workspace/findings.jsonl` (Store Schemas § Findings
+Ledger Record, *Versioned lines*).
+
+== Decision
+
+* `FindingLedger` in `de.planmarshall.core.store` owns the ledger over `JsonlStoreFile`, bound to the scope lock
+  (`LockKey.plan` for a plan, `LockKey.workspace` for the workspace), with `ofPlan` and `ofWorkspace` resolving the
+  scope's `findings.jsonl` as Filesystem Layout states it.
+* An append validates the record through the strict `FindingCodec` before acquiring the lock and writing, and stamps a
+  new `updated_at` on the full record; a record the codec refuses is never written.
+* A read takes no lock. `current(findingId)` is the last readable line with that id, so an unreadable last line falls
+  back to the previous readable record; `history(findingId)` keeps every readable record in store order; `all()` lists
+  every readable record. An unreadable complete line is skipped, never decoded as an empty record.
+* The schema is pinned to the codec in test scope only (`FindingCodecTest` through `SchemaValidation`); no production
+  schema validator is added.
+
+== Alternatives Considered
+
+* A file per finding (`findings/<finding_id>.json`): rejected; the specification states a versioned append-only
+  `findings.jsonl` whose earlier lines are the history.
+* A production JSON-schema validator: rejected by the work package's settled decision; the codec enforces the schema's
+  rules by hand and the test-scope check pins the two together.
+
+== Consequences
+
+* A finding record's earlier versions stay in the ledger forever; a reader must never merge fields of several lines.
+* A torn tail is not a line; a malformed complete line does not hide the readable records around it.
+* A writer that changes a finding appends a full record with a new `updated_at`; it never rewrites a line.
+
+== Source
+
+* Work package link:../../../../doc/plans/remediation-units.adoc[`remediation-units`], Task 6
+* Work package link:../../../../doc/plans/security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`], Task 1
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#machine-store[Filesystem Layout § Per-Project Machine Store]

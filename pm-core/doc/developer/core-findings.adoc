@@ -16,8 +16,9 @@ findings implements: what a finding is, what a scope is asked about, under which
 finding is answered on its provider. The provider modules are where the calls belong; no module of this repository
 implements these contracts, and the store and the workflow own recording what is observed.
 
-The package holds declarations, validation and lookup only: it makes no HTTP call, writes no file or store and depends
-on no store class. Why the contract lives in the foundation and not in a provider module is stated in
+The package holds declarations, validation, lookup and the strict JSON codec `FindingCodec`: it makes no HTTP call,
+writes no file or store and depends on no store class. Why the contract lives in the foundation and not in a provider
+module is stated in
 link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure § Findings &
 Code-Analysis Contracts].
 
@@ -35,6 +36,13 @@ order, with nested records for the object-valued members (`Security` with `Ingre
 every rule the schema states, including that `security` is present exactly for source `security_audit` and
 `submitted_severity` is set only there. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
 is the one-valued `none` (ADR 003).
+
+|link:{src}/FindingCodec.java[`FindingCodec`]
+|The strict JSON writer and reader of a `Finding`: the closed member list in schema order, the required members, each
+with its one JSON type, the enumeration wire names and the schema's rules enforced by hand; an unknown, duplicate or
+malformed member is refused. No production schema validator is consulted; the test-scope `FindingCodecTest` pins the
+codec to `finding-record.schema.json` through `SchemaValidation`. The ledger itself is `FindingLedger` of `core.store`
+(link:core-store.adoc#_the_findings_ledger[`core.store` § The Findings Ledger]).
 
 |`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
 `ResolveState`, `FindingPhase`
@@ -144,6 +152,8 @@ The schema is the file beside the record,
 link:../../src/main/resources/de/planmarshall/core/findings/finding-record.schema.json[`de/planmarshall/core/findings/finding-record.schema.json`],
 read from the class path through `SchemaResource` of `pm-core:tests`; document 03 of the store schemas includes it
 (link:../../../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]).
+link:{test}/FindingCodecTest.java[`FindingCodecTest`]:: the round trip of every member, the member list in schema
+order, every written document valid against the schema, and every strict refusal a document the schema refuses.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.

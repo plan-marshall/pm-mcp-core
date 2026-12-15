@@ -13,6 +13,7 @@ import de.cuioss.test.generator.TypedGenerator;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.id.ChatId;
+import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.profile.EndpointProfile;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleSkill;
@@ -40,6 +41,11 @@ import de.planmarshall.core.store.ReportEvent;
  */
 @UtilityClass
 public class CoreGenerators {
+
+    /** @return a generator of valid findings with every member set */
+    public static TypedGenerator<Finding> findings() {
+        return new FindingGenerator();
+    }
 
     /** @return a generator of valid role skills */
     public static TypedGenerator<RoleSkill> roleSkills() {

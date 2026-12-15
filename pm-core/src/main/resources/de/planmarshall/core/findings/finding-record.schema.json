@@ -163,5 +163,56 @@
     "resolve_state": { "type": "string", "enum": ["unresolved", "resolved", "not_applicable"], "default": "not_applicable" },
     "created_at": { "type": "string", "format": "date-time" },
     "updated_at": { "type": ["string", "null"], "format": "date-time" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "analysis" } }, "required": ["source"] },
+      "then": { "required": ["provider"], "properties": { "provider": { "type": "string" } } },
+      "else": { "properties": { "provider": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "ci" } }, "required": ["source"] },
+      "then": { "required": ["ci_failure"], "properties": { "ci_failure": { "type": "object" } } },
+      "else": { "properties": { "ci_failure": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "qgate" } }, "required": ["source"] },
+      "then": { "required": ["phase"], "properties": { "phase": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "source": { "enum": ["self_review", "qgate", "code_review", "security_audit", "arch_gate", "ci"] } }, "required": ["source"] },
+      "then": { "required": ["raised_at_head"], "properties": { "raised_at_head": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "security_audit" } }, "required": ["source"] },
+      "then": { "required": ["security"], "properties": { "security": { "type": "object" } } },
+      "else": { "properties": { "security": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "security_audit" } }, "required": ["source"] },
+      "then": {},
+      "else": { "properties": { "submitted_severity": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "disposition": { "const": "SUPPRESS" } }, "required": ["disposition"] },
+      "then": { "required": ["suppress_reason"], "properties": { "suppress_reason": { "type": "string" } } },
+      "else": { "properties": { "suppress_reason": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "resolution": { "const": "rejected" } }, "required": ["resolution"] },
+      "then": { "required": ["suppress_reason"], "properties": { "suppress_reason": { "const": "claim_refuted" } } }
+    },
+    {
+      "if": { "properties": { "suppress_reason": { "const": "claim_refuted" } }, "required": ["suppress_reason"] },
+      "then": { "properties": { "resolution": { "const": "rejected" } } }
+    },
+    {
+      "if": { "properties": { "source": { "not": { "const": "analysis" } } }, "required": ["source"] },
+      "then": { "properties": { "provider_ref": { "properties": { "issue_key": { "type": "null" } } } } }
+    },
+    {
+      "if": { "properties": { "transmit_outcome": { "enum": ["pending", "sent"] } }, "required": ["transmit_outcome"] },
+      "then": { "properties": { "transmit_reason": { "type": "null" } } }
+    }
+  ]
 }

@@ -2597,6 +2597,34 @@ unreadable refuses the whole rendering with a `StoreRefusal` naming the row file
 without a row the queue holds would hide a plan that is in flight. Two renders of an unchanged ledger produce the same
 bytes.
 
+[#_the_findings_ledger]
+== The Findings Ledger
+
+`FindingLedger` is the append-only, versioned JSONL ledger of findings of a scope, `findings.jsonl`
+(link:{spec}/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas §
+Findings Ledger Record]). `ofPlan(base, projectId, planId, lockManager)` resolves the plan's
+`projects/<project_id>/plans/<plan_id>/findings.jsonl` under `LockKey.plan`; `ofWorkspace(base, projectId, lockManager)`
+resolves the workspace scope's `projects/<project_id>/workspace/findings.jsonl` under `LockKey.workspace` — the
+locations Filesystem Layout states. The constructor takes the scope's file and lock directly for a caller that already
+holds them.
+
+Every change appends the full record again with a new `updated_at`; `append(finding, updatedAt, auditSink)` stamps that
+instant on the record and validates the written document through the strict `FindingCodec` before the transaction opens.
+A document the codec refuses is never written and leaves the ledger unchanged. An append takes the scope lock and
+appends through `JsonlStoreFile`, so a torn tail is repaired first and an unreadable complete line stays in place.
+
+A read takes no lock: `current(findingId)` returns the last readable line with that id, falling back to the previous
+readable record when the last line is unreadable; `history(findingId)` returns every readable record of the finding in
+store order, and `all()` every readable record. Lines are decoded through `FindingCodec`; a refusal on one line never
+hides another. The decisions are
+link:../adr/core-store/116-the-findings-ledger-reads-the-last-readable-line.adoc[ADR 116] and, for the record's members
+and codec, link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] of
+`core-findings`; the codec and the schema pin are documented in
+link:core-findings.adoc#_testing[`core.findings` § Testing].
+
+Tests: `FindingLedgerTest` (the stamped `updated_at`, current and history, the fallback over an unreadable last line,
+the codec refusal before any write, and the two scope locations).
+
 [#_the_store_substrate]
 == The Store Substrate
 
