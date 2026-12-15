@@ -376,22 +376,22 @@ public class MavenOutputParser {
             closeOpenBlocks();
             return compiled || tested;
         }
-    }
 
-    private static boolean isCompileOutputLine(String stripped) {
-        return COMPILING_SOURCES.matcher(stripped).matches()
-                || stripped.contains(COMPILATION_ERROR_BANNER)
-                || stripped.contains(COMPILATION_FAILURE);
-    }
+        private static boolean isCompileOutputLine(String stripped) {
+            return COMPILING_SOURCES.matcher(stripped).matches()
+                    || stripped.contains(COMPILATION_ERROR_BANNER)
+                    || stripped.contains(COMPILATION_FAILURE);
+        }
 
-    private static boolean isCompilerGoal(String artifact, String goal) {
-        return ("compiler".equals(artifact) || "maven-compiler-plugin".equals(artifact))
-                && ("compile".equals(goal) || "testCompile".equals(goal));
-    }
+        private static boolean isCompilerGoal(String artifact, String goal) {
+            return ("compiler".equals(artifact) || "maven-compiler-plugin".equals(artifact))
+                    && ("compile".equals(goal) || "testCompile".equals(goal));
+        }
 
-    private static boolean isTestPluginGoal(String artifact) {
-        return RUNNER_SUREFIRE.equals(artifact) || "maven-surefire-plugin".equals(artifact)
-                || RUNNER_FAILSAFE.equals(artifact) || "maven-failsafe-plugin".equals(artifact);
+        private static boolean isTestPluginGoal(String artifact) {
+            return RUNNER_SUREFIRE.equals(artifact) || "maven-surefire-plugin".equals(artifact)
+                    || RUNNER_FAILSAFE.equals(artifact) || "maven-failsafe-plugin".equals(artifact);
+        }
     }
 
     /**

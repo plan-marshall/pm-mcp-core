@@ -139,11 +139,7 @@ public class JacocoReportParser {
                 case CLASS -> startClass(reader);
                 case SOURCEFILE -> startSourceFile(reader);
                 case LINE_ELEMENT -> recordSourceLine(reader, parent);
-                case METHOD -> {
-                    if (current != ClassState.NONE) {
-                        current.startMethod(CoverageXmlReader.attribute(reader, NAME));
-                    }
-                }
+                case METHOD -> startMethod(reader);
                 case COUNTER -> counter(reader, parent);
                 default -> { /* other JaCoCo elements carry no state for this walk */
                 }
@@ -159,6 +155,12 @@ public class JacocoReportParser {
             String sourceFilename = CoverageXmlReader.attribute(reader, SOURCEFILENAME).strip();
             if (!sourceFilename.isBlank()) {
                 lineRecords.recordReportedFile(sourcePath(sourceFilename));
+            }
+        }
+
+        private void startMethod(XMLStreamReader reader) {
+            if (current != ClassState.NONE) {
+                current.startMethod(CoverageXmlReader.attribute(reader, NAME));
             }
         }
 

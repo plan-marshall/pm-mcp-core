@@ -79,13 +79,7 @@ public class GradleOutputParser {
     /** Gradle task outcomes that report no execution over the task's targets. */
     private static final Set<String> NON_EXECUTED_OUTCOMES = Set.of("SKIPPED", "NO-SOURCE");
 
-    /**
-     * A task line with its optional outcome, {@code > Task :<project>:<task> [FAILED|UP-TO-DATE|…]}. One pattern serves
-     * the skipped-test context and the examined population, capturing the outcome suffix so {@code SKIPPED} and
-     * {@code NO-SOURCE} tasks name no examined module (ADR {@code core-build/019}).
-     */
-    private static final Pattern TASK_WITH_OUTCOME =
-            Pattern.compile("^>\\s+Task\\s+(:\\S+)(?:\\s+(\\S+)(?:\\s+.*)?)?$");
+    private static final String TASK_HEADER_KEYWORD = "Task";
 
     /**
      * Gradle's per-test line for a test it skipped, {@code <class> > <test> SKIPPED}. The display name may carry spaces,
@@ -156,15 +150,15 @@ public class GradleOutputParser {
      * @return the module label, or empty
      */
     private static Optional<String> examinedModule(String line) {
-        Matcher task = TASK_WITH_OUTCOME.matcher(line.strip());
-        if (!task.matches()) {
+        ParsedTaskLine task = parseTaskLine(line.strip());
+        if (task == null) {
             return Optional.empty();
         }
-        String outcome = task.group(2);
+        String outcome = task.outcome();
         if (outcome != null && NON_EXECUTED_OUTCOMES.contains(outcome)) {
             return Optional.empty();
         }
-        String path = task.group(1);
+        String path = task.path();
         int taskSeparator = path.lastIndexOf(':');
         String taskName = taskSeparator < 0 ? path : path.substring(taskSeparator + 1);
         if (!examines(taskName)) {
@@ -173,6 +167,46 @@ public class GradleOutputParser {
         String projectPath = taskSeparator <= 0 ? "" : path.substring(1, taskSeparator);
         String module = projectPath.isEmpty() ? "root" : projectPath;
         return module.isBlank() ? Optional.empty() : Optional.of(module);
+    }
+
+    private static @Nullable ParsedTaskLine parseTaskLine(String stripped) {
+        if (stripped.length() <= 1 || stripped.charAt(0) != '>' || !Character.isWhitespace(stripped.charAt(1))) {
+            return null;
+        }
+        String afterMarker = stripped.substring(1).stripLeading();
+        if (!afterMarker.startsWith(TASK_HEADER_KEYWORD)
+                || afterMarker.length() <= TASK_HEADER_KEYWORD.length()
+                || !Character.isWhitespace(afterMarker.charAt(TASK_HEADER_KEYWORD.length()))) {
+            return null;
+        }
+        String remainder = afterMarker.substring(TASK_HEADER_KEYWORD.length()).stripLeading();
+        if (!remainder.startsWith(":")) {
+            return null;
+        }
+        int firstSpace = indexOfWhitespace(remainder);
+        if (firstSpace < 0) {
+            return remainder.length() > 1 ? new ParsedTaskLine(remainder, null) : null;
+        }
+        String path = remainder.substring(0, firstSpace);
+        if (path.length() <= 1) {
+            return null;
+        }
+        String tail = remainder.substring(firstSpace).stripLeading();
+        int outcomeEnd = indexOfWhitespace(tail);
+        String outcome = outcomeEnd < 0 ? tail : tail.substring(0, outcomeEnd);
+        return new ParsedTaskLine(path, outcome.isEmpty() ? null : outcome);
+    }
+
+    private static int indexOfWhitespace(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private record ParsedTaskLine(String path, @Nullable String outcome) {
     }
 
     /**
@@ -216,10 +250,10 @@ public class GradleOutputParser {
         boolean testTask = false;
         for (String line : lines) {
             String stripped = line.strip();
-            Matcher task = TASK_WITH_OUTCOME.matcher(stripped);
-            if (task.matches()) {
-                String outcome = task.group(2);
-                String path = task.group(1);
+            ParsedTaskLine task = parseTaskLine(stripped);
+            if (task != null) {
+                String outcome = task.outcome();
+                String path = task.path();
                 int lastSeparator = path.lastIndexOf(':');
                 String name = path.substring(lastSeparator + 1);
                 String projectPath = lastSeparator <= 0 ? "" : path.substring(1, lastSeparator);
