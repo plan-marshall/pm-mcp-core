@@ -196,12 +196,12 @@ class EpicRowSourceReadTest {
         createRow(store, waitingId, List.of(prereqId), null);
         var unrecordedId = planId("unrecorded-");
         createRow(store, unrecordedId, List.of(prereqId), null);
-        store.replace(store.read(prereqId).orElseThrow().withStatus(EpicQueueRow.Status.MERGED, AT));
 
         var heldResult = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, heldId,
                 parsedFacts(heldId)), "a held row is refused");
         var prereqResult = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, waitingId,
                 parsedFacts(waitingId)), "a prerequisite not shipped is refused");
+        store.replace(store.read(prereqId).orElseThrow().withStatus(EpicQueueRow.Status.MERGED, AT));
         var unrecordedResult = assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, unrecordedId,
                 parsedFacts(unrecordedId)), "an unrecorded landing is refused");
         var unanalysedId = planId("unanalysed-");

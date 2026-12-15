@@ -173,24 +173,23 @@ public final class PlanActivityActs {
                     transaction.recordId().value()));
             transaction.commit();
         }
+        Result result = new Result.Done();
+        if (PlanPauseRecord.NOW.equals(point) && !draining) {
+            protocol.pausePlan(planId, at);
+            switch (workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at))) {
+                case EndResult.Refused(String reason) -> result = new Result.WorkersNotEnded(reason);
+                case EndResult.Ended _ -> {
+                    // the workers and jobs the pause ended are the port's answer; the plan's record is durable already
+                }
+            }
+        }
         if (follow != null) {
             var newActivity = !draining && requested.reachedAt() != null
                     ? WorkflowStatus.Activity.PAUSED
                     : WorkflowStatus.Activity.PAUSING;
             follow.onActivity(planId, newActivity, channel, deviceId, at);
         }
-        if (PlanPauseRecord.NOW.equals(point) && !draining) {
-            protocol.pausePlan(planId, at);
-            switch (workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PAUSE_AT_ONCE, at))) {
-                case EndResult.Refused(String reason) -> {
-                    return new Result.WorkersNotEnded(reason);
-                }
-                case EndResult.Ended _ -> {
-                    // the workers and jobs the pause ended are the port's answer; the plan's record is durable already
-                }
-            }
-        }
-        return new Result.Done();
+        return result;
     }
 
     /**

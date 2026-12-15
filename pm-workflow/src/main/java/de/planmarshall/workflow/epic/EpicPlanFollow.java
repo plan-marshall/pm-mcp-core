@@ -114,7 +114,11 @@ public final class EpicPlanFollow implements PlanFollow {
         Objects.requireNonNull(channel, CHANNEL_ARGUMENT);
         Objects.requireNonNull(at, AT_ARGUMENT);
         var status = statusFor(activity);
-        rows.read(planId).ifPresent(row -> rows.replace(row.withStatus(status, at)));
+        rows.read(planId).ifPresent(row -> {
+            if (row.status().partition() == EpicQueueRow.Partition.LIVE) {
+                rows.replace(row.withStatus(status, at));
+            }
+        });
         var kind = activity == WorkflowStatus.Activity.RUNNING
                 ? MessageEvent.Kind.STARTED
                 : MessageEvent.Kind.PAUSED;
@@ -164,7 +168,17 @@ public final class EpicPlanFollow implements PlanFollow {
             return;
         }
         var sender = new MessageEvent.Sender(MessageEvent.Scope.PLAN, planId);
-        var body = "channel=" + channel + (deviceId == null ? "" : " device=" + deviceId);
-        port.appendMessage(at, sender, kind, reason, body, null);
+        var body = "channel=" + channel + (deviceId == null ? "" : " device=" + deviceId)
+                + " reason=" + reason;
+        port.appendMessage(at, sender, kind, boundedSummary(reason), body, null);
+    }
+
+    private static String boundedSummary(String reason) {
+        var normalized = reason.strip();
+        var text = normalized.isEmpty() ? "epic follow record" : normalized;
+        if (text.codePointCount(0, text.length()) <= 200) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, 200));
     }
 }

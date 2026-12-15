@@ -305,8 +305,17 @@ public final class EpicNextWork {
                 request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
         var overlapReportedNow = reportOverlaps(decision);
         var starting = startOrReport(request, decision);
+        consumeOutcome(outcome);
         return new Decision(outcome, false, starting.started(), decision.waiting(), starting.launchableReported(),
                 overlapReportedNow);
+    }
+
+    private void consumeOutcome(Outcome outcome) {
+        if (isOperatorRequest(outcome)) {
+            pendingRequests.removeFirst();
+        } else if (outcome == Outcome.SETTINGS_CHANGED) {
+            settingsChanged = false;
+        }
     }
 
     private Starting startOrReport(RunRequest request, EpicAdmission.Decision decision) {
@@ -346,8 +355,8 @@ public final class EpicNextWork {
     }
 
     private Outcome selectArchiveOutcome() {
-        for (var outcome : List.of(Outcome.ARCHIVE_UNCOMMITTED, Outcome.ARCHIVE_LANDED,
-                Outcome.CANCEL_LANDED)) {
+        for (var outcome : List.of(Outcome.ARCHIVE_UNCOMMITTED, Outcome.LEDGER_UNLANDED,
+                Outcome.ARCHIVE_LANDED, Outcome.CANCEL_LANDED)) {
             var predicate = predicates.get(outcome);
             if (predicate != null && predicate.getAsBoolean()) {
                 return outcome;
@@ -358,7 +367,7 @@ public final class EpicNextWork {
 
     private Outcome selectOutcome() {
         if (!pendingRequests.isEmpty()) {
-            return pendingRequests.pollFirst();
+            return pendingRequests.peekFirst();
         }
         for (var outcome : Outcome.values()) {
             if (outcome == Outcome.IDLE) {
@@ -376,11 +385,7 @@ public final class EpicNextWork {
             return false;
         }
         if (outcome == Outcome.SETTINGS_CHANGED) {
-            if (!settingsChanged) {
-                return false;
-            }
-            settingsChanged = false;
-            return true;
+            return settingsChanged;
         }
         var predicate = predicates.get(outcome);
         return predicate != null && predicate.getAsBoolean();

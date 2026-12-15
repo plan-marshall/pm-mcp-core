@@ -129,9 +129,12 @@ public class EpicRowSourceRead {
         }
         rowsById.putIfAbsent(row.planId(), row);
         var verdict = EpicLaunchability.evaluate(row, rowsById, facts);
-        if (verdict instanceof EpicLaunchability.Waiting waiting
-                && !EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
-            return new Refused(ROW_NOT_LAUNCHABLE, holdReason(row, waiting));
+        if (verdict instanceof EpicLaunchability.Waiting waiting) {
+            var unreadableExemption = row.held() == null
+                    && EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail());
+            if (!unreadableExemption) {
+                return new Refused(ROW_NOT_LAUNCHABLE, holdReason(row, waiting));
+            }
         }
         var parseState = facts.claimSections().getOrDefault(planId,
                 EpicLaunchability.ClaimSectionState.ABSENT);
@@ -165,9 +168,6 @@ public class EpicRowSourceRead {
     }
 
     private static String holdReason(EpicQueueRow row, EpicLaunchability.Waiting waiting) {
-        if (EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail())) {
-            return SPEC_UNREADABLE;
-        }
         if (row.held() != null) {
             return row.held().reason();
         }
