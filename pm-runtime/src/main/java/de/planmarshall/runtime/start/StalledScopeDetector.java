@@ -220,6 +220,32 @@ public final class StalledScopeDetector {
 
         /** The kind of every hold this detector opens. */
         public static final String KIND = "stalled";
+
+        /**
+         * This stalled hold as the one hold record of its kind (PLAN-CL-17 D1), keeping every member it carries:
+         * the position, the call path, the instance version, the awaited object and the correlation ids. The idle
+         * span rides in the facts, where the record's own members have no place for it.
+         *
+         * @return this hold as a {@link Hold} of kind {@link HoldKind#STALLED}
+         */
+        public Hold toHold() {
+            return Hold.builder()
+                    .holdId(KIND + ":" + scopeType.wireName() + ":" + scopeId + ":" + idleSince.toEpochMilli())
+                    .kind(HoldKind.STALLED)
+                    .cause(Hold.Cause.NO_PROGRESS)
+                    .since(idleSince)
+                    .tried(List.of())
+                    .awaited(awaited)
+                    .scopeType(scopeType)
+                    .scopeId(scopeId)
+                    .state(state)
+                    .callPath(callPath)
+                    .instanceVersion(instanceVersion)
+                    .correlationIds(correlationIds)
+                    .facts(Map.of("idle_seconds", Long.toString(idleSeconds), "idle_since",
+                            idleSince.toString()))
+                    .build();
+        }
     }
 
     /**
