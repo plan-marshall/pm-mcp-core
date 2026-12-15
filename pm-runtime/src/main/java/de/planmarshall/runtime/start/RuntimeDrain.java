@@ -392,7 +392,7 @@ public final class RuntimeDrain {
      * @return {@code true} when no drain runs or the running drain has the same post-stop action
      */
     public boolean accepts(Ask requestedAsk) {
-        Objects.requireNonNull(requestedAsk, "requestedAsk");
+        Objects.requireNonNull(requestedAsk, "ask");
         synchronized (monitor) {
             return run.get() == null || ask.then() == requestedAsk.then();
         }
@@ -416,11 +416,13 @@ public final class RuntimeDrain {
 
     /** Applies a NOW cut to the selected running drain; the caller holds {@link #monitor}. */
     private void applyNowCut(Ask requestedAsk, CompletableFuture<Outcome> target) {
-        if (requestedAsk.when() == StopAction.NOW && run.get() == target && phase == Phase.DRAINING && !cut
-                && !withdrawRequested) {
-            cut = true;
-            stopBegun = true;
-            monitor.notifyAll();
+        synchronized (monitor) {
+            if (requestedAsk.when() == StopAction.NOW && run.get() == target && phase == Phase.DRAINING && !cut
+                    && !withdrawRequested) {
+                cut = true;
+                stopBegun = true;
+                monitor.notifyAll();
+            }
         }
     }
 
@@ -462,7 +464,7 @@ public final class RuntimeDrain {
         }
         try {
             readmittedNow.join();
-        } catch (CompletionException ended) {
+        } catch (CompletionException _) {
             return Withdrawal.notWithdrawable();
         }
         synchronized (monitor) {
