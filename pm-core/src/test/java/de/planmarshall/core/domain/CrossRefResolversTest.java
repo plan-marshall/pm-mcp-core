@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -197,6 +198,131 @@ class CrossRefResolversTest {
     }
 
     @Nested
+    @DisplayName("the document syntax of the scan")
+    class DocumentSyntax {
+
+        @Test
+        @DisplayName("accepts an inline Markdown link with a title")
+        void acceptsATitledMarkdownLink(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md "Guide title")
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The titled Markdown link",
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The titled link resolves to its destination"),
+                    () -> assertTrue(result.notes().isEmpty(), "The titled link yields no dropped note"));
+        }
+
+        @Test
+        @DisplayName("treats a line of dashes in Markdown as a thematic break, not a fence")
+        void markdownThematicBreakIsNotAFence(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Intro
+
+                    ----
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The Markdown thematic break",
+                    () -> assertTrue(result.notes().isEmpty(), "The thematic break is not a code fence"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The link after the break still resolves"));
+        }
+
+        @Test
+        @DisplayName("closes a fenced code block only with the matching fence")
+        void closesAFenceOnlyWithTheMatchingLength(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    ````
+                    ```
+                    [hidden](../scratch/scratch.md)
+                    ````
+
+                    [visible](../marketplace/bundles/plugin-b/docs/guide.md)
+                    """);
+            write(root, "scratch/scratch.md", "# Scratch\n");
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The length of the closing fence",
+                    () -> assertTrue(result.notes().isEmpty(),
+                            "The four-backtick fence is closed only by four"),
+                    () -> assertEquals(List.of("documentation->plugin-b"), edgeStrings(result),
+                            "The visible link after the block still resolves"));
+        }
+
+        @Test
+        @DisplayName("keeps a heading inside a fenced block out of the target anchors")
+        void fencedHeadingIsNotATargetAnchor(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md#fake)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/docs/guide.md", """
+                    # Guide
+
+                    ```
+                    # Fake
+                    ```
+                    """);
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The fenced heading of the target",
+                    () -> assertTrue(result.edges().isEmpty(), "The fake heading inside code yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The invalid anchor is reported as dropped"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("prunes a skipped directory before traversing it")
+        void prunesASkippedDirectory(@TempDir Path root) throws Exception {
+            var locked = root.resolve("node_modules/locked");
+            Files.createDirectories(locked);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+                write(root, "doc/source.md", "# Source\n");
+                var context = context(root, List.of(docs));
+
+                var result = new MarkdownCrossRefResolver().deriveEdges(context);
+
+                assertEquals(ResolverStatus.RAN, result.status(),
+                        "The walk skips an unreadable excluded tree");
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("the confinement of the document read")
     class Confinement {
 
@@ -364,6 +490,28 @@ class CrossRefResolversTest {
                                     && note.contains("scratch/file.md")
                                     && note.contains("no module owns the target")),
                             "The component reference note names the target and reason"));
+        }
+
+        @Test
+        @DisplayName("an invalid anchor drops its static component reference edge")
+        void invalidAnchorDropsComponentReferenceEdge(@TempDir Path root) throws Exception {
+            var docs = module("documentation", "doc", Set.of("documentation"),
+                    List.of("marketplace/bundles/plugin-b/README.md"));
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [bad](../marketplace/bundles/plugin-b/README.md#missing)
+                    """);
+            write(root, "marketplace/bundles/plugin-b/README.md", "# Guide\n");
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The invalid anchor of a component reference",
+                    () -> assertTrue(result.edges().isEmpty(), "The invalid anchor drops the component edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("anchor does not resolve")),
+                            "The dangling anchor is reported as dropped"));
         }
 
         @Test

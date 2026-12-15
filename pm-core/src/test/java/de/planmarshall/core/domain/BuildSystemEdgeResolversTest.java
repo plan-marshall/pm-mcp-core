@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
@@ -89,13 +89,18 @@ class BuildSystemEdgeResolversTest {
 
     private static DiscoveredModuleFacts module(String moduleId, String path, Set<String> buildSystems,
             Map<String, String> coordinates, List<String> declaredDependencies) {
+        return module(moduleId, path, buildSystems, coordinates, declaredDependencies, Set.of());
+    }
+
+    private static DiscoveredModuleFacts module(String moduleId, String path, Set<String> buildSystems,
+            Map<String, String> coordinates, List<String> declaredDependencies, Set<String> files) {
         return DiscoveredModuleFacts.builder()
                 .moduleId(moduleId)
                 .path(path)
                 .declaredDependencies(declaredDependencies)
                 .buildSystems(buildSystems)
                 .testDirectoryPresent(false)
-                .files(Set.of())
+                .files(files)
                 .coordinates(coordinates)
                 .componentRefs(List.of())
                 .descriptorHash(DESCRIPTOR_HASH)
@@ -247,6 +252,35 @@ class BuildSystemEdgeResolversTest {
                     () -> assertEquals(caseEdges("gradle"), edgeStrings(result),
                             "The edges are the ported expected edges"));
         }
+
+        @Test
+        @DisplayName("joins each module by its Gradle build-relative project path")
+        void joinsByBuildRelativeProjectPath() {
+            var modules = List.of(
+                    module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of(),
+                            Set.of("settings.gradle")),
+                    module("root-lib", "lib", Set.of("gradle"), Map.of("gradle", "lib"), List.of()),
+                    module("services-root", "services", Set.of("gradle"), Map.of("gradle", "services"), List.of(),
+                            Set.of("settings.gradle")),
+                    module("services-app", "services/app", Set.of("gradle"), Map.of("gradle", "services/app"),
+                            List.of()),
+                    module("services-lib", "services/lib", Set.of("gradle"), Map.of("gradle", "services/lib"),
+                            List.of()));
+            var jobFacts = Map.of(
+                    "root", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
+                    "root-lib", Map.of("gradle.modules", jobOutput(List.of())),
+                    "services-root", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
+                    "services-app", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
+                    "services-lib", Map.of("gradle.modules", jobOutput(List.of())));
+
+            var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
+
+            assertAll("The Gradle join of the nested build",
+                    () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
+                    () -> assertEquals(List.of("root->root-lib", "services-app->services-lib",
+                            "services-root->services-lib"), edgeStrings(result),
+                            "The edges come from each build's own project paths"));
+        }
     }
 
     @Nested
@@ -330,11 +364,15 @@ class BuildSystemEdgeResolversTest {
                             "The gradle output is absent"));
         }
 
-        @ParameterizedTest(name = "{0} maps to {1}")
-        @CsvSource({"failed_to_start, FAILED_TO_START", "timeout, TIMEOUT", "refused, FAILED_TO_START"})
+        @ParameterizedTest(name = "{0} maps to its explicit reason")
+        @EnumSource(value = Outcome.class, names = "RAN", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("maps a non-ran outcome to its explicit non-run reason")
-        void mapsANonRanOutcome(String wireName, NonRunReason expected) {
-            var outcome = Outcome.fromWireName(wireName).orElseThrow();
+        void mapsANonRanOutcome(Outcome outcome) {
+            var expected = switch (outcome) {
+                case RAN -> throw new IllegalArgumentException("The parameter source excludes RAN");
+                case FAILED_TO_START, REFUSED -> NonRunReason.FAILED_TO_START;
+                case TIMEOUT -> NonRunReason.TIMEOUT;
+            };
             var modules = List.of(mavenModule("app", "com.example:app", List.of()));
             var jobFacts = Map.of("app", Map.of("maven.modules",
                     DiscoveryJobOutput.builder().outcome(outcome).build()));

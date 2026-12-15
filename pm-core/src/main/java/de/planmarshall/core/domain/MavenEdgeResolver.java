@@ -37,7 +37,7 @@ public final class MavenEdgeResolver implements EdgeDerivationAxis {
     public ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(context, "context");
         return BuildSystemEdgeResolvers.deriveFromJobOutput(context, RESOLVER_ID, RESOLVER_ID,
-                module -> module.coordinate(RESOLVER_ID).orElse(null),
-                BuildSystemEdgeResolvers::mavenDependencyKey);
+                module -> module.coordinate(RESOLVER_ID),
+                (module, dependency) -> BuildSystemEdgeResolvers.mavenDependencyKey(dependency));
     }
 }

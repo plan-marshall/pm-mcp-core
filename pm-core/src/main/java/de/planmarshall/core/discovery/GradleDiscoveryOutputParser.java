@@ -194,23 +194,23 @@ public final class GradleDiscoveryOutputParser {
 
     /**
      * Reads the quoted project name of a heading line; a heading may carry a description after the closing quote
-     * ({@code Root project 'x' - <description>}). The line is a project heading only when the closing quote is
-     * followed by the end of the line or by a spaced dash and a non-empty description.
+     * ({@code Root project 'x' - <description>}), and Gradle does not escape an apostrophe inside a project name. The
+     * line is a project heading only when a quote is followed by the end of the line or by a spaced dash and a
+     * non-empty description; the first such quote closes the name.
      */
     private static Optional<String> quotedName(String line, String prefix) {
         var rest = line.substring(prefix.length());
-        var end = rest.indexOf(QUOTE);
-        if (end <= 0) {
-            return Optional.empty();
+        for (int end = 1; end < rest.length(); end++) {
+            if (rest.charAt(end) != '\'') {
+                continue;
+            }
+            var suffix = rest.substring(end + 1);
+            if (suffix.isEmpty() || suffix.startsWith(CONFIGURATION_SEPARATOR)
+                    && suffix.length() > CONFIGURATION_SEPARATOR.length()) {
+                return Optional.of(rest.substring(0, end));
+            }
         }
-        var suffix = rest.substring(end + 1);
-        if (!suffix.isEmpty() && !suffix.startsWith(CONFIGURATION_SEPARATOR)) {
-            return Optional.empty();
-        }
-        if (suffix.endsWith(CONFIGURATION_SEPARATOR)) {
-            return Optional.empty();
-        }
-        return Optional.of(rest.substring(0, end));
+        return Optional.empty();
     }
 
     /** @return the project path a task line names, {@code :app} for {@code > Task :app:dependencies} */

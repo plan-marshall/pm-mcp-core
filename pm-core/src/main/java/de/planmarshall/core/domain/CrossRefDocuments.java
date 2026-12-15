@@ -10,13 +10,16 @@
 package de.planmarshall.core.domain;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -25,9 +28,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -52,7 +55,8 @@ final class CrossRefDocuments {
     private static final String TARGET_ESCAPES = "target escapes the repository root";
     private static final String TARGET_MISSING = "target file does not exist";
     private static final Pattern INLINE_CODE = Pattern.compile("(`+)[^`\\n]*?\\1");
-    private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[[^\\]]*\\]\\(([^)\\s]+)\\)");
+    private static final Pattern MARKDOWN_LINK = Pattern.compile(
+            "\\[[^\\]]*\\]\\(\\s*+([^)\\s]++)(?:\\s++\"[^\"]*+\"|\\s++'[^']*+'|\\s++\\([^)]*+\\))?\\s*+\\)");
     private static final Pattern ANGLE_REFERENCE = Pattern.compile("<<([^,>]+?)(?:,[^>]*)?>>");
     private static final Pattern MACRO_REFERENCE = Pattern.compile("(xref|link|include)::?([^\\[\\s]+)\\[[^\\]]*\\]");
     private static final Pattern HEADING = Pattern.compile("^\\s*+(?:={1,6}|#{1,6}+)\\s++(\\S.*)$");
@@ -94,6 +98,17 @@ final class CrossRefDocuments {
     }
 
     /**
+     * A component-reference edge supplied by discovery, optionally with the repository path it names.
+     *
+     * @param fromModule the module that declares the reference
+     * @param toModule   the module that owns the target
+     * @param detail     the edge detail
+     * @param targetPath the repository-relative target path, or {@code null} for a non-path reference
+     */
+    record StaticEdge(String fromModule, String toModule, @Nullable String detail, @Nullable String targetPath) {
+    }
+
+    /**
      * @param root          the repository root
      * @param moduleId      the id of the module that owns the document
      * @param path          the document path
@@ -114,22 +129,18 @@ final class CrossRefDocuments {
         if (!Files.isDirectory(absoluteRoot)) {
             return List.of();
         }
+        var files = walkFiles(absoluteRoot, absoluteRoot, false, name -> name.endsWith(MARKDOWN_SUFFIX),
+                "the markdown documents cannot be walked");
         var documents = new ArrayList<Document>();
-        try (Stream<Path> stream = Files.walk(absoluteRoot)) {
-            stream.filter(file -> confinedRegularFile(absoluteRoot, file))
-                    .filter(file -> file.getFileName().toString().endsWith(MARKDOWN_SUFFIX))
-                    .filter(file -> !underSkippedDirectory(absoluteRoot, file))
-                    .sorted()
-                    .forEach(file -> moduleForPath(modules, repositoryPath(absoluteRoot, file))
-                            .ifPresent(moduleId -> documents.add(document(absoluteRoot, moduleId, file))));
-        } catch (IOException | UncheckedIOException e) {
-            throw new ResolverException("the markdown documents cannot be walked: " + e.getMessage(), e);
+        for (var file : files) {
+            moduleForPath(modules, repositoryPath(absoluteRoot, file))
+                    .ifPresent(moduleId -> documents.add(document(absoluteRoot, moduleId, file)));
         }
         return List.copyOf(documents);
     }
 
     /**
-     * @param root the repository root
+     * @param root   the repository root
      * @param module the documentation module
      * @return the documentation documents of that module, in a deterministic order
      * @throws ResolverException if the tree cannot be walked
@@ -145,18 +156,47 @@ final class CrossRefDocuments {
             return List.of();
         }
         var walkedDirectory = confinedDirectory.get();
+        var directOnly = ".".equals(module.path());
+        var files = walkFiles(walkedDirectory, absoluteRoot, directOnly, CrossRefDocuments::isDocument,
+                "the documentation documents cannot be walked");
         var documents = new ArrayList<Document>();
-        try (Stream<Path> stream = Files.walk(walkedDirectory)) {
-            stream.filter(file -> confinedRegularFile(absoluteRoot, file))
-                    .filter(file -> isDocument(file.getFileName().toString()))
-                    .filter(file -> !".".equals(module.path()) || walkedDirectory.equals(file.getParent()))
-                    .filter(file -> !underSkippedDirectory(absoluteRoot, file))
-                    .sorted()
-                    .forEach(file -> documents.add(document(absoluteRoot, module.moduleId(), file)));
-        } catch (IOException | UncheckedIOException e) {
-            throw new ResolverException("the documentation documents cannot be walked: " + e.getMessage(), e);
+        for (var file : files) {
+            documents.add(document(absoluteRoot, module.moduleId(), file));
         }
         return List.copyOf(documents);
+    }
+
+    private static List<Path> walkFiles(Path start, Path root, boolean directOnly, Predicate<String> acceptName,
+            String failureMessage) throws ResolverException {
+        var files = new ArrayList<Path>();
+        try {
+            Files.walkFileTree(start, new SimpleFileVisitor<>() {
+
+                @Override
+                public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                    if (directOnly && !directory.equals(start)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    if (!directory.equals(start)
+                            && SKIPPED_DIRECTORIES.contains(directory.getFileName().toString())) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    if (acceptName.test(file.getFileName().toString()) && confinedRegularFile(root, file)) {
+                        files.add(file);
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new ResolverException(failureMessage + ": " + e.getMessage(), e);
+        }
+        files.sort(Comparator.naturalOrder());
+        return List.copyOf(files);
     }
 
     /**
@@ -171,15 +211,11 @@ final class CrossRefDocuments {
      * @return the resolver result
      */
     static ResolverExecutionResult resolve(String resolverId, Path root, List<DiscoveredModuleFacts> modules,
-            List<Document> documents, List<RawEdge> staticEdges, List<String> staticNotes) {
+            List<Document> documents, List<StaticEdge> staticEdges, List<String> staticNotes) {
         var absoluteRoot = canonicalRoot(root);
         var edgeDetails = new TreeMap<EdgeKey, TreeSet<String>>();
         var notes = new ArrayList<String>(staticNotes);
-        for (var edge : staticEdges) {
-            if (edge.fromModule() != null && edge.toModule() != null && !edge.fromModule().equals(edge.toModule())) {
-                addEdge(edgeDetails, edge.fromModule(), edge.toModule(), edge.detail());
-            }
-        }
+        var droppedAnchorTargets = new HashSet<String>();
         var anchors = new HashMap<Path, Set<String>>();
         for (var document : documents) {
             String text;
@@ -190,7 +226,14 @@ final class CrossRefDocuments {
                 continue;
             }
             for (var reference : extractReferences(text, document.repositoryPath())) {
-                resolveReference(absoluteRoot, modules, anchors, document, reference, edgeDetails, notes);
+                resolveReference(absoluteRoot, modules, anchors, document, reference, edgeDetails, notes,
+                        droppedAnchorTargets);
+            }
+        }
+        for (var edge : staticEdges) {
+            if (!edge.fromModule().equals(edge.toModule())
+                    && (edge.targetPath() == null || !droppedAnchorTargets.contains(edge.targetPath()))) {
+                addEdge(edgeDetails, edge.fromModule(), edge.toModule(), edge.detail());
             }
         }
         var edges = new ArrayList<RawEdge>();
@@ -201,7 +244,7 @@ final class CrossRefDocuments {
 
     private static void resolveReference(Path root, List<DiscoveredModuleFacts> modules,
             Map<Path, Set<String>> anchors, Document document, Reference reference,
-            Map<EdgeKey, TreeSet<String>> edges, List<String> notes) {
+            Map<EdgeKey, TreeSet<String>> edges, List<String> notes, Set<String> droppedAnchorTargets) {
         var targetFile = reference.target().isEmpty() ? document.path()
                 : document.path().getParent().resolve(reference.target()).normalize();
         var locator = reference.sourceFile() + ":" + reference.line();
@@ -223,6 +266,7 @@ final class CrossRefDocuments {
         if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
                 && !anchorsOf(root, target, anchors).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
             notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
+            droppedAnchorTargets.add(repositoryPath(root, target));
             return;
         }
         var targetModule = moduleOf(modules, repositoryPath(root, target));
@@ -292,21 +336,16 @@ final class CrossRefDocuments {
     private static List<Reference> extractReferences(String text, String sourceFile) {
         var references = new ArrayList<Reference>();
         var seen = new LinkedHashSet<String>();
-        var inCodeBlock = false;
+        var fences = new FenceTracker(sourceFile);
         var lines = text.split("\\R", -1);
         for (int index = 0; index < lines.length; index++) {
             var rawLine = lines[index];
-            if (isFence(rawLine.strip())) {
-                inCodeBlock = !inCodeBlock;
-            } else if (!inCodeBlock) {
-                extractLine(INLINE_CODE.matcher(rawLine).replaceAll(""), index + 1, sourceFile, references, seen);
+            if (fences.toggled(rawLine.strip(), rawLine) || fences.inside()) {
+                continue;
             }
+            extractLine(INLINE_CODE.matcher(rawLine).replaceAll(""), index + 1, sourceFile, references, seen);
         }
         return List.copyOf(references);
-    }
-
-    private static boolean isFence(String stripped) {
-        return stripped.startsWith("----") || stripped.startsWith("....") || stripped.startsWith("```");
     }
 
     private static void extractLine(String line, int lineNumber, String sourceFile, List<Reference> references,
@@ -377,16 +416,6 @@ final class CrossRefDocuments {
         return name.endsWith(MARKDOWN_SUFFIX) || name.endsWith(ADOC_SUFFIX);
     }
 
-    private static boolean underSkippedDirectory(Path root, Path file) {
-        var relative = root.relativize(file);
-        for (var segment : relative) {
-            if (SKIPPED_DIRECTORIES.contains(segment.toString())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     static String repositoryPath(Path root, Path file) {
         return root.relativize(file).toString().replace('\\', '/');
     }
@@ -419,7 +448,8 @@ final class CrossRefDocuments {
                 return Set.of();
             }
             try {
-                return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8));
+                return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8),
+                        key.getFileName().toString());
             } catch (IOException _) {
                 return Set.of();
             }
@@ -427,19 +457,24 @@ final class CrossRefDocuments {
     }
 
     /**
-     * @param text a document's text
-     * @return every explicit anchor and every heading anchor form the document declares
+     * @param text     a document's text
+     * @param fileName the document file name, whose suffix selects the fence dialect
+     * @return every explicit anchor and every heading anchor form the document declares outside code blocks
      */
-    static Set<String> extractAnchors(String text) {
+    static Set<String> extractAnchors(String text, String fileName) {
         var anchors = new LinkedHashSet<String>();
-        for (var line : text.split("\\R", -1)) {
-            addAll(anchors, EXPLICIT_BLOCK.matcher(line));
-            addAll(anchors, EXPLICIT_HASH.matcher(line));
-            addAll(anchors, EXPLICIT_ANCHOR.matcher(line));
-            addAll(anchors, EXPLICIT_ID.matcher(line));
-            addAll(anchors, EXPLICIT_BRACE.matcher(line));
-            addAll(anchors, EXPLICIT_HTML.matcher(line));
-            var heading = HEADING.matcher(line);
+        var fences = new FenceTracker(fileName);
+        for (var rawLine : text.split("\\R", -1)) {
+            if (fences.toggled(rawLine.strip(), rawLine) || fences.inside()) {
+                continue;
+            }
+            addAll(anchors, EXPLICIT_BLOCK.matcher(rawLine));
+            addAll(anchors, EXPLICIT_HASH.matcher(rawLine));
+            addAll(anchors, EXPLICIT_ANCHOR.matcher(rawLine));
+            addAll(anchors, EXPLICIT_ID.matcher(rawLine));
+            addAll(anchors, EXPLICIT_BRACE.matcher(rawLine));
+            addAll(anchors, EXPLICIT_HTML.matcher(rawLine));
+            var heading = HEADING.matcher(rawLine);
             if (heading.matches()) {
                 var title = CLOSING_HASHES.matcher(heading.group(1)).replaceFirst("").strip();
                 anchors.addAll(headingForms(title));
@@ -499,6 +534,113 @@ final class CrossRefDocuments {
             end -= edge.length();
         }
         return text.substring(start, end);
+    }
+
+    /**
+     * Tracks the fenced code block of one document: Markdown uses backtick or tilde fences of three or more characters
+     * (a line of dashes is a thematic break, not a fence), while AsciiDoc uses four or more dashes or dots, or a
+     * backtick fence. Only the matching character and at least the opening length closes the block.
+     */
+    private static final class FenceTracker {
+
+        private final boolean markdown;
+        private char marker;
+        private int length;
+        private boolean open;
+
+        private FenceTracker(String fileName) {
+            markdown = fileName.endsWith(MARKDOWN_SUFFIX);
+        }
+
+        private boolean inside() {
+            return open;
+        }
+
+        private boolean toggled(String stripped, String rawLine) {
+            if (open) {
+                if (closes(stripped, rawLine)) {
+                    open = false;
+                    marker = 0;
+                    length = 0;
+                    return true;
+                }
+                return false;
+            }
+            if (opens(stripped, rawLine)) {
+                open = true;
+                return true;
+            }
+            return false;
+        }
+
+        private boolean opens(String stripped, String rawLine) {
+            if (markdown) {
+                var indent = leadingSpaces(rawLine);
+                if (indent > 3) {
+                    return false;
+                }
+                var content = rawLine.substring(indent);
+                if (content.isEmpty()) {
+                    return false;
+                }
+                var candidate = content.charAt(0);
+                return (candidate == '`' || candidate == '~') && opening(candidate, runLength(content, candidate), 3);
+            }
+            if (stripped.isEmpty()) {
+                return false;
+            }
+            var candidate = stripped.charAt(0);
+            var run = runLength(stripped, candidate);
+            if (run != stripped.length()) {
+                return false;
+            }
+            if (candidate == '`') {
+                return opening(candidate, run, 3);
+            }
+            return (candidate == '-' || candidate == '.') && opening(candidate, run, 4);
+        }
+
+        private boolean opening(char candidate, int run, int minimum) {
+            if (run < minimum) {
+                return false;
+            }
+            marker = candidate;
+            length = run;
+            return true;
+        }
+
+        private boolean closes(String stripped, String rawLine) {
+            if (markdown) {
+                var indent = leadingSpaces(rawLine);
+                if (indent > 3) {
+                    return false;
+                }
+                var content = rawLine.substring(indent);
+                if (content.isEmpty() || content.charAt(0) != marker) {
+                    return false;
+                }
+                var run = runLength(content, marker);
+                return run >= length && content.substring(run).isBlank();
+            }
+            return !stripped.isEmpty() && stripped.charAt(0) == marker
+                    && runLength(stripped, marker) == stripped.length() && stripped.length() >= length;
+        }
+
+        private static int leadingSpaces(String line) {
+            var count = 0;
+            while (count < line.length() && line.charAt(count) == ' ' && count <= 3) {
+                count++;
+            }
+            return count;
+        }
+
+        private static int runLength(String text, char character) {
+            var run = 0;
+            while (run < text.length() && text.charAt(run) == character) {
+                run++;
+            }
+            return run;
+        }
     }
 
     private record EdgeKey(String from, String to) implements Comparable<EdgeKey> {

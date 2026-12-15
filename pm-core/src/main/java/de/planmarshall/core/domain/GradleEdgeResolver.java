@@ -35,9 +35,10 @@ public final class GradleEdgeResolver implements EdgeDerivationAxis {
     @Override
     public ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(context, "context");
+        var modules = context.modules();
         return BuildSystemEdgeResolvers.deriveFromJobOutput(context, RESOLVER_ID, RESOLVER_ID,
-                module -> BuildSystemEdgeResolvers.gradleProjectPath(
-                        module.coordinate(RESOLVER_ID).orElse(module.path())),
-                BuildSystemEdgeResolvers::gradleDependencyKey);
+                module -> BuildSystemEdgeResolvers.gradleCoordinateKey(module, modules, RESOLVER_ID),
+                (source, dependency) -> BuildSystemEdgeResolvers.gradleDependencyKey(source, dependency, modules,
+                        RESOLVER_ID));
     }
 }

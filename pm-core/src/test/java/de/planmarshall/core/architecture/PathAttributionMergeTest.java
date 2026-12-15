@@ -384,7 +384,7 @@ class PathAttributionMergeTest {
             var runningId = word();
             var module = word();
             var prefix = word();
-            var failure = new IllegalStateException("cannot read\n" + (char) 0x2028 + "descriptor");
+            var failure = new IllegalStateException(word() + "\n" + (char) 0x2028 + word());
 
             var table = merge.buildTable(Set.of(module), List.of(
                     uncheckedFailing(failingId, failure),
@@ -432,9 +432,9 @@ class PathAttributionMergeTest {
         void sanitizesAndBoundsDropNotes() throws Exception {
             var attributorId = word();
             var module = word();
-            var longModule = "ghost\n" + (char) 0x85 + "z".repeat(400);
-            var longPrefix = "dir/" + "y".repeat(400);
-            var malformed = new PathOwnershipClaim(null, "m" + (char) 0x2028 + "x".repeat(400));
+            var longModule = word() + "\n" + (char) 0x85 + "z".repeat(400);
+            var longPrefix = word() + "/" + "y".repeat(400);
+            var malformed = new PathOwnershipClaim(null, word() + (char) 0x2028 + "x".repeat(400));
             var unknown = new PathOwnershipClaim(longPrefix, longModule);
 
             var table = merge.buildTable(Set.of(module),
@@ -461,7 +461,7 @@ class PathAttributionMergeTest {
         @DisplayName("sanitizes the failure note of an AttributorException")
         void sanitizesTheFailureNote() throws Exception {
             var attributorId = word();
-            var failure = new AttributorException("bad" + (char) 0x85 + "line" + (char) 0x2028 + "next");
+            var failure = new AttributorException(word() + (char) 0x85 + word() + (char) 0x2028 + word());
 
             var table = merge.buildTable(Set.of(word()), List.of(failing(attributorId, failure)));
             var note = report(table, attributorId).notes().getFirst();

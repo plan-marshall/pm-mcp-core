@@ -30,6 +30,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.architecture.DerivationMerge.DerivationMergeResult;
 import de.planmarshall.core.architecture.DerivationMerge.MergedDependencyEdge;
@@ -442,7 +444,7 @@ class DerivationMergeTest {
         @DisplayName("folds an unchecked failure into an ERROR result with a bounded single-line note")
         void foldsAnUncheckedFailureIntoAnErrorResult() throws Exception {
             var resolverId = word();
-            var longMessage = "cannot read\n" + "x".repeat(400) + (char) 0x85 + (char) 0;
+            var longMessage = word() + "\n" + "x".repeat(400) + (char) 0x85 + (char) 0;
             var failure = new IllegalStateException(longMessage);
 
             var result = DerivationMerge.invoke(uncheckedFailingCall(resolverId, failure), CONTEXT);
@@ -499,26 +501,15 @@ class DerivationMergeTest {
                             "The note names both resolver ids"));
         }
 
-        @Test
+        @ParameterizedTest(name = "{0} with {1} is refused")
+        @CsvSource({"RAN, ABSENT", "NOT_RUN, NONE", "NOT_DISPATCHED, NONE", "ERROR, ABSENT"})
         @DisplayName("refuses status and non-run reason pairs that do not cohere")
-        void refusesIncoherentPairs() {
-            assertAll("The coherence of a report",
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ResolverExecutionResult("r", ResolverStatus.RAN, NonRunReason.ABSENT, null,
-                                    List.of(), List.of()),
-                            "A RAN result refuses a non-NONE reason"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ResolverExecutionResult("r", ResolverStatus.NOT_RUN, NonRunReason.NONE, null,
-                                    List.of(), List.of()),
-                            "A NOT_RUN result refuses the NONE reason"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ResolverExecutionResult("r", ResolverStatus.NOT_DISPATCHED, NonRunReason.NONE,
-                                    null, List.of(), List.of()),
-                            "A NOT_DISPATCHED result refuses the NONE reason"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ResolverExecutionResult("r", ResolverStatus.ERROR, NonRunReason.ABSENT, null,
-                                    List.of(), List.of()),
-                            "An ERROR result refuses a non-NONE reason"));
+        void refusesIncoherentPairs(ResolverStatus status, NonRunReason reason) {
+            var resolverId = word();
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> new ResolverExecutionResult(resolverId, status, reason, null, List.of(), List.of()),
+                    "An incoherent status and reason pair is refused");
         }
 
         @Test
@@ -538,12 +529,13 @@ class DerivationMergeTest {
         @Test
         @DisplayName("sanitizes and bounds the producer text a drop note echoes")
         void sanitizesAndBoundsDropNotes() {
-            var longText = "start\n" + (char) 0x2028 + (char) 0x85 + (char) 0 + "x".repeat(400);
-            var unknown = "ghost\n" + (char) 0x2028 + "y".repeat(400);
+            var known = word();
+            var longText = word() + "\n" + (char) 0x2028 + (char) 0x85 + (char) 0 + "x".repeat(400);
+            var unknown = word() + "\n" + (char) 0x2028 + "y".repeat(400);
             var malformed = new RawEdge(null, longText, longText);
-            var unresolved = new RawEdge("known", unknown, null);
+            var unresolved = new RawEdge(known, unknown, null);
 
-            var result = merge.merge(Set.of("known"),
+            var result = merge.merge(Set.of(known),
                     List.of(ResolverExecutionResult.ran(word(), List.of(malformed, unresolved))));
             var notes = result.resolverReports().getFirst().notes();
 

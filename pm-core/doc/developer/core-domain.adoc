@@ -157,9 +157,11 @@ and never by a file pattern.
 The resolvers derive directed module edges as pure functions over `WorkspaceDiscoveryContext`:
 
 * `MavenEdgeResolver` and `GradleEdgeResolver` read each module's parsed `maven.modules` or `gradle.modules`
-  `DiscoveryJobOutput` and join its `moduleDependencies` against the discovered modules' coordinates; an absent entry is
-  `NOT_RUN`/`ABSENT`, a non-ran outcome maps `failed_to_start` and `refused` to `FAILED_TO_START` and `timeout` to
-  `TIMEOUT`, and an ambiguous coordinate yields no edge and a note. Neither parses a build file.
+  `DiscoveryJobOutput` and join its `moduleDependencies` against the discovered modules' coordinates; the Gradle join
+  derives each module's project path relative to its nearest ancestor with a `settings.gradle(.kts)` descriptor and
+  scopes the key by that build root. An absent entry is `NOT_RUN`/`ABSENT`, a non-ran outcome maps `failed_to_start` and
+  `refused` to `FAILED_TO_START` and `timeout` to `TIMEOUT`, and an ambiguous coordinate yields no edge and a note.
+  Neither parses a build file.
 * `NpmEdgeResolver` and `PyprojectEdgeResolver` join the descriptors' `declaredDependencies` against the modules'
   published names (case-folded for npm, PEP 503 normal form for Python), scoped to their build system; an undeclared
   dependency is no edge, an unnamed module publishes nothing, and an external dependency yields no edge and no note.
@@ -169,7 +171,8 @@ The resolvers derive directed module edges as pure functions over `WorkspaceDisc
   anchors by reading the target documents under that root through the exact GitHub slug form and the collapsed form,
   map a target to its owning module, and report every dropped reference with its source file, locator and target; a
   reference to a module outside the discovered set is emitted for the merge to drop with its `merge: ` note, while a
-  target no discovered module owns is dropped with a resolver note and no file outside the root is read.
+  target no discovered module owns is dropped with a resolver note. A dropped anchor suppresses the component-reference
+  edge for its target path, and no file outside the root is read.
 * `LspSymbolEdgeResolver` answers `NOT_RUN`/`ABSENT` with its explicit reason until the language-server milestone.
 * `ProjectScriptEdgeResolver` folds the recorded outputs of the enrolled `edge_resolver` project scripts
   (`EdgeResolverJobOutput` with its script id and parsed `JsonValue` output): a failed or contract-violating script is

@@ -103,6 +103,33 @@ class GradleDiscoveryOutputParserTest {
         }
 
         @Test
+        @DisplayName("keeps an apostrophe inside a described or undescribed Gradle project name")
+        void keepsAnApostropheInsideAProjectName() {
+            var apostrophe = List.of(
+                    "> Task :properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'team's-root' - team's build",
+                    "------------------------------------------------------------",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+            var undescribed = List.of(
+                    "> Task :properties",
+                    "",
+                    "------------------------------------------------------------",
+                    "Root project 'team's-root'",
+                    "------------------------------------------------------------",
+                    "",
+                    "BUILD SUCCESSFUL in 1s");
+
+            assertAll("A Gradle project name that carries an apostrophe",
+                    () -> assertTrue(GradleDiscoveryOutputParser.parse(String.join("\n", apostrophe)).containsKey(":"),
+                            "The described apostrophe heading is the root project"),
+                    () -> assertTrue(GradleDiscoveryOutputParser.parse(String.join("\n", undescribed)).containsKey(":"),
+                            "The undescribed apostrophe heading is the root project"));
+        }
+
+        @Test
         @DisplayName("reads the source sets the configuration descriptions name")
         void readsTheSourceSets() {
             var outputs = GradleDiscoveryOutputParser.parse(fixture());

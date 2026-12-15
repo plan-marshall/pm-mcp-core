@@ -46,6 +46,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
     public static final String RESOLVER_ID = "project-script";
 
     private static final int MAX_DETAIL_LENGTH = 200;
+    private static final int MAX_SUMMARY_LENGTH = 160;
     private static final String FACTS = "facts";
     private static final Set<String> OUTPUT_MEMBERS = Set.of("format_version", "status", "summary", FACTS,
             "findings", "diagnostics");
@@ -155,7 +156,8 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
                 return "the script status is " + status;
             }
             if (!(members.get("summary") instanceof JsonString(var summary))
-                    || summary.isBlank() || summary.length() > 160) {
+                    || summary.isBlank()
+                    || summary.codePointCount(0, summary.length()) > MAX_SUMMARY_LENGTH) {
                 return "the output carries no valid summary";
             }
             if (!(members.get("findings") instanceof JsonList(var findings))) {
@@ -167,7 +169,16 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             if (!(members.get(FACTS) instanceof JsonObject)) {
                 return "the output carries no facts object";
             }
+            var diagnostics = members.get("diagnostics");
+            if (diagnostics != null && !isStringList(diagnostics)) {
+                return "the output carries an invalid diagnostics list";
+            }
             return null;
+        }
+
+        private static boolean isStringList(JsonValue value) {
+            return value instanceof JsonList(var entries)
+                    && entries.stream().allMatch(entry -> entry instanceof JsonString);
         }
 
         private static Validation validateFacts(Map<String, JsonValue> facts) {
@@ -209,7 +220,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             if (!(detail instanceof JsonString(var text))) {
                 return "an edge entry carries a non-string detail";
             }
-            if (text.length() > MAX_DETAIL_LENGTH) {
+            if (text.codePointCount(0, text.length()) > MAX_DETAIL_LENGTH) {
                 return "an edge entry detail exceeds " + MAX_DETAIL_LENGTH + " characters";
             }
             edges.add(new RawEdge(fromValue, toValue, text));

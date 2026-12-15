@@ -15,16 +15,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The {@code lsp} and {@code project-script} Axis-C resolvers and the sealed Axis-C interface (Domain Extensions §
@@ -35,8 +41,21 @@ import de.planmarshall.core.role.corpus.JsonValue;
  * The project-script JSON documents are the wire contract of the output schema; the eight class and resolver-id names
  * are the specification's contract.
  */
+@EnableGeneratorController
 @DisplayName("LSP and project-script resolvers")
 class LspAndProjectScriptResolversTest {
+
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    private static String word() {
+        return CoreGenerators.lowerCaseWords(3, 12).next() + "-" + SEQUENCE.incrementAndGet();
+    }
+
+    private static List<EdgeDerivationAxis> resolvers() {
+        return List.of(new MavenEdgeResolver(), new GradleEdgeResolver(), new NpmEdgeResolver(),
+                new PyprojectEdgeResolver(), new MarkdownCrossRefResolver(), new DocumentationCrossRefResolver(),
+                new LspSymbolEdgeResolver(), new ProjectScriptEdgeResolver());
+    }
 
     private static WorkspaceDiscoveryContext context(EdgeResolverJobOutput... jobs) {
         return WorkspaceDiscoveryContext.builder()
@@ -55,10 +74,57 @@ class LspAndProjectScriptResolversTest {
         return new EdgeResolverJobOutput(scriptId, null);
     }
 
-    private static String succeeded(String edges) {
+    private static String edgeJson(String from, String to) {
+        return "{\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
+    }
+
+    private static String edgeJson(String from, String to, String detail) {
+        return "{\"from\":\"" + from + "\",\"to\":\"" + to + "\",\"detail\":\"" + detail + "\"}";
+    }
+
+    private static String succeededDocument(String facts, String findings) {
         return """
-                {"format_version":1,"status":"succeeded","summary":"scan complete","facts":{"edges":%s},"findings":[]}
-                """.formatted(edges);
+                {"format_version":1,"status":"succeeded","summary":"%s","facts":%s,"findings":%s}
+                """.formatted(word(), facts, findings);
+    }
+
+    private static String succeeded(String edges) {
+        return succeededDocument("{\"edges\":" + edges + "}", "[]");
+    }
+
+    private static String succeededWithDiagnostics(String diagnostics) {
+        return """
+                {"format_version":1,"status":"succeeded","summary":"%s","facts":{"edges":[]},"findings":[],"diagnostics":%s}
+                """.formatted(word(), diagnostics);
+    }
+
+    private static String succeededWithSummaryAndEdge(String summary, String edge) {
+        return """
+                {"format_version":1,"status":"succeeded","summary":"%s","facts":{"edges":[%s]},"findings":[]}
+                """.formatted(summary, edge);
+    }
+
+    private static String failed() {
+        return """
+                {"format_version":1,"status":"failed","summary":"%s","facts":{},"findings":[]}
+                """.formatted(word());
+    }
+
+    enum Violation {
+        DETAIL_TOO_LONG,
+        NON_EMPTY_FINDINGS,
+        EXTRA_FACTS_KEY,
+        EDGE_WITHOUT_TO;
+
+        private String json(String from, String to, String longDetail) {
+            return switch (this) {
+                case DETAIL_TOO_LONG -> succeeded(edgeJson(from, to, longDetail));
+                case NON_EMPTY_FINDINGS -> succeededDocument("{\"edges\":[]}",
+                        "[{\"category\":\"c\",\"severity\":\"major\",\"message\":\"m\"}]");
+                case EXTRA_FACTS_KEY -> succeededDocument("{\"edges\":[],\"other\":[]}", "[]");
+                case EDGE_WITHOUT_TO -> succeeded("{\"from\":\"" + from + "\"}");
+            };
+        }
     }
 
     @Nested
@@ -99,48 +165,69 @@ class LspAndProjectScriptResolversTest {
         @Test
         @DisplayName("a failed script is ERROR with zero edges from that script")
         void failedScriptIsError() {
-            var failedStatus = output("script-a", """
-                    {"format_version":1,"status":"failed","summary":"scan failed","facts":{},"findings":[]}
-                    """);
-            var failedNull = failedJob("script-b");
+            var statusScript = word();
+            var nullScript = word();
+            var failedStatus = output(statusScript, failed());
+            var failedNull = failedJob(nullScript);
 
             var fromStatus = new ProjectScriptEdgeResolver().deriveEdges(context(failedStatus));
             var fromNull = new ProjectScriptEdgeResolver().deriveEdges(context(failedNull));
 
             assertAll("The failed edge_resolver scripts",
-                    () -> assertError(fromStatus, "script-a", "The failed status reports ERROR"),
-                    () -> assertError(fromNull, "script-b", "A job without output reports ERROR"));
+                    () -> assertError(fromStatus, statusScript, "The failed status reports ERROR"),
+                    () -> assertError(fromNull, nullScript, "A job without output reports ERROR"));
+        }
+
+        @ParameterizedTest(name = "{0} is refused as a contract violation")
+        @EnumSource(Violation.class)
+        @DisplayName("a contract-violating script output is ERROR with zero edges")
+        void contractViolationIsError(Violation violation) {
+            var scriptId = word();
+            var violationOutput = output(scriptId, violation.json(word(), word(), "x".repeat(201)));
+
+            var result = new ProjectScriptEdgeResolver().deriveEdges(context(violationOutput));
+
+            assertError(result, scriptId, "The contract violation reports ERROR");
         }
 
         @Test
-        @DisplayName("a contract-violating script output is ERROR with zero edges")
-        void contractViolationIsError() {
-            var longDetail = "x".repeat(201);
-            var violations = List.of(
-                    output("script-detail", succeeded("[{\"from\":\"a\",\"to\":\"b\",\"detail\":\"" + longDetail
-                            + "\"}]")),
-                    output("script-findings", """
-                            {"format_version":1,"status":"succeeded","summary":"scan complete","facts":{"edges":[]},"findings":[
-                            {"category":"c","severity":"major","message":"m"}]}
-                            """),
-                    output("script-facts", """
-                            {"format_version":1,"status":"succeeded","summary":"scan complete","facts":{"edges":[],"other":[]},"findings":[]}
-                            """),
-                    output("script-shape", """
-                            {"format_version":1,"status":"succeeded","summary":"scan complete","facts":{"edges":[{"from":"a"}]},"findings":[]}
-                            """));
-            for (var violation : violations) {
-                var result = new ProjectScriptEdgeResolver().deriveEdges(context(violation));
+        @DisplayName("accepts string-array diagnostics and refuses another value")
+        void validatesOptionalDiagnostics() {
+            var validScript = word();
+            var invalidScript = word();
+            var valid = new ProjectScriptEdgeResolver().deriveEdges(context(output(validScript,
+                    succeededWithDiagnostics("[\"ok\"]"))));
+            var invalid = new ProjectScriptEdgeResolver().deriveEdges(context(output(invalidScript,
+                    succeededWithDiagnostics("42"))));
 
-                assertError(result, violation.scriptId(), "The contract violation reports ERROR");
-            }
+            assertAll("The optional diagnostics value",
+                    () -> assertEquals(ResolverStatus.RAN, valid.status(), "A string array is accepted"),
+                    () -> assertError(invalid, invalidScript, "A non-array diagnostics value is refused"));
+        }
+
+        @Test
+        @DisplayName("counts code points rather than UTF-16 units for the length limits")
+        void countsCodePointsForLimits() {
+            var emoji = "\uD83D\uDE00";
+            var summary = emoji.repeat(81);
+            var detail = emoji.repeat(101);
+            var from = word();
+            var to = word();
+
+            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output(word(),
+                    succeededWithSummaryAndEdge(summary, edgeJson(from, to, detail)))));
+
+            assertAll("The code point lengths of summary and detail",
+                    () -> assertEquals(ResolverStatus.RAN, result.status(), "The valid surrogate pairs are accepted"),
+                    () -> assertTrue(result.edges().contains(new RawEdge(from, to, detail)),
+                            "The valid edge detail survives the length check"));
         }
 
         @Test
         @DisplayName("a script that succeeded with an empty facts.edges is RAN with zero edges")
         void emptyEdgesScriptIsRan() {
-            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output("script-empty",
-                    succeeded("[]"))));
+            var scriptId = word();
+            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output(scriptId, succeeded("[]"))));
 
             assertAll("The empty-edges script",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
@@ -152,23 +239,28 @@ class LspAndProjectScriptResolversTest {
         @Test
         @DisplayName("a script that succeeded yields its raw edges with their detail")
         void succeededScriptYieldsRawEdges() {
-            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output("script-edges",
-                    succeeded("[{\"from\":\"a\",\"to\":\"b\",\"detail\":\"import b\"}]"))));
+            var scriptId = word();
+            var from = word();
+            var to = word();
+            var detail = word();
+            var result = new ProjectScriptEdgeResolver().deriveEdges(context(output(scriptId,
+                    succeeded("[" + edgeJson(from, to, detail) + "]"))));
 
             assertAll("The edge of a succeeded script",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
-                    () -> assertTrue(result.edges().contains(new RawEdge("a", "b", "import b")),
+                    () -> assertTrue(result.edges().contains(new RawEdge(from, to, detail)),
                             "The raw edge keeps the script detail"));
         }
 
         @Test
         @DisplayName("a failing script beside a healthy one keeps the healthy script's edges")
         void healthyScriptStillCounts() {
-            var context = context(
-                    output("script-failed", """
-                            {"format_version":1,"status":"failed","summary":"scan failed","facts":{},"findings":[]}
-                            """),
-                    output("script-healthy", succeeded("[{\"from\":\"a\",\"to\":\"b\"}]")));
+            var failedScript = word();
+            var healthyScript = word();
+            var from = word();
+            var to = word();
+            var context = context(output(failedScript, failed()),
+                    output(healthyScript, succeeded("[" + edgeJson(from, to) + "]")));
 
             var result = new ProjectScriptEdgeResolver().deriveEdges(context);
 
@@ -177,9 +269,9 @@ class LspAndProjectScriptResolversTest {
                             "The mixed outcome status is RAN"),
                     () -> assertEquals(NonRunReason.NONE, result.nonRunReason(),
                             "The mixed outcome reason is NONE"),
-                    () -> assertTrue(result.edges().contains(new RawEdge("a", "b", null)),
+                    () -> assertTrue(result.edges().contains(new RawEdge(from, to, null)),
                             "The healthy script's edge still counts"),
-                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("script-failed")),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains(failedScript)),
                             "The failure is reported as a resolver note"));
         }
 
@@ -200,27 +292,21 @@ class LspAndProjectScriptResolversTest {
         @Test
         @DisplayName("permits exactly the eight resolver classes")
         void permitsExactlyEightClasses() {
-            var expected = Set.of(MavenEdgeResolver.class, GradleEdgeResolver.class, NpmEdgeResolver.class,
-                    PyprojectEdgeResolver.class, MarkdownCrossRefResolver.class, DocumentationCrossRefResolver.class,
-                    LspSymbolEdgeResolver.class, ProjectScriptEdgeResolver.class);
+            var resolverClasses = resolvers().stream().map(Object::getClass).collect(Collectors.toSet());
 
             assertAll("The permits clause of EdgeDerivationAxis",
                     () -> assertTrue(EdgeDerivationAxis.class.isSealed(), "The interface is sealed"),
-                    () -> assertEquals(expected, Set.of(EdgeDerivationAxis.class.getPermittedSubclasses()),
+                    () -> assertEquals(Set.of(EdgeDerivationAxis.class.getPermittedSubclasses()), resolverClasses,
                             "The eight resolver classes are exactly the permitted set"));
         }
 
         @Test
         @DisplayName("the eight resolvers stamp the specification's resolver ids")
         void stampsTheEightResolverIds() {
-            var ids = Set.of(new MavenEdgeResolver().resolverId(), new GradleEdgeResolver().resolverId(),
-                    new NpmEdgeResolver().resolverId(), new PyprojectEdgeResolver().resolverId(),
-                    new MarkdownCrossRefResolver().resolverId(), new DocumentationCrossRefResolver().resolverId(),
-                    new LspSymbolEdgeResolver().resolverId(), new ProjectScriptEdgeResolver().resolverId());
-            var expected = Set.of("maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp",
-                    "project-script");
+            var ids = resolvers().stream().map(EdgeDerivationAxis::resolverId).collect(Collectors.toSet());
 
-            assertEquals(expected, ids, "The eight resolver ids are the specification's set");
+            assertEquals(DomainDescriptorValidator.EDGE_RESOLVERS, ids,
+                    "The resolver ids equal the descriptor registry");
         }
     }
 }

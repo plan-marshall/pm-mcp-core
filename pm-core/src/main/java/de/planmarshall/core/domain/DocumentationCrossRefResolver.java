@@ -48,7 +48,7 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
         }
         var root = context.repositoryRoot();
         var documents = new ArrayList<CrossRefDocuments.Document>();
-        var staticEdges = new ArrayList<RawEdge>();
+        var staticEdges = new ArrayList<CrossRefDocuments.StaticEdge>();
         var staticNotes = new ArrayList<String>();
         for (var module : documentationModules) {
             documents.addAll(CrossRefDocuments.documentationDocuments(root, module));
@@ -65,7 +65,8 @@ public final class DocumentationCrossRefResolver implements EdgeDerivationAxis {
                     staticNotes.add("component_refs: dropped reference " + target
                             + " (no module owns the target)");
                 } else if (!targetModule.get().equals(module.moduleId())) {
-                    staticEdges.add(new RawEdge(module.moduleId(), targetModule.get(), "component_refs: " + target));
+                    staticEdges.add(new CrossRefDocuments.StaticEdge(module.moduleId(), targetModule.get(),
+                            "component_refs: " + target, target));
                 }
             }
         }
