@@ -547,15 +547,16 @@ final class ProjectReads {
             walk.markStart(walk.parseCommit(Objects.requireNonNull(head.value(), "head")));
             walk.markUninteresting(walk.parseCommit(Objects.requireNonNull(base.value(), "base")));
             var commits = new ArrayList<LoggedCommit>();
+            int limit = Math.max(1, input.maxCount());
             for (RevCommit commit : walk) {
                 // history simplification above prunes merges treesame to any parent; for any remaining merge, retain
                 // only paths where the merge differs from every parent, never paths merely kept from one parent
                 var changed = changedPaths(repository, walk, commit, prefixes);
                 if (!changed.isEmpty()) {
-                    if (commits.size() >= Math.max(1, input.maxCount())) {
+                    commits.add(new LoggedCommit(commitInfo(commit), changed));
+                    if (commits.size() >= limit) {
                         break;
                     }
-                    commits.add(new LoggedCommit(commitInfo(commit), changed));
                 }
             }
             return GitResult.ok(List.copyOf(commits));

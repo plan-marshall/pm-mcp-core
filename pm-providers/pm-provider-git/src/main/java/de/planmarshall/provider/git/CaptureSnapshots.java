@@ -17,7 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -132,7 +132,7 @@ final class CaptureSnapshots {
      * the removal of an absent path or of a real directory replacing a tracked non-gitlink entry. A path outside the
      * confined root is left as the entries have it, and a gitlink is never re-read.
      */
-    private static void readPath(ObjectInserter inserter, Map<String, DirCacheEntry> entries, Path workTree,
+    private static void readPath(ObjectInserter inserter, NavigableMap<String, DirCacheEntry> entries, Path workTree,
             String path) throws IOException {
         var tracked = entries.get(path);
         if (tracked != null && tracked.getFileMode() == FileMode.GITLINK) {
@@ -178,15 +178,15 @@ final class CaptureSnapshots {
     }
 
     /** Writes the worktree content as a blob, records the entry, and drops any replaced directory descendants. */
-    private static void insert(ObjectInserter inserter, Map<String, DirCacheEntry> entries, String path,
+    private static void insert(ObjectInserter inserter, NavigableMap<String, DirCacheEntry> entries, String path,
             @Nullable DirCacheEntry tracked, FileMode mode, byte[] content) throws IOException {
         var entry = tracked != null ? tracked : new DirCacheEntry(path);
         entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, content));
         entry.setFileMode(mode);
         entries.put(path, entry);
         // a file or link where a directory used to be replaces its descendants in the worktree, and the index cannot
-        // hold an entry beside the entry of its own prefix
-        entries.keySet().removeIf(descendant -> descendant.startsWith(path + "/"));
+        // hold an entry beside the entry of its own prefix; '/' (47) and '0' (48) bound that exact prefix range
+        entries.subMap(path + "/", true, path + "0", false).clear();
     }
 
     /** The in-core index of the entries, in the index order. */

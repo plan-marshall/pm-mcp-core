@@ -29,7 +29,8 @@ contract in `GitOperations.java`, `provider-git.adoc`, and ADR 015 were the only
 
 == Decision
 
-`git.log-range` answers what `git log <head> ^<base> -- <prefixes>` answers under git's default history simplification:
+`git.log-range` answers what `git log <head> ^<base> -- <prefixes>` answers under git's default history simplification,
+filtered to substantive commits whose `changedPaths` are non-empty:
 
 1. `RevWalk` carries `AndTreeFilter.create(PathFilterGroup.createFromStrings(prefixes), TreeFilter.ANY_DIFF)` with
    `setRewriteParents(false)`, pruning side branches and merges that are `TREESAME` to any parent under the prefixes
@@ -55,8 +56,9 @@ contract in `GitOperations.java`, `provider-git.adoc`, and ADR 015 were the only
 
 == Consequences
 
-`git.log-range` matches `git log <head> ^<base> -- <prefixes>` in both simple and complex merge histories, and clean
-merges of upstream epic changes no longer trigger false stranded-change blocks. `JGitOperationsRangeLogTest` now documents
+`git.log-range` matches `git log <head> ^<base> -- <prefixes>` for substantive commits (non-empty `changedPaths`) in both
+simple and complex merge histories, and clean merges of upstream epic changes no longer trigger false stranded-change
+blocks. `JGitOperationsRangeLogTest` now documents
 the hand-expected list for each merge case (`mergeCommit`, `mergeOfBaseIntoHeadWithOriginChangeIsNotListed`,
 `mergeOfCleanLocalAndOriginChangesListsOnlyLocalCommit`, `mergeWithResolvedConflictListsOnlyResolvedPath`,
 `mergeOfTheBaseSide`).
