@@ -71,13 +71,17 @@ public final class DiskUse implements MachineStoreSize {
     }
 
     /** @return the last measured size with the instant it was measured at; empty when nothing was measured yet */
+    @Override
     public Optional<Size> last() {
         return Optional.ofNullable(last.get());
     }
 
     private static long size(Path root) {
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
             return 0;
+        }
+        if (Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            throw new UncheckedIOException(new IOException("Machine store cannot be read: " + root));
         }
         var total = new long[1];
         try {

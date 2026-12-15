@@ -18,6 +18,7 @@ import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.spi.Command;
+import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -101,6 +102,11 @@ public class CoreGenerators {
     /** @return a generator of valid report events with every member of a report set */
     public static TypedGenerator<ReportEvent> reportEvents() {
         return new ReportEventGenerator();
+    }
+
+    /** @return a generator of valid cleanup job events with every member of a job item set */
+    public static TypedGenerator<CleanupEvent> cleanupEvents() {
+        return new CleanupEventGenerator();
     }
 
     /** @return a generator of valid open register items */

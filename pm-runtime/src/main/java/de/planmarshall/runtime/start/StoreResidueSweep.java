@@ -52,6 +52,8 @@ import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.store.TransactionId;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 
 /**
  * The residue steps of the stores (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Periodic Sweep;
@@ -63,15 +65,21 @@ import de.planmarshall.core.store.TransactionId;
  * Both steps select by the retention kind of {@link SweepStep.Selection#RETENTION}: the item's end must be positively
  * evidenced — a closed finding's resolution, an answered question, a closed decision, a cached screen verdict, a
  * recorded task row, a closed queue task, a settled job — and the store must record the instant that end was recorded,
- * older than the step's window. A row whose evidence or recorded instant cannot be read is kept and counted as
- * {@code skipped_no_evidence}; a row whose end carries no recorded instant is kept as well.
+ * older than the step's window. A row whose evidence or recorded instant cannot be read is kept; an unknown resolution
+ * of an identified finding, a decision-log line without a {@code decision_id}, or a malformed line that skips its whole
+ * store is counted as {@code skipped_no_evidence}. A row whose end carries no recorded instant is kept as well.
  * <p>
  * The workspace rows are removed one store per transaction of the workspace scope: the store is replaced without the
  * swept rows, the scope's digest sidecar covers the replacement, and every removed row owes one
  * {@code technical_residue_removed} record; a removed decision's facts snapshot is deleted in the same transaction when
  * no remaining decision references it. The workspace holds no row of a plan, and a plan's metrics rows are never in its
- * store, so a plan's rows are never selected. Ended queue and job records are removed in their own store's lock; a job
- * record of a plan or epic is kept, because it goes with its archived plan or epic through the cleanup.
+ * store, so a plan's rows are never selected.
+ * <p>
+ * The ended records are the closed queue task records of the project and the machine (a task its scope's
+ * {@code active_tasks} still lists is kept), and the settled job records of the workspace, the project's workers and
+ * the machine. A job record of a plan or epic is kept: it goes with its archived plan or epic through the cleanup. A
+ * job record whose job-private directory still remains is kept as well, and the filesystem step removes the directory.
+ * Every removal hands its audit record over before the record file is deleted.
  *
  * @since 0.1
  */
@@ -143,82 +151,103 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     }
 
     /**
-     * Lists what the next pass would remove, without removing anything. The selection is the removal's own: a
-     * candidate the pass re-judges and keeps because its evidence changed is not named here.
+     * Lists what the next pass would remove, without removing anything. The selection is the removal's own: the one
+     * selection function the step uses for both its listing and its removal.
      */
     @Override
     public List<Candidate> list(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
-        var candidates = new ArrayList<Candidate>();
-        if (name == Name.WORKSPACE_ROWS) {
-            workspaceCandidates(projectId, at, candidates);
-        } else {
-            endedCandidates(projectId, at, candidates);
-        }
-        return candidates;
-    }
-
-    private void workspaceCandidates(String projectId, Instant at, List<Candidate> candidates) {
-        var workspace = JournalScope.workspace(base, projectId);
-        var cutoff = at.minus(retention.workspaceRowsDays(), ChronoUnit.DAYS);
         var skipped = new ArrayList<String>();
-        findingsCandidates(workspace, cutoff, skipped, candidates);
-        questionsCandidates(workspace, cutoff, skipped, candidates);
-        decisionsCandidates(workspace, cutoff, skipped, candidates);
-        verdictsCandidates(workspace, cutoff, skipped, candidates);
-        metricsCandidates(workspace, cutoff, candidates);
-    }
-
-    private void findingsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
-            List<Candidate> candidates) {
-        var findings = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
-            var id = fields.string("finding_id");
-            var resolution = fields.string("resolution");
-            var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
-            var closed = id != null && known && Resolution.fromWireName(resolution)
-                    .filter(value -> value != Resolution.PENDING).isPresent();
-            if (id != null && !known) {
-                skipped.add(id + " (unknown resolution)");
-            }
-            return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
-                    null, storePath, bytes);
-        });
-        if (findings != null) {
-            addCandidates(findings, FINDING_CLOSED, removable(findings, cutoff), candidates);
+        if (name == Name.WORKSPACE_ROWS) {
+            var workspace = JournalScope.workspace(base, projectId);
+            var cutoff = at.minus(retention.workspaceRowsDays(), ChronoUnit.DAYS);
+            return selectWorkspaceRows(workspace, cutoff, skipped).candidates();
         }
+        var cutoff = at.minus(retention.taskRecordsDays(), ChronoUnit.DAYS);
+        return selectEndedRecords(projectId, cutoff, skipped).candidates();
     }
 
-    private void questionsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
-            List<Candidate> candidates) {
-        var questions = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
+    // ---------------------------------------------------------------- workspace rows selection
+
+    private WorkspaceRowsSelection selectWorkspaceRows(JournalScope workspace, Instant cutoff, List<String> skipped) {
+        var candidates = new ArrayList<Candidate>();
+        var findings = selectFindingsRows(workspace, skipped);
+        var findingsRemovable = removableOrEmpty(findings.orElse(null), cutoff);
+        addCandidates(findings.orElse(null), FINDING_CLOSED, findingsRemovable, candidates);
+        var questions = selectQuestionsRows(workspace, skipped);
+        var questionsRemovable = removableOrEmpty(questions.orElse(null), cutoff);
+        addCandidates(questions.orElse(null), QUESTION_ANSWERED, questionsRemovable, candidates);
+        var decisions = selectDecisionRows(workspace, cutoff, skipped).orElse(null);
+        if (decisions != null) {
+            addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
+        }
+        var verdicts = selectVerdictRows(workspace, skipped);
+        var verdictsRemovable = removableOrEmpty(verdicts.orElse(null), cutoff);
+        addCandidates(verdicts.orElse(null), SCREEN_VERDICT, verdictsRemovable, candidates);
+        var metrics = selectMetrics(workspace, cutoff, skipped, candidates).orElse(null);
+        return new WorkspaceRowsSelection(List.copyOf(candidates), findings.orElse(null), findingsRemovable,
+                questions.orElse(null), questionsRemovable, decisions, verdicts.orElse(null), verdictsRemovable,
+                metrics);
+    }
+
+    private static Set<String> removableOrEmpty(@Nullable List<Row> rows, Instant cutoff) {
+        return rows == null ? Set.of() : removable(rows, cutoff);
+    }
+
+    private Optional<List<Row>> selectFindingsRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, FINDINGS, skipped,
+                (fields, storePath, index, bytes) -> findingRow(skipped, fields, storePath, bytes));
+    }
+
+    private Row findingRow(List<String> skipped, Fields fields, String storePath, String bytes) {
+        var id = fields.string("finding_id");
+        var resolution = fields.string("resolution");
+        var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
+        var closed = id != null && known && Resolution.fromWireName(resolution)
+                .filter(value -> value != Resolution.PENDING).isPresent();
+        if (id != null && !known) {
+            skipped.add(id + " (unknown resolution)");
+        }
+        return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null, null,
+                storePath, bytes);
+    }
+
+    private Optional<List<Row>> selectQuestionsRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var answered = id != null && ANSWERED.equals(fields.string(EVENT));
-            return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath,
-                    bytes);
+            return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath, bytes);
         });
-        if (questions != null) {
-            addCandidates(questions, QUESTION_ANSWERED, removable(questions, cutoff), candidates);
-        }
     }
 
-    private void decisionsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
-            List<Candidate> candidates) {
-        var decisions = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> decisionRow(fields,
+    private Optional<DecisionsSelection> selectDecisionRows(JournalScope workspace, Instant cutoff,
+            List<String> skipped) {
+        var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> {
+            var row = decisionRow(fields, storePath, bytes);
+            if (row.id() == null) {
+                skipped.add("decision-log line " + (index + 1) + " (missing decision_id)");
+            }
+            return row;
+        });
+        return rows.map(value -> decisionSelection(value, cutoff));
+    }
+
+    private Optional<List<Row>> selectVerdictRows(JournalScope workspace, List<String> skipped) {
+        return jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(fields,
                 storePath, bytes));
-        if (decisions != null) {
-            var decisionIds = removable(decisions, cutoff);
-            retainReferenced(decisions, decisionIds);
-            addCandidates(decisions, DECISION_CLOSED, decisionIds, candidates);
-        }
     }
 
-    private void verdictsCandidates(JournalScope workspace, Instant cutoff, List<String> skipped,
-            List<Candidate> candidates) {
-        var verdicts = jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(
-                fields, storePath, bytes));
-        if (verdicts != null) {
-            addCandidates(verdicts, SCREEN_VERDICT, removable(verdicts, cutoff), candidates);
-        }
+    @Builder
+    private record WorkspaceRowsSelection(List<Candidate> candidates, @Nullable List<Row> findings,
+    Set<String> findingsRemovable, @Nullable List<Row> questions, Set<String> questionsRemovable,
+    @Nullable DecisionsSelection decisions, @Nullable List<Row> verdicts, Set<String> verdictsRemovable,
+    @Nullable MetricsSelection metrics) {
+    }
+
+    private record DecisionsSelection(List<Row> rows, Set<String> removable, Set<String> factsToDelete) {
+    }
+
+    private record MetricsSelection(MetricsCodec.Document document, List<MetricsRow> kept, List<MetricsRow> removed) {
     }
 
     private static Row screenRow(Fields fields, String storePath, String line) {
@@ -229,19 +258,27 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 valid ? "verdict " + verdict : null, null, storePath, line);
     }
 
-    private static void metricsCandidates(JournalScope workspace, Instant cutoff, List<Candidate> candidates) {
+    private static Optional<MetricsSelection> selectMetrics(JournalScope workspace, Instant cutoff,
+            List<String> skipped, List<Candidate> candidates) {
         var store = new MetricsStore(workspace);
+        MetricsCodec.Document document;
         try {
-            for (var row : store.snapshot().taskRows()) {
-                if (row.phase() == null && row.recordedAt().isBefore(cutoff)) {
-                    candidates.add(new Candidate(METRICS_TASK, row.queueTaskId(),
-                            "task row recorded at " + row.recordedAt()));
-                }
+            document = store.snapshot();
+        } catch (StoreRefusal | UncheckedIOException unreadable) {
+            skipped.add("metrics.json (" + unreadable.getClass().getSimpleName() + ")");
+            return Optional.empty();
+        }
+        var kept = new ArrayList<MetricsRow>();
+        var removed = new ArrayList<MetricsRow>();
+        for (var row : document.taskRows()) {
+            if (row.phase() == null && row.recordedAt().isBefore(cutoff)) {
+                removed.add(row);
+                candidates.add(new Candidate(METRICS_TASK, row.queueTaskId(), "task row recorded at " + row.recordedAt()));
+            } else {
+                kept.add(row);
             }
         }
-        catch (StoreRefusal | UncheckedIOException _) {
-            // A metrics store that cannot be read lists nothing; the removal reports it as skipped no evidence.
-        }
+        return Optional.of(new MetricsSelection(document, List.copyOf(kept), List.copyOf(removed)));
     }
 
     private static void addCandidates(@Nullable List<Row> rows, String kind, Set<String> removable,
@@ -251,60 +288,73 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }
         var current = new LinkedHashMap<String, Row>();
         for (var row : rows) {
-            current.put(row.id(), row);
+            if (row.id() != null) {
+                current.put(row.id(), row);
+            }
         }
         for (var id : removable) {
             var row = current.get(id);
-            candidates.add(new Candidate(kind, id, row.evidence() == null ? "end evidence" : row.evidence()));
+            candidates.add(new Candidate(kind, id, row == null || row.evidence() == null ? "end evidence" : row.evidence()));
         }
     }
 
     /**
-     * Removes from a decision selection every decision whose facts snapshot a decision that stays still references. The
-     * listing and the removal apply the same filter, so a decision on a shared snapshot is not promised by the one and
-     * kept by the other.
+     * One selection for both the decision listing and the decision removal: the removable decisions, whose facts
+     * snapshots are not referenced by a kept decision, and the facts snapshots to delete with them. A line without a
+     * decision id is no selection and never throws.
      */
-    private static void retainReferenced(List<Row> rows, Set<String> removable) {
+    private static DecisionsSelection decisionSelection(List<Row> rows, Instant cutoff) {
         var keptDigests = new LinkedHashSet<String>();
+        var removable = removable(rows, cutoff);
+        retainReferencedDigests(rows, removable, keptDigests);
+        return new DecisionsSelection(rows, removable, factsToDelete(rows, removable, keptDigests));
+    }
+
+    private static void retainReferencedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
+        boolean changed;
+        do {
+            var added = addRetainedDigests(rows, removable, keptDigests);
+            var removed = removeDecisionsWithKeptDigest(rows, removable, keptDigests);
+            changed = added || removed;
+        } while (changed);
+    }
+
+    private static boolean addRetainedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
+        var changed = false;
         for (var row : rows) {
-            if (!removable.contains(row.id()) && row.factsDigest() != null) {
-                keptDigests.add(row.factsDigest());
+            if (row.factsDigest() != null && (row.id() == null || !removable.contains(row.id()))
+                    && keptDigests.add(row.factsDigest())) {
+                changed = true;
             }
         }
-        removable.removeIf(id -> rows.stream().anyMatch(row -> row.id().equals(id) && row.factsDigest() != null
-                && keptDigests.contains(row.factsDigest())));
+        return changed;
     }
 
-    private void endedCandidates(String projectId, Instant at, List<Candidate> candidates) {
-        var cutoff = at.minus(retention.taskRecordsDays(), ChronoUnit.DAYS);
-        var queue = QueueStore.ofProject(base, projectId, lockManager);
-        var skipped = new ArrayList<String>();
-        for (var id : queue.queueTaskIds()) {
-            var read = readQueueTask(queue, id.value(), skipped);
-            if (read.isPresent() && read.get().closedAt() != null && read.get().closedAt().isBefore(cutoff)) {
-                candidates.add(new Candidate(QUEUE_TASK_ENDED, read.get().queueTaskId(),
-                        "queue task closed at " + read.get().closedAt()));
+    private static boolean removeDecisionsWithKeptDigest(List<Row> rows, Set<String> removable,
+            Set<String> keptDigests) {
+        var changed = false;
+        for (var iterator = removable.iterator(); iterator.hasNext(); ) {
+            var id = iterator.next();
+            if (rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null
+                    && keptDigests.contains(row.factsDigest()))) {
+                iterator.remove();
+                changed = true;
             }
         }
-        addJobCandidates(JobRecordStore.ofProject(base, projectId), cutoff, candidates, skipped);
-        addJobCandidates(JobRecordStore.ofMachine(base), cutoff, candidates, skipped);
+        return changed;
     }
 
-    private void addJobCandidates(JobRecordStore store, Instant cutoff, List<Candidate> candidates,
-            List<String> skipped) {
-        for (var jobId : store.jobIds()) {
-            var read = readJob(store, jobId, skipped);
-            if (read.isPresent() && read.get().status().isSettled() && read.get().endedAt() != null
-                    && read.get().endedAt().isBefore(cutoff)) {
-                candidates.add(new Candidate(JOB_ENDED, jobId.value(), "job ended at " + read.get().endedAt()));
+    private static Set<String> factsToDelete(List<Row> rows, Set<String> removable, Set<String> keptDigests) {
+        var factsToDelete = new LinkedHashSet<String>();
+        for (var row : rows) {
+            if (row.id() != null && removable.contains(row.id()) && row.factsDigest() != null
+                    && !keptDigests.contains(row.factsDigest())) {
+                factsToDelete.add(row.factsDigest());
             }
         }
+        return factsToDelete;
     }
 
-    /**
-     * Removes the workspace scope's technical rows older than the window, one store per transaction of the workspace
-     * scope.
-     */
     private RecoveryStep.Outcome workspaceRows(String projectId, Instant at) {
         var workspace = JournalScope.workspace(base, projectId);
         var cutoff = at.minus(retention.workspaceRowsDays(), ChronoUnit.DAYS);
@@ -313,12 +363,23 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         try (var lock = lockManager.openTransaction()) {
             lock.acquire(workspace.lockKey());
             var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+            var selection = selectWorkspaceRows(workspace, cutoff, skipped);
             var hadTarget = false;
-            hadTarget |= sweepFindings(workspace, transaction, cutoff, at, swept, skipped);
-            hadTarget |= sweepQuestions(workspace, transaction, cutoff, at, swept, skipped);
-            hadTarget |= sweepDecisions(workspace, transaction, cutoff, at, swept, skipped);
-            hadTarget |= sweepScreenVerdicts(workspace, transaction, cutoff, at, swept, skipped);
-            hadTarget |= sweepMetrics(workspace, transaction, cutoff, at, swept, skipped);
+            hadTarget |= replace(transaction, selection.findings(), selection.findingsRemovable(), FINDING_CLOSED, at,
+                    swept);
+            hadTarget |= replace(transaction, selection.questions(), selection.questionsRemovable(),
+                    QUESTION_ANSWERED, at, swept);
+            if (selection.decisions() != null) {
+                var decisions = selection.decisions();
+                hadTarget |= replace(transaction, decisions.rows(), decisions.removable(), DECISION_CLOSED, at, swept);
+                for (var digest : decisions.factsToDelete()) {
+                    transaction.delete(DECISION_FACTS + digest + ".toon");
+                    hadTarget = true;
+                }
+            }
+            hadTarget |= replace(transaction, selection.verdicts(), selection.verdictsRemovable(), SCREEN_VERDICT, at,
+                    swept);
+            hadTarget |= sweepMetrics(transaction, workspace, selection.metrics(), at, swept);
             if (hadTarget) {
                 transaction.commit();
             }
@@ -329,18 +390,134 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         return new RecoveryStep.Outcome.Done(report("workspace rows", swept, skipped));
     }
 
+    private boolean sweepMetrics(ScopeTransaction transaction, JournalScope workspace, @Nullable MetricsSelection selection,
+            Instant at, List<String> swept) {
+        if (selection == null || selection.removed().isEmpty()) {
+            return false;
+        }
+        transaction.replace(new MetricsStore(workspace).storePath(),
+                MetricsCodec.write(new MetricsCodec.Document(selection.kept(), selection.document().idleRows(),
+                        selection.document().waitRows(), selection.document().foreignRows())));
+        for (var row : selection.removed()) {
+            transaction.owe(AuditEvent.technicalResidueRemoved(METRICS_TASK, row.queueTaskId(),
+                    "task row recorded at " + row.recordedAt(), at, transaction.recordId().value()));
+            swept.add("metrics row " + row.queueTaskId());
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- ended records selection
+
+    private record QueueCandidate(QueueStore store, QueueTaskRecord task) {
+    }
+
+    private record JobCandidate(JobRecordStore store, JobRecord job) {
+    }
+
+    private EndedSelection selectEndedRecords(String projectId, Instant cutoff, List<String> skipped) {
+        var queues = new ArrayList<QueueCandidate>();
+        var jobs = new ArrayList<JobCandidate>();
+        selectQueue(projectId, QueueStore.ofProject(base, projectId, lockManager), cutoff, skipped, queues);
+        selectQueue(projectId, QueueStore.ofMachine(base, lockManager), cutoff, skipped, queues);
+        selectJobs(JobRecordStore.ofProject(base, projectId), cutoff, skipped, jobs);
+        selectJobs(JobRecordStore.ofMachine(base), cutoff, skipped, jobs);
+        return new EndedSelection(List.copyOf(queues), List.copyOf(jobs));
+    }
+
+    private record EndedSelection(List<QueueCandidate> queues, List<JobCandidate> jobs) {
+
+        private List<Candidate> candidates() {
+            var candidates = new ArrayList<Candidate>();
+            for (var queue : queues) {
+                candidates.add(new Candidate(QUEUE_TASK_ENDED, queue.task().queueTaskId(),
+                        "queue task closed at " + queue.task().closedAt()));
+            }
+            for (var job : jobs) {
+                candidates.add(new Candidate(JOB_ENDED, job.job().jobId().value(),
+                        "job ended at " + job.job().endedAt()));
+            }
+            return List.copyOf(candidates);
+        }
+    }
+
+    private void selectQueue(String projectId, QueueStore queue, Instant cutoff, List<String> skipped,
+            List<QueueCandidate> out) {
+        for (var id : queue.queueTaskIds()) {
+            readQueueTask(queue, id.value(), skipped)
+                    .flatMap(task -> queueCandidate(projectId, queue, task, cutoff, skipped))
+                    .ifPresent(out::add);
+        }
+    }
+
+    private Optional<QueueCandidate> queueCandidate(String projectId, QueueStore queue, QueueTaskRecord task,
+            Instant cutoff, List<String> skipped) {
+        if (task.closedAt() == null || !task.closedAt().isBefore(cutoff)
+                || stillListedByScope(projectId, task, skipped)) {
+            return Optional.empty();
+        }
+        return Optional.of(new QueueCandidate(queue, task));
+    }
+
     /**
-     * Removes the ended queue task records and the records of ended jobs older than the window, each under the lock of
-     * its store.
+     * Whether the task's scope still lists it in its {@code active_tasks}. A scope whose status cannot be read keeps
+     * the task and is reported, so no task still listed is removed on unreadable evidence.
      */
+    private boolean stillListedByScope(String projectId, QueueTaskRecord task, List<String> skipped) {
+        var scope = scopeOf(projectId, task.scope());
+        try {
+            Optional<WorkflowStatus> status = new WorkflowStatusStore(scope).read();
+            if (status.isEmpty()) {
+                return false;
+            }
+            return status.get().activeTasks().values().stream()
+                    .anyMatch(entry -> task.queueTaskId().equals(entry.queueTaskId()));
+        } catch (StoreRefusal | UncheckedIOException unreadable) {
+            skipped.add(task.queueTaskId() + " (scope status " + unreadable.getClass().getSimpleName() + ")");
+            return true;
+        }
+    }
+
+    private JournalScope scopeOf(String projectId, QueueTaskRecord.Scope scope) {
+        return switch (scope.type()) {
+            case PLAN -> JournalScope.plan(base, projectId, Objects.requireNonNull(scope.id()));
+            case EPIC -> JournalScope.epic(base, projectId, Objects.requireNonNull(scope.id()));
+            case WORKSPACE -> JournalScope.workspace(base, projectId);
+            case MACHINE -> JournalScope.machine(base);
+        };
+    }
+
+    private void selectJobs(JobRecordStore store, Instant cutoff, List<String> skipped, List<JobCandidate> out) {
+        for (var jobId : store.jobIds()) {
+            readJob(store, jobId, skipped)
+                    .flatMap(job -> jobCandidate(store, job, cutoff, skipped))
+                    .ifPresent(out::add);
+        }
+    }
+
+    private Optional<JobCandidate> jobCandidate(JobRecordStore store, JobRecord job, Instant cutoff,
+            List<String> skipped) {
+        if (!job.status().isSettled() || job.endedAt() == null || !job.endedAt().isBefore(cutoff)) {
+            return Optional.empty();
+        }
+        if (job.scope().type() == JobRecord.Scope.Type.PLAN || job.scope().type() == JobRecord.Scope.Type.EPIC) {
+            return Optional.empty();
+        }
+        var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
+        if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(job.jobId().value() + " (its job-private directory remains)");
+            return Optional.empty();
+        }
+        return Optional.of(new JobCandidate(store, job));
+    }
+
     private RecoveryStep.Outcome endedRecords(String projectId, Instant at) {
         var cutoff = at.minus(retention.taskRecordsDays(), ChronoUnit.DAYS);
         var swept = new ArrayList<String>();
         var skipped = new ArrayList<String>();
         try {
-            sweepQueue(projectId, cutoff, at, swept, skipped);
-            sweepJobs(JobRecordStore.ofProject(base, projectId), cutoff, at, swept, skipped);
-            sweepJobs(JobRecordStore.ofMachine(base), cutoff, at, swept, skipped);
+            var selection = selectEndedRecords(projectId, cutoff, skipped);
+            sweepQueues(projectId, selection.queues(), cutoff, at, swept, skipped);
+            sweepJobs(selection.jobs(), cutoff, at, swept, skipped);
         } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
             return new RecoveryStep.Outcome.Failed("ended records not swept: " + e.getClass().getSimpleName() + ": "
                     + e.getMessage() + "; removed before the fault: " + swept);
@@ -348,36 +525,26 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         return new RecoveryStep.Outcome.Done(report("ended records", swept, skipped));
     }
 
-    private void sweepQueue(String projectId, Instant cutoff, Instant at, List<String> swept, List<String> skipped) {
-        var queue = QueueStore.ofProject(base, projectId, lockManager);
-        var candidates = new ArrayList<QueueTaskRecord>();
-        for (var id : queue.queueTaskIds()) {
-            var read = readQueueTask(queue, id.value(), skipped);
-            if (read.isPresent()) {
-                var task = read.get();
-                if (task.closedAt() == null) {
-                    skipped.add(task.queueTaskId() + " (no recorded instant)");
-                } else if (task.closedAt().isBefore(cutoff)) {
-                    candidates.add(task);
-                }
-            }
-        }
-        if (candidates.isEmpty()) {
-            return;
-        }
-        try (var lock = lockManager.openTransaction()) {
-            lock.acquire(queue.lockKey());
-            for (var candidate : candidates) {
-                var id = candidate.queueTaskId();
-                var current = readQueueTask(queue, id, skipped);
-                if (current.isEmpty() || current.get().closedAt() == null
-                        || !current.get().closedAt().isBefore(cutoff)) {
+    private void sweepQueues(String projectId, List<QueueCandidate> candidates, Instant cutoff, Instant at,
+            List<String> swept, List<String> skipped) {
+        for (var candidate : candidates) {
+            var queue = candidate.store();
+            var id = candidate.task().queueTaskId();
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(queue.lockKey());
+                var skippedBefore = skipped.size();
+                var current = readQueueTask(queue, id, skipped)
+                        .flatMap(task -> queueCandidate(projectId, queue, task, cutoff, skipped));
+                if (current.isEmpty()) {
+                    if (skipped.size() == skippedBefore) {
+                        skipped.add(id + " (kept: evidence changed)");
+                    }
                     continue;
                 }
-                var closedAt = current.get().closedAt();
+                var closedAt = current.get().task().closedAt();
+                auditSink.append(AuditEvent.technicalResidueRemoved(QUEUE_TASK_ENDED, id,
+                        "queue task closed at " + closedAt, at, TransactionId.generate(clock).value()));
                 if (deleteRecord(queue.recordPath(id))) {
-                    auditSink.append(AuditEvent.technicalResidueRemoved(QUEUE_TASK_ENDED, id,
-                            "queue task closed at " + closedAt, at, TransactionId.generate(clock).value()));
                     swept.add("queue task " + id);
                 } else {
                     skipped.add(id + " (removed by another pass)");
@@ -395,60 +562,40 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private void sweepJobs(JobRecordStore store, Instant cutoff, Instant at, List<String> swept, List<String> skipped) {
-        for (var jobId : store.jobIds()) {
-            sweepJob(store, jobId, cutoff, at, swept, skipped);
+    private void sweepJobs(List<JobCandidate> candidates, Instant cutoff, Instant at, List<String> swept,
+            List<String> skipped) {
+        for (var candidate : candidates) {
+            var store = candidate.store();
+            var jobId = candidate.job().jobId();
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(store.lockKey(candidate.job().scope()));
+                var skippedBefore = skipped.size();
+                var current = readJob(store, jobId, skipped)
+                        .flatMap(job -> jobCandidate(store, job, cutoff, skipped));
+                if (current.isEmpty()) {
+                    if (skipped.size() == skippedBefore) {
+                        skipped.add(jobId.value() + " (kept: evidence changed)");
+                    }
+                    continue;
+                }
+                var endedAt = current.get().job().endedAt();
+                auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, jobId.value(),
+                        "job ended at " + endedAt, at, TransactionId.generate(clock).value()));
+                if (deleteRecord(store.recordPath(jobId))) {
+                    swept.add("job " + jobId.value());
+                } else {
+                    skipped.add(jobId.value() + " (removed by another pass)");
+                }
+            }
         }
     }
 
-    private void sweepJob(JobRecordStore store, JobId jobId, Instant cutoff, Instant at, List<String> swept,
-            List<String> skipped) {
-        var read = readJob(store, jobId, skipped);
-        if (read.isEmpty() || !read.get().status().isSettled()) {
-            return;
-        }
-        var job = read.get();
-        if (job.endedAt() == null) {
-            skipped.add(jobId.value() + " (no recorded instant)");
-            return;
-        }
-        if (!job.endedAt().isBefore(cutoff)) {
-            return;
-        }
-        var jobDirectory = base.resolve("run/jobs").resolve(jobId.value());
-        if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
-            skipped.add(jobId.value() + " (its job-private directory remains)");
-            return;
-        }
-        removeJob(store, job, cutoff, at, swept, skipped);
-    }
-
-    private Optional<JobRecord> readJob(JobRecordStore store, JobId jobId,
-            List<String> skipped) {
+    private Optional<JobRecord> readJob(JobRecordStore store, JobId jobId, List<String> skipped) {
         try {
             return store.read(jobId);
         } catch (StoreRefusal | UncheckedIOException unreadable) {
             skipped.add(jobId.value() + " (" + unreadable.getClass().getSimpleName() + ")");
             return Optional.empty();
-        }
-    }
-
-    private void removeJob(JobRecordStore store, JobRecord job, Instant cutoff, Instant at, List<String> swept,
-            List<String> skipped) {
-        try (var lock = lockManager.openTransaction()) {
-            lock.acquire(store.lockKey(job.scope()));
-            var current = readJob(store, job.jobId(), skipped);
-            if (current.isEmpty() || current.get().endedAt() == null
-                    || !current.get().endedAt().isBefore(cutoff) || !current.get().status().isSettled()) {
-                return;
-            }
-            if (deleteRecord(store.recordPath(job.jobId()))) {
-                auditSink.append(AuditEvent.technicalResidueRemoved(JOB_ENDED, job.jobId().value(),
-                        "job ended at " + current.get().endedAt(), at, TransactionId.generate(clock).value()));
-                swept.add("job " + job.jobId().value());
-            } else {
-                skipped.add(job.jobId().value() + " (removed by another pass)");
-            }
         }
     }
 
@@ -460,108 +607,15 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }
     }
 
-    private boolean sweepFindings(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
-            List<String> swept, List<String> skipped) {
-        var rows = jsonl(workspace, FINDINGS, skipped, (fields, storePath, index, bytes) -> {
-            var id = fields.string("finding_id");
-            var resolution = fields.string("resolution");
-            var known = resolution != null && Resolution.fromWireName(resolution).isPresent();
-            var closed = id != null && known && Resolution.fromWireName(resolution)
-                    .filter(value -> value != Resolution.PENDING).isPresent();
-            if (id != null && !known) {
-                skipped.add(id + " (unknown resolution)");
-            }
-            return new Row(id, closed, fields.instant("updated_at"), closed ? "resolution " + resolution : null,
-                    null, storePath, bytes);
-        });
-        return sweepGrouped(transaction, rows, FINDING_CLOSED, cutoff, at, swept);
-    }
-
-    private boolean sweepQuestions(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
-            List<String> swept, List<String> skipped) {
-        var rows = jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
-            var id = fields.string("question_id");
-            var event = fields.string(EVENT);
-            var answered = id != null && ANSWERED.equals(event);
-            return new Row(id, answered, fields.instant("at"), answered ? ANSWERED : null, null, storePath, bytes);
-        });
-        return sweepGrouped(transaction, rows, QUESTION_ANSWERED, cutoff, at, swept);
-    }
-
-    private boolean sweepDecisions(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
-            List<String> swept, List<String> skipped) {
-        var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> decisionRow(fields,
-                storePath, bytes));
-        if (rows == null) {
-            return false;
-        }
-        var keptDigests = new LinkedHashSet<String>();
-        var removable = removable(rows, cutoff);
-        for (var row : rows) {
-            if (!removable.contains(row.id()) && row.factsDigest() != null) {
-                keptDigests.add(row.factsDigest());
-            }
-        }
-        removable.removeIf(id -> rows.stream().anyMatch(row -> row.id().equals(id) && row.factsDigest() != null
-                && keptDigests.contains(row.factsDigest())));
-        var factsToDelete = new LinkedHashSet<String>();
-        for (var row : rows) {
-            if (removable.contains(row.id()) && row.factsDigest() != null && !keptDigests.contains(row.factsDigest())) {
-                factsToDelete.add(row.factsDigest());
-            }
-        }
-        var replaced = replace(transaction, rows, removable, DECISION_CLOSED, at, swept);
-        for (var digest : factsToDelete) {
-            transaction.delete(DECISION_FACTS + digest + ".toon");
-            replaced = true;
-        }
-        return replaced;
-    }
-
-    /**
-     * Reads one decision-log line: a decision is closed, and its facts snapshot deletable, only when its identifier is
-     * present and its {@code facts_digest}, when it carries one, is a lower-case SHA-256; any other value is kept as no
-     * end evidence.
-     */
-    private static Row decisionRow(Fields fields, String storePath, String line) {
-        var id = fields.string("decision_id");
-        var event = fields.string(EVENT);
-        var digest = fields.evidence(FACTS_DIGEST);
-        var knownEvent = "decided".equals(event) || "corrected".equals(event);
-        var validDigest = digest != null && DIGEST.matcher(digest).matches();
-        var valid = id != null && knownEvent && (digest == null || validDigest);
-        return new Row(id, valid, fields.instant("at"), valid ? event : null, validDigest ? digest : null, storePath,
-                line);
-    }
-
-    private boolean sweepScreenVerdicts(JournalScope workspace, ScopeTransaction transaction, Instant cutoff,
-            Instant at, List<String> swept, List<String> skipped) {
-        var rows = jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(fields,
-                storePath, bytes));
-        return sweepGrouped(transaction, rows, SCREEN_VERDICT, cutoff, at, swept);
-    }
-
-    /** Removes the rows of every group whose current line is closed and older than the window. */
-    private boolean sweepGrouped(ScopeTransaction transaction, @Nullable List<Row> rows,
-            String kind, Instant cutoff, Instant at, List<String> swept) {
-        if (rows == null) {
-            return false;
-        }
-        return replace(transaction, rows, removable(rows, cutoff), kind, at, swept);
-    }
-
-    /**
-     * Replaces the JSONL store without the rows whose group is removable, and owes one record per removed group. The
-     * evidence and the recorded instant are the group's current line.
-     */
-    private boolean replace(ScopeTransaction transaction, List<Row> rows,
-            Set<String> removable, String kind, Instant at, List<String> swept) {
-        if (removable.isEmpty()) {
+    /** Replaces the JSONL store without the removable rows and owes one audit record per removed group. */
+    private boolean replace(ScopeTransaction transaction, @Nullable List<Row> rows, Set<String> removable,
+            String kind, Instant at, List<String> swept) {
+        if (rows == null || removable.isEmpty()) {
             return false;
         }
         var kept = new StringBuilder();
         for (var row : rows) {
-            if (removable.contains(row.id())) {
+            if (row.id() != null && removable.contains(row.id())) {
                 continue;
             }
             kept.append(row.line()).append('\n');
@@ -569,7 +623,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         transaction.replace(rowStorePath(rows), kept.toString().getBytes(StandardCharsets.UTF_8));
         var current = new LinkedHashMap<String, Row>();
         for (var row : rows) {
-            current.put(row.id(), row);
+            if (row.id() != null) {
+                current.put(row.id(), row);
+            }
         }
         for (var id : removable) {
             var evidence = Optional.ofNullable(current.get(id)).map(Row::evidence).orElse("end evidence");
@@ -592,7 +648,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static Set<String> removable(List<Row> rows, Instant cutoff) {
         var current = new LinkedHashMap<String, Row>();
         for (var row : rows) {
-            current.put(row.id(), row);
+            if (row.id() != null) {
+                current.put(row.id(), row);
+            }
         }
         var removable = new LinkedHashSet<String>();
         current.values().stream()
@@ -601,56 +659,22 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         return removable;
     }
 
-    private boolean sweepMetrics(JournalScope workspace, ScopeTransaction transaction, Instant cutoff, Instant at,
-            List<String> swept, List<String> skipped) {
-        var store = new MetricsStore(workspace);
-        MetricsCodec.Document document;
-        try {
-            document = store.snapshot();
-        }
-        catch (StoreRefusal | UncheckedIOException unreadable) {
-            skipped.add("metrics.json (" + unreadable.getClass().getSimpleName() + ")");
-            return false;
-        }
-        var kept = new ArrayList<MetricsRow>();
-        var removed = new ArrayList<MetricsRow>();
-        for (var row : document.taskRows()) {
-            if (row.phase() == null && row.recordedAt().isBefore(cutoff)) {
-                removed.add(row);
-            } else {
-                kept.add(row);
-            }
-        }
-        if (removed.isEmpty()) {
-            return false;
-        }
-        transaction.replace(store.storePath(),
-                MetricsCodec.write(new MetricsCodec.Document(kept, document.idleRows(), document.waitRows(),
-                        document.foreignRows())));
-        for (var row : removed) {
-            transaction.owe(AuditEvent.technicalResidueRemoved(METRICS_TASK, row.queueTaskId(),
-                    "task row recorded at " + row.recordedAt(), at, transaction.recordId().value()));
-            swept.add("metrics row " + row.queueTaskId());
-        }
-        return true;
-    }
-
     /**
      * Reads a workspace JSONL store as its complete lines, each parsed into a {@link Row}; {@code null} when the store
      * does not exist, and a store with any line that cannot be read is skipped whole, because a row that cannot be read
      * may belong to a group that would otherwise be removed.
      */
-    private @Nullable List<Row> jsonl(JournalScope workspace, String storePath, List<String> skipped,
+    private Optional<List<Row>> jsonl(JournalScope workspace, String storePath, List<String> skipped,
             LineReader reader) {
         var file = workspace.resolve(storePath);
         var content = StoreSnapshot.read(file).content();
         if (content.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         var rows = new ArrayList<Row>();
         var lines = completeLines(content.get());
         if (lines.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         for (var index = 0; index < lines.size(); index++) {
             var bytes = lines.get(index);
@@ -658,13 +682,12 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 StrictJson.requireCurrentVersion(file, bytes, 1);
                 rows.add(reader.read(fields(file, bytes), storePath, index,
                         new String(bytes, StandardCharsets.UTF_8)));
-            }
-            catch (StoreRefusal | UncheckedIOException | DateTimeException refused) {
+            } catch (StoreRefusal | UncheckedIOException | DateTimeException refused) {
                 skipped.add(storePath + " line " + (index + 1) + " (" + refused.getClass().getSimpleName() + ")");
-                return null;
+                return Optional.empty();
             }
         }
-        return rows;
+        return Optional.of(rows);
     }
 
     private static List<byte[]> completeLines(byte[] content) {
@@ -722,19 +745,35 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     }
 
     /**
+     * Reads one decision-log line: a decision is closed, and its facts snapshot deletable, only when its identifier is
+     * present and its {@code facts_digest}, when it carries one, is a lower-case SHA-256; any other value is kept as no
+     * end evidence. A line without a decision id answers a row with a {@code null} id, which no selection names.
+     */
+    private static Row decisionRow(Fields fields, String storePath, String line) {
+        var id = fields.string("decision_id");
+        var event = fields.string(EVENT);
+        var digest = fields.evidence(FACTS_DIGEST);
+        var knownEvent = "decided".equals(event) || "corrected".equals(event);
+        var validDigest = digest != null && DIGEST.matcher(digest).matches();
+        var valid = id != null && knownEvent && (digest == null || validDigest);
+        return new Row(id, valid, fields.instant("at"), valid ? event : null, validDigest ? digest : null, storePath,
+                line);
+    }
+
+    /**
      * One parsed line of a workspace JSONL store.
      *
-     * @param id          the key of the row's group: a finding id, a question id, a decision id, a verdict's SHA-256
+     * @param id          the key of the row's group, or {@code null} when the line carries none
      * @param closed      whether the line evidences the group's end
      * @param endedAt     the instant the store recorded that end; {@code null} when it records none
      * @param evidence    the positive evidence, named for the removal record
      * @param factsDigest a decision's facts snapshot digest; {@code null} for every other row
      * @param storePath   the store the row was read from, relative to the scope
-     * @param bytes       the line as it was read
+     * @param line        the line as it was read
      * @since 0.1
      */
     @Builder
-    record Row(String id, boolean closed, @Nullable Instant endedAt, @Nullable String evidence,
+    record Row(@Nullable String id, boolean closed, @Nullable Instant endedAt, @Nullable String evidence,
     @Nullable String factsDigest, String storePath, String line) {
     }
 

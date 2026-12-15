@@ -73,8 +73,9 @@ public interface SweepStep {
         ENDED_TASK_AND_JOB_RECORDS,
         /**
          * The filesystem's residue is removed: daemon store directories of a write-set digest no longer the project's,
-         * the job-private directories of ended jobs, and the disposable temporary files and caches, one audit record
-         * per removed item ({@link FilesystemResidueSweep}).
+         * the job-private directories of ended jobs, and the disposable temporary files of `.marshall/local/temp/`,
+         * one audit record per removed item ({@link FilesystemResidueSweep}). The cache kinds are not built here; they
+         * are owed to a follow-up plan of the closure epic.
          */
         FILESYSTEM_RESIDUE,
         /**
