@@ -60,6 +60,7 @@ public final class EvidenceDirectory {
     private static final Set<PosixFilePermission> OWNER_READ_WRITE = EnumSet.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
+    private final Path planDir;
     private final Path evidenceDir;
     private final Path excerptsDir;
     private final JsonlStoreFile storeFile;
@@ -94,7 +95,8 @@ public final class EvidenceDirectory {
         Objects.requireNonNull(planDirectory, "planDirectory");
         Objects.requireNonNull(failuresLock, "failuresLock");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
-        this.evidenceDir = planDirectory.resolve(EVIDENCE_DIRECTORY).toAbsolutePath().normalize();
+        this.planDir = planDirectory.toAbsolutePath().normalize();
+        this.evidenceDir = this.planDir.resolve(EVIDENCE_DIRECTORY);
         this.excerptsDir = evidenceDir.resolve(EXCERPTS_DIRECTORY);
         var file = evidenceDir.resolve(FAILURES_FILE);
         if (failuresLock.level() != LockLevel.LEAF || !failuresLock.lockFile().equals(file)) {
@@ -141,7 +143,9 @@ public final class EvidenceDirectory {
 
     /**
      * Acquires the ledger leaf lock, repairs any torn tail, allocates monotonic {@code FL-<n>} identities, and appends
-     * all envelopes under the failures leaf lock ({@link JsonlStoreFile}).
+     * all envelopes in one serialized block under the failures leaf lock ({@link JsonlStoreFile}). Not an all-or-none
+     * transaction: if the underlying channel write fails mid-batch, earlier complete records and a torn trailing write
+     * can remain (repaired on the next locked read).
      *
      * @param auditSink sink receiving any torn-tail repair event
      * @param envelopes failure envelopes whose {@code failureId} will be assigned sequentially by the store
@@ -153,6 +157,7 @@ public final class EvidenceDirectory {
         if (envelopes.isEmpty()) {
             return List.of();
         }
+        rejectSymlinksUnderPlanRoot(storeFile.store());
         ensureDirectory(evidenceDir);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
@@ -161,7 +166,9 @@ public final class EvidenceDirectory {
     }
 
     /**
-     * Appends envelopes under an already-held {@link LockTransaction} owning {@link #failuresStore()}'s leaf lock.
+     * Appends envelopes in one serialized block under an already-held {@link LockTransaction} owning
+     * {@link #failuresStore()}'s leaf lock. Not an all-or-none transaction: if the underlying channel write fails
+     * mid-batch, earlier complete records and a torn trailing write can remain (repaired on the next locked read).
      *
      * @param transaction open transaction holding the failures leaf lock
      * @param auditSink   sink receiving any torn-tail repair event
@@ -176,6 +183,7 @@ public final class EvidenceDirectory {
         if (envelopes.isEmpty()) {
             return List.of();
         }
+        rejectSymlinksUnderPlanRoot(storeFile.store());
         ensureDirectory(evidenceDir);
         storeFile.read(transaction);
         long sequence = EpicLedgerIds.nextFailureSequence(storeFile);
@@ -223,12 +231,24 @@ public final class EvidenceDirectory {
         if (refusedByIngestion.test(clean)) {
             throw new IllegalArgumentException("Excerpt refused by ingestion validator: " + name);
         }
+        rejectSymlinksUnderPlanRoot(excerptsDir);
         ensureDirectory(excerptsDir);
-        if (Files.isSymbolicLink(excerptsDir) || Files.isSymbolicLink(target)) {
-            throw new IllegalArgumentException("Refusing to write excerpt through a symbolic link: " + target);
-        }
+        rejectSymlinksUnderPlanRoot(target);
         writeAtomicOwnerOnly(target, clean.getBytes(StandardCharsets.UTF_8));
         return target;
+    }
+
+    private void rejectSymlinksUnderPlanRoot(Path candidate) {
+        Path cursor = planDir;
+        if (Files.isSymbolicLink(cursor)) {
+            throw new IllegalArgumentException("Refusing to write evidence through a symbolic link: " + cursor);
+        }
+        for (Path segment : planDir.relativize(candidate)) {
+            cursor = cursor.resolve(segment);
+            if (Files.isSymbolicLink(cursor)) {
+                throw new IllegalArgumentException("Refusing to write evidence through a symbolic link: " + cursor);
+            }
+        }
     }
 
     private static String sanitizeExcerpt(String rawExcerpt) {

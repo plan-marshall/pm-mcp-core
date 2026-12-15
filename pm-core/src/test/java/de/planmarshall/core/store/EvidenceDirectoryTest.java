@@ -201,4 +201,35 @@ class EvidenceDirectoryTest {
                         () -> directory.writeExcerpt("../escape.log", "safe text", text -> false),
                         "path traversal excerpt name must be refused"));
     }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    @DisplayName("refuses symlinked evidence directory components for appends and excerpts")
+    void refusesSymlinkedEvidenceDirectoryComponents(@TempDir Path externalRoot) throws Exception {
+        var linkedTarget = Files.createDirectories(externalRoot.resolve("target"));
+        Files.createDirectories(linkedTarget.resolve(EvidenceDirectory.EXCERPTS_DIRECTORY));
+        Files.createDirectories(planDir);
+        Files.createSymbolicLink(planDir.resolve(EvidenceDirectory.EVIDENCE_DIRECTORY), linkedTarget);
+
+        var excerptsPlanId = "excerpts-symlink";
+        var excerptsPlanDir = LockKey.projectStore(base, PROJECT).resolve("plans").resolve(excerptsPlanId);
+        var excerptsEvidence = Files.createDirectories(excerptsPlanDir.resolve(EvidenceDirectory.EVIDENCE_DIRECTORY));
+        Files.createSymbolicLink(excerptsEvidence.resolve(EvidenceDirectory.EXCERPTS_DIRECTORY), linkedTarget);
+        var excerptsSymlinkDirectory = new EvidenceDirectory(excerptsPlanDir,
+                LockKey.evidenceFailures(base, PROJECT, excerptsPlanId), new RecordingLockManager());
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> directory.append(audit,
+                                List.of(draft("FL-1", CoreGenerators.lowerCaseWords(4, 10).next()))),
+                        "symlinked evidence refuses append"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> directory.writeExcerpt("linked.log", "safe text", text -> false),
+                        "symlinked evidence refuses excerpt write"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> excerptsSymlinkDirectory.writeExcerpt("linked.log", "safe text", text -> false),
+                        "symlinked excerpts refuses excerpt write"),
+                () -> assertFalse(Files.exists(linkedTarget.resolve(EvidenceDirectory.EXCERPTS_DIRECTORY)
+                        .resolve("linked.log")), "target directory receives no leaked excerpt"));
+    }
 }

@@ -38,7 +38,9 @@ public class FailureGathering {
      * Metadata supplied by the caller when gathering build failures for a plan/job state.
      *
      * @param planId        plan identifier
-     * @param gatherJobId   id of the build job that executed, or {@code null} when gathered outside a job
+     * @param gatherJobId   id of the gathering job that executed, or {@code null} for store-only gathering
+     * @param buildJobId    id of the failed build job (used for {@link TailParser} log URI even when
+     *                      {@code gatherJobId} is {@code null}), or {@code null} to reuse {@code gatherJobId}
      * @param gatherStateId state or workflow step identifier that gathered the failure
      * @param gate          optional gate name, or {@code null}
      * @param source        tool or producer name (e.g. {@code maven}, {@code gradle}, {@code jest}, {@code pytest})
@@ -51,12 +53,19 @@ public class FailureGathering {
     public record Context(
     String planId,
     @Nullable JobId gatherJobId,
+    @Nullable JobId buildJobId,
     String gatherStateId,
     @Nullable String gate,
     String source,
     boolean baseline,
     boolean waivable,
     Instant recordedAt) {
+
+        /** Convenience 8-argument constructor defaulting {@code buildJobId} to {@code null}. */
+        public Context(String planId, @Nullable JobId gatherJobId, String gatherStateId, @Nullable String gate,
+                String source, boolean baseline, boolean waivable, Instant recordedAt) {
+            this(planId, gatherJobId, null, gatherStateId, gate, source, baseline, waivable, recordedAt);
+        }
 
         /** Validates required context components. */
         public Context {
@@ -241,10 +250,11 @@ public class FailureGathering {
 
     private static Optional<TailParser.Result> parseTail(Context context, @Nullable String rawLog,
             ExcerptValidator validator) {
-        if (rawLog == null || context.gatherJobId() == null) {
+        JobId logJobId = context.buildJobId() != null ? context.buildJobId() : context.gatherJobId();
+        if (rawLog == null || logJobId == null) {
             return Optional.empty();
         }
-        return Optional.of(TailParser.parse(context.planId(), context.gatherJobId(), rawLog, validator));
+        return Optional.of(TailParser.parse(context.planId(), logJobId, rawLog, validator));
     }
 
     private static Optional<Integer> validLine(@Nullable Integer line) {

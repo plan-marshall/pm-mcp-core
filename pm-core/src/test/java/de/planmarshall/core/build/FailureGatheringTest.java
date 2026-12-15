@@ -86,6 +86,16 @@ class FailureGatheringTest {
         var tailLog = "compiling...\nfatal: token=tok12345 build broke\n";
 
         var unparsedAccepted = FailureGathering.fromBuild(context(), emptyFailedBuild, tailLog, excerpt -> false);
+        var storeOnlyContext = FailureGathering.Context.builder()
+                .planId(PLAN)
+                .gatherJobId(null)
+                .buildJobId(JOB)
+                .gatherStateId("store-gather")
+                .source("maven")
+                .recordedAt(AT)
+                .build();
+        var storeOnlyUnparsed = FailureGathering.fromBuild(storeOnlyContext, emptyFailedBuild, tailLog,
+                excerpt -> false);
         var unparsedRefused = FailureGathering.fromBuild(context(), emptyFailedBuild, tailLog, excerpt -> true);
         var directTail = TailParser.parse(PLAN, JOB, tailLog, excerpt -> false);
 
@@ -105,6 +115,12 @@ class FailureGatheringTest {
                 () -> assertFalse(unparsedAccepted.excerptRefused(), "clean tail excerpt is accepted by validator"),
                 () -> assertTrue(unparsedAccepted.excerpt().contains(SecretRedactor.REDACTED),
                         "tail excerpt is redacted before validation"),
+                () -> assertNull(storeOnlyUnparsed.envelopes().getFirst().gatherJobId(),
+                        "store-only gathering keeps gather_job_id null"),
+                () -> assertEquals(UnparsedEvidence.URI_TEMPLATE.formatted(PLAN, JOB),
+                        storeOnlyUnparsed.excerptUri(), "store-only gathering keeps tail log URI"),
+                () -> assertTrue(storeOnlyUnparsed.excerpt().contains(SecretRedactor.REDACTED),
+                        "store-only gathering retains redacted tail excerpt"),
                 () -> assertTrue(unparsedRefused.excerptRefused(), "refused excerpt is marked as refused"),
                 () -> assertNull(unparsedRefused.excerpt(), "refused excerpt text is not retained"));
     }

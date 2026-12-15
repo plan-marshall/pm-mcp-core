@@ -138,11 +138,8 @@ public class PyprojectOutputParser {
             int pos = skipHorizontalWhitespace(stripped, PASSED_TOKEN.length());
             if (pos > PASSED_TOKEN.length()) {
                 int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR, pos);
-                if (nodeSep > pos) {
-                    return Optional.of(stripped.substring(pos, nodeSep + 3));
-                }
+                return nodeSep > pos ? Optional.of(stripped.substring(pos, nodeSep + 3)) : Optional.empty();
             }
-            return Optional.empty();
         }
         int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR);
         if (nodeSep <= 0) {
