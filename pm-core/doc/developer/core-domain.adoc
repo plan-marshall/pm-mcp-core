@@ -29,7 +29,7 @@ runtime plugin loading.
 
 The two merges over the Axis C and D values live in `core.architecture`, never here: what a resolver returns is part of
 this package's contract, the merge over it is not, and the domain package imports nothing of the architecture package
-(`DomainArchitectureDirectionArchTest`). The eight concrete Axis-C resolvers are PLAN-AR-06's classes, which seal
+(`DomainArchitectureDirectionArchTest`). The eight concrete Axis-C resolvers are this package's classes, which seal
 `EdgeDerivationAxis`; the descriptor carries their declared ids (`edge_resolvers`) and the Axis-D claims (`claim_paths`)
 so the closed schema is validated as a whole.
 
@@ -149,8 +149,35 @@ while the detection dialect reads `**` as the two single stars it is.
 == Axes C and D: The Contracts and Their Result Values
 
 `PathOwnershipAxis` is a sealed contract permitting `DeclarativeDomainAxisD` alone; `EdgeDerivationAxis` is the Axis-C
-contract and is not sealed yet, because its `permits` clause names the eight resolvers of PLAN-AR-06 (ADR
-core-domain/004). A resolver is invoked by its `resolverId` and never by a file pattern.
+contract, sealed with its eight permitted resolvers: `MavenEdgeResolver`, `GradleEdgeResolver`, `NpmEdgeResolver`,
+`PyprojectEdgeResolver`, `MarkdownCrossRefResolver`, `DocumentationCrossRefResolver`, `LspSymbolEdgeResolver` and
+`ProjectScriptEdgeResolver` (ADR core-domain/004; ADR core-architecture/003). A resolver is invoked by its `resolverId`
+and never by a file pattern.
+
+The resolvers derive directed module edges as pure functions over `WorkspaceDiscoveryContext`:
+
+* `MavenEdgeResolver` and `GradleEdgeResolver` read each module's parsed `maven.modules` or `gradle.modules`
+  `DiscoveryJobOutput` and join its `moduleDependencies` against the discovered modules' coordinates; the Gradle join
+  derives each module's project path relative to its nearest ancestor with a `settings.gradle(.kts)` descriptor and
+  scopes the key by that build root, which the discovery job facts must match for a nested build. An absent entry is
+  `NOT_RUN`/`ABSENT`, a non-ran outcome maps `failed_to_start` and `refused` to `FAILED_TO_START` and `timeout` to
+  `TIMEOUT`, and an ambiguous coordinate yields no edge and a note. Neither parses a build file.
+* `NpmEdgeResolver` and `PyprojectEdgeResolver` join the descriptors' `declaredDependencies` against the modules'
+  published names (case-folded for npm, PEP 503 normal form for Python), scoped to their build system; an undeclared
+  dependency is no edge, an unnamed module publishes nothing, and an external dependency yields no edge and no note.
+* `MarkdownCrossRefResolver` reads the workspace's markdown documents (the discovered modules' `.md` files under the
+  context's repository root) and plugin-bundle `componentRefs`, and `DocumentationCrossRefResolver` reads the
+  documentation modules' `.adoc` and `.md` documents, falling back to their `componentRefs` only when a module has no
+  documents. Both resolve relative targets and anchors by reading the target documents under that root through the exact
+  GitHub slug form and the collapsed form, map a target to its owning module, and report every dropped reference with its
+  source file, locator and target; a reference to a module outside the discovered set is emitted for the merge to drop
+  with its `merge: ` note, while a target no discovered module owns is dropped with a resolver note. No file outside the
+  root is read.
+* `LspSymbolEdgeResolver` answers `NOT_RUN`/`ABSENT` with its explicit reason until the language-server milestone.
+* `ProjectScriptEdgeResolver` folds the recorded outputs of the enrolled `edge_resolver` project scripts
+  (`EdgeResolverJobOutput` with its script id and parsed `JsonValue` output): a failed or contract-violating script is
+  `ERROR` with zero edges from that script, a healthy script beside it keeps its edges, an empty `facts.edges` is `RAN`
+  with zero edges, and a project without a script is `NOT_RUN`/`ABSENT`. It starts no job.
 
 The values of the two axes are records of this package:
 
@@ -158,15 +185,20 @@ The values of the two axes are records of this package:
   `ResolverStatus` is `RAN`, `NOT_RUN`, `NOT_DISPATCHED` or `ERROR`, and `NonRunReason` is `NONE`, `ABSENT`,
   `FAILED_TO_START`, `TIMEOUT`, `UNSUPPORTED` or `DISABLED`. Only `RAN` carries edges, and zero edges from it is a
   measured scan; the other three statuses report their reason or their diagnostic, never an empty list posing as a clean
-  scan.
+  scan. The status and the non-run reason must cohere (`RAN` and `ERROR` with `NONE`, `NOT_DISPATCHED` with `DISABLED`,
+  `NOT_RUN` with `ABSENT`, `FAILED_TO_START`, `TIMEOUT` or `UNSUPPORTED`), and the record refuses any other pair at
+  construction; the table is stated in the Core Architecture Developer Guide.
 * `RawEdge(fromModule, toModule, detail)` is one candidate edge as the resolver submitted it, with the resolver's own
   detail. It validates nothing: the merge drops a malformed candidate with a `merge: ` note on the producer's report, so a
   missing endpoint is representable and never throws.
 * `PathClaimSet(claims, notes)` and `PathOwnershipClaim(pathPrefix, targetModule)` are the Axis-D submission. The claim
   is distinct from the descriptor's `PathClaim`, whose validity the closed schema already settled.
-* `WorkspaceDiscoveryContext(repositoryRoot, modules)` is what a resolver reads of a workspace: the root and the
-  discovered facts of its modules, never the `core.discovery` snapshot, which imports this package and would make the
-  reverse import a cycle.
+* `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is what a resolver reads of a
+  workspace: the root, the discovered facts of its modules, the per-module parsed discovery job facts (module id to
+  `<build system>.<template>` or bare template name to `DiscoveryJobOutput`) and the recorded outputs of the enrolled
+  `edge_resolver` project-script jobs; it never carries the `core.discovery` snapshot, which imports this package and
+  would make the reverse import a cycle. The two-argument constructor answers a context without job facts or script
+  outputs; ADR core-architecture/003 records the widened body and the purity decision.
 * `ResolverException` and `AttributorException` are the specification's checked producer failures; the merges fold them
   into a report and let the siblings contribute.
 
@@ -306,6 +338,14 @@ the package.
 * `DomainNarrowingTest` — the tie's union of the tied top candidates with the over-provisioning reason beside a single
   top candidate without it, the widen-only union with its `recorded` rows, and the narrowing that removes an unneeded
   over-provisioned domain while keeping the recorded domain and the floor.
+* `BuildSystemEdgeResolversTest` — the Maven, Gradle, npm and pyproject resolvers over their ported fixtures and expected
+  edges, the absent and non-ran discovery-output reasons, the ambiguous-identity notes, the shared-edge provenance through
+  `DerivationMerge`, and the import-and-string fixture that yields no edge from any of the four.
+* `CrossRefResolversTest` — both slug forms of a spaced em dash heading, the dropped-reference note with source file,
+  locator and target, the shared edge through `DerivationMerge`, the unknown-module drop with a merge note, the
+  plugin-bundle component references and the absent corpora.
+* `LspAndProjectScriptResolversTest` — the `lsp` `NOT_RUN` reason, the project-script statuses for absent, failed,
+  contract-violating, empty-edge and mixed scripts, and the sealed interface's eight permitted classes.
 
 == Decisions
 
@@ -323,6 +363,9 @@ the package.
 * link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005]: the detector
   takes the narrative leg's matches as an input, a tie offers the union of the tied top candidates as an over-provisioned
   set, the widening is monotonic and the one narrowing removes over-provisioned domains alone.
+* link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]: the
+  eight Axis-C resolvers are pure over the widened `WorkspaceDiscoveryContext`, the sealed `EdgeDerivationAxis` lists
+  them, and no resolver parses a build file or starts a job.
 * link:../adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR
   core-discovery/006]: the build tool's discovery job output is parsed once into `DiscoveryJobOutput` here, because the
   resolvers of this package read it, and recorded in the `module_discovery` fact with its outcome and cache key.

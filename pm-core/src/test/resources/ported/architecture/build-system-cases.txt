@@ -1,0 +1,24 @@
+# Ported expected values of the build-system resolvers (PLAN-AR-06 D1).
+# Source repository: plan-marshall; pinned commit: 0a88a2efc6a860a9198dec9277a5aad6711fb24f.
+# Derived by hand from the original resolvers and their pytest suites; no test runs Python.
+maven.id=maven
+gradle.id=gradle
+npm.id=npm
+pyproject.id=pyproject
+maven.edge=auth-service->core-module
+maven.edge=user-service->auth-service
+maven.edge=user-service->core-module
+maven.ambiguousEdge=user-service->core
+maven.ambiguousNote=ambiguous coordinate com.example:auth-service: claimed by legacy-auth, services-auth — no edge emitted
+gradle.edge=app->lib
+gradle.edge=root->lib
+npm.edge=@sample/api->@sample/core
+npm.edge=@sample/cli->@sample/api
+npm.edge=@sample/cli->@sample/core
+npm.edge=@sample/monorepo->@sample/core
+npm.edge=unnamed->@sample/core
+pyproject.edge=default->sample_api
+pyproject.edge=default->sample_core
+pyproject.edge=sample_api->sample_core
+pyproject.edge=sample_cli->sample_api
+pyproject.edge=sample_cli->sample_core
