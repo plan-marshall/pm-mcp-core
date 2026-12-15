@@ -66,14 +66,18 @@ setup.seed-build-map                            setup.probe-build-map
          ▼                                             │
 setup.select-providers                                 ▼
   (operator wait: configure_providers -         setup.probe-new-steps
-   CI derived, ci_provider override,              (auto: current -> setup.probe-qualification;
+   CI derived, ci_provider override,              (auto: current -> setup.probe-checkout-skills;
    analysis providers, review bots)                changed -> setup.offer-new-steps, a
          │                                         decision, one part per changed copy:
          ▼                                         adopt / decline, three-way diff)
 setup.configure-finalize                               │
-  (operator wait: configure_finalize; the              │
-   landing variant, validated against the              │
-   project; every lane:ask element answered)           │
+  (operator wait: configure_finalize; the              ▼
+   landing variant, validated against the       setup.probe-checkout-skills
+   project; every lane:ask element answered)      (auto: none -> setup.probe-qualification;
+         │                                         new_skills -> setup.checkout-skills, an
+         │                                         operator wait: adopt -> setup.checkout-
+         │                                         skill-intake, then the wait again;
+         │                                         continue -> setup.probe-qualification)
          │                                             │
          ▼                                             │
 setup.probe-merge-queue                                │
@@ -258,11 +262,11 @@ Every step of the `plan-marshall` first-run wizard and every stage sub-step and 
 
 |Step 7: Discover and Activate Providers
 |Detects and activates VCS, CI, and other providers.
-|`setup.probe-integration-variants` (the effective variant per integration, <<setup-integration-variants>>; an invalid variant shown in the onboarding's `project.operator`) and `setup.select-providers` (derived CI provider, analysis providers such as Sonar, review bots).
+|`setup.probe-integration-variants` (the effective variant per integration, <<setup-integration-variants>>; an invalid variant shown in the onboarding's `project.operator`) and `setup.select-providers` (derived CI provider, analysis providers such as Sonar, review bots; each selected from the project's effective catalogue of providers or review bots, which a team file never extends, xref:07-catalogues.adoc#catalogue-levels[Catalogues as Data, Levels]).
 
 |Step 8: Project Architecture
 |Applies extension `config_defaults`, discovers modules, runs the LLM architectural analysis.
-|`setup.detect-domains` (domain activation; no `config_defaults` are written, domain defaults are compiled defaults), `setup.discover-modules` (discovery), `setup.enrich-architecture` (analysis).
+|`setup.detect-domains` (domain activation over the project's effective domain catalogue, xref:01-four-axis-architecture.adoc#domain-records[Domain Records]; no `config_defaults` are written, domain defaults are compiled defaults), `setup.discover-modules` (discovery), `setup.enrich-architecture` (analysis).
 
 |Step 8b: Seed the Build Map
 |Seeds `build.map` after architecture discovery (write-once).

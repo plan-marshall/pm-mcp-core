@@ -14,7 +14,7 @@ _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.
 
 A worker gets its work as tasks through one protocol: it waits, is offered a task, acknowledges it, executes it along the task's links, and submits a result; every transition is server logic, and the model only follows the links it is offered (link:../../../pm-workflow/doc/developer/workflow-task.adoc[Task Protocol Developer Guide]; link:../../../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide]). Every worker is a headless harness process the runtime starts (xref:03-supervision-and-recycling.adoc[Supervision & Recycling]); a harness is never a channel of the operator (link:../workflow-dsl/02-units-jobs-decisions.adoc#clients-only[Workflow DSL Specification, All Interaction in the Operator's Clients]). A `zero_tool` worker (the screener, the judge) has no MCP connection and takes no part in it: its task is leased to it at spawn and closed from its exit and its structured final result, validated against the result schema of its role (xref:07-untrusted-text-screening.adoc#screener[Screener]; xref:01-roles-and-configuration.adoc#grading[Grading]; xref:03-supervision-and-recycling.adoc#detection[Detection]).
 
-image::../../resources/harness-as-worker-task-exchange.svg[One task from offer to submit between workflow engine, task queue, and worker, including the wait-again answer and the acknowledgement, align=center]
+image::../../../../plan-marshall-documentation/doc/resources/harness-as-worker-task-exchange.svg[One task from offer to submit between workflow engine, task queue, and worker, including the wait-again answer and the acknowledgement, align=center]
 
 [#queue-task]
 === Queue Task
@@ -122,7 +122,7 @@ _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-
 
 A generation is fenced when the supervisor ends its worker (xref:03-supervision-and-recycling.adoc#ending[Ending a Worker]) and, for every generation of a dead runtime instance, in the project's recovery. The fence is persisted in the transaction that releases the generation's lease, so no call of the fenced generation is accepted after its task is free. Every later call of a fenced generation is refused `generation_fenced` (`job_ended` first after the job's own end), before the lease and every link check; a worker's job token is revoked with the fence.
 
-image::../../resources/harness-as-worker-worker-replacement.svg[A stalled worker of generation 1 is replaced by generation 2, which receives the same task; the late submit of generation 1 is refused, align=center]
+image::../../../../plan-marshall-documentation/doc/resources/harness-as-worker-worker-replacement.svg[A stalled worker of generation 1 is replaced by generation 2, which receives the same task; the late submit of generation 1 is refused, align=center]
 
 [#redelivery]
 === Redelivery within the Re-Offer Budget
@@ -135,8 +135,6 @@ After a runtime restart the project's recovery records every worker of the dead 
 == Worker States
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WORK-2: Task Protocol]_
 _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-79[PM-WATCH-DISP-79]_
-
-image::../../resources/harness-as-worker-task-states.svg[Worker states: waiting, offered, acknowledged, executing, consulting, submitted, lost, and ended, with their transitions, align=center]
 
 The worker state is recorded in the worker's job record (link:../store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas Specification, Job Record]) and shown in both clients beside the worker's activity (link:../harness-profiles/01-profile-schema.adoc#worker-activity[Harness Profiles Specification, What a Worker Does]) (link:../../../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide]).
 

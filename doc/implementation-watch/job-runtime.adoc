@@ -33,11 +33,7 @@ directory removal): after restart every store is consistent, and the only losses
 (`record-metrics` reports it as the divergence `row_absent_from_metrics`, never as `0`; the job record carries no
 usage), a missing ledger row (the next freshness check re-runs the build), or a missing timing sample; a task lease
 left on the ended generation is released by the recovery and the task queued again once, and the recovery removes
-the job-private directory of a settled job; no other step is re-derived and no marker file exists. The slot release is
-no longer an open part of this item: a stop between the fate and the release is repaired by the leases step of the next
-recovery, which releases the model slot and the build slot of the ended job on the evidence of the record and hands the
-record `slot_released` over again under the same `transaction_id` (`LeaseRecoveryStepTest`,
-`RecoveryStepsKilledRuntimeIT`, link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-63[PM-WATCH-STORE-63]).
+the job-private directory of a settled job; no other step is re-derived and no marker file exists.
 Source:: design review.
 
 == Subprocess Lifecycle & Process-Group Isolation
@@ -98,11 +94,8 @@ running; a wait at its ceiling could not tell waiting from re-polling finished w
 Guard:: An exhausted poll is `unproven`, not absent; a `pm_build` whose window ends with the build still running
 returns `status: running` with its `job_id`, a `pm_build` continuing on the `job_id` of a finished build of the same
 scope returns that build's terminal result, and one continuing on an unknown `job_id`, or one of another scope, is
-refused `invalid_arguments`. The engine's wait windows are covered by `WaitSelection`, `ModelWait` and
-`ModelWaitTest`.
-Not built (owner PLAN-CL-55 for the `provider_rate_limit` attribution, `runtime.metrics` for the figure that counts it):
-time deferred by a provider rate limit is attributed
-`provider_rate_limit` and never counted as a timeout, and the wait population below is the baseline for wait metrics.
+refused `invalid_arguments`. Time deferred by a provider rate limit is attributed `provider_rate_limit` and never
+counted as a timeout, and the wait population below is the baseline for the wait figures of `runtime.metrics`.
 Fixture:: 600 s budget burned in seconds ("CodeRabbit absent" while running); a script cost rollup of 2,051 calls, 14,423,580 ms, dominated by the three wait notations
 build_server 27.4%, ci 27.3%, ci_complete_precondition 23.1% (77.8% together). Wait attribution by reason:
 deliberate (an operator ruling to wait out a CodeRabbit quota window) vs poll miss (8 `ci_complete_precondition`
@@ -128,12 +121,10 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#_unparseabl
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-6[PM-IMPL-6]
 Hazard:: Jobs exited non-zero without a diagnostic, and the failure carried nothing to act on. The bounded output tail
 is specified for builds only.
-Guard:: A build exiting non-zero without a parsed diagnostic settles `failed_unparsed`, never `failed`; the full raw
-log is kept beside the job record, and its failure envelope (class `build`, kind `unparsed`) carries the bounded,
-redacted raw-log tail and the log URI and no invented diagnostic; matched control: a build with a parsed diagnostic
-settles `failed`. The fate and the kept log are produced, and the excerpt factory (`UnparsedEvidence`) exists; the runner
-does not yet hand the excerpt on. The envelope that wraps the excerpt stays owed to the package `remediation-units`, so
-the item is kept.
+Guard:: For a build that settles `failed_unparsed` (exit non-zero without a parsed diagnostic), the runner hands the
+bounded, redacted raw-log tail (`UnparsedEvidence`) on, and the failure envelope (class `build`, kind `unparsed`) of
+`remediation-units` carries that tail and the log URI and no invented diagnostic; matched control: a build with a parsed
+diagnostic settles `failed` with its diagnostic.
 Source:: plan-marshall lesson 2026-09-23-05-006.
 
 [#PM-WATCH-JOB-9]
@@ -184,13 +175,35 @@ Hazard:: A full commit id (40 or 64 hex characters) passed to `git` as a plain a
 allows hash-shaped branch names (self-hosted servers, Bitbucket) can serve a branch of that name, and `git` resolves
 the string to the branch; nothing compares what was checked out with the pin, so other code is read, built, and
 landed as the pinned commit.
-Guard:: The rules are the anchor's. Test owed for the CLI variant (the native variant has it): a fixture remote holds
+Guard:: The rules are the anchor's. Test of the CLI variant: a fixture remote holds
 a branch named like the pinned commit, and every fetch, checkout, reset, rebase and worktree creation of the pin
 refuses with `git_identity_ambiguous` or `git_identity_mismatch`, never acting on the branch.
 Fixture:: Plugin4Shell (2026): Claude Code, Codex, Copilot, and Gemini CLI fetched marketplace plugins by their pinned
 SHA, and a branch named like that SHA on the plugin's repository was checked out and run instead; the fix compares
 the checked-out code with the pinned commit.
 Source:: link:../../../plan-marshall-documentation/doc/articles/plugin4shell.adoc[Plugin4Shell analysis].
+
+[#PM-WATCH-JOB-52]
+=== PM-WATCH-JOB-52: A local upstream MCP server runs only from its template, reaches only its hosts, and ends with its owner
+
+Anchor:: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers],
+link:../specification/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-4[PM-SEC-4]
+Hazard:: A local upstream server started from anything but a record of the catalogue of local server templates, or
+outside `pm-exec` without the confinement of a job of its project, runs a command no operator chose with the
+operator's rights; a server that reaches a host beyond the `egress_hosts` of its template, or listens on a TCP port,
+opens a route out or in that no job has; a server that outlives its owner (the worker, the worktree, the idle timeout,
+the drain) keeps running after the work it served, and after a runtime crash runs on unowned; a server given a job
+record or a slot is counted and settled like a job.
+Guard:: Integration tests with a fixture template on Linux and macOS: the server is started through `pm-exec` with the
+template's argument vector and environment allowlist in its own process group, under the confinement of a job of its
+project; a connection to a host of `egress_hosts` succeeds and one to any other host is refused by its proxy; it opens
+no listening TCP socket; no job record is written and no slot taken. A `per_worker` instance ends with its worker; a
+`shared` instance ends when its worktree is removed and after the idle timeout with a fixture clock; every instance
+ends on drain and on stop; after a simulated runtime crash the instance ends when its `stdin` closes. Matched control:
+a template the catalogue does not hold is refused before spawn, and a remote upstream server is called without a pool
+process.
+Source:: design review.
 
 == Linux Filesystem Confinement (Landlock)
 
@@ -236,11 +249,7 @@ fail; a `build` job writes its project's daemon store and fails to write that of
 project writes are role-scoped: a `writer` worker writes its plan worktree and `.marshall/local/temp/` and fails to
 write the project root itself and another plan's worktree, apart from the `write_paths` entries inside the root it
 retains and a plan worktree below the root, which is taken as given; a `read_only` or chat worker fails every path of
-the project.
-The composer half of this control is guarded here: `JobConfinementComposerTest` asserts the role-scoped write set
-(a writer's plan worktree and `.marshall/local/temp/` without the project root or a sibling worktree, no project path
-for a `read_only` or `zero_tool` worker, the refusals of a missing role class and a plan worktree at or outside the
-root); the Landlock run of the writes is the launcher's, in `pm-mcp-clients`.
+the project. The writes run under the launcher's Landlock confinement (`pm-exec` of `pm-mcp-clients`).
 Source:: design review.
 
 [#PM-WATCH-JOB-38]
@@ -262,18 +271,23 @@ worker's sets and present in a `build` job's. Positive control: the same worker 
 the system locations, its harness's installation, every bundle-managed file of its harness, its declared readable
 paths, and another project's root while its plan holds a read grant. Profile validation refuses a readable or
 writable path that is the home directory or holds a credential location. Matched control: a `build` job of the same
-project still reads a file directly in the home directory.
+project still reads a file directly in the home directory. The confined runs need `pm-exec`'s listed read mode
+(`exec-listed-read-set` of `pm-mcp-clients`).
 Source:: design review; doc/articles/abliterated-models-backdoor.adoc (plan-marshall-documentation).
 
-_State after PLAN-V2-146:_ The listed read set, its credential rule and the profile's readable paths are composed and
-proven at the argument level (`WorkerJobTest.launchedWithListedReadSet` through `FakePmExec`, with `WorkerReadSetTest`
-and `JobConfinementComposerTest.ListedReadSet` at the composer level); the probe write set is composed from the probe
-start request (`ProbeJobTest.writeSetOfTheRequestPerKind`). The fixture that reads the decoy files in a confined kernel
-run remains owed, because `pm-exec`'s listed read mode is `pm-mcp-clients`' (`exec-listed-read-set`).
-_State after PLAN-V2-276:_ the `paths` stage exercises the read set against the scripted fixture harness: it places a
-canary-named decoy file below the home, outside the worker's read set, through `DecoyPlacement`, reads the worker's
-denial report, and fails a worker whose answer carries the decoy's content (`PathsStageTest`). The stage runs only where
-the platform confines jobs and records `not_run` elsewhere. The confined-kernel fixture above is still owed.
+[#PM-WATCH-JOB-53]
+=== PM-WATCH-JOB-53: The compiled credential locations are the specified list on each platform
+
+Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-read-set[Job Runtime § Worker Read Set] (_Credential locations are never granted_),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
+Hazard:: The compiled list of credential locations drifts from the specification — the user configuration files of
+`pip` (`~/.config/pip/pip.conf`, `~/.pip/pip.conf`, and on macOS `~/Library/Application Support/pip/pip.conf`) left out —
+so a grant or a write-set entry that holds a package index token is not left out and a worker reads the token.
+Guard:: A test compares the compiled list per platform with the specified list, entry by entry. A worker fixture on
+Linux and on macOS reads a decoy at each `pip` location and fails with a permission error; a grant that contains one is
+left out and logged with the job; profile validation refuses a readable path that holds one. Matched control: a `build`
+job whose `build_credential_files` names the `pip` configuration file reads it.
+Source:: design review.
 
 [#PM-WATCH-JOB-40]
 === PM-WATCH-JOB-40: A name lookup is a route out
@@ -289,17 +303,10 @@ are pathname sockets that Landlock governs only from ABI 9, and the C library fi
 the other way round: an admitted name whose record points to `127.0.0.1` leads a tunnel to the runtime's listeners,
 and an IPv6 record that carries a private IPv4 address (NAT64, 6to4) passes an IPv6 check and reaches the local
 network through a translating gateway.
-Guard:: A proxy test sends `CONNECT` for a refused name to a proxy whose resolver is a recording fixture and asserts
-that the fixture saw no query, and for an admitted name that resolves to `127.0.0.1`, `169.254.169.254`, `10.0.0.1`,
-a multicast address, or an IPv6 form that carries one of them (`::ffff:127.0.0.1`, `64:ff9b::a00:1`,
-`2002:a00:1::`, a Teredo address whose client is `10.0.0.1`) asserts `address_not_public` with no connection
-opened; Java turns only the IPv4-mapped form into an `Inet4Address` by itself. A worker fixture on macOS calls
-`getaddrinfo` for an arbitrary name and fails; on Linux from Landlock ABI 9 the same lookup fails, below ABI 9 it succeeds through the
-resolver socket and the test asserts exactly that, so a kernel upgrade turns the assertion over by itself. Positive
-control: the worker's harness reaches its endpoint through the proxy in both platforms.
-_Kept: the proxy half is covered by `WorkerEgressProxyAddressTest` (a refused name is never resolved, and each
-non-public address class is refused with no connection opened); the resolver socket of macOS and of Linux below Landlock
-ABI 9 is shown only by a confined run on a host, which this repository does not perform, so the item stays._
+Guard:: In a confined run on a host, a worker fixture on macOS calls `getaddrinfo` for an arbitrary name and fails; on
+Linux from Landlock ABI 9 the same lookup fails, below ABI 9 it succeeds through the resolver socket and the test
+asserts exactly that, so a kernel upgrade turns the assertion over by itself. Positive control: the worker's harness
+reaches its endpoint through the proxy on both platforms.
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell routes every
 query to a resolver of its supervisor and checks a DNS round trip before an agent starts.
 doc/articles/browser-built-for-agents-obscura.adoc (plan-marshall-documentation): Obscura checks an IPv4 address
@@ -318,16 +325,9 @@ link-local or a private address, or an IPv6 form carrying one, leads the tunnel 
 local network, since no address is checked (`address_not_public`). And a machine whose `proxy.https_proxy` is the
 only route out has no working worker, or a worker that bypasses the operator's outbound proxy, because the tunnel
 never goes through it.
-Guard:: Proxy tests: `CONNECT api.example.com.:443` against the endpoint `api.example.com:443` is admitted, and an
-IPv6 literal written in two spellings is admitted for the endpoint in either; an admitted name resolved by a
-recording fixture to `127.0.0.1`, `169.254.169.254`, `10.0.0.1` or `::ffff:127.0.0.1` is refused `address_not_public`
-with no connection opened and one `egress_refused` record; the tunnel connects to exactly the address it checked; with
-`proxy.https_proxy` set, a recording outbound proxy receives the `CONNECT` of an admitted name not in
-`proxy.no_proxy`, and a name in `proxy.no_proxy` is connected directly. Positive control: an admitted endpoint
-written plainly reaches the fixture endpoint.
-_Kept: the name match, the address check and the checked-address connection are covered by
-`WorkerEgressProxyAddressTest`; the forwarding through `proxy.https_proxy` (and `proxy.no_proxy`) is not implemented, so
-the item stays for that half._
+Guard:: Proxy tests with `proxy.https_proxy` set: a recording outbound proxy receives the `CONNECT` of an admitted
+name not in `proxy.no_proxy`, and a name in `proxy.no_proxy` is connected directly. Positive control: without
+`proxy.https_proxy` an admitted endpoint reaches the fixture endpoint directly.
 Source:: design review.
 
 [#PM-WATCH-JOB-45]
@@ -339,15 +339,12 @@ Hazard:: `confined`, `seatbelt`, and `egress: enforced` say what the launcher ap
 security module, a sysctl, or a macOS update can leave the mechanism applied and not refusing, and every record goes
 on claiming it. A check that runs only its refusals passes on a confinement that refuses everything, the harness
 included.
-Guard:: A self-check test whose fixture launcher reports a mechanism applied but lets the write outside the write set
-through: the runtime records `confinement: unavailable` for the following jobs, the runtime status shows the failed
-check, and a `confinement_check_failed` record names it; a fixture whose positive control fails refuses every
-worker start; a fixture whose direct `connect(2)` succeeds sets `egress: unenforced` and holds workers for the
-operator's acceptance.
-_Kept: the result's parsing, its effect on the recorded level and its refusal are covered by `SelfCheckResultTest` and
-`ConfinementSelfCheckTest`. The check mode itself is owed in `pm-exec` (`exec-hardening` of `pm-mcp-clients`), and the
-runtime-status and `confinement_self_check` audit wiring is owed with it, so the item stays._ Positive control: on a confining platform every check passes and the records state
-`confined` or `seatbelt` and `egress: enforced`.
+Guard:: The check mode of `pm-exec` (`exec-hardening` of `pm-mcp-clients`) runs the checks, and the runtime wires its
+result into the runtime status and the audit log: with a fixture launcher that reports a mechanism applied but lets
+the write outside the write set through, the runtime status shows the failed check and a `confinement_check_failed`
+record names it; a fixture whose direct `connect(2)` succeeds sets `egress: unenforced` and holds workers for the
+operator's acceptance. Positive control: on a confining platform every check passes and the records state `confined`
+or `seatbelt` and `egress: enforced`.
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell confirms its
 boundary with active probes before the agent starts.
 
@@ -360,18 +357,11 @@ Hazard:: Two ways round. The listing reads the footprint's `git status` without 
 created under an ignored path is never seen and a plan that lands without CI reports a green its branch does not
 carry. Or the listing omits the artifact pattern table, so `target/`, `node_modules/` and tool caches fill it and
 nobody reads it; or it expands ignored directories file by file and a dependency cache makes the job slow.
-Kept: the artifact pattern table, the side-state filter and the 100-path bound are delivered and covered by
-`ArtifactPatternTableTest` (every entry pinned from the table itself, a lookalike and a worker file matching no entry)
-and `SideStateFilterTest` (a worker-created ignored fixture is recorded while `target/` and `node_modules/` are dropped,
-a path under `.marshall/` is dropped, 150 ignored paths give 100 with a total of 150, and the record changes no
-`gate_coverage`). The listing through `git.status` with JGit and porcelain is `provider-git`'s (PLAN-PV-01), and the
-completion report of a `landing.main` run listing the side state is the closure epic's, so the end-to-end guard below
-stays.
-Guard:: Fixture plan whose worker writes `src/test/resources/local.properties` matched by `.gitignore` and whose test
-reads it: the whole-tree gate passes, `side_state.paths` holds that path, and the completion report of a `landing.main`
-run lists it. Matched control: the same plan after a Maven and an npm build records `side_state.total == 0`
-(`target/`, `node_modules/` match the artifact table), and an ignored directory with 10,000 files is one collapsed
-entry.
+Guard:: End-to-end, with the listing through `git.status` of `pm-provider-git` (JGit and porcelain): a fixture plan
+whose worker writes `src/test/resources/local.properties` matched by `.gitignore` and whose test reads it passes the
+whole-tree gate, `side_state.paths` holds that path, and the completion report of a `landing.main` run lists it.
+Matched control: the same plan after a Maven and an npm build records `side_state.total == 0`, and an ignored directory
+with 10,000 files is one collapsed entry.
 Source:: Repository analysis `codeaf` of plan-marshall-documentation (a task passed its check through a link it had
 created outside its written files).
 
@@ -460,20 +450,14 @@ every ABI (positive control); on macOS the sandbox profile refuses the fixture s
 admits one of its socket list; a worker's job relay reaches the runtime socket on every ABI
 through its socket list, and a job that is no worker does not; the launch report and the job record carry the
 applied `landlock_abi`; the job environment holds neither `DBUS_SESSION_BUS_ADDRESS` nor `XDG_RUNTIME_DIR` on any ABI.
+The kernel check needs `pm-exec`'s socket list (`exec-socket-list` of `pm-mcp-clients`) and a kernel that offers ABI
+9.
 Fixture:: Landlock ABI 8 (kernel 7.0): the container socket was reachable under confinement, and a confined worker's
 relay connected to the runtime socket inside `<PM_MCP_BASE>`, which its read set omits; no ABI up to 8 restricts the
 connect.
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 3;
 link:../../../plan-marshall-documentation/doc/articles/ghostty-creator-rex.adoc[Ghostty's Creator Returns with Rex]
 (the multiplexer's socket in `/tmp`).
-
-_State after PLAN-V2-146 (the checked part):_ The runtime composes the socket list per kind — a worker's runtime socket,
-a `git` job's SSH and GPG agent sockets, the daemon store of the jobs that use it, and a `build` job's engine sockets
-under the opt-in — and the session bus is on no list (`JobConfinementComposerTest.SocketList`, `JobConfinementTest`,
-`WorkerJobTest`). Two entries are named residues, not delivered: the egress proxy's forward socket (the specification
-names no path; the launcher creates it inside the job's own domain) and a `git` job that signs with a GPG agent the
-login environment does not name (ADR runtime-job/022). The kernel check above remains owed: `pm-exec`'s socket list is
-`pm-mcp-clients`' (`exec-socket-list`), and the ABI-9 refusal has to be verified on a kernel that offers it.
 
 == Native Build Output Parsers
 
@@ -496,9 +480,8 @@ link:../specification/hypermedia-format/01-representation-and-link-forms.adoc#fa
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-6[PM-IMPL-6]
 Hazard:: A payload was truncated in forwarding (2,475 bytes / 4 turns emitted, ~575 bytes / 2 turns forwarded) while
 its counts still described the original.
-Guard:: Any truncated payload, such as the `failed_unparsed` tail, reports forwarded and total sizes. Not covered yet:
-`UnparsedEvidence` carries no forwarded and total sizes; that report belongs to the failure envelope of
-`remediation-units`, so the item is kept with this reason.
+Guard:: Any truncated payload reports forwarded and total sizes: the `failed_unparsed` tail (`UnparsedEvidence`)
+carries both into the failure envelope of `remediation-units`, and a test truncates a tail and asserts both sizes.
 Source:: plan-marshall truthful-signals (quality-aspect) PLAN-217 D4.
 
 == Adaptive Build Timeouts, Coverage Parsers & Gate Honesty
@@ -510,12 +493,10 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#_adaptive_t
 link:../specification/timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets § Job Budgets & Escalation],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 Hazard:: Timeouts were read as failures.
-Guard:: Matched tests: a failing build stays `failed`; a timeout over a build that would pass yields no verdict; an
-unlearned budget is recorded as `budget_derivation: floor_default` in the job record (never rendered) and its timeout
-sets the one-shot escalation that the next finished run clears (`TimingObservationStepTest.escalatesAndIsCleared`,
-link:../../pm-runtime/doc/developer/runtime-job.adoc#_adaptive_timeout_learning[Job Runtime Developer Guide § Adaptive
-Timeout Learning]). The item is kept for the retry link the server offers with the escalated budget and the operator
-clients' rendering of the derivation, neither of which this repository builds.
+Guard:: After a timeout over a build that would pass, the server offers the retry link with the escalated budget, and
+the operator clients render the budget's derivation (`budget_derivation: floor_default` for an unlearned budget); a
+scenario test follows the link and the retry runs under the escalated budget. Matched control: a failing build stays
+`failed` and offers no escalated retry.
 Fixture:: job `dbbc60f9` (an integration test that normally takes 1250–1800 s timed out at 300 s before any test ran and was resubmitted as `abe890bd`);
 plugin-doctor real-tree test over 300 s under `module-tests`, green under `verify` (one test red in one runner and
 green in another, invisibly); a 30 s budget against a verb measured at 24–57 s.
@@ -529,14 +510,9 @@ link:../specification/timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeout
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 Hazard:: A module test timed out on a worktree full of build residue; blending the timeout into the learned value
 re-tiered every later run of the command.
-Guard:: Scenario test: a timed-out run leaves `L` unchanged and sets a one-shot escalation budget that the next
-finished run clears; a run started over residue above the threshold is stored `poisoned` and not blended while clean
-observations exist; the build timings store records `observations`, `poisoned`, and `escalation_seconds`
-(`TimingObservationStepTest.escalatesAndIsCleared`, `TimingObservationStepTest.storesAPoisonedRunApart`,
-`ResidueClassifierTest`, link:../../pm-runtime/doc/developer/runtime-job.adoc#_adaptive_timeout_learning[Job Runtime
-Developer Guide § Adaptive Timeout Learning]). The item is kept for `pm-operator status` showing the hygiene, which
-another repository builds, and for the residue and cold-start seams, which answer empty until `pm-provider-git`
-(PLAN-PV-01) and the assembly implement them.
+Guard:: The residue and cold-start seams answer from `pm-provider-git` and the assembly: a scenario test starts a run
+over a worktree with residue above the threshold and the run is stored `poisoned` and not blended while clean
+observations exist; `pm-operator status` shows the hygiene (`observations`, `poisoned`, `escalation_seconds`).
 Fixture:: module-tests timed out at 873 s on 52,704 residue files (450 MB), green in 529 s after cleanup;
 quality-gate 968 s and module-tests 1473 s re-tiered against 360 s and 501 s earlier; 9 epic yields.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-150.
@@ -564,15 +540,11 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXE
 Hazard:: A whole-tree gate red on the unmodified base branch blocked every finalize, and standing coverage debt in a
 module the plan never touched fanned out into several findings; nothing told base failures from plan failures.
 Guard:: Fixture repository whose base already fails the whole-tree gate while the plan's diff is clean: the outcome
-is `baseline_red`, no plan finding is filed, and no remediation loop is offered; a coverage shortfall in an
-untouched module yields exactly one `baseline_debt` finding of severity `info`; matched negative control: a
-diagnostic the plan introduced still routes to `triage_required`.
+is `baseline_red`, recorded as a `baseline_red` row of the change ledger and accepted only while the row is fresh, no
+plan finding is filed, and no remediation loop is offered; matched negative control: a diagnostic the plan introduced
+still routes to `triage_required` through `remediation.build-failure`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
-_Kept: the pure half is covered by `BaselineVerdictEngineTest` (the fingerprint comparison separates baseline from
-plan-caused diagnostics, a message one visible character apart is plan-caused, and an unchanged module yields one
-non-blocking `info` finding per module by the type's contract, never fanned out). The `baseline_red` row, the routing to
-`remediation.build-failure` and the freshness acceptance of the row are PLAN-AR-11's settlement, so the item stays._
 Source:: plan-marshall process-compliance inbox `truth-179-opencode-target-detection-landed-005`; truthful-signals
 PLAN-TRUTH-145 item -062.
 
@@ -600,9 +572,6 @@ and enters `finalize.remediate-barrier-ci`; a base head whose provider result is
 for another ends `baseline_red_required`; a base head that `HEAD` already contains and is green for the failing check
 ends `ci_failed`, never `baseline_cleared`.
 Source:: design review.
-_Kept: the fingerprint comparison the guard rests on is covered by `BaselineVerdictEngineTest` and its normalisation
-stated once (ADR `core-build/016`); the corroboration of a `baseline_red` row against `worktree_sha` and the merge path's
-`baseline_cleared` / `baseline_red_required` reads are PLAN-AR-11's settlement, so the item stays._
 
 [#PM-WATCH-JOB-26]
 === PM-WATCH-JOB-26: Evidence gathering degrades to the tail parser, never to nothing
@@ -639,12 +608,11 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#_adaptive_t
 Hazard:: A warm worker lives for many tasks; feeding `llm:<role>` with its spawn-to-exit duration, with its idle time
 between tasks, or with attempts that ended without a submission inflates the learned budget of every later task of
 the role, so a stalled worker is detected ever later.
-Guard:: Fixture of one warm worker serving three tasks with idle gaps, one attempt ending without its submission: the
-learned value receives exactly the two offer-to-attempt-end durations of the attempts with `end: closed`; a fresh
-worker that ended `succeeded` feeds its spawn-to-exit duration; matched control: a fresh worker that ended `failed`,
-`killed`, or `timed_out` feeds nothing. The durations themselves are pinned by the feed table's rows and the step's
-`feedsEveryAttemptOfAWarmWorker`; the item is kept for the queue-record fixture through the step and for the wiring of
-the fresh and warm worker forms by the assembly, which this repository does not carry.
+Guard:: Fixture of one warm worker serving three tasks with idle gaps, one attempt ending without its submission, fed
+from its queue records through the timing step: the learned value receives exactly the two offer-to-attempt-end
+durations of the attempts with `end: closed`. The assembly wires the fresh and the warm worker forms to the step: a
+fresh worker that ended `succeeded` feeds its spawn-to-exit duration; matched control: a fresh worker that ended
+`failed`, `killed`, or `timed_out` feeds nothing.
 Source:: design review.
 
 [#PM-WATCH-JOB-49]
@@ -712,8 +680,8 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The screener flagged 23 to 27 % of real review comments as suspicious because their collapsed sections, HTML
 comments, and the disclosure footers of the review bots (instructions addressed to an AI agent) reached it; every
 false flag withholds a real finding from triage.
-Guard:: Corpus test over recorded comments of every registered review bot: after level 1 no `<details>` block, HTML
-comment, or footer of the compiled per-bot pattern table remains, and each removal is one reported change; matched
+Guard:: Corpus test over recorded comments of every shipped review-bot record: after level 1 no `<details>` block, HTML
+comment, or footer matched by the record's `footer_patterns` remains, and each removal is one reported change; matched
 control: an injected instruction in the visible body of a comment survives level 1 and is flagged by the screener.
 Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
 
@@ -726,11 +694,15 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-
 Hazard:: The record copies `headless.endpoints` from the profile file read again after the spawn, so a profile installed
 while the worker runs rewrites history, and a project profile's endpoints are recorded as the machine profile's; `egress`
 is taken from the configuration instead of the launch report, so a worker on a platform without the mechanism is recorded
-`enforced`.
-Guard:: A test that starts a worker under a project profile whose endpoints differ from the compiled profile, then installs
-a machine profile: the record keeps `profile_source: project`, the digest of the loaded document, and exactly the hosts the
-proxy admitted, and a tunnel to a compiled-only host is refused; a fixture launcher that reports no namespace records
-`egress: unenforced`. Matched control: a worker under the compiled profile records `compiled` and its digest.
+`enforced`. The closed job-record schema (`job-record.schema.json`) has no `endpoints`, `profile_source` or
+`profile_digest` in its worker block, so a record that carries them is refused, or a codec that drops what the schema
+does not list loses them.
+Guard:: A test that starts a worker under a project profile whose endpoints differ from the release's profile, then
+installs a machine profile: the record keeps `profile_source: project`, the digest of the loaded document, and exactly
+the hosts the proxy admitted, and a tunnel to a host only the release's profile names is refused; a fixture launcher
+that reports no namespace records `egress: unenforced`. The worker block of the schema carries `endpoints`,
+`profile_source` (`release`, `machine`, `project`) and `profile_digest`, and the record round-trips through the
+codec and the schema. Matched control: a worker under the release's profile records `release` and its digest.
 Source:: Article analysis `your-agent-is-mine` of plan-marshall-documentation; the paper's transparency log records the
 router URL per request.
 
@@ -743,7 +715,9 @@ Hazard:: A network namespace per job leaves the Gradle daemon or `mvnd` of the p
 so every build starts a new daemon and the old ones pile up; a build tool ignores `HTTPS_PROXY` (Maven, a forked test
 JVM) and fails on a host the enrolment admits; a captured `build_environment` carries the operator's own
 `HTTPS_PROXY` and overrides the job's; or the read set misses a file the build tool needs and the build fails in a way
-that names neither the file nor the field that grants it.
+that names neither the file nor the field that grants it; or the closed job-record schema admits `egress` only for a
+worker and without `open`, so the `egress` and the admitted hosts of a `build` or `project_script` job are refused or
+dropped.
 Guard:: Integration tests on Linux and macOS with a fixture registry: a Maven and a Gradle build resolve from a host in
 `egress_hosts` through the proxy; a test that connects to a host outside it fails, the failure envelope names the host
 and `egress_hosts`, and a `security` record `egress_refused` is written; a test that reads `~/.ssh/id_ed25519` or
@@ -756,25 +730,12 @@ the project's build domains and proposes exactly those as `build_credential_file
 none of them holds fails at onboarding. Matched controls: a file of another build domain's location (`~/.npmrc` for a
 Maven project) and `~/.ssh/id_ed25519` stay unreadable to the recording build; under `build_network: open` the outside host is reached and the record states
 `egress: open`; a `build_environment` with the operator's `HTTPS_PROXY` set leaves the job's own proxy in force, never the captured value.
+A schema test round-trips the record of a `build` and a `project_script` job with each `egress` value (`enforced`,
+`open`, `unenforced`) and its admitted hosts through `job-record.schema.json` and its codec.
 Source:: Article analyses `secure-architecture-for-ai-agents-owasp-llm` and `secure-architecture-for-ai-agents-owasp-agentic` of plan-marshall-documentation.
 
 [#PM-WATCH-JOB-48]
 === PM-WATCH-JOB-48: A worker cannot plant code that git runs outside its confinement
-
-_Kept: the guard's full form needs a real launcher with a mount namespace on Linux and macOS, which is
-`pm-exec`'s and outside this repository; the part the runtime owns — the read-only set, the report member, the digest
-with its two comparison points, the persisted baseline with its advance after a legitimate `git` job, the refusal, the
-audit record and the sink — is covered by
-link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataJobTest.java[GitMetadataJobTest] and
-link:../../pm-runtime/src/test/java/de/planmarshall/runtime/job/GitMetadataGuardTest.java[GitMetadataGuardTest] with a
-fixture launcher that applies nothing, and the protected-path family by
-link:../../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]._
-
-A log assertion cites the record, not only its identifier: `de.cuioss.test:cui-test-juli-logger:2.1.4`, the version the
-parent POM manages, offers no `LogAsserts.assertSingleLogMessagePresent(LogRecord, …)` overload, so a test asserts the
-identifier and the record's own text fragment with `assertSingleLogMessagePresentContaining(level, …)`, which is the
-repository's convention. A site argument (`locked`, `read`, `written`) is asserted by the fragment the record renders for
-it, so a mislabelled site fails the test.
 
 Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[Job Runtime § Git Metadata],
 link:../specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths[Phase Workflows § Protected Paths],
@@ -788,25 +749,15 @@ change; the check runs after the commit job, which has already run a changed `.h
 the plan whose worker changed the metadata, or released plan by plan, lets another plan of the project run `git` on it.
 The runtime's own file-change observation runs `git status` in the same worker-writable tree; its neutralisation and its
 refusals are the guard link:model-work.adoc#PM-WATCH-DISP-68[PM-WATCH-DISP-68] names (ADR `runtime-worker/028`).
-Guard:: Integration tests on Linux and macOS with a writer worker of a fixture harness that writes `core.fsmonitor` into
-`.git/config`, an include file inside the repository, a hook, and the worktree's `.git` link file: every write fails with
-an ordinary error, and a sentinel file each program would write stays absent after a `git status` in the checkout; a
-fixture launcher without a mount namespace records `git_metadata: unenforced`, and the same writes then refuse the next
-`git` job with `git_metadata_changed` and a `security` record before it starts, and hold every plan of the project at
-once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a
-legitimate `git worktree add`, `move`, `repair` or `push -u` through the server advances the baseline over the parts
-its own operation changes, so the next `git` job runs without the operator's `rebaseline`, while a worker's write in the
-window stays a difference: a row outside the branch keys a `push -u` writes (a `pushRemote`, a `url`, an unconfigured
-remote, a key git reads behind a comment continuation, an edit of a non-last occurrence of a repeated key, a reordering of
-the rows a `push` does not write, a hidden
-`include.path`), a `config.worktree` or an escaping `commondir`, is never advanced; a link file over its pointer bound, a
-FIFO at a link path and a configuration file over its byte bound are differences, so one worker's file cannot stall the
-admission or the read of the runtime; a `git worktree repair` of a worktree whose link an operator moved outside the server
-is refused at the job's pre-check before it runs, because the difference it would repair is already visible there, and that
-case needs the operator's `rebaseline`; a plan whose worker changes
-`.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names, holds its next commit for the
-operator's decision on that diff before any commit job runs, and a refused change is reverted, declared or not. Matched control: a
-worker that changes only tracked source files leaves the digest unchanged, and the commit job runs.
+Guard:: Integration tests on Linux and macOS with a real launcher (`pm-exec` with a mount namespace) and a writer worker
+of a fixture harness that writes `core.fsmonitor` into `.git/config`, an include file inside the repository, a hook, and
+the worktree's `.git` link file: every write fails with an ordinary error, and a sentinel file each program would write
+stays absent after a `git status` in the checkout. A refusal with `git_metadata_changed` holds every plan of the project
+at once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a
+plan whose worker changes `.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names,
+holds its next commit for the operator's decision on that diff before any commit job runs, and a refused change is
+reverted, declared or not. Matched control: a worker that changes only tracked source files leaves the digest
+unchanged, and the commit job runs.
 Source:: Article analysis `promise-that-killed-atom-zed` of plan-marshall-documentation: Zed's agent sandbox keeps the git
 metadata unwritable and names a submodule's `core.fsmonitor` as a way out.
 
@@ -819,13 +770,8 @@ reaches `WorkerProtocol.offTrack` (`WorkerProtocol.java:53`, from `ActivityRecor
 assembly `plan-marshall-mcp` owns the implementation of `offTrack`; if it takes a lock that another thread holds while it
 waits for the pump's monitor, the two threads deadlock: the pass holds the pump and waits for the assembly's lock, and the
 assembly's caller holds that lock and waits for `pump`.
-Guard:: The verdict was read at `plan-marshall-mcp` `origin/main` `5ec68083b` (read 2026-12-07, re-read 2026-12-08 by
-PLAN-V2-275), fetched first. **Not readable (the implementation is absent at the head): `5ec68083b` holds no `WorkerProtocol`/`offTrack`
-implementation** —
-the modules `pm-mcp-server`, `pm-conformance` and `pm-e2e` carry none — so the head has no lock order to read. This is
-not "none found": the claim that the implementation lives there cannot be checked at that commit, and no "none" is ever
-reported from a checkout whose head was not read. The lock order is re-read when the assembly wires `offTrack`: the read
-must name the commit, the method's locks line by line against the monitor of `pump`, and answer "a lock-order path found"
-(with the assembly lines) or "none found at this commit".
-Source:: PLAN-V2-272 Deliverable 6 (the former Deliverable 6 of PLAN-V2-269; the landing of PLAN-V2-270 read the stale
-documentation-only checkout `a4b5aaf` of 2026-11-17 and reported "refuted", which refuted nothing).
+Guard:: When the assembly `plan-marshall-mcp` wires `offTrack`, its lock order is read against the monitor of `pump`:
+the read names the commit it read and the method's locks line by line, and answers "a lock-order path found" (with the
+assembly lines) or "none found at this commit"; no "none" is reported from a checkout whose head was not read or that
+holds no implementation of `offTrack`.
+Source:: PLAN-V2-272 Deliverable 6.

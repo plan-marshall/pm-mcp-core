@@ -151,6 +151,14 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |Clean eviction (`shutdown` → `exit` → `SIGTERM` after xref:01-job-budgets-and-waits.adoc#grace-period[Grace period]); the next request starts a new instance lazily.
 |link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime, Warm Language Server Pool]; link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools] (Warm LSP Pool Lifecycle)
 
+|[[upstream-server-idle-timeout]]Local MCP server idle timeout
+|`900` without a call to the instance.
+|fixed (compiled constant)
+|—
+|instances of a `shared` local upstream MCP server template (an instance of a `per_worker` template ends with its worker)
+|The instance is ended (`SIGTERM`, then `SIGKILL` after the xref:01-job-budgets-and-waits.adoc#grace-period[Grace period]); the next call starts a new instance.
+|link:../job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime, Local Upstream MCP Servers]; link:../domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions, Local MCP Server Templates]; _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-52[PM-WATCH-JOB-52]_
+
 |[[lsp-start-timeout]]Language server start timeout
 |`120` from spawn to the `initialize` response.
 |`lsp_start_timeout_seconds` in `machine-config.json`

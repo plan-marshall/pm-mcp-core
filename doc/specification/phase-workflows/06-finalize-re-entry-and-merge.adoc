@@ -134,6 +134,7 @@ A lesson the plan claimed is retired when the plan lands its work: when `landing
 [#merge-path]
 == Merge Path (`branch-cleanup`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier]_
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty]_
 
 _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-18[PM-WATCH-PHASE-18], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-44[PM-WATCH-PHASE-44], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-74[PM-WATCH-PHASE-74], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-79[PM-WATCH-PHASE-79], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-80[PM-WATCH-PHASE-80], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-81[PM-WATCH-PHASE-81], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-82[PM-WATCH-PHASE-82], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-83[PM-WATCH-PHASE-83], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-85[PM-WATCH-PHASE-85], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-93[PM-WATCH-PHASE-93], link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-25[PM-WATCH-JOB-25]_
 

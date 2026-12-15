@@ -14,7 +14,7 @@ _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.
 
 A worker that needs another model's judgment asks through the server, and only where its workflow state provides for it. The consultation is a task of the consulted role like any other (xref:02-task-protocol.adoc[Task Protocol]), so the flow stays deterministic, accounted, and within the single-level leaf constraint: no worker starts a model itself.
 
-image::../../resources/harness-as-worker-consultation.svg[A worker asks another role through the server and receives the answer through its pending wait, align=center]
+image::../../../../plan-marshall-documentation/doc/resources/harness-as-worker-consultation.svg[A worker asks another role through the server and receives the answer through its pending wait, align=center]
 
 [#consult-declaration]
 === Declared by the Workflow

@@ -362,7 +362,7 @@ difference once as `INV-GEN-1`, naming the differing element
 * the inputs, each with its name, type, optional form, default and fallback, in declaration order: a copy that loosens a
   type, drops an input or reorders them is refused, naming the input. The type is compared by its source form, so
   `text[1..2000]` and `commit_message[1..2000]` are two types: a copy cannot keep the range and drop the validator
-  (link:../../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-43[PM-WATCH-DSL-43]).
+  (`CompiledInvariantsTest`, the cases `INTERFACE_COMMIT_MESSAGE_WEAKENED` and `INTERFACE_PATH_LIST_WEAKENED`).
 
 The descriptions of the entries, the exits and the inputs are not compared.
 The start state is compared too; a unit that binds entries instead reads as having none.

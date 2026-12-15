@@ -10,6 +10,7 @@ link:../../Specification.adoc[Specification] » link:../kits.adoc[Kits] » Label
 
 [#kit-labels]
 == Labels: Four Axes, One Question Each
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 
 Two separate keys: the labels say _when_ an item applies, `provides` says _which job_ it does. A label answers one question, and the axes are cut so that no value answers two: `java` names a toolchain family, `svelte` a library of another one, and `ui` a part of a system that a Java project and a JavaScript project both have.
 
@@ -60,7 +61,7 @@ The vocabulary is one machine store beside the registry (link:../store-schemas/1
 * *Detection rules*: every technology carries a rule in the predicate grammar of a domain's applicability rules (build system, dependency coordinate, file existence, module path glob; link:../domain-extensions/01-four-axis-architecture.adoc[Domain Extensions Specification, Four-Axis Architecture]), and may carry file globs (`*.svelte`, `*.adoc`). The rules run with the module discovery, and the module record carries the module's ecosystems and technologies. A technology without a rule could never be derived and is refused.
 * *One technology per file*: a file a deliverable changes is attributed to at most one technology by its globs. Where two claim it, the more specific claim wins, as the path claims of Axis D decide: a `SKILL.md` under `skills/` is `marshall-plugin`, not `markdown`; an SVG under a web module's `src/assets/` is the web module's, not a diagram of `docs`. A file's technology brings its ecosystem into the task, so a `README.md` changed beside `pom.xml` makes the task one of `java` and `docs`.
 * *Only `technology` is open*: an ecosystem needs a build system, a concern is part of the selection model, and an activity is a task profile or a review state, so those three change only with a release. The operator adds a technology under one of the machine's ecosystems, `general` included, with its detection rule; the labeller only proposes one.
-* *Seed*: the compiled domains are the seed. `java`, `javascript`, and `python` are ecosystems; `documentation` is the ecosystem `docs` with the technologies `asciidoc` and `markdown`; `requirements` is the technology `requirements` of `docs`; `plan-marshall-plugin-dev` is the ecosystem `marshall-plugin`; `java-cui` and `javascript-cui` are technologies of their ecosystem, detected by the domains' rules; `oci-containers` is the technology `oci` of `general`, implying `infrastructure`; `general-dev` holds items of `general`. Of the profiles, `implementation`, `module_testing`, `integration_testing`, and `documentation` are the activities of their names; `core` is no activity; `quality` and `security` are no task profiles, so their skills carry `review`, and `security` skills `implementation` as well.
+* *Seed*: the domain records the release ships are the seed (link:../domain-extensions/07-catalogues.adoc#catalogue-table[Domain Extensions Specification, The Catalogues]). `java`, `javascript`, and `python` are ecosystems; `documentation` is the ecosystem `docs` with the technologies `asciidoc` and `markdown`; `requirements` is the technology `requirements` of `docs`; `plan-marshall-plugin-dev` is the ecosystem `marshall-plugin`; `java-cui` and `javascript-cui` are technologies of their ecosystem, detected by the domains' rules; `oci-containers` is the technology `oci` of `general`, implying `infrastructure`; `general-dev` holds items of `general`. Of the profiles, `implementation`, `module_testing`, `integration_testing`, and `documentation` are the activities of their names; `core` is no activity; `quality` and `security` are no task profiles, so their skills carry `review`, and `security` skills `implementation` as well.
 * *Design work*: no activity `design` exists while no task profile does: a skill for UI design carries the concern `ui` and the activities it serves (`implementation`, `review`).
 
 [#kit-ecosystem]
@@ -135,6 +136,7 @@ Items of the example: `testing-practices` (`general` × `module-testing`, `integ
 
 [#kit-provides]
 == `provides`: One Job, One Item
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 _Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26]_
 
 Every item may name the job it does as one key of the closed form `<kind>:<subject>` (`standards:java-testing`, `standards:asciidoc`, `browser:page-control`, `tracker:issues`; link:../identifiers/02-registry-stores-to-web.adoc#id-kit-provides[Identifier Registry, `provides`]). Within the enabled set of every level (the registry's active items, the shipped ones among them, a project's whitelist, an epic's selection), each `provides` value is held by at most one item:
