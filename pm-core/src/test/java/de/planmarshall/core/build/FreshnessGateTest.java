@@ -25,9 +25,13 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.build.FreshnessVerdict.Basis;
 import de.planmarshall.core.build.FreshnessVerdict.Reason;
@@ -41,6 +45,7 @@ import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Verifies {@link FreshnessGate} and {@link BuildRowMembers} (Phase Workflows § Worktree Freshness Gate;
@@ -256,9 +261,7 @@ class FreshnessGateTest {
                     () -> assertTrue(verdict.modifyingPaths().isEmpty(), "no modifying path for last_build_failed"));
         }
 
-        @Test
-        @DisplayName("every non-delta stale reason and undecidable reason has its own cause")
-        void eachStaleAndUndecidableReasonKeepsItsOwnCause() {
+        static Stream<Arguments> staleAndUndecidableReasonCases() {
             var succeededQuality = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());
             var unrecognizedRow = buildRow("e2e", Outcome.SUCCEEDED, sha256(), sha1(), List.of());
             var redExpectedRow = ChangeLedgerRecord.builder()
@@ -271,14 +274,6 @@ class FreshnessGateTest {
                     .head(sha1())
                     .recordedAt(randomInstant())
                     .build();
-
-            var unreadable = FreshnessGate.evaluate(baseInput(List.of(), sha256()).ledgerReadable(false).build());
-            var unrecognized = FreshnessGate.evaluate(baseInput(List.of(unrecognizedRow), sha256()).build());
-            var noSuccess = FreshnessGate.evaluate(baseInput(List.of(redExpectedRow), sha256()).build());
-            var missingModule = FreshnessGate.evaluate(baseInput(List.of(succeededQuality), sha256())
-                    .requiredNotations(Set.of(QUALITY_GATE, MODULE_TESTS_CORE))
-                    .build());
-            var unavailableLive = FreshnessGate.evaluate(baseInput(List.of(succeededQuality), "unavailable").build());
             var unavailableRowRecord = ChangeLedgerRecord.builder()
                     .kind(Kind.BUILD)
                     .worktreeSha("unavailable")
@@ -293,22 +288,40 @@ class FreshnessGateTest {
                     .head(sha1())
                     .recordedAt(randomInstant())
                     .build();
-            var unavailableRow = FreshnessGate.evaluate(baseInput(List.of(unavailableRowRecord), sha256()).build());
 
-            assertAll("each stale and undecidable reason",
-                    () -> assertEquals(Reason.LEDGER_UNREADABLE, unreadable.reason(),
-                            "reason should be ledger_unreadable"),
-                    () -> assertEquals(Reason.UNRECOGNIZED_BUILD_NOTATION, unrecognized.reason(),
-                            "unrecognized_build_notation"),
-                    () -> assertEquals(Reason.NO_SUCCESSFUL_BUILD, noSuccess.reason(),
-                            "reason should be no_successful_build"),
-                    () -> assertEquals(Reason.MISSING_MODULE_BUILD, missingModule.reason(), "missing_module_build"),
-                    () -> assertEquals(Status.UNDECIDABLE, unavailableLive.status(), "unavailable live is undecidable"),
-                    () -> assertEquals(Reason.WORKTREE_SHA_UNAVAILABLE, unavailableLive.reason(),
-                            "worktree_sha_unavailable for live"),
-                    () -> assertEquals(Status.UNDECIDABLE, unavailableRow.status(), "unavailable row is undecidable"),
-                    () -> assertEquals(Reason.WORKTREE_SHA_UNAVAILABLE, unavailableRow.reason(),
-                            "worktree_sha_unavailable for row"));
+            return Stream.of(
+                    Arguments.of("ledger_unreadable",
+                            baseInput(List.of(), sha256()).ledgerReadable(false).build(),
+                            Status.STALE, Reason.LEDGER_UNREADABLE),
+                    Arguments.of("unrecognized_build_notation",
+                            baseInput(List.of(unrecognizedRow), sha256()).build(),
+                            Status.STALE, Reason.UNRECOGNIZED_BUILD_NOTATION),
+                    Arguments.of("no_successful_build (red-expected row)",
+                            baseInput(List.of(redExpectedRow), sha256()).build(),
+                            Status.STALE, Reason.NO_SUCCESSFUL_BUILD),
+                    Arguments.of("missing_module_build",
+                            baseInput(List.of(succeededQuality), sha256())
+                                    .requiredNotations(Set.of(QUALITY_GATE, MODULE_TESTS_CORE))
+                                    .build(),
+                            Status.STALE, Reason.MISSING_MODULE_BUILD),
+                    Arguments.of("worktree_sha_unavailable (live)",
+                            baseInput(List.of(succeededQuality), "unavailable").build(),
+                            Status.UNDECIDABLE, Reason.WORKTREE_SHA_UNAVAILABLE),
+                    Arguments.of("worktree_sha_unavailable (row)",
+                            baseInput(List.of(unavailableRowRecord), sha256()).build(),
+                            Status.UNDECIDABLE, Reason.WORKTREE_SHA_UNAVAILABLE));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("staleAndUndecidableReasonCases")
+        @DisplayName("every non-delta stale reason and undecidable reason has its own cause")
+        void eachStaleAndUndecidableReasonKeepsItsOwnCause(String caseName, FreshnessGate.Input input,
+                Status expectedStatus, Reason expectedReason) {
+            var verdict = FreshnessGate.evaluate(input);
+
+            assertAll(caseName,
+                    () -> assertEquals(expectedStatus, verdict.status(), "verdict status matches expected outcome"),
+                    () -> assertEquals(expectedReason, verdict.reason(), "verdict reason matches expected outcome"));
         }
     }
 
@@ -327,19 +340,22 @@ class FreshnessGateTest {
             var testDiff = "@@ -1,2 +1,3 @@\n+assertTrue(true);\n";
             var prodDiff = "@@ -1 +1 @@\n+class FreshnessGate {}\n";
 
+            var testFailureMessage = CoreGenerators.lowerCaseWords(2, 6).next();
+            var warningMessage = CoreGenerators.lowerCaseWords(2, 6).next();
+
             var parsedBuild = ParsedBuild.builder()
                     .diagnostics(List.of(
                             Diagnostic.builder()
                                     .file(testPath)
-                                    .line(42)
-                                    .message("expected fresh")
+                                    .line(Generators.integers(1, 5000).next())
+                                    .message(testFailureMessage)
                                     .category(Category.TEST_FAILURE)
                                     .severity(Severity.ERROR)
                                     .build(),
                             Diagnostic.builder()
                                     .file(prodPath)
-                                    .line(10)
-                                    .message("deprecated API")
+                                    .line(Generators.integers(1, 5000).next())
+                                    .message(warningMessage)
                                     .category(Category.DEPRECATION_WARNING)
                                     .severity(Severity.WARNING)
                                     .build()))
@@ -366,7 +382,7 @@ class FreshnessGateTest {
                             derived.testFiles(),
                             "only test files against base get diff digests"),
                     () -> assertEquals(
-                            List.of(testPath + ":expected fresh"),
+                            List.of(testPath + ":" + testFailureMessage),
                             derived.failedTests(),
                             "only TEST_FAILURE diagnostics yield failed tests"));
         }

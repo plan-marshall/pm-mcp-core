@@ -236,6 +236,11 @@ class FootprintLabelsTest {
                         FootprintLabels.resolve(List.of(
                                 ModuleInput.maven("mod/a", " A "),
                                 ModuleInput.maven(" mod/a ", "A"))),
-                        "distinct unstripped colliding paths yield Unknown"));
+                        "distinct unstripped colliding paths yield Unknown"),
+                () -> assertSame(Resolution.Unknown.INSTANCE,
+                        FootprintLabels.resolve(List.of(
+                                ModuleInput.gradle("app", "app"),
+                                ModuleInput.gradle(" app", " app"))),
+                        "whitespace-distinct Gradle paths collide as Unknown"));
     }
 }

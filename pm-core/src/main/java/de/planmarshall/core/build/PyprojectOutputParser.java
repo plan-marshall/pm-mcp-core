@@ -132,15 +132,17 @@ public class PyprojectOutputParser {
     /**
      * Parses Pytest verbose passing node lines without backtracking regex scans:
      * {@code PASSED <path>.py::<node>} or {@code <path>.py::<node> PASSED [ <n>%]}.
+     * Prefers the trailing-verdict form so directories whose names begin with {@code PASSED } parse unambiguously.
      */
     private static Optional<String> passedNodePath(String stripped) {
-        if (stripped.startsWith(PASSED_TOKEN)) {
-            int pos = skipHorizontalWhitespace(stripped, PASSED_TOKEN.length());
-            if (pos > PASSED_TOKEN.length()) {
-                int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR, pos);
-                return nodeSep > pos ? Optional.of(stripped.substring(pos, nodeSep + 3)) : Optional.empty();
-            }
+        Optional<String> trailing = trailingPassedNodePath(stripped);
+        if (trailing.isPresent()) {
+            return trailing;
         }
+        return leadingPassedNodePath(stripped);
+    }
+
+    private static Optional<String> trailingPassedNodePath(String stripped) {
         int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR);
         if (nodeSep <= 0) {
             return Optional.empty();
@@ -152,6 +154,17 @@ public class PyprojectOutputParser {
         return hasPassedPercentageTail(stripped, afterSep + 1)
                 ? Optional.of(stripped.substring(0, nodeSep + 3))
                 : Optional.empty();
+    }
+
+    private static Optional<String> leadingPassedNodePath(String stripped) {
+        if (stripped.startsWith(PASSED_TOKEN)) {
+            int pos = skipHorizontalWhitespace(stripped, PASSED_TOKEN.length());
+            if (pos > PASSED_TOKEN.length()) {
+                int nodeSep = stripped.indexOf(PYTEST_NODE_SEPARATOR, pos);
+                return nodeSep > pos ? Optional.of(stripped.substring(pos, nodeSep + 3)) : Optional.empty();
+            }
+        }
+        return Optional.empty();
     }
 
     private static boolean hasPassedPercentageTail(String line, int searchFrom) {

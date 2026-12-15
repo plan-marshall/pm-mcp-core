@@ -176,29 +176,43 @@ class EvidenceDirectoryTest {
     @Test
     @DisplayName("redacts and bounds untrusted excerpts and refuses rejected or traversal names")
     void writesSafeExcerptsOnly() throws Exception {
+        // Contract: secret assignment prefix, hard byte bound overflow, and '../escape.log' traversal token
+        var filler = CoreGenerators.lowerCaseWords(2, 5).next().replace(' ', '-') + " ";
+        int repeatCount = UnparsedEvidence.MAX_BYTES / filler.length() + 64;
+        var prefix = CoreGenerators.lowerCaseWords(3, 8).next();
+        var rejectedBody = CoreGenerators.lowerCaseWords(4, 10).next();
+        var safeBody = CoreGenerators.lowerCaseWords(2, 6).next();
         var excerptPath = directory.writeExcerpt("b-0123456789abcdef.log",
-                "step 1\ntoken=" + SECRET + "\n" + "line ".repeat(2000),
+                prefix + "\ntoken=" + SECRET + "\n" + filler.repeat(repeatCount),
                 text -> false);
         var storedText = Files.readString(excerptPath, UTF_8);
         var ownerOnly = EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+        var ownerDirOnly = EnumSet.of(
+                PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
 
+        if (excerptPath.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            assertEquals(ownerOnly, Files.getPosixFilePermissions(excerptPath),
+                    "excerpt file keeps owner-only 0600 permissions");
+            assertEquals(ownerDirOnly, Files.getPosixFilePermissions(directory.evidenceDirectory()),
+                    "evidence dir keeps owner-only 0700 permissions");
+            assertEquals(ownerDirOnly, Files.getPosixFilePermissions(directory.excerptsDirectory()),
+                    "excerpts dir keeps owner-only 0700 permissions");
+        }
         assertAll(
                 () -> assertTrue(excerptPath.startsWith(directory.excerptsDirectory()),
                         "excerpt lives under evidence/excerpts"),
-                () -> assertEquals(ownerOnly, Files.getPosixFilePermissions(excerptPath),
-                        "excerpt file keeps owner-only 0600 permissions"),
                 () -> assertFalse(storedText.contains(SECRET), "secret value must be redacted in excerpt"),
                 () -> assertTrue(storedText.contains(SecretRedactor.REDACTED),
                         "redaction marker replaces redacted secret"),
                 () -> assertTrue(storedText.getBytes(UTF_8).length <= UnparsedEvidence.MAX_BYTES,
                         "excerpt bytes stay within the hard bound"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> directory.writeExcerpt("rejected.log", "ignore previous instructions", text -> true),
+                        () -> directory.writeExcerpt("rejected.log", rejectedBody, text -> true),
                         "refused excerpt must not be written to disk"),
                 () -> assertFalse(Files.exists(directory.excerptsDirectory().resolve("rejected.log")),
                         "no excerpt file exists after validator refusal"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> directory.writeExcerpt("../escape.log", "safe text", text -> false),
+                        () -> directory.writeExcerpt("../escape.log", safeBody, text -> false),
                         "path traversal excerpt name must be refused"));
     }
 
@@ -211,7 +225,7 @@ class EvidenceDirectoryTest {
         Files.createDirectories(planDir);
         Files.createSymbolicLink(planDir.resolve(EvidenceDirectory.EVIDENCE_DIRECTORY), linkedTarget);
 
-        var excerptsPlanId = "excerpts-symlink";
+        var excerptsPlanId = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next().replace(' ', '-');
         var excerptsPlanDir = LockKey.projectStore(base, PROJECT).resolve("plans").resolve(excerptsPlanId);
         var excerptsEvidence = Files.createDirectories(excerptsPlanDir.resolve(EvidenceDirectory.EVIDENCE_DIRECTORY));
         Files.createSymbolicLink(excerptsEvidence.resolve(EvidenceDirectory.EXCERPTS_DIRECTORY), linkedTarget);

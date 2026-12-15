@@ -260,13 +260,21 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
     void longMalformedPassedLineFailsSoftQuickly() {
         var build = PyprojectOutputParser.parse("pkg/test_ok.py PASSED" + " ".repeat(20_000) + "[not-digits%]\n");
         var prefixedPath = PyprojectOutputParser.parse("PASSED_cases/test_ok.py::test_ok PASSED [100%]\n");
+        var spacedPrefixedPath = PyprojectOutputParser.parse("PASSED dir/test_ok.py::test_ok PASSED [100%]\n");
+        var leadingFormOnly = PyprojectOutputParser.parse("PASSED dir/test_ok.py::test_ok\n");
 
         assertAll(
                 () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
                         "long malformed PASSED line yields Unknown"),
                 () -> assertEquals(List.of("PASSED_cases"),
                         ((ExaminedPopulation.Measured) prefixedPath.examinedPopulation()).modules(),
-                        "PASSED-prefixed directory falls back to trailing verdict"));
+                        "PASSED-prefixed directory falls back to trailing verdict"),
+                () -> assertEquals(List.of("PASSED dir"),
+                        ((ExaminedPopulation.Measured) spacedPrefixedPath.examinedPopulation()).modules(),
+                        "PASSED-prefixed spaced directory reads trailing verdict"),
+                () -> assertEquals(List.of("dir"),
+                        ((ExaminedPopulation.Measured) leadingFormOnly.examinedPopulation()).modules(),
+                        "leading PASSED parses path when no trailing verdict"));
     }
 
     @Override

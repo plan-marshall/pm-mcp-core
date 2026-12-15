@@ -59,6 +59,8 @@ public final class EvidenceDirectory {
     private static final Pattern SAFE_EXCERPT_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
     private static final Set<PosixFilePermission> OWNER_READ_WRITE = EnumSet.of(
             PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+    private static final Set<PosixFilePermission> OWNER_ALL = EnumSet.of(
+            PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
 
     private final Path planDir;
     private final Path evidenceDir;
@@ -284,7 +286,10 @@ public final class EvidenceDirectory {
 
     private static void ensureDirectory(Path dir) {
         try {
-            Files.createDirectories(dir);
+            FileAttribute<?>[] attributes = dir.getFileSystem().supportedFileAttributeViews().contains("posix")
+                    ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(OWNER_ALL)}
+                    : new FileAttribute<?>[0];
+            Files.createDirectories(dir, attributes);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot create evidence directory: " + dir, e);
         }

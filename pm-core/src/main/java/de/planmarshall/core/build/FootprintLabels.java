@@ -308,18 +308,19 @@ public class FootprintLabels {
 
     private static String canonicalOwnerKey(ModuleInput module) {
         if (module.buildFamily() == BuildFamily.GRADLE) {
-            String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
+            String raw = module.labelSource() != null && !module.labelSource().isBlank()
+                    ? module.labelSource()
+                    : module.modulePath();
             return module.buildFamily().name() + ":" + normalizeGradlePath(raw).orElse(raw);
         }
         return module.buildFamily().name() + ":" + module.modulePath();
     }
 
     private static Optional<String> normalizeGradlePath(String raw) {
-        String trimmed = raw.strip();
-        if (":".equals(trimmed)) {
+        if (":".equals(raw)) {
             return Optional.of("");
         }
-        String body = trimmed.startsWith(":") ? trimmed.substring(1) : trimmed;
+        String body = raw.startsWith(":") ? raw.substring(1) : raw;
         if (body.isEmpty() || body.contains("::")) {
             return Optional.empty();
         }
