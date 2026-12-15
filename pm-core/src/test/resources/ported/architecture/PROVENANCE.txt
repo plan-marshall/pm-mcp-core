@@ -31,3 +31,5 @@ Files
 -----
 build-system-cases.txt   the resolver ids, the fixture edge sets and the ambiguous-coordinate note of
                          the Maven, Gradle, npm and pyproject joins
+cross-reference-cases.txt the resolver ids and the cross-reference fixture edges of the markdown and
+                         documentation resolvers
