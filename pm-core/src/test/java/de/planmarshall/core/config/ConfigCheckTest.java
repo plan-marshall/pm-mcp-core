@@ -83,7 +83,7 @@ class ConfigCheckTest {
         var findings = ConfigCheck.check(root);
 
         assertTrue(findings.stream().anyMatch(finding -> finding.reason().contains("leaves the checkout")),
-                "An outside symlink should be refused by canonical containment");
+                "An outside symlink should be refused by real path");
     }
 
     @Test
