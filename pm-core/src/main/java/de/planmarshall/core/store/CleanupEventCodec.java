@@ -233,7 +233,7 @@ public class CleanupEventCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_FORMAT_VERSION -> builder.formatVersion((int) integer(parser, field));
+                case FIELD_FORMAT_VERSION -> builder.formatVersion(intValue(parser, field));
                 case FIELD_EVENT -> {
                     event = declared(Event.of(string(parser, field)), field);
                     builder.event(event);
@@ -293,7 +293,7 @@ public class CleanupEventCodec {
                 case FIELD_OUTCOME -> builder.outcome(nullableString(parser, field).orElse(null));
                 case FIELD_ENDED_AT -> builder.endedAt(instant(parser, field));
                 case FIELD_SIZE_BYTES -> builder.sizeBytes(integer(parser, field));
-                case FIELD_DURATION_DAYS -> builder.durationDays((int) integer(parser, field));
+                case FIELD_DURATION_DAYS -> builder.durationDays(intValue(parser, field));
                 case FIELD_DURATION_SOURCE -> builder.durationSource(declared(DurationSource.of(string(parser, field)),
                         field));
                 default -> throw undeclared(field);
@@ -324,6 +324,14 @@ public class CleanupEventCodec {
         }
         requireFields(seen, "item reference", ITEM_REF_REQUIRED.toArray(String[]::new));
         return new ItemRef(Objects.requireNonNull(kind, FIELD_KIND), Objects.requireNonNull(id, FIELD_ID), projectId);
+    }
+
+    private static int intValue(JsonParser parser, String field) throws IOException {
+        var value = integer(parser, field);
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("'%s' is out of the integer range: %d".formatted(field, value));
+        }
+        return (int) value;
     }
 
     private static <T> T declared(Optional<T> value, String field) {

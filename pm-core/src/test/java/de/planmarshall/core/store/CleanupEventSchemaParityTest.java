@@ -15,14 +15,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -206,35 +211,40 @@ class CleanupEventSchemaParityTest {
                         "the title has at most 200 characters"));
     }
 
-    @Test
-    @DisplayName("every document the codec writes validates")
-    void writtenDocumentsAreValid() {
+    static Stream<Arguments> writtenEvents() {
         var job = CoreGenerators.cleanupEvents().next();
-        var ref = new ItemRef(Kind.PLAN, "plan-alpha", "project-alpha");
+        var ref = new ItemRef(Kind.PLAN, "plan-" + CoreGenerators.lowerCaseWords(3, 8).next(),
+                "project-" + CoreGenerators.lowerCaseWords(3, 8).next());
+        var jobId = CleanupJobId.of(Generators.longs(1, 9_999).next());
+        var at = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+        var device = "dev-" + "%012x".formatted(Generators.longs(0L, 0xFFFF_FFFF_FFFFL).next());
         var decided = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                .jobId(CleanupJobId.of(1)).at(Instant.parse("2026-12-14T10:00:00Z")).decision(Decision.DELETE)
-                .unchecked(List.of(ref)).channel(Channel.CLI).deviceId(null).build();
+                .jobId(jobId).at(at).decision(Decision.DELETE).unchecked(List.of(ref)).channel(Channel.CLI)
+                .deviceId(null).build();
         var deleted = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETED)
-                .jobId(CleanupJobId.of(1)).at(Instant.parse("2026-12-14T10:00:01Z")).ref(ref)
-                .reason("no_longer_due").build();
+                .jobId(jobId).at(at.plusSeconds(1)).ref(ref).reason("no_longer_due").build();
         var failed = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETE_FAILED)
-                .jobId(CleanupJobId.of(1)).at(Instant.parse("2026-12-14T10:00:02Z")).ref(ref)
-                .reason("permission_denied").build();
+                .jobId(jobId).at(at.plusSeconds(2)).ref(ref).reason("permission_denied").build();
         var kept = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)
-                .jobId(CleanupJobId.of(1)).at(Instant.parse("2026-12-14T10:00:03Z")).ref(ref)
-                .channel(Channel.WEB).deviceId("dev-0123456789ab").build();
+                .jobId(jobId).at(at.plusSeconds(3)).ref(ref).channel(Channel.WEB).deviceId(device).build();
         var released = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.RELEASED)
-                .jobId(CleanupJobId.of(1)).at(Instant.parse("2026-12-14T10:00:04Z")).ref(ref)
-                .channel(Channel.CLI).build();
+                .jobId(jobId).at(at.plusSeconds(4)).ref(ref).channel(Channel.CLI).build();
+        return Stream.of(
+                Arguments.of(Event.JOB.wireName(), job),
+                Arguments.of(Event.DECIDED.wireName(), decided),
+                Arguments.of(Event.DELETED.wireName(), deleted),
+                Arguments.of(Event.DELETE_FAILED.wireName(), failed),
+                Arguments.of(Event.KEPT.wireName(), kept),
+                Arguments.of(Event.RELEASED.wireName(), released));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("writtenEvents")
+    @DisplayName("every document the codec writes validates")
+    void writtenDocumentsAreValid(String label, CleanupEvent document) {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
 
-        assertAll("the written documents",
-                () -> assertValid(validator, CleanupEventCodec.write(job)),
-                () -> assertValid(validator, CleanupEventCodec.write(decided)),
-                () -> assertValid(validator, CleanupEventCodec.write(deleted)),
-                () -> assertValid(validator, CleanupEventCodec.write(failed)),
-                () -> assertValid(validator, CleanupEventCodec.write(kept)),
-                () -> assertValid(validator, CleanupEventCodec.write(released)));
+        assertValid(validator, CleanupEventCodec.write(document));
     }
 
     private static void assertValid(Schema validator, byte[] document) {

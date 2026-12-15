@@ -26,6 +26,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.DigestSidecar;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -106,22 +107,56 @@ public final class PendingEntryRecordsSweep implements SweepStep, ResidueLister 
     }
 
     /**
-     * Lists the pending-entry directories of the next pass. The selection is the removal's own function
-     * ({@link #selectResidue}), so the listing names what the pass removes while the residue stays as it was read.
+     * Lists the pending-entry directories of the next pass by the read-only check of the same absence evidence; the
+     * removal verifies it again under the workspace lock before removing, so the listing names what the pass would
+     * remove while the residue stays as it was read.
      */
     @Override
     public List<Candidate> list(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
         var workspace = JournalScope.workspace(base, projectId);
         var store = new PendingEntryStore(workspace);
-        var unreadable = new ArrayList<String>();
-        return selectResidue(store, unreadable).stream()
+        return selectResidueForListing(workspace, store).stream()
                 .map(entryId -> new Candidate(PENDING_ENTRY, entryId.value(),
                         "stores absent from the workspace sidecar and filesystem"))
                 .toList();
     }
 
-    /** The one selection the listing and the removal share: the entry ids whose stores are absent. */
+    /** The read-only listing selection: the entry ids whose four stores and sidecar entries are all absent. */
+    private static List<EntryId> selectResidueForListing(JournalScope workspace, PendingEntryStore store) {
+        DigestSidecar sidecar;
+        try {
+            sidecar = DigestSidecar.load(workspace.sidecarFile());
+        } catch (StoreRefusal | UncheckedIOException unreadable) {
+            return List.of();
+        }
+        var candidates = new ArrayList<EntryId>();
+        for (var entryId : store.entryIds()) {
+            if (storesAbsent(workspace, sidecar, entryId)) {
+                candidates.add(entryId);
+            }
+        }
+        return candidates;
+    }
+
+    private static boolean storesAbsent(JournalScope workspace, DigestSidecar sidecar, EntryId entryId) {
+        for (var path : entryStorePaths(entryId)) {
+            if (sidecar.digest(path).isPresent()
+                    || Files.exists(workspace.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<String> entryStorePaths(EntryId entryId) {
+        return List.of(PendingEntryStore.storePath(entryId),
+                PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCE_MANIFEST),
+                PendingEntryStore.entryPath(entryId, PendingEntryStore.QUESTIONS),
+                PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+    }
+
+    /** The one selection the removal shares with the locked verification: the entry ids whose stores are absent. */
     private List<EntryId> selectResidue(PendingEntryStore store, List<String> unreadable) {
         var candidates = new ArrayList<EntryId>();
         for (var entryId : store.entryIds()) {

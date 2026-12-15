@@ -59,6 +59,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.SweepStep.Selection;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The residue steps of the stores (Store Schemas § Evidence-Based Removal Sweeps; Timeouts &amp; Budgets § Retention):
@@ -98,6 +99,14 @@ class StoreResidueSweepTest {
 
     private StoreResidueSweep sweep(SweepStep.Name name) {
         return new StoreResidueSweep(name, base, locks, events::add, Clock.fixed(NOW, ZoneOffset.UTC), retention);
+    }
+
+    private static JobId jobId() {
+        return new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+    }
+
+    private static String planId() {
+        return RuntimeGenerators.planIds().next();
     }
 
     private Path store(String name) {
@@ -333,6 +342,29 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("an id-less decision line keeps a facts snapshot it references when an identified decision expires")
+        void idlessLineKeepsItsFactsDigest() throws Exception {
+            var file = store("decision-log.jsonl");
+            var digest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
+            Files.writeString(facts, "facts");
+            var idless = "{\"format_version\":1,\"event\":\"decided\",\"at\":\"" + old()
+                    + "\",\"evidence\":{\"facts_digest\":\"" + digest + "\",\"uris\":[]}}";
+            writeLines(file, idless, decision("D-0001", digest, old()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            assertAll("the id-less decision digest",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> "D-0001".equals(candidate.id())),
+                            "the identified decision sharing the digest is not listed"),
+                    () -> assertTrue(Files.readString(file).contains("D-0001"),
+                            "the identified decision is kept with the id-less line"),
+                    () -> assertTrue(Files.exists(facts), "the facts snapshot referenced by the id-less line is kept"));
+        }
+
+        @Test
         @DisplayName("an empty population is the explicit state none")
         void emptyPopulation() {
             var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, runWorkspace(),
@@ -510,10 +542,10 @@ class StoreResidueSweepTest {
         @DisplayName("a settled job record of a plan or epic is never listed or removed")
         void planAndEpicJobsKept() {
             var store = JobRecordStore.ofProject(base, projectId);
-            var planJob = job(JobId.random(JobId.Kind.BUILD),
-                    new JobRecord.Scope(JobRecord.Scope.Type.PLAN, "plan-alpha"), Instant.parse(old()));
-            var epicJob = job(JobId.random(JobId.Kind.BUILD),
-                    new JobRecord.Scope(JobRecord.Scope.Type.EPIC, "epic-alpha"), Instant.parse(old()));
+            var planJob = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.PLAN, planId()), Instant.parse(old()));
+            var epicJob = job(jobId(),
+                    new JobRecord.Scope(JobRecord.Scope.Type.EPIC, planId()), Instant.parse(old()));
             writeJob(store, planJob);
             writeJob(store, epicJob);
 
@@ -536,10 +568,11 @@ class StoreResidueSweepTest {
         void queueTaskStillListedByPlanKept() throws Exception {
             var queue = QueueStore.ofProject(base, projectId, locks);
             Files.createDirectories(queue.directory());
-            var listed = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-            var unlisted = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-            writePlanStatus("plan-alpha", listed);
-            var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, "plan-alpha");
+            var listed = RuntimeGenerators.queueTaskIds().next();
+            var unlisted = RuntimeGenerators.queueTaskIds().next();
+            var plan = planId();
+            writePlanStatus(plan, listed);
+            var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan);
             queue.create(queueTask(listed, scope, Instant.parse(old())));
             queue.create(queueTask(unlisted, scope, Instant.parse(old())));
 
@@ -562,7 +595,7 @@ class StoreResidueSweepTest {
             queue.create(queueTask(taskId, new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.MACHINE, null),
                     Instant.parse(old())));
             var store = JobRecordStore.ofMachine(base);
-            var job = job(JobId.random(JobId.Kind.BUILD),
+            var job = job(jobId(),
                     new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null), Instant.parse(old()));
             writeJob(store, job);
 
@@ -587,7 +620,7 @@ class StoreResidueSweepTest {
             var taskId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
             queue.create(queueTask(taskId, Instant.parse(old())));
             var store = JobRecordStore.ofProject(base, projectId);
-            var job = job(JobId.random(JobId.Kind.BUILD),
+            var job = job(jobId(),
                     new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
             writeJob(store, job);
             AuditSink failing = createMock(AuditSink.class);

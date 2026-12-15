@@ -35,6 +35,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.AuditCodec;
 import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
@@ -234,7 +235,14 @@ public final class FilesystemResidueSweep implements SweepStep, ResidueLister {
     }
 
     private void selectJobDirectories(JobRecordStore store, List<Selected> selected, List<String> skipped) {
-        for (var job : store.records()) {
+        List<JobRecord> records;
+        try {
+            records = store.records();
+        } catch (StoreRefusal | UncheckedIOException unreadable) {
+            skipped.add(store.directoryPath() + " (job records " + unreadable.getClass().getSimpleName() + ")");
+            return;
+        }
+        for (var job : records) {
             if (job.status().isSettled()) {
                 var directory = base.resolve(RUN_JOBS).resolve(job.jobId().value());
                 if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {

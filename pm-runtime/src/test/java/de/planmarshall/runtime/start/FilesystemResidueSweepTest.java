@@ -49,6 +49,7 @@ import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The residue steps of the filesystem (Store Schemas § Evidence-Based Removal Sweeps; Timeouts &amp; Budgets §
@@ -203,6 +204,27 @@ class FilesystemResidueSweepTest {
                     () -> assertTrue(listed.stream().anyMatch(candidate -> candidate.id().equals(jobId.value())),
                             "the ended job's directory is listed"),
                     () -> assertFalse(Files.exists(directory), "the ended job's directory is removed"));
+        }
+
+        @Test
+        @DisplayName("an unreadable job record is skipped evidence and does not block a selected daemon store")
+        void unreadableJobRecordDoesNotBlockDaemonRemoval() throws Exception {
+            var old = daemon(digest('a'));
+            var store = JobRecordStore.ofMachine(base);
+            Files.createDirectories(store.directoryPath());
+            var badId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+            Files.writeString(store.recordPath(badId), "{not json");
+            var listed = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).list(projectId, NOW);
+
+            var outcome = sweep(SweepStep.Name.FILESYSTEM_RESIDUE, Set.of(digest('b'))).run(projectId, NOW);
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the unreadable job record",
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> candidate.id().equals(digest('a'))),
+                            "the daemon store is still listed"),
+                    () -> assertFalse(Files.exists(old), "the daemon store is removed despite the bad job record"),
+                    () -> assertTrue(done.report().contains("job records StoreRefusal"),
+                            "the unreadable job store is reported as skipped"));
         }
     }
 

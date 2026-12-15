@@ -15,15 +15,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.Decision;
@@ -49,31 +55,40 @@ class CleanupEventCodecTest {
     /** The file the refusals name; the test's fixture path is the contract of the refusal. */
     private static final Path FILE = Path.of("cleanup.jsonl");
 
-    private static final Instant AT = Instant.parse("2026-12-14T10:00:00Z");
+    private static Instant at() {
+        return Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    }
+
+    private static String deviceId() {
+        return "dev-" + "%012x".formatted(Generators.longs(0L, 0xFFFF_FFFF_FFFFL).next());
+    }
 
     private static CleanupEvent job() {
         return CoreGenerators.cleanupEvents().next();
     }
 
     private static ItemRef ref() {
-        return new ItemRef(Kind.PLAN, "plan-alpha", "project-alpha");
+        return new ItemRef(Kind.PLAN, "plan-" + CoreGenerators.lowerCaseWords(3, 8).next(),
+                "project-" + CoreGenerators.lowerCaseWords(3, 8).next());
     }
 
     private static CleanupEvent decided(Decision decision) {
+        var at = at();
         var builder = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                .jobId(CleanupJobId.of(1)).at(AT).decision(decision).channel(Channel.CLI).deviceId(null);
+                .jobId(CleanupJobId.of(Generators.longs(1, 9_999).next())).at(at).decision(decision)
+                .channel(Channel.CLI).deviceId(null);
         if (decision == Decision.DELETE) {
             builder.unchecked(List.of(ref()));
         }
         if (decision == Decision.REMIND) {
-            builder.remindAt(AT.plusSeconds(3600));
+            builder.remindAt(at.plusSeconds(Generators.longs(1, 86_400).next()));
         }
         return builder.build();
     }
 
     private static CleanupEvent itemEvent(Event event) {
         var builder = CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(event)
-                .jobId(CleanupJobId.of(1)).at(AT).ref(ref());
+                .jobId(CleanupJobId.of(Generators.longs(1, 9_999).next())).at(at()).ref(ref());
         if (event == Event.DELETE_FAILED) {
             builder.reason("permission_denied");
         }
@@ -81,7 +96,7 @@ class CleanupEventCodecTest {
             builder.reason("no_longer_due");
         }
         if (event == Event.KEPT || event == Event.RELEASED) {
-            builder.channel(Channel.WEB).deviceId("dev-0123456789ab");
+            builder.channel(Channel.WEB).deviceId(deviceId());
         }
         return builder.build();
     }
@@ -101,17 +116,24 @@ class CleanupEventCodecTest {
     @DisplayName("Round trip")
     class RoundTrip {
 
-        @Test
-        @DisplayName("every event of the cleanup journal reads back as the record it was written from")
-        void everyEventRoundTrips() {
-            var events = List.of(job(), decided(Decision.DELETE), decided(Decision.REMIND), decided(Decision.IGNORE),
-                    itemEvent(Event.DELETED), itemEvent(Event.DELETE_FAILED), itemEvent(Event.KEPT),
-                    itemEvent(Event.RELEASED));
+        static Stream<Arguments> roundTripEvents() {
+            return Stream.of(
+                    Arguments.of(Event.JOB.wireName(), job()),
+                    Arguments.of(Event.DECIDED.wireName() + " delete", decided(Decision.DELETE)),
+                    Arguments.of(Event.DECIDED.wireName() + " remind", decided(Decision.REMIND)),
+                    Arguments.of(Event.DECIDED.wireName() + " ignore", decided(Decision.IGNORE)),
+                    Arguments.of(Event.DELETED.wireName(), itemEvent(Event.DELETED)),
+                    Arguments.of(Event.DELETE_FAILED.wireName(), itemEvent(Event.DELETE_FAILED)),
+                    Arguments.of(Event.KEPT.wireName(), itemEvent(Event.KEPT)),
+                    Arguments.of(Event.RELEASED.wireName(), itemEvent(Event.RELEASED)));
+        }
 
-            assertAll("the written events read back",
-                    () -> events.forEach(event -> assertEquals(event,
-                            CleanupEventCodec.read(FILE, CleanupEventCodec.write(event)),
-                            "the written cleanup event reads back")));
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("roundTripEvents")
+        @DisplayName("every event of the cleanup journal reads back as the record it was written from")
+        void everyEventRoundTrips(String label, CleanupEvent event) {
+            assertEquals(event, CleanupEventCodec.read(FILE, CleanupEventCodec.write(event)),
+                    "the written cleanup event reads back");
         }
 
         @Test
@@ -161,35 +183,48 @@ class CleanupEventCodecTest {
                             "a decided event without decision is refused"));
         }
 
-        @Test
-        @DisplayName("a member of another event is refused, also when its value is null")
-        void memberOfAnotherEventIsRefused() {
-            var decidedWithItems = membersOf(decided(Decision.IGNORE));
-            decidedWithItems.put("items", membersOf(job()).get("items"));
-            var jobWithDevice = membersOf(job());
-            jobWithDevice.put("device_id", null);
-            var decidedWithReason = membersOf(decided(Decision.IGNORE));
-            decidedWithReason.put("reason", "no_longer_due");
+        static Stream<Arguments> foreignMembers() {
+            return Stream.of(
+                    Arguments.of("decided-with-items", decidedWithItems()),
+                    Arguments.of("job-with-null-device", jobWithNullDevice()),
+                    Arguments.of("decided-with-reason", decidedWithReason()));
+        }
 
-            assertAll("the members of another event",
-                    () -> assertThrows(StoreRefusal.class,
-                            () -> CleanupEventCodec.read(FILE, document(decidedWithItems)),
-                            "a decided event with items is refused"),
-                    () -> assertThrows(StoreRefusal.class,
-                            () -> CleanupEventCodec.read(FILE, document(jobWithDevice)),
-                            "a job event with a null device is refused"),
-                    () -> assertThrows(StoreRefusal.class,
-                            () -> CleanupEventCodec.read(FILE, document(decidedWithReason)),
-                            "a decided event with a reason is refused"));
+        private static Map<String, Object> decidedWithItems() {
+            var decided = membersOf(decided(Decision.IGNORE));
+            decided.put("items", membersOf(job()).get("items"));
+            return decided;
+        }
+
+        private static Map<String, Object> jobWithNullDevice() {
+            var job = membersOf(job());
+            job.put("device_id", null);
+            return job;
+        }
+
+        private static Map<String, Object> decidedWithReason() {
+            var decided = membersOf(decided(Decision.IGNORE));
+            decided.put("reason", "no_longer_due");
+            return decided;
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("foreignMembers")
+        @DisplayName("a member of another event is refused, also when its value is null")
+        void memberOfAnotherEventIsRefused(String variant, Map<String, Object> members) {
+            assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(members)),
+                    "the foreign member is refused");
         }
 
         @Test
         @DisplayName("an unchecked list on a remind and a remind_at on a delete are refused")
         void decisionMembersDoNotCross() {
+            var generatedRef = ref();
             var remind = membersOf(decided(Decision.REMIND));
-            remind.put("unchecked", List.of(Map.of("kind", "plan", "id", "plan-alpha", "project_id", "project-a")));
+            remind.put("unchecked", List.of(Map.of("kind", generatedRef.kind().wireName(), "id", generatedRef.id(),
+                    "project_id", generatedRef.projectId())));
             var delete = membersOf(decided(Decision.DELETE));
-            delete.put("remind_at", AT.toString());
+            delete.put("remind_at", at().toString());
 
             assertAll("the decision members",
                     () -> assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(remind)),
@@ -213,23 +248,51 @@ class CleanupEventCodecTest {
                             "an undeclared decision is refused"));
         }
 
-        @Test
-        @DisplayName("a malformed job id, reason and device id are refused")
-        void malformedValuesAreRefused() {
+        static Stream<Arguments> malformedValues() {
+            return Stream.of(
+                    Arguments.of("short-job-id", jobWithShortId()),
+                    Arguments.of("reason-outside-grammar", failedWithBadReason()),
+                    Arguments.of("short-device-id", keptWithBadDevice()),
+                    Arguments.of("duration-days-overflow", jobWithOverflowingDuration()));
+        }
+
+        private static Map<String, Object> jobWithShortId() {
             var job = membersOf(job());
             job.put("job_id", "cln-12");
+            return job;
+        }
+
+        private static Map<String, Object> failedWithBadReason() {
             var failed = membersOf(itemEvent(Event.DELETE_FAILED));
             failed.put("reason", "Not A Reason");
+            return failed;
+        }
+
+        private static Map<String, Object> keptWithBadDevice() {
             var kept = membersOf(itemEvent(Event.KEPT));
             kept.put("device_id", "dev-0123");
+            return kept;
+        }
 
-            assertAll("the malformed values",
-                    () -> assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(job)),
-                            "a short cleanup job id is refused"),
-                    () -> assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(failed)),
-                            "a reason outside the grammar is refused"),
-                    () -> assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(kept)),
-                            "a malformed device id is refused"));
+        private static Map<String, Object> jobWithOverflowingDuration() {
+            var members = membersOf(job());
+            var items = new ArrayList<Map<String, Object>>();
+            for (var element : SchemaParity.array(members.get("items"))) {
+                var item = new LinkedHashMap<String, Object>();
+                SchemaParity.object(element).forEach((name, value) -> item.put(String.valueOf(name), value));
+                item.put("duration_days", 4_294_967_303L);
+                items.add(item);
+            }
+            members.put("items", items);
+            return members;
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("malformedValues")
+        @DisplayName("a malformed job id, reason, device id or duration is refused")
+        void malformedValuesAreRefused(String variant, Map<String, Object> members) {
+            assertThrows(StoreRefusal.class, () -> CleanupEventCodec.read(FILE, document(members)),
+                    "the malformed wire value is refused");
         }
     }
 
@@ -237,16 +300,26 @@ class CleanupEventCodecTest {
     @DisplayName("Identity")
     class Identity {
 
-        @Test
+        static Stream<Arguments> jobIds() {
+            return Stream.of(
+                    Arguments.of("cln-0001", 1L, true),
+                    Arguments.of("cln-4000", 4_000L, true),
+                    Arguments.of("cln-12", 0L, false),
+                    Arguments.of("CLN-0001", 0L, false));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("jobIds")
         @DisplayName("a cleanup job id of four or more digits is accepted and a shorter one refused")
-        void jobIdGrammar() {
-            assertAll("the cleanup job id grammar",
-                    () -> assertEquals("cln-0001", CleanupJobId.of(1).value(), "the first id is four digits wide"),
-                    () -> assertEquals(4_000L, CleanupJobId.of(4_000).number(), "the id carries its number"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new CleanupJobId("cln-12"),
-                            "an id of two digits is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new CleanupJobId("CLN-0001"),
-                            "an id of another prefix is refused"));
+        void jobIdGrammar(String value, long number, boolean accepted) {
+            if (accepted) {
+                assertAll("the cleanup job id grammar",
+                        () -> assertEquals(CleanupJobId.of(number).value(), value, "the id is four digits wide"),
+                        () -> assertEquals(number, new CleanupJobId(value).number(), "the id carries its number"));
+            } else {
+                assertThrows(IllegalArgumentException.class, () -> new CleanupJobId(value),
+                        "the id grammar is refused");
+            }
         }
     }
 }

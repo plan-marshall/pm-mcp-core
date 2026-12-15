@@ -25,9 +25,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 
@@ -137,14 +137,14 @@ public final class RecurringWaivers {
         }
         var planId = stringDetail(auditRecord, AuditEvent.DETAIL_PLAN_ID);
         var gate = stringDetail(auditRecord, AuditEvent.DETAIL_GATE);
-        if (planId == null || gate == null) {
+        if (planId.isEmpty() || gate.isEmpty()) {
             return;
         }
-        plansByGate.computeIfAbsent(gate, ignored -> new LinkedHashSet<>()).add(planId);
+        plansByGate.computeIfAbsent(gate.get(), ignored -> new LinkedHashSet<>()).add(planId.get());
     }
 
-    private static @Nullable String stringDetail(AuditRecord auditRecord, String key) {
-        return auditRecord.details().get(key) instanceof String text ? text : null;
+    private static Optional<String> stringDetail(AuditRecord auditRecord, String key) {
+        return auditRecord.details().get(key) instanceof String text ? Optional.of(text) : Optional.empty();
     }
 
     private List<Path> rotatedFiles() {

@@ -26,8 +26,10 @@ allocated so two concurrent appends never allocate one id.
 **Placement and lock.** The journal is machine-wide and lives in `state/cleanup.jsonl`, beside the report journal. It
 has its own leaf key (`LockKey.cleanup(id = cleanup)`), whose OS lock is taken on the sidecar
 `state/cleanup.jsonl.lock` beside the journal, as the audit and report journals' are (ADR `core-store/068`), so an
-append of the journal does not release the lock. The leaf lock is the last lock of any transaction (`LockOrder`), so a
-transition's transaction never holds it and the journal's transaction holds nothing else.
+append of the journal does not release the lock. The lock is at the leaf level, so no later key may be acquired in the
+same transaction (`LockOrder`). `LockOrder` does not forbid a transaction from already holding an earlier key, and
+`CleanupJournal` checks only that its own key is held; a journal-only transaction that holds no earlier key is therefore
+a caller convention, not an enforced isolation rule.
 
 **One append path.** The journal appends through `JsonlStoreFile`, which is never rewritten; a torn tail is repaired by
 the next append and its repair is recorded in the audit log.
@@ -39,7 +41,9 @@ line the codec cannot read, so an id is never reused from a line whose id cannot
 **The fold.** The fold derives each job's state (`open`, `postponed`, `deleting`, `done`), its counts per kind and the
 space it frees from the events alone, and keeps the kept list with the job that kept each item; a released item leaves
 the list and is due again at the next check. `CleanupDecisions` appends the decided event and one kept event per item
-kept for good; the first decision wins and a later act returns it unchanged and appends nothing.
+kept for good; the first decision wins and a later act returns it unchanged without appending a new decision. A stopped
+write that left some of the first decision's kept events missing is repaired by the next act on the job, which appends
+the missing kept events, while an explicit `released` event keeps its effect.
 
 == Alternatives Considered
 

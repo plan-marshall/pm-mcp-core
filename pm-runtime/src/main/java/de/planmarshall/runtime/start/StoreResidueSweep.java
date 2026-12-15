@@ -172,27 +172,28 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var candidates = new ArrayList<Candidate>();
         var findings = selectFindingsRows(workspace, skipped);
         var findingsRemovable = removableOrEmpty(findings, cutoff);
-        addCandidates(findings, FINDING_CLOSED, findingsRemovable, candidates);
+        addCandidates(findings.orElse(null), FINDING_CLOSED, findingsRemovable, candidates);
         var questions = selectQuestionsRows(workspace, skipped);
         var questionsRemovable = removableOrEmpty(questions, cutoff);
-        addCandidates(questions, QUESTION_ANSWERED, questionsRemovable, candidates);
-        var decisions = selectDecisionRows(workspace, cutoff, skipped);
+        addCandidates(questions.orElse(null), QUESTION_ANSWERED, questionsRemovable, candidates);
+        var decisions = selectDecisionRows(workspace, cutoff, skipped).orElse(null);
         if (decisions != null) {
             addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
         }
         var verdicts = selectVerdictRows(workspace, skipped);
         var verdictsRemovable = removableOrEmpty(verdicts, cutoff);
-        addCandidates(verdicts, SCREEN_VERDICT, verdictsRemovable, candidates);
-        var metrics = selectMetrics(workspace, cutoff, skipped, candidates);
-        return new WorkspaceRowsSelection(List.copyOf(candidates), findings, findingsRemovable, questions,
-                questionsRemovable, decisions, verdicts, verdictsRemovable, metrics);
+        addCandidates(verdicts.orElse(null), SCREEN_VERDICT, verdictsRemovable, candidates);
+        var metrics = selectMetrics(workspace, cutoff, skipped, candidates).orElse(null);
+        return new WorkspaceRowsSelection(List.copyOf(candidates), findings.orElse(null), findingsRemovable,
+                questions.orElse(null), questionsRemovable, decisions, verdicts.orElse(null), verdictsRemovable,
+                metrics);
     }
 
-    private static Set<String> removableOrEmpty(@Nullable List<Row> rows, Instant cutoff) {
-        return rows == null ? Set.of() : removable(rows, cutoff);
+    private static Set<String> removableOrEmpty(Optional<List<Row>> rows, Instant cutoff) {
+        return rows.map(value -> removable(value, cutoff)).orElseGet(Set::of);
     }
 
-    private @Nullable List<Row> selectFindingsRows(JournalScope workspace, List<String> skipped) {
+    private Optional<List<Row>> selectFindingsRows(JournalScope workspace, List<String> skipped) {
         return jsonl(workspace, FINDINGS, skipped,
                 (fields, storePath, index, bytes) -> findingRow(skipped, fields, storePath, bytes));
     }
@@ -210,7 +211,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 storePath, bytes);
     }
 
-    private @Nullable List<Row> selectQuestionsRows(JournalScope workspace, List<String> skipped) {
+    private Optional<List<Row>> selectQuestionsRows(JournalScope workspace, List<String> skipped) {
         return jsonl(workspace, QUESTIONS, skipped, (fields, storePath, index, bytes) -> {
             var id = fields.string("question_id");
             var answered = id != null && ANSWERED.equals(fields.string(EVENT));
@@ -218,19 +219,19 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         });
     }
 
-    private @Nullable DecisionsSelection selectDecisionRows(JournalScope workspace, Instant cutoff,
+    private Optional<DecisionsSelection> selectDecisionRows(JournalScope workspace, Instant cutoff,
             List<String> skipped) {
         var rows = jsonl(workspace, DECISION_LOG, skipped, (fields, storePath, index, bytes) -> {
             var row = decisionRow(fields, storePath, bytes);
-            if (row != null && row.id() == null) {
+            if (row.id() == null) {
                 skipped.add("decision-log line " + (index + 1) + " (missing decision_id)");
             }
             return row;
         });
-        return rows == null ? null : decisionSelection(rows, cutoff);
+        return rows.map(value -> decisionSelection(value, cutoff));
     }
 
-    private @Nullable List<Row> selectVerdictRows(JournalScope workspace, List<String> skipped) {
+    private Optional<List<Row>> selectVerdictRows(JournalScope workspace, List<String> skipped) {
         return jsonl(workspace, SCREEN_VERDICTS, skipped, (fields, storePath, index, bytes) -> screenRow(fields,
                 storePath, bytes));
     }
@@ -256,7 +257,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 valid ? "verdict " + verdict : null, null, storePath, line);
     }
 
-    private static @Nullable MetricsSelection selectMetrics(JournalScope workspace, Instant cutoff,
+    private static Optional<MetricsSelection> selectMetrics(JournalScope workspace, Instant cutoff,
             List<String> skipped, List<Candidate> candidates) {
         var store = new MetricsStore(workspace);
         MetricsCodec.Document document;
@@ -264,7 +265,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             document = store.snapshot();
         } catch (StoreRefusal | UncheckedIOException unreadable) {
             skipped.add("metrics.json (" + unreadable.getClass().getSimpleName() + ")");
-            return null;
+            return Optional.empty();
         }
         var kept = new ArrayList<MetricsRow>();
         var removed = new ArrayList<MetricsRow>();
@@ -276,7 +277,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 kept.add(row);
             }
         }
-        return new MetricsSelection(document, List.copyOf(kept), List.copyOf(removed));
+        return Optional.of(new MetricsSelection(document, List.copyOf(kept), List.copyOf(removed)));
     }
 
     private static void addCandidates(@Nullable List<Row> rows, String kind, Set<String> removable,
@@ -305,7 +306,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var keptDigests = new LinkedHashSet<String>();
         var removable = removable(rows, cutoff);
         for (var row : rows) {
-            if (row.id() != null && !removable.contains(row.id()) && row.factsDigest() != null) {
+            if ((row.id() == null || !removable.contains(row.id())) && row.factsDigest() != null) {
                 keptDigests.add(row.factsDigest());
             }
         }
@@ -620,17 +621,17 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
      * does not exist, and a store with any line that cannot be read is skipped whole, because a row that cannot be read
      * may belong to a group that would otherwise be removed.
      */
-    private @Nullable List<Row> jsonl(JournalScope workspace, String storePath, List<String> skipped,
+    private Optional<List<Row>> jsonl(JournalScope workspace, String storePath, List<String> skipped,
             LineReader reader) {
         var file = workspace.resolve(storePath);
         var content = StoreSnapshot.read(file).content();
         if (content.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         var rows = new ArrayList<Row>();
         var lines = completeLines(content.get());
         if (lines.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         for (var index = 0; index < lines.size(); index++) {
             var bytes = lines.get(index);
@@ -640,10 +641,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                         new String(bytes, StandardCharsets.UTF_8)));
             } catch (StoreRefusal | UncheckedIOException | DateTimeException refused) {
                 skipped.add(storePath + " line " + (index + 1) + " (" + refused.getClass().getSimpleName() + ")");
-                return null;
+                return Optional.empty();
             }
         }
-        return rows;
+        return Optional.of(rows);
     }
 
     private static List<byte[]> completeLines(byte[] content) {

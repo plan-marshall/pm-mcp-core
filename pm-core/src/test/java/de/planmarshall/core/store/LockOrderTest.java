@@ -55,18 +55,7 @@ class LockOrderTest {
         project = "project-" + CoreGenerators.lowerCaseWords(3, 10).next();
         plan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
         epic = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
-        onePerLevel = List.of(
-                LockKey.workspace(BASE, project),
-                LockKey.plan(BASE, project, plan),
-                LockKey.epic(BASE, project, epic),
-                LockKey.epicsWorktree(BASE, project),
-                LockKey.lessonStore(BASE, project),
-                LockKey.localConfiguration(BASE, project),
-                LockKey.derivedFacts(BASE, project),
-                LockKey.buildTimings(BASE, project),
-                LockKey.queue(BASE, project),
-                LockKey.mergeQueue(BASE),
-                LockKey.auditLog(BASE));
+        onePerLevel = Arrays.stream(LockLevel.values()).map(this::keyOf).toList();
     }
 
     static Stream<Arguments> adjacentLevels() {
@@ -294,7 +283,8 @@ class LockOrderTest {
         @DisplayName("the report journal's leaf key is permitted after every other level")
         void reportsLeafAfterEveryLevel() {
             var reports = LockKey.reports(BASE);
-            var earlierLevels = onePerLevel.stream().filter(key -> key.level() != LockLevel.LEAF).toList();
+            var earlierLevels = Arrays.stream(LockLevel.values()).filter(level -> level != LockLevel.LEAF)
+                    .map(level -> keyOf(level)).toList();
 
             assertAll("the report journal's leaf key",
                     () -> assertEquals(LockLevel.values().length - 1, earlierLevels.size(),
@@ -311,7 +301,8 @@ class LockOrderTest {
         @DisplayName("the cleanup journal's leaf key is permitted after every other level")
         void cleanupLeafAfterEveryLevel() {
             var cleanup = LockKey.cleanup(BASE);
-            var earlierLevels = onePerLevel.stream().filter(key -> key.level() != LockLevel.LEAF).toList();
+            var earlierLevels = Arrays.stream(LockLevel.values()).filter(level -> level != LockLevel.LEAF)
+                    .map(level -> keyOf(level)).toList();
 
             assertAll("the cleanup journal's leaf key",
                     () -> assertAll("every earlier level permits the cleanup leaf",

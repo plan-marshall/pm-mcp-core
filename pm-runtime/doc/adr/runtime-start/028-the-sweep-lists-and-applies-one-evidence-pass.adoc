@@ -18,21 +18,23 @@ residue, so it must never run in a periodic pass.
 
 == Decision
 
-A step that takes part in the operator's listing implements `ResidueLister`, and its `list` and its `run` share one
-selection function: the same rows, the same evidence, the same window. Every lister step does so:
-`PendingEntryRecordsSweep` implements `SweepStep` and `ResidueLister` with one `selectResidue` function;
-`StoreResidueSweep` derives both its workspace-row selection (findings, questions, decisions, verdicts and metrics) and
-its ended-record selection (project and machine queue tasks, project and machine job records) from one selection per
-step; `FilesystemResidueSweep` builds the candidates and their removal actions in one selection. `SweepRun` lists by
-asking those steps and applies by running the same steps; it calls the `QuietWindowRetirement` port once on `--apply`
-and never on a listing, and it measures the machine store through the `MachineStoreSize` port on `--apply`, recording
-the size with the instant it was measured. The port's `last()` answers that last measurement without walking the store
-again; `DiskUse` measures `0` only for an absent store and answers `unavailable` for an unreadable parent or a
-symlinked machine directory.
+A step that takes part in the operator's listing implements `ResidueLister`, and its `list` and its `run` select from
+the same rows, the same evidence and the same window. `PendingEntryRecordsSweep` implements `SweepStep` and
+`ResidueLister`: its listing checks read-only that the four stores and their sidecar entries are absent, and its
+removal verifies the same evidence under the workspace lock before removing. `StoreResidueSweep` derives both its
+workspace-row selection (findings, questions, decisions, verdicts and metrics) and its ended-record selection (project
+and machine queue tasks, project and machine job records) from one selection per step; `FilesystemResidueSweep`
+builds the candidates and their removal actions in one selection, treating an unreadable job-record store as skipped
+evidence so it does not discard removals selected from other stores. `SweepRun` lists by asking those steps and applies
+by running the same steps; it calls the `QuietWindowRetirement` port once on `--apply` and never on a listing, and it
+measures the machine store through the `MachineStoreSize` port on `--apply`, recording the size with the instant it
+was measured. The port's `last()` answers that last measurement without walking the store again; `DiskUse` measures
+`0` only for an absent store and answers `unavailable` for an unreadable parent or a symlinked machine directory.
 
-A candidate whose evidence changed between the listing and the removal is re-judged by the removal and kept, and the
-kept candidate is counted in the run's report; the listing is a measurement of what the pass would do, not a
-reservation.
+The removal selects again from current evidence: a store candidate whose evidence changed between the listing and the
+removal is re-judged by the removal and counted in the run's report as kept, while a filesystem candidate whose
+evidence changed no longer meets the fresh selection and is omitted without a stale-candidate report. The listing is a
+measurement of what the pass would do, not a reservation.
 
 == Alternatives Considered
 

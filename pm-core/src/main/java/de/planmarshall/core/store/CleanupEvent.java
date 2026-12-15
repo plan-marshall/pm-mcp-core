@@ -92,9 +92,9 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
      */
     public CleanupEvent {
         requireBase(formatVersion, event, jobId, at);
-        items = checkedItems(event, items);
+        items = checkedItems(event, items).orElse(null);
         requireDecision(event, decision, remindAt);
-        unchecked = checkedUnchecked(event, decision, unchecked);
+        unchecked = checkedUnchecked(event, decision, unchecked).orElse(null);
         requireAct(event, channel, deviceId);
         requireItemEvent(event, ref, reason);
     }
@@ -109,17 +109,17 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
         Objects.requireNonNull(at, "at");
     }
 
-    private static @Nullable List<Item> checkedItems(Event event, @Nullable List<Item> items) {
+    private static Optional<List<Item>> checkedItems(Event event, @Nullable List<Item> items) {
         requiredOn(event, JOB, items, "items");
         onlyOn(event, JOB, items, "items");
         if (items == null) {
-            return null;
+            return Optional.empty();
         }
         var copied = List.copyOf(items);
         if (copied.isEmpty()) {
             throw new IllegalArgumentException("'items' names at least one item");
         }
-        return copied;
+        return Optional.of(copied);
     }
 
     private static void requireDecision(Event event, @Nullable Decision decision, @Nullable Instant remindAt) {
@@ -134,23 +134,23 @@ public record CleanupEvent(int formatVersion, Event event, CleanupJobId jobId, I
         }
     }
 
-    private static @Nullable List<ItemRef> checkedUnchecked(Event event, @Nullable Decision decision,
+    private static Optional<List<ItemRef>> checkedUnchecked(Event event, @Nullable Decision decision,
             @Nullable List<ItemRef> unchecked) {
         onlyOn(event, DECIDED, unchecked, "unchecked");
         if (unchecked == null) {
-            return null;
+            return Optional.empty();
         }
         if (decision != Decision.DELETE) {
             throw new IllegalArgumentException("'unchecked' belongs to a delete decision");
         }
-        var copied = List.copyOf(unchecked);
-        if (copied.stream().anyMatch(Objects::isNull)) {
+        if (unchecked.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("'unchecked' holds no null item");
         }
+        var copied = List.copyOf(unchecked);
         if (new LinkedHashSet<>(copied).size() != copied.size()) {
             throw new IllegalArgumentException("'unchecked' names an item once");
         }
-        return copied;
+        return Optional.of(copied);
     }
 
     private static void requireAct(Event event, @Nullable Channel channel, @Nullable String deviceId) {

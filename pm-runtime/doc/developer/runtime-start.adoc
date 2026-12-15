@@ -1057,12 +1057,16 @@ link inside a removed directory is unlinked with its target untouched. The daemo
 and the caller wires the port when a registry exists.
 
 `PendingEntryRecordsSweep` implements both `SweepStep` and `ResidueLister`, so `SweepRun.list` includes its residue
-directories too. Every lister step derives its listing and its removal from one selection function: the four
-`StoreResidueSweep` selections (workspace rows, decisions, ended queue tasks, ended jobs), the one filesystem selection
-(daemon stores, job directories, temporary files, rotated audit files) and the pending-entry selection. `SweepRun` is
-the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs the same steps, so
-`--apply` removes exactly the ids `list` names while the evidence stays as it was read; a candidate whose evidence
-changed is re-judged and counted in the report. `apply` calls the `QuietWindowRetirement` port once (`arch-constraint`
+directories too; the listing checks read-only that the four stores and sidecar entries are absent, and the removal
+verifies the same evidence under the workspace lock. Every lister step selects its listing and its removal from the
+same evidence and window: the four `StoreResidueSweep` selections (workspace rows, decisions, ended queue tasks, ended
+jobs), the one filesystem selection (daemon stores, job directories, temporary files, rotated audit files) and the
+pending-entry selection. `SweepRun` is the run surface: `list` asks every `ResidueLister` step what it would remove,
+and `apply` runs the same steps, so `--apply` removes exactly the ids `list` names while the evidence stays as it was
+read; a store candidate whose evidence changed is re-judged and counted in the report, while a filesystem candidate
+whose evidence changed is omitted by the fresh selection. An unreadable job-record store is skipped evidence and does
+not discard removals selected from other stores. `apply` calls the `QuietWindowRetirement` port once
+(`arch-constraint`
 lessons are a verdict, not residue) and measures the machine store through `MachineStoreSize`. `DiskUse` measures once
 per sweep pass and records the size with its instant; the port's `last()` answers that measurement without walking the
 store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine directory answers

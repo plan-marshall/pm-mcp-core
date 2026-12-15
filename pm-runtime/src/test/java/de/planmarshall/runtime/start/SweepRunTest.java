@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -44,6 +45,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The run surface of the periodic sweep (Runtime Lifecycle § Periodic Sweep): the listing names what the next pass would
@@ -90,6 +92,10 @@ class SweepRunTest {
         return new DiskUse(base, clock);
     }
 
+    private static String payload() {
+        return Generators.letterStrings(3, 40).next();
+    }
+
     @Test
     @DisplayName("a listing removes nothing and calls neither the retirement nor the disk-use port")
     void listingRemovesNothing() {
@@ -110,7 +116,9 @@ class SweepRunTest {
     @DisplayName("the run at once calls the retirement once and measures the machine store")
     void applyCallsRetirementOnceAndMeasures() throws Exception {
         var machine = Files.createDirectories(base.resolve("machine"));
-        Files.writeString(machine.resolve("state.json"), "0123456789");
+        var payload = payload();
+        Files.writeString(machine.resolve("state.json"), payload);
+        var expectedSize = (long) payload.getBytes(StandardCharsets.UTF_8).length;
         var diskUse = diskUse();
         QuietWindowRetirement retirement = createMock(QuietWindowRetirement.class);
         expect(retirement.retire(NOW)).andReturn(2);
@@ -123,7 +131,7 @@ class SweepRunTest {
                 () -> assertEquals(NOW, applied.at(), "the pass carries its instant"),
                 () -> assertEquals(2, applied.retiredLessons(), "the retirement is called once"),
                 () -> assertTrue(applied.diskUse().isPresent(), "the size is measured by the pass"),
-                () -> assertEquals(10L, applied.diskUse().orElseThrow().bytes(),
+                () -> assertEquals(expectedSize, applied.diskUse().orElseThrow().bytes(),
                         "the size sums the machine store's files"),
                 () -> assertEquals(NOW, applied.diskUse().orElseThrow().measuredAt(),
                         "the measurement carries its instant"),
@@ -136,7 +144,7 @@ class SweepRunTest {
     @Test
     @DisplayName("a size that cannot be measured is unavailable, never zero")
     void unmeasuredSizeIsUnavailable() throws Exception {
-        Files.writeString(base.resolve("machine"), "not a directory");
+        Files.writeString(base.resolve("machine"), payload());
         var diskUse = diskUse();
         QuietWindowRetirement retirement = createMock(QuietWindowRetirement.class);
         expect(retirement.retire(NOW)).andReturn(0);
@@ -157,17 +165,20 @@ class SweepRunTest {
         var pending = Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
         var entryId = new EntryId("ent-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         var entryDirectory = Files.createDirectories(pending.resolve(entryId.value()));
-        var jobId = JobId.random(JobId.Kind.BUILD);
+        var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
         var jobDirectory = Files.createDirectories(base.resolve("run/jobs").resolve(jobId.value()));
-        Files.writeString(jobDirectory.resolve("prompt.md"), "x");
+        Files.writeString(jobDirectory.resolve("prompt.md"), payload());
+        var endedAt = NOW.minus(Generators.longs(1, 365).next(), ChronoUnit.DAYS);
+        var createdAt = endedAt.minus(Generators.longs(1, 3600).next(), ChronoUnit.SECONDS);
+        var budgetKey = RuntimeGenerators.shortWords().next() + ":" + RuntimeGenerators.shortWords().next();
         var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
                 .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
                 .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
                 .confinement(JobRecord.Confinement.NOT_APPLICABLE)
-                .budgetKey("build:maven").budgetSeconds(60)
+                .budgetKey(budgetKey).budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
-                .createdAt(NOW.minus(10, ChronoUnit.DAYS)).endedAt(NOW.minus(10, ChronoUnit.DAYS).plusSeconds(30))
-                .outcomeRow(1).clampedValues(List.of()).build();
+                .createdAt(createdAt).endedAt(endedAt)
+                .outcomeRow(Generators.integers(1, 13).next()).clampedValues(List.of()).build();
         var store = JobRecordStore.ofMachine(base);
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(store.lockKey(job.scope()));

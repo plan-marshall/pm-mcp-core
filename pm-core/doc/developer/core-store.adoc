@@ -905,12 +905,14 @@ leaves the kept list and is due again at the next check.
 === The Decisions
 
 `CleanupDecisions` takes the operator's three acts on a job: delete with the unchecked items (the checked ones are
-deleted, the unchecked kept for good), remind (nothing deleted; the job is postponed with when it comes back) and ignore
-(nothing deleted; every item kept for good). Each act appends one `decided` event with the channel, the device and the
-instant, and one `kept` event per item kept for good. The first decision of a job is the one taken; a later act on a
-decided job answers that first decision unchanged and appends nothing. A decision on a job the journal does not hold is
-refused with `IllegalArgumentException`. `writeKept` writes the kept list whole: an item left out is released with one
-`released` event, an item added is kept with one `kept` event.
+selected for deletion by the deletion executor of PLAN-CL-31, the unchecked kept for good), remind (nothing deleted; the
+job is postponed with when it comes back) and ignore (nothing deleted; every item kept for good). Each act appends one
+`decided` event with the channel, the device and the instant, and one `kept` event per item kept for good. The first
+decision of a job is the one taken; a later act on a decided job answers that first decision unchanged and appends no
+new decision, restoring kept events a stopped write of the first decision left missing while a `released` event keeps
+its effect. A decision on a job the journal does not hold is refused with `IllegalArgumentException`, and a delete
+refuses an unchecked item that belongs to another job. `writeKept` writes the kept list whole: an item left out is
+released with one `released` event, an item added is kept with one `kept` event.
 
 === Recurring Waivers
 

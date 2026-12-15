@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,17 +47,23 @@ class DiskUseTest {
     @TempDir
     Path base;
 
+    private static String payload() {
+        return Generators.letterStrings(3, 40).next();
+    }
+
     @Test
     @DisplayName("measures the machine store and records the instant, keeping the last measurement")
     void measuresAndKeepsTheLast() throws Exception {
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
         var machine = Files.createDirectories(base.resolve("machine"));
-        Files.writeString(machine.resolve("state.json"), "0123456789");
+        var payload = payload();
+        Files.writeString(machine.resolve("state.json"), payload);
+        var expectedSize = (long) payload.getBytes(StandardCharsets.UTF_8).length;
 
         var first = diskUse.measure();
 
         assertAll(
-                () -> assertEquals(10L, first.orElseThrow().bytes(), "the size should sum the store's files"),
+                () -> assertEquals(expectedSize, first.orElseThrow().bytes(), "the size sums the store's files"),
                 () -> assertEquals(NOW, first.orElseThrow().measuredAt(), "the measurement should carry its instant"),
                 () -> assertEquals(first, diskUse.last(), "the last measurement should be the one just taken"),
                 () -> assertEquals(first.map(Size::measuredAt), diskUse.measuredAt(),
@@ -81,7 +89,7 @@ class DiskUseTest {
     void symlinkedStore() throws Exception {
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
         var outside = Files.createDirectories(base.resolve("outside"));
-        Files.writeString(outside.resolve("state.json"), "0123456789");
+        Files.writeString(outside.resolve("state.json"), payload());
         Files.createSymbolicLink(base.resolve("machine"), outside);
 
         var measured = diskUse.measure();
@@ -98,7 +106,7 @@ class DiskUseTest {
                 "the refusal needs POSIX permissions");
         var diskUse = new DiskUse(base.resolve("locked"), Clock.fixed(NOW, ZoneOffset.UTC));
         var machine = Files.createDirectories(base.resolve("locked").resolve("machine"));
-        Files.writeString(machine.resolve("state.json"), "0123456789");
+        Files.writeString(machine.resolve("state.json"), payload());
         var locked = base.resolve("locked");
         Files.setPosixFilePermissions(locked, Set.<PosixFilePermission>of());
         assumeTrue(!Files.isExecutable(locked), "a privileged user still enters the directory");
@@ -121,7 +129,7 @@ class DiskUseTest {
                 "the refusal needs POSIX permissions");
         var diskUse = new DiskUse(base, Clock.fixed(NOW, ZoneOffset.UTC));
         var machine = Files.createDirectories(base.resolve("machine"));
-        Files.writeString(machine.resolve("state.json"), "0123456789");
+        Files.writeString(machine.resolve("state.json"), payload());
         var measured = diskUse.measure();
         var blocked = Files.createDirectories(machine.resolve("blocked"));
         Files.setPosixFilePermissions(blocked, Set.<PosixFilePermission>of());

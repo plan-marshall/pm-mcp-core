@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -23,10 +24,11 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,22 +56,32 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Cleanup journal")
 class CleanupJournalTest {
 
-    private static final Instant NOW = Instant.parse("2026-12-14T12:00:00Z");
-
     @TempDir
     Path base;
 
     private SerializingLockManager locks;
-    private List<AuditEvent> auditEvents;
+    private Capture<AuditEvent> auditEvents;
     private AuditSink auditSink;
     private CleanupJournal journal;
+    private Instant now;
+    private String title;
+    private String outcome;
+    private int durationDays;
 
     @BeforeEach
     void createJournal() {
         locks = new SerializingLockManager();
-        auditEvents = new ArrayList<>();
-        auditSink = auditEvents::add;
-        journal = new CleanupJournal(base, Clock.fixed(NOW, ZoneOffset.UTC));
+        auditEvents = newCapture(CaptureType.ALL);
+        auditSink = AuditSinkDoubles.capturing(auditEvents);
+        now = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 2_000_000_000L).next());
+        title = "title-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        outcome = "outcome-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        durationDays = Generators.integers(7, 365).next();
+        journal = new CleanupJournal(base, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private static String planId() {
+        return "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
     }
 
     private ItemRef ref(String id) {
@@ -77,9 +89,9 @@ class CleanupJournalTest {
     }
 
     private Item item(String id) {
-        return Item.builder().ref(ref(id)).title("a title").outcome("succeeded")
-                .endedAt(NOW.minusSeconds(3600)).sizeBytes(Generators.longs(0, 1_000_000).next())
-                .durationDays(30).durationSource(CleanupEvent.DurationSource.MACHINE).build();
+        return Item.builder().ref(ref(id)).title(title).outcome(outcome)
+                .endedAt(now.minusSeconds(3600)).sizeBytes(Generators.longs(0, 1_000_000).next())
+                .durationDays(durationDays).durationSource(CleanupEvent.DurationSource.MACHINE).build();
     }
 
     private CleanupEvent openJob(Item... items) {
@@ -103,10 +115,13 @@ class CleanupJournalTest {
         @Test
         @DisplayName("an opened job is open with its items, counts per kind and its total size")
         void jobCountsAndSize() {
-            var first = item("plan-alpha");
-            var second = item("plan-beta");
-            var report = Item.builder().ref(new ItemRef(Kind.REPORT, "rep-0001", null)).title(null).outcome(null)
-                    .endedAt(NOW.minusSeconds(60)).sizeBytes(10).durationDays(7)
+            var first = item(planId());
+            var second = item(planId());
+            var reportSize = Generators.longs(0, 1_000_000).next();
+            var report = Item.builder()
+                    .ref(new ItemRef(Kind.REPORT, "rep-" + CoreGenerators.lowerCaseWords(3, 8).next(), null))
+                    .title(null).outcome(null).endedAt(now.minusSeconds(60)).sizeBytes(reportSize)
+                    .durationDays(Generators.integers(7, 365).next())
                     .durationSource(CleanupEvent.DurationSource.PROJECT).build();
             var jobEvent = openJob(first, second, report);
 
@@ -116,22 +131,24 @@ class CleanupJournalTest {
                     () -> assertEquals(CleanupJournal.JobState.OPEN, job.state(), "an opened job is open"),
                     () -> assertEquals(2, job.count(Kind.PLAN), "two plan items are counted"),
                     () -> assertEquals(1, job.count(Kind.REPORT), "one report item is counted"),
-                    () -> assertEquals(first.sizeBytes() + second.sizeBytes() + 10, job.sizeBytes(),
+                    () -> assertEquals(List.of(Kind.PLAN, Kind.REPORT), List.copyOf(job.counts().keySet()),
+                            "the counts follow the kind declaration order"),
+                    () -> assertEquals(first.sizeBytes() + second.sizeBytes() + reportSize, job.sizeBytes(),
                             "the job frees the sum of its item sizes"));
         }
 
         @Test
         @DisplayName("the fold after a reload equals the fold before")
         void foldSurvivesAReload() {
-            var jobEvent = openJob(item("plan-alpha"));
+            var jobEvent = openJob(item(planId()));
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                    .jobId(jobEvent.jobId()).at(NOW).decision(Decision.DELETE).unchecked(List.of()).channel(Channel.CLI)
+                    .jobId(jobEvent.jobId()).at(now).decision(Decision.DELETE).unchecked(List.of()).channel(Channel.CLI)
                     .deviceId(null).build());
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETED)
-                    .jobId(jobEvent.jobId()).at(NOW).ref(jobEvent.items().getFirst().ref()).build());
+                    .jobId(jobEvent.jobId()).at(now).ref(jobEvent.items().getFirst().ref()).build());
             var before = journal.fold();
 
-            var after = new CleanupJournal(base, Clock.fixed(NOW, ZoneOffset.UTC)).fold();
+            var after = new CleanupJournal(base, Clock.fixed(now, ZoneOffset.UTC)).fold();
 
             assertEquals(before, after, "the fold after a reload equals the fold before");
         }
@@ -139,14 +156,14 @@ class CleanupJournalTest {
         @Test
         @DisplayName("a delete decision moves a job to deleting and its last item outcome to done")
         void deleteDecisionMovesTheState() {
-            var jobEvent = openJob(item("plan-alpha"));
+            var jobEvent = openJob(item(planId()));
             var ref = jobEvent.items().getFirst().ref();
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                    .jobId(jobEvent.jobId()).at(NOW).decision(Decision.DELETE).unchecked(List.of()).channel(Channel.CLI)
+                    .jobId(jobEvent.jobId()).at(now).decision(Decision.DELETE).unchecked(List.of()).channel(Channel.CLI)
                     .deviceId(null).build());
             var deleting = journal.fold().job(jobEvent.jobId()).orElseThrow();
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DELETED)
-                    .jobId(jobEvent.jobId()).at(NOW).ref(ref).build());
+                    .jobId(jobEvent.jobId()).at(now).ref(ref).build());
             var done = journal.fold().job(jobEvent.jobId()).orElseThrow();
 
             assertAll("the delete state",
@@ -159,13 +176,14 @@ class CleanupJournalTest {
         @Test
         @DisplayName("a remind decision postpones the job and an ignore decision finishes it")
         void remindAndIgnoreStates() {
-            var reminded = openJob(item("plan-alpha"));
+            var reminded = openJob(item(planId()));
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                    .jobId(reminded.jobId()).at(NOW).decision(Decision.REMIND).remindAt(NOW.plusSeconds(3600))
+                    .jobId(reminded.jobId()).at(now).decision(Decision.REMIND)
+                    .remindAt(now.plusSeconds(Generators.longs(1, 86_400).next()))
                     .channel(Channel.CLI).deviceId(null).build());
-            var ignored = openJob(item("plan-beta"));
+            var ignored = openJob(item(planId()));
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.DECIDED)
-                    .jobId(ignored.jobId()).at(NOW).decision(Decision.IGNORE).channel(Channel.CLI).deviceId(null)
+                    .jobId(ignored.jobId()).at(now).decision(Decision.IGNORE).channel(Channel.CLI).deviceId(null)
                     .build());
 
             assertAll("the remind and ignore states",
@@ -180,22 +198,23 @@ class CleanupJournalTest {
         @Test
         @DisplayName("kept items are in the kept list and a released item is gone from it")
         void keptAndReleased() {
-            var jobEvent = openJob(item("plan-alpha"), item("plan-beta"));
+            var jobEvent = openJob(item(planId()), item(planId()));
             var first = jobEvent.items().get(0).ref();
             var second = jobEvent.items().get(1).ref();
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)
-                    .jobId(jobEvent.jobId()).at(NOW).ref(first).channel(Channel.CLI).build());
+                    .jobId(jobEvent.jobId()).at(now).ref(first).channel(Channel.CLI).build());
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.KEPT)
-                    .jobId(jobEvent.jobId()).at(NOW).ref(second).channel(Channel.CLI).build());
+                    .jobId(jobEvent.jobId()).at(now).ref(second).channel(Channel.CLI).build());
             var kept = journal.fold().kept();
             append(CleanupEvent.builder().formatVersion(CleanupEvent.FORMAT_VERSION).event(Event.RELEASED)
-                    .jobId(jobEvent.jobId()).at(NOW).ref(first).channel(Channel.CLI).build());
+                    .jobId(jobEvent.jobId()).at(now).ref(first).channel(Channel.CLI).build());
             var released = journal.fold();
 
             assertAll("the kept list",
                     () -> assertEquals(List.of(first, second), kept, "both kept items are listed"),
                     () -> assertEquals(List.of(second), released.kept(), "a released item leaves the kept list"),
                     () -> assertTrue(released.isKept(second), "the remaining item stays kept"),
+                    () -> assertTrue(released.wasReleased(first), "the released item records its release"),
                     () -> assertEquals(List.of(first), released.populationInput(List.of(first, second)),
                             "a kept item is excluded from the population input"));
         }
@@ -211,14 +230,16 @@ class CleanupJournalTest {
             var ready = new CountDownLatch(1);
             var executor = Executors.newFixedThreadPool(2);
             try {
+                var firstItem = item(planId());
+                var secondItem = item(planId());
                 var futures = List.of(
                         executor.submit(() -> {
                             ready.await();
-                            return openJob(item("plan-alpha")).jobId();
+                            return openJob(firstItem).jobId();
                         }),
                         executor.submit(() -> {
                             ready.await();
-                            return openJob(item("plan-beta")).jobId();
+                            return openJob(secondItem).jobId();
                         }));
                 ready.countDown();
                 var first = futures.get(0).get();
@@ -237,8 +258,8 @@ class CleanupJournalTest {
         @Test
         @DisplayName("the next job id follows the highest id the journal holds")
         void nextIdFollowsTheHighest() {
-            var first = openJob(item("plan-alpha"));
-            var second = openJob(item("plan-beta"));
+            var first = openJob(item(planId()));
+            var second = openJob(item(planId()));
 
             assertAll("the allocated ids",
                     () -> assertEquals(CleanupJobId.of(1), first.jobId(), "the first job gets the first id"),
@@ -249,16 +270,16 @@ class CleanupJournalTest {
         @Test
         @DisplayName("a torn tail is repaired by the next append and recorded in the audit sink")
         void tornTailRepairedByNextAppend() throws Exception {
-            var first = openJob(item("plan-alpha"));
+            var first = openJob(item(planId()));
             Files.writeString(journal.file(), "{\"format_version\":1,\"event\":\"jo", UTF_8,
                     StandardOpenOption.APPEND);
-            var second = openJob(item("plan-beta"));
+            var second = openJob(item(planId()));
 
             var content = Files.readString(journal.file(), UTF_8);
             assertAll("the torn tail",
                     () -> assertEquals(2, journal.fold().jobs().size(), "both jobs are readable after the repair"),
                     () -> assertTrue(content.endsWith("\n"), "the repaired journal ends with a newline"),
-                    () -> assertTrue(auditEvents.stream().anyMatch(event -> AuditEvent.JSONL_TAIL_REPAIRED
+                    () -> assertTrue(auditEvents.getValues().stream().anyMatch(event -> AuditEvent.JSONL_TAIL_REPAIRED
                             .equals(event.event())), "the repair is recorded in the audit sink"),
                     () -> assertNotEquals(first.jobId(), second.jobId(), "the next append allocates the next id"));
         }

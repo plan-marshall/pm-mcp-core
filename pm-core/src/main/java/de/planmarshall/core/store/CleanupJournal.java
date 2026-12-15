@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -125,9 +126,6 @@ public final class CleanupJournal {
      * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the lock
      */
     public Fold fold(LockTransaction transaction) {
-        if (!Files.exists(store.store(), LinkOption.NOFOLLOW_LINKS)) {
-            return Fold.empty();
-        }
         return fold(store.read(transaction));
     }
 
@@ -195,6 +193,7 @@ public final class CleanupJournal {
         var refused = new ArrayList<Refused<CleanupEvent>>();
         var jobs = new LinkedHashMap<CleanupJobId, JobPart>();
         var keptJobs = new LinkedHashMap<ItemRef, CleanupJobId>();
+        var released = new LinkedHashSet<ItemRef>();
         @Nullable Long failingLine = null;
         for (var entry : content.decode(CleanupEvent.FORMAT_VERSION,
                 line -> CleanupEventCodec.read(store.store(), line))) {
@@ -207,15 +206,23 @@ public final class CleanupJournal {
             var job = jobs.computeIfAbsent(event.jobId(), JobPart::new);
             job.apply(event);
             switch (event.event()) {
-                case KEPT -> keptJobs.put(Objects.requireNonNull(event.ref()), event.jobId());
-                case RELEASED -> keptJobs.remove(event.ref());
+                case KEPT -> {
+                    var ref = Objects.requireNonNull(event.ref());
+                    keptJobs.put(ref, event.jobId());
+                    released.remove(ref);
+                }
+                case RELEASED -> {
+                    var ref = Objects.requireNonNull(event.ref());
+                    keptJobs.remove(ref);
+                    released.add(ref);
+                }
                 default -> {
                     // the job part of every other event is folded into its job
                 }
             }
         }
         var folded = jobs.values().stream().map(JobPart::toJob).toList();
-        return new Fold(folded, keptJobs, refused, failingLine);
+        return new Fold(folded, keptJobs, released, refused, failingLine);
     }
 
     /** @return the highest job number the journal has ever carried; 0 if it holds none */
@@ -321,7 +328,7 @@ public final class CleanupJournal {
                     counts.put(kind, count);
                 }
             }
-            return Map.copyOf(counts);
+            return Collections.unmodifiableMap(counts);
         }
 
         /** @return the space the job frees when every item is deleted, the sum of its item sizes */
@@ -336,24 +343,26 @@ public final class CleanupJournal {
      *
      * @param jobs        the jobs, in the order of their first event
      * @param keptJobs    the items kept for good by their job, in the order they were kept; an item released is gone
+     * @param released    the items that carry a {@code released} event, whether they were kept again since
      * @param refused     the refused lines, in the order of the journal
      * @param failingLine the first line that makes the journal unreadable; {@code null} when it is readable
      * @since 0.1
      */
     @Builder
-    public record Fold(List<Job> jobs, Map<ItemRef, CleanupJobId> keptJobs, List<Refused<CleanupEvent>> refused,
-    @Nullable Long failingLine) {
+    public record Fold(List<Job> jobs, Map<ItemRef, CleanupJobId> keptJobs, Set<ItemRef> released,
+    List<Refused<CleanupEvent>> refused, @Nullable Long failingLine) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Fold {
             jobs = List.copyOf(Objects.requireNonNull(jobs, "jobs"));
             keptJobs = Collections.unmodifiableMap(
                     new LinkedHashMap<>(Objects.requireNonNull(keptJobs, "keptJobs")));
+            released = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(released, "released")));
             refused = List.copyOf(Objects.requireNonNull(refused, "refused"));
         }
 
         static Fold empty() {
-            return new Fold(List.of(), Map.of(), List.of(), null);
+            return new Fold(List.of(), Map.of(), Set.of(), List.of(), null);
         }
 
         /**
@@ -386,6 +395,15 @@ public final class CleanupJournal {
         public boolean isKept(ItemRef ref) {
             Objects.requireNonNull(ref, "ref");
             return keptJobs.containsKey(ref);
+        }
+
+        /**
+         * @param ref an item reference
+         * @return whether the item carries a {@code released} event
+         */
+        public boolean wasReleased(ItemRef ref) {
+            Objects.requireNonNull(ref, "ref");
+            return released.contains(ref);
         }
 
         /**

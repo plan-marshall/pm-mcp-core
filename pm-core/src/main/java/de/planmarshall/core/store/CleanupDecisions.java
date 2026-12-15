@@ -31,11 +31,14 @@ import de.planmarshall.core.store.CleanupEvent.ItemRef;
  * The operator's acts on a cleanup job (PM-ARCH-10; Timeouts &amp; Budgets § One Cleanup): delete, remind and ignore, and
  * the whole write of the kept list.
  * <p>
- * A delete keeps the unchecked items for good and deletes the checked ones, a remind deletes nothing and sets when the
- * job comes back, and an ignore deletes nothing and keeps every item for good. Each act appends one {@code decided}
- * event with the channel, the device and the instant, and one {@code kept} event for every item kept for good. The
- * first decision of a job is the one taken: a later act on a decided job answers that first decision unchanged and
- * appends nothing. A decision on a job the journal does not hold is refused with {@link IllegalArgumentException}.
+ * A delete selects the checked items for deletion by the later deletion executor and keeps the unchecked items for
+ * good, a remind deletes nothing and sets when the job comes back, and an ignore deletes nothing and keeps every item
+ * for good. Each act appends one {@code decided} event with the channel, the device and the instant, and one
+ * {@code kept} event for every item kept for good. The first decision of a job is the one taken: a later act on a
+ * decided job answers that first decision unchanged and appends no new decision; if a stopped write of the first
+ * decision left some of its {@code kept} events missing, the later act restores them from the first decision, while a
+ * {@code released} event keeps its effect. A decision on a job the journal does not hold is refused with
+ * {@link IllegalArgumentException}.
  * <p>
  * The kept list can be written whole: an item left out of the list is released with one {@code released} event and is
  * due again at the next check, an item added to the list is kept with one {@code kept} event. The check that reopens a
@@ -103,18 +106,18 @@ public final class CleanupDecisions {
     }
 
     /**
-     * Answers the operator's delete decision: the checked items are deleted, the unchecked items are kept for good. A
-     * delete appends one {@code decided} event naming the unchecked items and one {@code kept} event per unchecked
-     * item.
+     * Answers the operator's delete decision: the checked items are selected for deletion and the unchecked items are
+     * kept for good. A delete appends one {@code decided} event naming the unchecked items and one {@code kept} event
+     * per unchecked item.
      *
      * @param transaction a transaction that holds the lock of the journal
      * @param auditSink   where the record of a tail repair is handed over
      * @param jobId       the cleanup job
-     * @param unchecked   the items kept for good
+     * @param unchecked   the items kept for good; each must be an item of the job
      * @param channel     the channel of the act
      * @param deviceId    the paired web device of a web act; {@code null} on the cli channel
      * @return the decision taken; the first decision when the job is already decided
-     * @throws IllegalArgumentException if the job is not in the journal
+     * @throws IllegalArgumentException if the job is not in the journal, or an unchecked item belongs to another job
      */
     public Decided delete(LockTransaction transaction, AuditSink auditSink, CleanupJobId jobId,
             List<ItemRef> unchecked, Channel channel, @Nullable String deviceId) {
@@ -170,7 +173,11 @@ public final class CleanupDecisions {
         var fold = journal.fold(transaction);
         var job = requireJob(fold, jobId);
         if (job.decision() != null) {
+            restoreKept(transaction, auditSink, fold, job);
             return Decided.of(job);
+        }
+        if (decision == Decision.DELETE) {
+            requireItemsOfJob(job, unchecked);
         }
         var at = clock.instant();
         var decided = CleanupEvent.builder()
@@ -240,6 +247,31 @@ public final class CleanupDecisions {
             journal.appendAll(transaction, auditSink, events);
         }
         return List.copyOf(events);
+    }
+
+    private static void requireItemsOfJob(CleanupJournal.Job job, List<ItemRef> unchecked) {
+        for (var ref : unchecked) {
+            if (job.items().stream().noneMatch(item -> item.ref().equals(ref))) {
+                throw new IllegalArgumentException("The unchecked item belongs to another cleanup job: " + ref);
+            }
+        }
+    }
+
+    private void restoreKept(LockTransaction transaction, AuditSink auditSink, CleanupJournal.Fold fold,
+            CleanupJournal.Job job) {
+        var expected = switch (Objects.requireNonNull(job.decision(), ARG_DECISION)) {
+            case DELETE -> job.unchecked();
+            case IGNORE -> job.items().stream().map(CleanupEvent.Item::ref).toList();
+            case REMIND -> List.<ItemRef>of();
+        };
+        var missing = expected.stream()
+                .filter(ref -> !fold.isKept(ref) && !fold.wasReleased(ref))
+                .map(ref -> keptEvent(job.jobId(), Objects.requireNonNull(job.at(), "at"), ref,
+                        Objects.requireNonNull(job.channel(), ARG_CHANNEL), job.deviceId()))
+                .toList();
+        if (!missing.isEmpty()) {
+            journal.appendAll(transaction, auditSink, missing);
+        }
     }
 
     private static Optional<CleanupJobId> jobHolding(CleanupJournal.Fold fold, ItemRef ref) {
