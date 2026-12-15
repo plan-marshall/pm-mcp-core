@@ -1,0 +1,58 @@
+= ADR 007: The Archive Moves the Ledger in Two Resumable Steps
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-15.
+
+== Context
+
+`epic.archive-ledger` (Model Work § Epic Workflow; Filesystem Layout § Epic Archive) moves the epic ledger directory to
+the archived directory and sets the header's `lifecycle` `terminal`, `terminal_reason` and `archived_at`. The directory
+lives in the shared epic worktree behind the resolver of `PLAN-CL-84`, and the landing job and its `LandingOutcome`
+belong to that plan as well. A crash can stop the archive between the header write and the move, or after the move
+before the landing outcome is read; the epic ends only after the archived ledger landed, never on the move alone.
+
+== Decision
+
+`EpicLedgerResolverPort` answers the active and archived directories and finds an existing archived ledger by epic
+identity; `EpicArchiveLandingPort` answers whether the commit stepped out and whether the ledger landed.
+`EpicArchiveLedger` writes the header terminal through `EpicHeaderStore.update`, then moves the directory under the epic
+lock, with a test hook after each step. A rerun with the active ledger and a terminal header skips the header write and
+finishes the move to the archived directory selected by the persisted `archived_at`; a rerun with only the archived
+ledger finds it by identity and answers `AlreadyArchived` and writes nothing, whatever the UTC date of the rerun, so the
+dated suffix is never parsed for identity.
+
+`EpicNextWork` keeps the fixed archive outcome order and filters `archive_landed` by the header's terminal reason
+`completed` and `cancel_landed` by `cancelled`; `terminalState` maps the landed outcome to `epic.archived` or
+`epic.aborted`, and `EpicArchiveLedger.settleTerminal` writes the epic-scope machine status terminal only for that landed
+outcome. A stepped-out commit is `archive_uncommitted` and a committed-but-unlanded ledger is `ledger_unlanded`, both
+non-terminal; `epic.ended` is reported once on the landed archive.
+
+== Alternatives Considered
+
+*One transaction moving the directory and writing the header.* Rejected: the header lies inside the moved directory and
+the header store writes by atomic rename under the epic lock; making the move recoverable through the two observed steps
+keeps every crash window resumable without a new journal.
+
+*Deriving the archived directory from the directory name.* Rejected: the dated suffix is never parsed for identity; the
+resolver port is the one path rule.
+
+*Ending the epic when the move commits.* Rejected: PM-WATCH-DISP-50 requires the landed archive; an unlanded move leaves a
+live ledger the next clone adopts again.
+
+== Consequences
+
+* `EpicArchiveLedgerTest` pins the two crash windows, the idempotent rerun, both resolver directories, the outcome
+  predicates and the terminal status transition; `EpicNextWorkTest` pins the outcome order, the terminal reasons and the
+  once-only `epic.ended`.
+* The archive and landing job wiring and the resolver implementation remain `PLAN-CL-84` and the assembly's.
+
+== Source
+
+PLAN-CL-09 deliverable 2; Model Work § Epic Workflow, _Next work_; Filesystem Layout § Epic Archive; watch
+PM-WATCH-DISP-50.
