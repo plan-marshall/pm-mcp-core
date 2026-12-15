@@ -23,6 +23,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -181,8 +182,10 @@ class FindingCodecTest {
     @Test
     @DisplayName("a duplicate member, trailing content and malformed JSON are refused")
     void nonCanonicalContentIsRefused() {
-        var document = new String(FindingCodec.write(CoreGenerators.findings().next()), UTF_8);
+        var finding = CoreGenerators.findings().next();
+        var document = new String(FindingCodec.write(finding), UTF_8);
         var duplicate = document.replaceFirst("\\{", "{\"format_version\":1,");
+        var malformedInstant = document.replace(finding.createdAt().toString(), "not-an-instant");
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
@@ -193,7 +196,7 @@ class FindingCodecTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> FindingCodec.read("{".getBytes(UTF_8)), "malformed JSON is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> FindingCodec.read(document.replace("202", "not2").getBytes(UTF_8)),
+                        () -> FindingCodec.read(malformedInstant.getBytes(UTF_8)),
                         "a malformed instant is refused by the codec"));
     }
 
@@ -205,7 +208,8 @@ class FindingCodecTest {
         var withoutDefaults = document
                 .replace("\"transmit_outcome\":\"" + finding.transmitOutcome().wireName() + "\",", "")
                 .replace("\"resolve_state\":\"" + finding.resolveState().wireName() + "\",", "");
-        var offset = finding.createdAt().atOffset(ZoneOffset.ofHours(2)).toString();
+        var offset = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX")
+                .format(finding.createdAt().atOffset(ZoneOffset.ofHours(2)));
         var withOffset = document.replace(finding.createdAt().toString(), offset);
         var expectedDefaults = finding.toBuilder().resolveState(ResolveState.NOT_APPLICABLE).build();
 
