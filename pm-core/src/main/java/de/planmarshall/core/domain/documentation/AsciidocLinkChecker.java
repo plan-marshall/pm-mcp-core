@@ -364,13 +364,12 @@ public final class AsciidocLinkChecker {
         if (targetStart >= lastClose || !isTargetStart(raw.charAt(targetStart))) {
             return new MacroStep(at + 1, null);
         }
-        var open = raw.indexOf('[', targetStart);
-        if (open < 0 || open >= lastClose) {
-            return new MacroStep(lastClose, null);
+        var open = targetStart;
+        while (open < lastClose && raw.charAt(open) != '[' && raw.charAt(open) != ']') {
+            open++;
         }
-        var closeBeforeOpen = raw.indexOf(']', targetStart);
-        if (closeBeforeOpen >= 0 && closeBeforeOpen < open) {
-            return new MacroStep(closeBeforeOpen + 1, null);
+        if (open >= lastClose || raw.charAt(open) == ']') {
+            return new MacroStep(open < raw.length() ? open + 1 : lastClose, null);
         }
         var close = raw.indexOf(']', open + 1);
         if (close < 0) {
@@ -533,8 +532,11 @@ public final class AsciidocLinkChecker {
         for (var raw : text.split("\\R", -1)) {
             var stripped = raw.strip();
             var toggled = blocks.toggled(raw);
-            if (toggled || blocks.inside() || stripped.startsWith("//")) {
+            if (toggled || blocks.inside()) {
                 pendingExplicitId = false;
+                continue;
+            }
+            if (stripped.startsWith("//")) {
                 continue;
             }
             var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
@@ -549,11 +551,19 @@ public final class AsciidocLinkChecker {
                     anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
                 }
                 pendingExplicitId = false;
-            } else if (!stripped.isEmpty()) {
-                pendingExplicitId = explicitBlockId;
+            } else if (!stripped.isEmpty() && !isBlockMetadata(stripped)) {
+                pendingExplicitId = false;
+            } else if (isBlockMetadata(stripped)) {
+                pendingExplicitId = pendingExplicitId || explicitBlockId;
             }
         }
         return Set.copyOf(anchors);
+    }
+
+    private static boolean isBlockMetadata(String stripped) {
+        return stripped.startsWith("[") && stripped.endsWith("]")
+                || stripped.length() > 1 && stripped.charAt(0) == '.'
+                        && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
     }
 
     private static String uniqueSectionId(String base, Set<String> usedIds, Map<String, Integer> nextSuffixes) {

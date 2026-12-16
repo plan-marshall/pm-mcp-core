@@ -296,6 +296,35 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("keeps a pending explicit ID across block metadata lines")
+        void pendingExplicitIdSurvivesBlockMetadata(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), """
+                    = Target
+
+                    [[custom]]
+                    // metadata comment
+                    [role=foo]
+                    == Intro
+
+                    == Intro
+                    """);
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#custom[custom]
+                    xref:target.adoc#_intro[first]
+                    xref:target.adoc#_intro_2[wrong]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The pending explicit ID",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() <= 2),
+                            "The explicit id and the single generated id resolve"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "The second generated suffix is not allocated"));
+        }
+
+        @Test
         @DisplayName("never fetches an external URL")
         void externalUrlIsNeverOpened() {
             var findings = findings(fixtureDirectory(), "broken.adoc");
