@@ -217,6 +217,25 @@ class TaskProtocolResumeGateTest {
     }
 
     @Test
+    @DisplayName("the restart sweep leaves a suspended task alone when the current facts are unknown")
+    void restartSweepWithoutCurrentFacts(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        var suspended = resumeContinuation(AT.minusSeconds(1), TaskFixtures.DIGEST, TaskFixtures.SESSION,
+                "c".repeat(40));
+        queue.create(suspendedTask(TASK, suspended));
+        var protocol = protocol(queue, locks);
+
+        var sweep = protocol.restartSweep(generation -> true, task -> Optional.empty(),
+                task -> Optional.empty(), AT.plusSeconds(5));
+
+        assertAll(
+                () -> assertTrue(sweep.fellBack().isEmpty(), "unknown facts refuse nothing"),
+                () -> assertEquals(Status.SUSPENDED, queue.read(TASK).orElseThrow().status(),
+                        "the suspension stays suspended without compare values"));
+    }
+
+    @Test
     @DisplayName("a fallen-back task's answer reaches the next task of its role in facts.answers")
     void nextTaskCarriesTheAnswer(@TempDir Path base) {
         var locks = new TestLocks();

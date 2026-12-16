@@ -45,5 +45,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 The library side of the continuation is built; the remaining tails each have a recipient in link:owed-outside.adoc[`owed-outside`]:
 the transport that calls the supervisor's hold entries and the adapter that suspends or falls back (`plan-marshall-mcp`, assembly);
-the envelope task's `ask:TASK-NNN` wiring and next-task delivery of this repository (`task-envelope-execution`); and
+the envelope task's `ask:TASK-NNN` wiring (`task-envelope-execution`); and
 the live resume on a real harness (the operator host).

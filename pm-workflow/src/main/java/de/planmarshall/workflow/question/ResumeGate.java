@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
  * The gate is pure: the runtime hands in the stored facts of the suspension and the current facts of the role, the
  * harness and the plan's worktree as values, and the gate answers the first refusal in one closed order:
  * <ol>
- * <li>{@code session_missing} — no stored session id was recorded;</li>
- * <li>{@code resume_expired} — the suspension's resume window has passed ({@code at} is after {@code resume_until});</li>
+ * <li>{@code session_missing} — no stored session id was recorded (or it is blank);</li>
+ * <li>{@code resume_expired} — the suspension's resume limit is absent or {@code at} is after {@code resume_until};</li>
  * <li>{@code configuration_changed} — the role's configuration digest differs from the one stored at the suspension;</li>
  * <li>{@code harness_changed} — the enrolled harness version differs from the version stored at the suspension;</li>
  * <li>{@code worktree_moved} — the plan's worktree head differs from the head stored at the suspension.</li>
@@ -43,12 +43,15 @@ import org.jspecify.annotations.Nullable;
 public final class ResumeGate {
 
     /**
-     * The facts of one suspension the gate compares. A stored fact that is unknown ({@code null}) does not by itself
-     * refuse the resume; a missing session id does, because a resumed generation without a session would start a new
-     * session instead of continuing the stored context.
+     * The facts of one suspension the gate compares. A stored comparison fact that is unknown ({@code null}) does not
+     * by itself refuse the resume; the session id and the resume limit do: a missing session id refuses
+     * {@code session_missing} because a resumed generation without a session would start a new session instead of
+     * continuing the stored context, and an absent resume limit refuses {@code resume_expired} because an unknown limit
+     * cannot admit a resume.
      *
      * @param sessionId       the stored harness session, or {@code null} when none was recorded
-     * @param suspendedAt     when the worker suspended, or {@code null} when unknown
+     * @param suspendedAt     when the worker suspended, or {@code null} when unknown; carried beside the limit, not
+     *                        itself compared because the stored limit is explicit
      * @param resumeUntil     the end of the suspension's window, or {@code null} when unknown
      * @param suspendedDigest the role's configuration digest at the suspension, or {@code null} when unknown
      * @param suspendedHead   the worktree head at the suspension, or {@code null} when unknown

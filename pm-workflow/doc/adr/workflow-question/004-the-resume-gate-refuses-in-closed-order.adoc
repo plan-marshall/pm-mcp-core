@@ -21,16 +21,19 @@ pass 5, M5); `pm-runtime` hands the stored and current facts in as values and on
 
 `ResumeGate.refuse(Suspended, Current, Instant)` returns `Optional<FallbackReason>` and answers the first refusal in this
 closed order: `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed`, `worktree_moved`. A stored
-fact that is unknown (`null`) does not by itself refuse; a missing or blank session id does, because a resumed generation
-without a session would start a new session instead of continuing the context. The window is refused when the instant is
-after `resume_until`; equality is still inside the window. `ResumeGate.unacknowledged()` names the post-admission reason
-`resume_unacknowledged`.
+comparison fact that is unknown (`null`) does not by itself refuse; a missing or blank session id refuses
+`session_missing`, because a resumed generation without a session would start a new session instead of continuing the
+context, and an absent resume limit refuses `resume_expired`, because an unknown limit cannot admit a resume. The window
+is refused when the instant is after `resume_until`; equality is still inside the window. `ResumeGate.unacknowledged()`
+names the post-admission reason `resume_unacknowledged`.
 
 `TaskProtocol.checkResume` applies the gate to a suspended continuation and records a refusal through the same
 `applyFallback` path as every other fallback; `TaskProtocol.resumeUnacknowledged` closes an offered suspension with
-`resume_unacknowledged` and releases its lease. `pm-runtime` hands in the facts (the harness version of the suspended
-generation comes from its job record beside the stored continuation fields) and starts the generation through the
-existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path.
+`resume_unacknowledged` and releases its lease. The runtime's start path starts a generation from a stored session
+through the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path; the adapter that hands
+the stored suspension facts and the current facts in as values and calls `checkResume` before starting it is the
+assembly's (`plan-marshall-mcp`). The runtime's restart sweep entry is `TaskProtocol.restartSweep` (ADR 005); the
+assembly calls it and hands the liveness and fact values in.
 
 == Alternatives Considered
 

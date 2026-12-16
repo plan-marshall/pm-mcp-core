@@ -1848,15 +1848,17 @@ class SubprocessJobRunnerTest {
             var job = job();
             var base = Instant.parse("2026-12-16T10:00:00Z");
             job.pauseBudget(base.plusSeconds(10));
+            job.pauseBudget(base.plusSeconds(15));
             var duringHold = job.budgetDeadline(base, base.plusSeconds(25));
             job.resumeBudget(base.plusSeconds(40));
+            job.resumeBudget(base.plusSeconds(45));
             var afterHold = job.budgetDeadline(base, base.plusSeconds(50));
 
             assertAll(
                     () -> assertEquals(base.plusSeconds(45), duringHold,
                             "the running hold adds its elapsed pause to the deadline"),
                     () -> assertEquals(base.plusSeconds(60), afterHold,
-                            "the ended hold adds the whole paused interval once"));
+                            "a repeated pause and resume count the hold interval once"));
         }
 
         @Test

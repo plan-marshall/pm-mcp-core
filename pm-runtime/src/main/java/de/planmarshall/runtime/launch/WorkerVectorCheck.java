@@ -556,7 +556,7 @@ class WorkerVectorCheck {
      * @param value the rendered inline configuration document, which holds the server's agent map and, where the
      *              class has a connection, the MCP configuration beside the merged inline settings
      * @return whether the value is a JSON object whose agent map has the composed relay shape and whose MCP member,
-     *         where present, is an object
+     *         where present, is the server's relay configuration of the composed shape
      */
     private static boolean inlineConfigurationObject(String value) {
         var parsed = parse(value);
@@ -569,7 +569,8 @@ class WorkerVectorCheck {
             return false;
         }
         var mcp = parsed.get().member("mcp").orElse(null);
-        return mcp == null || mcp.isObject();
+        return mcp == null || mcp.isObject() && mcp.members().keySet().equals(Set.of(RELAY))
+                && mcp.member(RELAY).orElseThrow().isObject();
     }
 
     private static Optional<JsonNode> parse(String value) {

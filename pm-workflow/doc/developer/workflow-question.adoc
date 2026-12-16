@@ -21,8 +21,9 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
 * `ResumeGate` — the pure resume decision beside `QuestionContinuation`: `refuse(Suspended, Current, Instant)` answers
   the first refusal of `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed` and
   `worktree_moved` in that closed order (ADR 004), and `unacknowledged()` names `resume_unacknowledged` for a resumed
-  generation that did not acknowledge its offer. The runtime hands the stored suspension facts and the current
-  configuration digest, harness version and worktree head in as values; the gate reads no store, clock or model.
+  generation that did not acknowledge its offer. The caller (the assembly's adapter, owed outside) hands the stored
+  suspension facts and the current configuration digest, harness version and worktree head in as values; the gate reads
+  no store, clock or model.
 * `QuestionBound` — the `ask` link's bound: three questions per entry of a state, re-entries through
   `<state>.asked` continuing the entry, and three per plan task over all its envelope tasks. `count(stateEntry,
   planTask)` counts on both axes or on neither, so a spent axis withholds the link without counting a question.
@@ -64,8 +65,9 @@ guide states the contract they must keep. The entry identity is the caller's: pa
 * The decision is pure; the limits are instants derived from the ask's instant, never from a clock read inside the
   package.
 * The resume gate answers the five pre-offer refusals from values alone and in its declared order; a missing session id
-  is refused even when another fact would also refuse, and a stored fact that is unknown does not by itself refuse. The
-  gate never starts a worker: the runtime starts the resumed generation only after the gate admitted the suspension.
+  is refused even when another fact would also refuse, an absent resume limit is refused as `resume_expired`, and any
+  other stored fact that is unknown does not by itself refuse. The gate never starts a worker: the caller checks the
+  suspension through the gate before starting the resumed generation.
 * A budget-ended hold falls back with `not_allowed` where no resume is open, and suspends with its resume limit where
   one is open.
 

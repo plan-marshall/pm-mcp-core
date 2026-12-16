@@ -118,6 +118,29 @@ class ResumeGateTest {
     }
 
     @Test
+    @DisplayName("a suspension without a stored resume limit refuses with resume_expired, while unknown comparison facts pass")
+    void unknownFacts() {
+        var absentLimit = ResumeGate.Suspended.builder()
+                .sessionId("session-" + token())
+                .resumeUntil(null)
+                .build();
+        var unknownComparisons = ResumeGate.Suspended.builder()
+                .sessionId("session-" + token())
+                .resumeUntil(AT.plusSeconds(60))
+                .suspendedDigest(null)
+                .suspendedHead(null)
+                .harnessVersion(null)
+                .build();
+
+        assertAll(
+                () -> assertEquals(Optional.of(FallbackReason.RESUME_EXPIRED),
+                        ResumeGate.refuse(absentLimit, current(), AT),
+                        "an absent resume limit cannot admit a resume"),
+                () -> assertTrue(ResumeGate.refuse(unknownComparisons, current(), AT).isEmpty(),
+                        "unknown comparison facts do not by themselves refuse"));
+    }
+
+    @Test
     @DisplayName("the gate answers the unacknowledged reason after an admitted resume")
     void unacknowledged() {
         assertEquals(FallbackReason.RESUME_UNACKNOWLEDGED, ResumeGate.unacknowledged(),

@@ -69,12 +69,15 @@ class ProfileValidatorTest {
         var settings = new LinkedHashMap<String, Object>();
         settings.put("compaction", mapOf("auto", false));
         settings.put("providers.{{provider}}", mapOf("settings", mapOf("headerTimeout", 300)));
+        var nullSettings = ProfileFixtures.valid().set("/headless/inline_settings", null);
         var object = ProfileFixtures.valid().set("/headless/inline_settings", settings);
         var notAnObject = ProfileFixtures.valid().set("/headless/inline_settings", List.of("auto"));
         var collidesAgent = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("agent", mapOf()));
         var collidesMcp = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("mcp", mapOf()));
 
         assertAll(
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(nullSettings.bytes(), DOCUMENT,
+                        ProfileRules.none()), "an inline settings null validates"),
                 () -> assertDoesNotThrow(() -> ProfileValidator.validate(object.bytes(), DOCUMENT, ProfileRules.none()),
                         "an inline settings object validates"),
                 () -> assertThrows(ProfileRefusal.class,

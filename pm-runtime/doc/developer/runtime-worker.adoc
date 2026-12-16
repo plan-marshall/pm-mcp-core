@@ -299,12 +299,13 @@ ending (Model Work § Continuing after a Question). The runtime carries the supe
   computes the deadline as `spawned_at + budget + excluded_time` (ADR `runtime-worker/039`). The hold time therefore
   lies outside the worker budget and the budget runs again with the answer.
 * *What the runtime does not decide* — whether the task is suspended or falls back is the adapter's decision over
-  `TaskProtocol`, which already holds both, using `QuestionContinuation.afterBudget`. The resume gate's refusals are
-  decided in `workflow.question.ResumeGate`; the runtime hands the session age, the stored facts, the enrolled harness
-  version, the configuration digest and the worktree head in as values and only starts the resumed generation through
-  `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume`. The restart sweep (`TaskProtocol.restartSweep`)
-  releases leases of generations that no longer exist and checks suspended tasks through the same gate (ADR
-  `workflow-question/004`, `workflow-question/005`).
+  `TaskProtocol`, which holds both, using `QuestionContinuation.afterBudget`. The resume gate's refusals are decided in
+  `workflow.question.ResumeGate`; the adapter that hands the stored suspension facts and the current role, harness and
+  worktree facts in as values, calls `TaskProtocol.checkResume`/`restartSweep` and starts the resumed generation through
+  the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path is the assembly's
+  (`plan-marshall-mcp`, owed outside). The restart sweep (`TaskProtocol.restartSweep`) releases leases of generations
+  that no longer exist and checks suspended tasks through the same gate (ADR `workflow-question/004`,
+  `workflow-question/005`).
 
 == The Start-Failure Guard and the Start Spacing
 
