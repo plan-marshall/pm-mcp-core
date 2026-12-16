@@ -214,6 +214,10 @@ public final class EffectiveConfigKeys {
                 if (actual[index].isEmpty() || "*".equals(actual[index])) {
                     return false;
                 }
+                if (index == 2 && "integrations".equals(expected[1]) && "local-config".equals(expected[0])
+                        && "provenance".equals(actual[index])) {
+                    return false;
+                }
             } else if (!expected[index].equals(actual[index])) {
                 return false;
             }

@@ -83,9 +83,9 @@ class CatalogueLoaderTest {
     }
 
     private static JsonNode releaseRecord(String key, String name, long count) {
-        return JsonDocument.parse(("""
+        return JsonDocument.parse(String.format(java.util.Locale.ROOT, """
                 {"bot_kind":"%s","implementation":"one-impl","name":"%s","count":%d,"tags":["a","b"]}
-                """.formatted(key, name, count)).getBytes(StandardCharsets.UTF_8), "release");
+                """, key, name, count).getBytes(StandardCharsets.UTF_8), "release");
     }
 
     private static JsonNode json(String content) {
@@ -125,9 +125,9 @@ class CatalogueLoaderTest {
         writeLevel(base, null, "demo",
                 json("{\"bot_kind\":\"%s\",\"implementation\":\"two-impl\",\"name\":\"%s\",\"count\":2,\"tags\":[\"c\"]}"
                         .formatted(key, name)));
-        writeLevel(base, "p1", "demo", json("{\"bot_kind\":\"%s\",\"extra\":\"x\"}".formatted(key)));
+        writeLevel(base, "proj1", "demo", json("{\"bot_kind\":\"%s\",\"extra\":\"x\"}".formatted(key)));
 
-        var catalogue = CatalogueLoader.load(request(base, "p1", patch(),
+        var catalogue = CatalogueLoader.load(request(base, "proj1", patch(),
                 List.of(releaseRecord(key, "release-name", 1)), Set.of()));
         var record = catalogue.record(key).orElseThrow();
 
@@ -173,11 +173,11 @@ class CatalogueLoaderTest {
     void switchOffAndOn(@TempDir Path base) throws Exception {
         var key = Generators.letterStrings(3, 8).next();
         writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"enabled\":false}".formatted(key)));
-        writeLevel(base, "p1", "demo", json("{\"bot_kind\":\"%s\",\"enabled\":true}".formatted(key)));
+        writeLevel(base, "proj1", "demo", json("{\"bot_kind\":\"%s\",\"enabled\":true}".formatted(key)));
 
         var machine = CatalogueLoader.load(request(base, null, patch(),
                 List.of(releaseRecord(key, "release-name", 1)), Set.of()));
-        var project = CatalogueLoader.load(request(base, "p1", patch(),
+        var project = CatalogueLoader.load(request(base, "proj1", patch(),
                 List.of(releaseRecord(key, "release-name", 1)), Set.of()));
 
         assertAll("The switch-off and switch-on",
@@ -292,8 +292,9 @@ class CatalogueLoaderTest {
         mac.init(key);
         var hmac = HexFormat.of().formatHex(mac.doFinal(bytes));
         Files.writeString(file.resolveSibling(file.getFileName() + ".hmac"),
-                "{\"format_version\":1,\"size\":%d,\"sha256\":\"%s\",\"hmac\":\"%s\"}"
-                        .formatted(bytes.length, sha, hmac));
+                String.format(java.util.Locale.ROOT,
+                        "{\"format_version\":1,\"size\":%d,\"sha256\":\"%s\",\"hmac\":\"%s\"}",
+                        bytes.length, sha, hmac));
     }
 
     @Test
@@ -379,13 +380,13 @@ class CatalogueLoaderTest {
         @DisplayName("a file of a level the catalogue does not have is refused whole")
         void refusedWholeForAWrongLevel(@TempDir Path base) throws Exception {
             var key = Generators.letterStrings(3, 8).next();
-            writeLevel(base, "p1", "demo", json("{\"bot_kind\":\"%s\",\"count\":4}".formatted(key)));
+            writeLevel(base, "proj1", "demo", json("{\"bot_kind\":\"%s\",\"count\":4}".formatted(key)));
             var releaseOnly = CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
                     .teamSettableMembers(Set.of()).sealedMembers(Set.of()).mergeMode(MergeMode.PATCH)
                     .levels(Set.of(CatalogueLevel.RELEASE)).implementationMember(IMPLEMENTATION)
                     .implementations(Set.of("one-impl")).validator(CatalogueLoaderTest::validate).build();
 
-            var catalogue = CatalogueLoader.load(request(base, "p1", releaseOnly,
+            var catalogue = CatalogueLoader.load(request(base, "proj1", releaseOnly,
                     List.of(releaseRecord(key, "name", 1)), Set.of()));
 
             assertAll("The project file of a release-only catalogue is refused",

@@ -894,8 +894,16 @@ Source:: Article analysis `data-contracts-executable-governance` of plan-marshal
 
 == Review-Bot Registry Record and Catalogue Level Files
 
-The sealed level files, their `catalogue_tampered` refusal and the review-bot record bounds are covered by
-`CatalogueLoaderTest` and `ReviewBotCatalogueTest`.
+[#PM-WATCH-STORE-66]
+=== PM-WATCH-STORE-66: A catalogue file edited outside the operator's acts is not applied
+
+Covered by `CatalogueLoaderTest.sealedFileIsVerified` (tampered sealed file refused with `catalogue_tampered` and one
+security audit record; valid sidecar loaded).
+
+[#PM-WATCH-STORE-67]
+=== PM-WATCH-STORE-67: An operator-added review-bot record stays inside its bounds
+
+Covered by `ReviewBotCatalogueTest` (mention length, interval and ceiling maxima refused; lower record stays in force).
 
 == Machine Configuration Store (`<PM_MCP_BASE>/machine-config.json`)
 

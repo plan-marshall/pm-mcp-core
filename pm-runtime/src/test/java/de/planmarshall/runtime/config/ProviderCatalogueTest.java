@@ -202,6 +202,18 @@ class ProviderCatalogueTest {
         assertTrue(catalogue.refused().size() >= 7, "every malformed provider record is refused");
     }
 
+    @Test
+    @DisplayName("the shipped provider catalogue is registered for the native image")
+    void nativeImageRegistration() throws Exception {
+        var config = SchemaResource.object(SchemaResource.parse(
+                Files.readString(Path.of("src/main/resources/META-INF/native-image/de.planmarshall/"
+                        + "pm-runtime-catalogues/resource-config.json"))));
+        var includes = SchemaResource.array(SchemaResource.object(config.get("resources")).get("includes"));
+
+        assertTrue(includes.stream().anyMatch(entry -> String.valueOf(SchemaResource.object(entry).get("pattern"))
+                .contains("catalogues/providers.json")), "providers.json is named in the resource config");
+    }
+
     private static void writeMachineLevel(Path base, SecretKey key, String content) throws Exception {
         var directory = Files.createDirectories(base.resolve("catalogues"));
         var file = directory.resolve("providers.json");

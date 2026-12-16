@@ -67,6 +67,8 @@ public final class CatalogueLoader {
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String HMAC_SUFFIX = ".hmac";
+    private static final java.util.regex.Pattern PROJECT_ID = java.util.regex.Pattern
+            .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final String FORMAT_VERSION_FIELD = "format_version";
     private static final String REVISION_FIELD = "revision";
     private static final String RECORDS_FIELD = "records";
@@ -105,6 +107,9 @@ public final class CatalogueLoader {
         readLevel(request, CatalogueLevel.MACHINE, "catalogues/" + descriptor.catalogue() + ".json", machineFile,
                 effective, refused);
         if (request.projectId() != null) {
+            if (!PROJECT_ID.matcher(request.projectId()).matches()) {
+                throw new IllegalArgumentException("Not a project id: " + request.projectId());
+            }
             var projectFile = request.base().resolve("projects").resolve(request.projectId())
                     .resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
             readLevel(request, CatalogueLevel.PROJECT,
@@ -126,6 +131,11 @@ public final class CatalogueLoader {
 
     private static void readRelease(CatalogueRequest request, String file, Map<String, Working> effective,
             List<CatalogueFinding> refused) {
+        if (!request.releaseRecords().isEmpty() && !request.descriptor().levels().contains(CatalogueLevel.RELEASE)) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, request.descriptor(), CatalogueLevel.RELEASE, file, null,
+                    "the catalogue has no release level"));
+            return;
+        }
         var index = 0;
         for (var record : request.releaseRecords()) {
             var pointer = "/" + RECORDS_FIELD + "/" + index++;
@@ -146,10 +156,22 @@ public final class CatalogueLoader {
         }
         byte[] bytes;
         try {
+            if (Files.size(file) > JsonDocument.MAX_BYTES) {
+                refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
+                        "the level file is larger than the reader bound"));
+                return;
+            }
             bytes = Files.readAllBytes(file);
         } catch (IOException e) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the level file cannot be read: " + e.getMessage()));
+            return;
+        }
+        if (Files.isRegularFile(sidecar(file)) && !validSidecar(file, bytes, request.integrityKey())) {
+            var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
+                    "the HMAC sidecar does not verify");
+            refused.add(tampered);
+            request.audit().security(tampered);
             return;
         }
         JsonNode root;
@@ -160,14 +182,12 @@ public final class CatalogueLoader {
                     refusal.detail()));
             return;
         }
-        if (containsSealed(root, descriptor.sealedMembers()) || Files.isRegularFile(sidecar(file))) {
-            if (!validSidecar(file, bytes, request.integrityKey())) {
-                var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
-                        "the HMAC sidecar does not verify");
-                refused.add(tampered);
-                request.audit().security(tampered);
-                return;
-            }
+        if (containsSealed(root, descriptor.sealedMembers()) && !Files.isRegularFile(sidecar(file))) {
+            var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
+                    "the HMAC sidecar is absent");
+            refused.add(tampered);
+            request.audit().security(tampered);
+            return;
         }
         if (!validLevelShape(root, descriptor, level, fileName, refused)) {
             return;
@@ -270,7 +290,7 @@ public final class CatalogueLoader {
                     violation.get().detail()));
             return;
         }
-        var enabled = true;
+        var enabled = lower != null && lower.enabled();
         var enabledMember = candidate.get(ENABLED_MEMBER);
         if (enabledMember != null) {
             if (!enabledMember.isBoolean()) {
@@ -281,6 +301,8 @@ public final class CatalogueLoader {
                 return;
             }
             enabled = enabledMember.booleanValue().orElse(true);
+        } else if (lower == null) {
+            enabled = true;
         }
         effective.put(key.get(), new Working(candidate, levels, changed, enabled));
     }
@@ -311,6 +333,9 @@ public final class CatalogueLoader {
             return false;
         }
         try {
+            if (Files.size(sidecarFile) > JsonDocument.MAX_BYTES) {
+                return false;
+            }
             var sidecar = EnrolmentSidecar.read(sidecarFile, Files.readAllBytes(sidecarFile));
             if (!sidecar.matches(document)) {
                 return false;

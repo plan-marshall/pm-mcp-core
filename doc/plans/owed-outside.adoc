@@ -1020,7 +1020,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `pm-operator catalogue` verbs and the web app's catalogue settings
 |PLAN-CL-93 (deliverable 1), `PM-WATCH-CLI-33`
-|`pm-operator catalogue show|set|unset|enable|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`.
+|`pm-operator catalogue show\|set\|unset\|enable\|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`.
 |`pm-mcp-clients`
 |`catalogues`
 

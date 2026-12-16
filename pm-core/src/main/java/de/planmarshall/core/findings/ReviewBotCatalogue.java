@@ -361,9 +361,10 @@ public final class ReviewBotCatalogue {
                 return Optional.of(CatalogueValidator.Violation.at("/participation_markers", "an array is required"));
             }
             for (var marker : markers.get().elements()) {
+                var validated = marker.member("validated_on_prs").map(JsonNode::integerValue)
+                        .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
                 if (!marker.isObject() || marker.member("pattern").flatMap(JsonNode::text).isEmpty()
-                        || marker.member("validated_on_prs").map(JsonNode::integerValue)
-                                .filter(java.util.OptionalLong::isPresent).isEmpty()) {
+                        || validated.isEmpty() || validated.get() < 1) {
                     return Optional.of(CatalogueValidator.Violation.at("/participation_markers",
                             "each marker needs pattern and validated_on_prs"));
                 }
@@ -381,10 +382,36 @@ public final class ReviewBotCatalogue {
             return Optional.of(CatalogueValidator.Violation.at("/severity_map", "a map of strings is required"));
         }
         var verdicts = record.member("config_verdicts");
-        if (verdicts.isPresent() && !verdicts.get().isArray()) {
-            return Optional.of(CatalogueValidator.Violation.at("/config_verdicts", "an array is required"));
+        if (verdicts.isPresent()) {
+            if (!verdicts.get().isArray()) {
+                return Optional.of(CatalogueValidator.Violation.at("/config_verdicts", "an array is required"));
+            }
+            for (var verdict : verdicts.get().elements()) {
+                if (!validVerdict(verdict)) {
+                    return Optional.of(CatalogueValidator.Violation.at("/config_verdicts",
+                            "each verdict needs key, verdict and decided_at"));
+                }
+            }
         }
         return Optional.empty();
+    }
+
+    private static boolean validVerdict(JsonNode verdict) {
+        if (!verdict.isObject() || !verdict.members().keySet().equals(Set.of("key", "verdict", "decided_at"))) {
+            return false;
+        }
+        for (var name : List.of("key", "verdict", "decided_at")) {
+            if (verdict.member(name).flatMap(JsonNode::text).isEmpty()) {
+                return false;
+            }
+        }
+        var date = verdict.member("decided_at").flatMap(JsonNode::text).orElse("");
+        try {
+            java.time.LocalDate.parse(date);
+            return true;
+        } catch (java.time.format.DateTimeParseException _) {
+            return false;
+        }
     }
 
     private static Optional<CatalogueValidator.Violation> validateBounds(JsonNode record) {
