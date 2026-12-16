@@ -37,10 +37,12 @@ the commit never clears a revision it did not apply. A missing saved draft is ac
 already applied to the ledger, the state a crash after the draft deletion resumes from.
 
 The preflight validates every disposition under the same lock before publishing any part of the batch: every item
-exists, the current record is either already the disposition's target (a retry of an applied write) or unchanged since
-the saved draft (`updated_at` not after the draft's and still in the reviewed register), a `move_to_watches` of an item
-already in the watches is refused, and a promotion refuses unreadable queue rows naming each file, another item already
-promoted to the same plan id, and a queue row staged before the draft instead of adopting it as a retry.
+exists, the current record is either already the disposition's target in its expected register (a retry of an applied
+write; the reviewed register for register-preserving dispositions, `watches` for a `move_to_watches` retry) or
+unchanged since the saved draft (`updated_at` not after the draft's and still in the reviewed register), a
+`move_to_watches` of an item already in the watches is refused, and a promotion refuses unreadable queue rows naming
+each file, another register item already promoted to the same plan id, and any existing queue row not owned by the
+promoted item.
 
 The commit runs with one outer epic-lock transaction (each store write opens its own transaction under the same
 reentrant lock) and applies each item's disposition in draft order: a promoted item writes its section through
@@ -50,11 +52,11 @@ The section and register record precede the row so a staged row never becomes vi
 is recorded. Each write is idempotent: a section with the same canonical text (line endings normalised and trailing
 blank lines trimmed as `EpicSpec.read` returns it, preserving a leading blank line) is skipped on retry; a register
 record semantically equal to the disposition's target (ignoring `updated_at`) is not appended again; and a queue row is
-skipped when the item is already promoted to it with the same staged fields (also when the row has since advanced) or
-when it matches the row staged no earlier than the saved draft. The draft store deletion is the last write and refuses
-while the scope's journal stays open after recovery (deferred audit delivery). A `WriteHook` is called after each write
-so a test can inject a crash between any two of them; the crash test compares the ledgers with a frozen clock. Only
-`disposition` members are read; a model's `proposal` without the operator's accept reaches no register record.
+skipped when the item is already promoted to it with the same staged fields (also when the row has since advanced).
+The draft store deletion is the last write and refuses while the scope's journal stays open after recovery (deferred
+audit delivery). A `WriteHook` is called after each write so a test can inject a crash between any two of them; the
+crash test compares the ledgers with a frozen clock. Only `disposition` members are read; a model's `proposal` without
+the operator's accept reaches no register record.
 
 == Alternatives Considered
 

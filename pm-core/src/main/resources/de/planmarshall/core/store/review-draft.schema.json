@@ -119,6 +119,7 @@
               "properties": {
                 "disposition": {
                   "not": {
+                    "type": "object",
                     "required": ["kind"],
                     "properties": { "kind": { "const": "move_to_watches" } }
                   }

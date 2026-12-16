@@ -347,6 +347,8 @@ class ReviewDraftSchemaParityTest {
                 () -> assertFalse(violations(validator, "watches",
                                 "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"landing\"}}").isEmpty(),
                         "a watches draft cannot move to the watches"),
+                () -> assertTrue(violations(validator, "watches", "null").isEmpty(),
+                        "a watches draft accepts an undecided item"),
                 () -> assertTrue(violations(validator, "watches", "{\"kind\":\"keep\"}").isEmpty(),
                         "a watches draft accepts a keep disposition"),
                 () -> assertTrue(violations(validator, "findings",

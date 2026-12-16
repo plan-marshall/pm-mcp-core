@@ -234,7 +234,7 @@ public final class ReviewCommit {
             }
             var existingRow = rowOf(committed, row.planId());
             var currentItem = itemOf(registerItems, item.itemId());
-            if (existingRow.isPresent() && !promotionOwnsRow(currentItem, existingRow.get(), row, draft.updatedAt())) {
+            if (existingRow.isPresent() && !promotionOwnsRow(currentItem, existingRow.get(), row)) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
                         "a queue row of the plan id exists"));
             }
@@ -350,9 +350,9 @@ public final class ReviewCommit {
                     continue;
                 }
                 if (disposition.kind() == Disposition.Kind.PROMOTE) {
-                    writePromotion(item, disposition, now, draft.updatedAt());
+                    writePromotion(item, disposition, now, draft.register());
                 } else {
-                    writeRegister(item, disposition, now);
+                    writeRegister(item, disposition, now, draft.register());
                 }
             }
             drafts.delete();
@@ -363,31 +363,45 @@ public final class ReviewCommit {
     private void validateDispositions(ReviewDraft draft, Instant now) {
         for (var item : draft.items()) {
             var disposition = item.disposition();
-            if (disposition == null) {
-                continue;
-            }
-            var current = registerStore.item(item.itemId()).orElseThrow(() ->
-                    new IllegalStateException("The review names an unknown register item: " + item.itemId()));
-            var desired = desired(current, disposition, now);
-            if (sameRecord(current, desired)) {
-                continue;
-            }
-            if (current.updatedAt().isAfter(draft.updatedAt())) {
-                throw new IllegalStateException(
-                        "The register item changed since the review draft was saved: " + item.itemId());
-            }
-            if (disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES
-                    && current.register() == Register.WATCHES) {
-                throw new IllegalStateException("The item is already a watch: " + item.itemId());
-            }
-            if (current.register() != draft.register()) {
-                throw new IllegalStateException(
-                        "The item is no longer in the reviewed register: " + item.itemId());
+            if (disposition != null) {
+                validateDisposition(draft, item, disposition, now);
             }
         }
     }
 
-    private void writePromotion(Item item, Disposition disposition, Instant now, Instant draftUpdatedAt) {
+    private void validateDisposition(ReviewDraft draft, Item item, Disposition disposition, Instant now) {
+        var current = registerStore.item(item.itemId()).orElseThrow(() ->
+                new IllegalStateException("The review names an unknown register item: " + item.itemId()));
+        if (disposition.kind() != Disposition.Kind.MOVE_TO_WATCHES
+                && current.register() != draft.register()) {
+            throw staleOrWrongRegister(item.itemId(), current, draft);
+        }
+        var desired = desired(draft.register(), current, disposition, now);
+        if (sameRecord(current, desired)) {
+            return;
+        }
+        if (current.updatedAt().isAfter(draft.updatedAt())) {
+            throw new IllegalStateException(
+                    "The register item changed since the review draft was saved: " + item.itemId());
+        }
+        if (disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES
+                && current.register() == Register.WATCHES) {
+            throw new IllegalStateException("The item is already a watch: " + item.itemId());
+        }
+        if (current.register() != draft.register()) {
+            throw new IllegalStateException(
+                    "The item is no longer in the reviewed register: " + item.itemId());
+        }
+    }
+
+    private static IllegalStateException staleOrWrongRegister(String itemId, EpicRegisterItem current,
+            ReviewDraft draft) {
+        return current.updatedAt().isAfter(draft.updatedAt())
+                ? new IllegalStateException("The register item changed since the review draft was saved: " + itemId)
+                : new IllegalStateException("The item is no longer in the reviewed register: " + itemId);
+    }
+
+    private void writePromotion(Item item, Disposition disposition, Instant now, Register reviewedRegister) {
         var row = Objects.requireNonNull(disposition.row(), "row");
         var sections = EpicSpec.read(specFile);
         var existingText = sections.get(row.specSection());
@@ -397,13 +411,12 @@ public final class ReviewCommit {
         } else if (!existingText.equals(canonicalSection(row.sectionText()))) {
             throw new IllegalStateException("The section conflicts with the promotion: " + row.specSection());
         }
-        writeRegister(item, disposition, now);
+        writeRegister(item, disposition, now, reviewedRegister);
         var existing = queue.read(row.planId());
         if (existing.isEmpty()) {
             queue.create(position -> queueRow(row, now));
             after(Step.QUEUE_ROW);
-        } else if (!promotionOwnsRow(registerStore.item(item.itemId()).orElse(null), existing.get(), row,
-                draftUpdatedAt)) {
+        } else if (!promotionOwnsRow(registerStore.item(item.itemId()).orElse(null), existing.get(), row)) {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
     }
@@ -424,25 +437,35 @@ public final class ReviewCommit {
     private boolean allDispositionsApplied(ReviewDraft draft, Instant now) {
         for (var item : draft.items()) {
             var disposition = item.disposition();
-            if (disposition != null && !dispositionApplied(item.itemId(), disposition, now)) {
+            if (disposition != null && !dispositionApplied(draft.register(), item.itemId(), disposition, now)) {
                 return false;
             }
         }
         return true;
     }
 
-    private boolean dispositionApplied(String itemId, Disposition disposition, Instant now) {
+    private boolean dispositionApplied(Register reviewedRegister, String itemId, Disposition disposition,
+            Instant now) {
         var current = registerStore.item(itemId);
-        if (current.isEmpty() || !sameRecord(current.get(), desired(current.get(), disposition, now))) {
+        if (current.isEmpty() || !registerMatches(reviewedRegister, current.get(), disposition)) {
+            return false;
+        }
+        if (!sameRecord(current.get(), desired(reviewedRegister, current.get(), disposition, now))) {
             return false;
         }
         return disposition.kind() != Disposition.Kind.PROMOTE
-                || promotionApplied(Objects.requireNonNull(disposition.row(), "row"));
+                || promotionApplied(current.get(), Objects.requireNonNull(disposition.row(), "row"));
     }
 
-    private boolean promotionApplied(DraftedRow row) {
+    private static boolean registerMatches(Register reviewedRegister, EpicRegisterItem current,
+            Disposition disposition) {
+        return current.register() == reviewedRegister
+                || disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES && current.register() == Register.WATCHES;
+    }
+
+    private boolean promotionApplied(EpicRegisterItem current, DraftedRow row) {
         var existingRow = queue.read(row.planId());
-        if (existingRow.isEmpty() || !sameRow(existingRow.get(), row)) {
+        if (existingRow.isEmpty() || !promotionOwnsRow(current, existingRow.get(), row)) {
             return false;
         }
         var section = EpicSpec.read(specFile).get(row.specSection());
@@ -458,10 +481,10 @@ public final class ReviewCommit {
         return String.join("\n", Arrays.copyOfRange(lines, 0, to));
     }
 
-    private void writeRegister(Item item, Disposition disposition, Instant now) {
+    private void writeRegister(Item item, Disposition disposition, Instant now, Register reviewedRegister) {
         var current = registerStore.item(item.itemId()).orElseThrow(() ->
                 new IllegalStateException("The review names an unknown register item: " + item.itemId()));
-        var desired = desired(current, disposition, now);
+        var desired = desired(reviewedRegister, current, disposition, now);
         if (sameRecord(current, desired)) {
             return;
         }
@@ -482,11 +505,14 @@ public final class ReviewCommit {
         after(Step.REGISTER_RECORD);
     }
 
-    private static EpicRegisterItem desired(EpicRegisterItem current, Disposition disposition, Instant now) {
+    private static EpicRegisterItem desired(Register reviewedRegister, EpicRegisterItem current,
+            Disposition disposition, Instant now) {
+        var targetRegister = disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES ? Register.WATCHES
+                : reviewedRegister;
         var builder = EpicRegisterItem.builder()
                 .formatVersion(current.formatVersion())
                 .itemId(current.itemId())
-                .register(current.register())
+                .register(targetRegister)
                 .statement(current.statement())
                 .rules(current.rules())
                 .origin(current.origin())
@@ -501,7 +527,7 @@ public final class ReviewCommit {
             case DROP -> builder.state(State.DROPPED).dropReason(disposition.reason()).promotedTo(null).build();
             case EDIT -> builder.state(State.KEPT).dropReason(null).promotedTo(null)
                     .statement(disposition.statement()).rules(disposition.rules()).build();
-            case MOVE_TO_WATCHES -> builder.register(Register.WATCHES).trigger(disposition.trigger())
+            case MOVE_TO_WATCHES -> builder.trigger(disposition.trigger())
                     .state(State.KEPT).dropReason(null).promotedTo(null).build();
             case PROMOTE -> builder.state(State.PROMOTED).promotedTo(disposition.row().planId())
                     .dropReason(null).build();
@@ -528,16 +554,9 @@ public final class ReviewCommit {
         return items.stream().filter(item -> item.itemId().equals(itemId)).findFirst().orElse(null);
     }
 
-    private static boolean promotionOwnsRow(@Nullable EpicRegisterItem current, EpicQueueRow existing, DraftedRow row,
-            Instant draftUpdatedAt) {
-        if (current != null && current.state() == State.PROMOTED && row.planId().equals(current.promotedTo())) {
-            return sameStagedFields(existing, row);
-        }
-        return sameRow(existing, row) && !existing.stagedAt().isBefore(draftUpdatedAt);
-    }
-
-    private static boolean sameRow(EpicQueueRow existing, DraftedRow row) {
-        return existing.status() == EpicQueueRow.Status.STAGED && sameStagedFields(existing, row);
+    private static boolean promotionOwnsRow(@Nullable EpicRegisterItem current, EpicQueueRow existing, DraftedRow row) {
+        return current != null && current.state() == State.PROMOTED && row.planId().equals(current.promotedTo())
+                && sameStagedFields(existing, row);
     }
 
     private static boolean sameStagedFields(EpicQueueRow existing, DraftedRow row) {

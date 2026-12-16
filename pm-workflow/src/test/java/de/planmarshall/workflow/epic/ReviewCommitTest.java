@@ -675,6 +675,27 @@ class ReviewCommitTest {
     }
 
     @Test
+    @DisplayName("a finding kept in the draft is refused after it moved to watches")
+    void keptFindingMovedToWatchesAfterDraftIsRefused() {
+        var finding = openFinding(text(10, 60));
+        var draft = draft(decided(finding.itemId(), Disposition.keep()));
+        drafts.write(draft);
+        registers.moveToWatches(finding.itemId(),
+                new Trigger(TriggerKind.LANDING, planId("plan-other"), List.of()), at, auditSink);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "a finding moved to watches after the draft is refused");
+
+        assertAll("the moved finding refusal",
+                () -> assertTrue(refusal.getMessage().contains("reviewed register"),
+                        "the refusal names the reviewed register"),
+                () -> assertEquals(Register.WATCHES, registerStore.item(finding.itemId()).orElseThrow().register(),
+                        "the item stays a watch"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
     @DisplayName("the batch preflight validates every disposition before any write")
     void batchPreflightLeavesEarlierItemsUnchanged() {
         var first = openWatch(planId("plan-one"));
