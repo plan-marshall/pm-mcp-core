@@ -17,6 +17,7 @@ link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.a
 link:../adr/core-architecture/004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR core-architecture/004],
 link:../adr/core-architecture/005-a-null-result-is-an-error.adoc[ADR core-architecture/005],
 link:../adr/core-architecture/006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006],
+link:../adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc[ADR core-architecture/007],
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
@@ -206,12 +207,30 @@ of `core.discovery`.
   first-class outcome: empty claims, empty collisions and empty reports, never an exception.
 * The lookup matches a path against a claim when it equals the prefix or continues it after a `/`
   (`p.startsWith(c + "/")`), so `.marshalls/x` never resolves through `.marshall`; among the matching claims the longest
-  prefix wins.
+  prefix wins. A path with a `..` segment or an absolute spelling (a leading `/` or a drive letter) is attributed to no
+  claim: `isRepositoryRelative(normalizedPath)` is the one policy shared by the claim admission (`normalizePrefix`), the
+  lookup here and `OwningModule.owner` of `core.discovery`, and `..` is never collapsed. The lookup keeps the spellings
+  `normalizeSpelling` does not touch: an interior `//` and a case variant of a prefix stay distinct and match no claim.
 * The table's shapes are `AttributionTable(claimsByDescendingLength, collisions, attributorReports)` — whose constructor
   orders the claims longest-prefix-first, the collisions by prefix and the reports by attributor id —,
   `ActivePathClaim(normalizedPrefix, targetModule, producers)` and
   `PathClaimCollision(normalizedPrefix, producersByTargetModule)`, the last with the contending modules and their sorted
   producing attributor ids by module id.
+
+== The Architecture Enrichment File (`EnrichmentFile`)
+
+`EnrichmentFile` reads the persisted architecture enrichment
+`.marshall/project-architecture/<module>/enriched.json` through the closed schema
+`de/planmarshall/core/architecture/enriched.schema.json` (Domain Extensions § Configuration File Kinds, Architecture
+enrichment; ADR core-architecture/007). It answers a closed `Reading`: `Present(file, enrichment)` with the parsed
+document as an opaque `JsonValue`, `Absent(file)` when the file does not exist, or `Refused(refusal)` where the
+`Refusal(file, rule, detail)` names the repository-relative file and the closed rule it broke. The reader never throws a
+schema error, confines the canonical path to the project root and bounds the document to 1 MiB. The closed rules are
+`undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
+`invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`,
+`unreadable_document` and `outside_project_root`; `format_version` stays 1 (R13). The `modules/{module_id}` query of
+`ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its answer and answers the module
+without its enrichment; an absent file is no refusal and leaves both members unset (PM-WATCH-EXT-43).
 
 == Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the

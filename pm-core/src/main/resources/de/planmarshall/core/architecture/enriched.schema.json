@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/enriched.json",
+  "title": "ArchitectureEnrichment",
+  "type": "object",
+  "required": ["format_version", "responsibility"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "const": 1, "description": "The format version; stays 1 (R13)." },
+    "responsibility": { "type": "string", "description": "Module description, 1-3 sentences." },
+    "responsibility_reasoning": { "type": "string", "description": "Sources the responsibility was derived from." },
+    "purpose": {
+      "type": "string",
+      "enum": ["library", "extension", "deployment", "runtime", "parent", "bom", "integration-tests", "benchmark"],
+      "description": "Closed module classification."
+    },
+    "purpose_reasoning": { "type": "string", "description": "Signal the purpose was derived from." },
+    "reasoning": { "type": "string", "description": "Shared rationale of the enrichment." },
+    "key_packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["package", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "package": { "type": "string", "description": "Repository-relative path of the package." },
+          "description": { "type": "string", "description": "Package description, 1-2 sentences." },
+          "components": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "The package's key types."
+          }
+        }
+      }
+    }
+  }
+}

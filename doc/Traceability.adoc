@@ -4909,6 +4909,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/FileNeighbours.java
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/ImpactClosure.java[ImpactClosure],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DriftReport.java[DriftReport]
 
+Implementation (the architecture enrichment file: its closed schema and the degrading reader naming the refused file
+and the rule, with the typed `enrichmentRefusal` member of the `modules/{module_id}` query answer): link:../pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json[enriched.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/architecture/EnrichmentFile.java[EnrichmentFile]
+
 Implementation (the build map and `derive-verification`: the fail-closed read of `.marshall/config/build-map.json`
 through the closed schema with the `build_map_unseeded` and `build_map_invalid` refusals, the cross-domain route
 precedence over the one `RoutePrecedenceRule` of `core.domain`, the owning-module lookup over the union of the module
@@ -4948,9 +4952,11 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/DeriveVerificationT
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesOverviewTest.java[ArchitectureQueriesOverviewTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesGraphTest.java[ArchitectureQueriesGraphTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
+link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
 link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide],
 link:../pm-core/doc/adr/core-discovery/001-the-crawl-reads-the-live-tree-and-keys-the-snapshot-by-the-descriptor-hash.adoc[ADR core-discovery/001],
 link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-with-no-library.adoc[ADR core-discovery/002],
@@ -4961,7 +4967,8 @@ link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-on
 link:../pm-core/doc/adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
 link:../pm-core/doc/adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
-link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010]
+link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
+link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc[ADR core-architecture/007]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

@@ -1,0 +1,258 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.architecture;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+
+/**
+ * The closed schema and the degrading reader of the architecture enrichment file
+ * {@code .marshall/project-architecture/<module>/enriched.json} (Domain Extensions § Configuration File Kinds,
+ * Architecture enrichment; PM-WATCH-EXT-43): the schema is closed at every level, a valid document is returned as
+ * present, an absent file is no refusal, and one refusing fixture per rule answers a refusal naming the file.
+ */
+@EnableGeneratorController
+@DisplayName("The architecture enrichment file")
+class EnrichmentFileTest {
+
+    private static final String VALID = "{\"format_version\": 1, \"responsibility\": \"does things\"}";
+
+    private static String module() {
+        return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static Path write(Path root, String module, String content) throws IOException {
+        var file = root.resolve(EnrichmentFile.relativePath(module));
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        return file;
+    }
+
+    private static EnrichmentFile.Refusal refusalOf(Path root, String module, String content) throws IOException {
+        write(root, module, content);
+        var reading = EnrichmentFile.read(root, module);
+        var refused = assertInstanceOf(EnrichmentFile.Reading.Refused.class, reading,
+                "The invalid document is refused");
+        return refused.refusal();
+    }
+
+    private static void assertRefusal(Path root, String module, String content, String rule) throws IOException {
+        var refusal = refusalOf(root, module, content);
+        assertAll("The refusal names file and rule",
+                () -> assertEquals(EnrichmentFile.relativePath(module), refusal.file(),
+                        "The refusal names the refused file"),
+                () -> assertEquals(rule, refusal.rule(), "The refusal names the schema rule"),
+                () -> assertFalse(refusal.detail().isBlank(), "The refusal carries its detail"));
+    }
+
+    @Nested
+    @DisplayName("of the closed schema")
+    class Schema {
+
+        @Test
+        @DisplayName("is closed at every level and validates the document")
+        void isClosedAtEveryLevel() {
+            var schema = SchemaResource.load(EnrichmentFile.SCHEMA);
+            var keyPackages = SchemaResource.object(
+                    SchemaResource.object(schema.get("properties")).get("key_packages"));
+            var item = SchemaResource.object(keyPackages.get("items"));
+
+            assertAll("The schema file is closed at every level",
+                    () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                            "The document level is closed"),
+                    () -> assertEquals(List.of("format_version"), SchemaResource.array(schema.get("required"))
+                            .stream().filter("format_version"::equals).map(String::valueOf).toList(),
+                            "format_version is required"),
+                    () -> assertEquals(Boolean.FALSE, item.get("additionalProperties"),
+                            "A key_packages entry is closed"));
+        }
+
+        @Test
+        @DisplayName("compiles as a JSON Schema and refuses an undeclared member")
+        void compilesAndRefusesAnUndeclaredMember() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(EnrichmentFile.SCHEMA));
+            var valid = SchemaValidation.validate(compiled, VALID);
+            var undeclared = SchemaValidation.validate(compiled,
+                    "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+
+            assertAll("The schema validates the document",
+                    () -> assertTrue(valid.isEmpty(), "The valid document satisfies the schema"),
+                    () -> assertFalse(undeclared.isEmpty(), "The undeclared member breaks the schema"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of a readable file")
+    class Readings {
+
+        @Test
+        @DisplayName("returns the enrichment on a valid file and tells absent from refused")
+        void returnsPresentAndAbsent(@TempDir Path root) throws IOException {
+            var validModule = module();
+            var absentModule = module();
+            var invalidModule = module();
+            write(root, validModule, "{\"format_version\": 1, \"responsibility\": \"does things\", "
+                    + "\"purpose\": \"library\", \"key_packages\": [{\"package\": \"src/main/java\", "
+                    + "\"description\": \"the package\", \"components\": [\"Type\"]}]}");
+            write(root, invalidModule, "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+
+            var present = EnrichmentFile.read(root, validModule);
+            var absent = EnrichmentFile.read(root, absentModule);
+            var invalid = EnrichmentFile.read(root, invalidModule);
+
+            assertAll("Present, absent and refused are told apart",
+                    () -> assertInstanceOf(EnrichmentFile.Reading.Present.class, present,
+                            "The valid file is present"),
+                    () -> assertEquals(EnrichmentFile.relativePath(validModule),
+                            ((EnrichmentFile.Reading.Present) present).file(),
+                            "The present reading names the file"),
+                    () -> assertInstanceOf(JsonObject.class,
+                            ((EnrichmentFile.Reading.Present) present).enrichment(),
+                            "The enrichment is an opaque JSON object"),
+                    () -> assertInstanceOf(EnrichmentFile.Reading.Absent.class, absent,
+                            "An absent file is absent, not refused"),
+                    () -> assertInstanceOf(EnrichmentFile.Reading.Refused.class, invalid,
+                            "An invalid file is refused"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of a refusing fixture per rule")
+    class Refusals {
+
+        @Test
+        @DisplayName("refuses an undeclared member")
+        void refusesAnUndeclaredMember(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}",
+                    EnrichmentFile.Refusal.UNDECLARED_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a missing format_version")
+        void refusesAMissingFormatVersion(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{\"responsibility\": \"x\"}",
+                    EnrichmentFile.Refusal.MISSING_FORMAT_VERSION);
+        }
+
+        @Test
+        @DisplayName("refuses an unknown format_version")
+        void refusesAnUnknownFormatVersion(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{\"format_version\": 2, \"responsibility\": \"x\"}",
+                    EnrichmentFile.Refusal.UNKNOWN_FORMAT_VERSION);
+        }
+
+        @Test
+        @DisplayName("refuses a wrong member type")
+        void refusesAWrongMemberType(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": 42}",
+                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
+        }
+
+        @Test
+        @DisplayName("refuses a missing required member")
+        void refusesAMissingRequiredMember(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{\"format_version\": 1}",
+                    EnrichmentFile.Refusal.MISSING_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a value outside the closed enumeration")
+        void refusesAnInvalidEnumValue(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(),
+                    "{\"format_version\": 1, \"responsibility\": \"x\", \"purpose\": \"unknown\"}",
+                    EnrichmentFile.Refusal.INVALID_VALUE);
+        }
+
+        @Test
+        @DisplayName("refuses an empty document")
+        void refusesAnEmptyDocument(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "", EnrichmentFile.Refusal.EMPTY_DOCUMENT);
+        }
+
+        @Test
+        @DisplayName("refuses an oversized document")
+        void refusesAnOversizedDocument(@TempDir Path root) throws IOException {
+            var oversized = "{\"format_version\": 1, \"responsibility\": \"" + "a".repeat((int) EnrichmentFile.MAX_BYTES)
+                    + "\"}";
+            assertRefusal(root, module(), oversized, EnrichmentFile.Refusal.OVERSIZED_DOCUMENT);
+        }
+
+        @Test
+        @DisplayName("refuses a malformed document")
+        void refusesAMalformedDocument(@TempDir Path root) throws IOException {
+            assertRefusal(root, module(), "{", EnrichmentFile.Refusal.MALFORMED_DOCUMENT);
+        }
+
+        @Test
+        @DisplayName("refuses a file that is not regular")
+        void refusesANonRegularFile(@TempDir Path root) throws IOException {
+            var module = module();
+            var file = root.resolve(EnrichmentFile.relativePath(module));
+            Files.createDirectories(file);
+
+            var refused = assertInstanceOf(EnrichmentFile.Reading.Refused.class,
+                    EnrichmentFile.read(root, module), "A directory is refused");
+            assertAll("The non-regular file refusal",
+                    () -> assertEquals(EnrichmentFile.Refusal.NOT_REGULAR_FILE, refused.refusal().rule(),
+                            "The rule is not a regular file"),
+                    () -> assertEquals(EnrichmentFile.relativePath(module), refused.refusal().file(),
+                            "The refusal names the file"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of the project-architecture tree")
+    class SingleReader {
+
+        @Test
+        @DisplayName("no class other than EnrichmentFile names the project-architecture tree")
+        void noOtherReaderExists() throws IOException {
+            var sources = Path.of("src", "main", "java");
+            var readers = new ArrayList<Path>();
+            try (var files = Files.walk(sources)) {
+                for (var file : files.filter(entry -> entry.toString().endsWith(".java")).toList()) {
+                    var text = Files.readString(file, StandardCharsets.UTF_8);
+                    if (text.contains(EnrichmentFile.RELATIVE_DIRECTORY)) {
+                        readers.add(file.getFileName());
+                    }
+                }
+            }
+            var only = readers.stream().map(Path::toString).filter(name -> !name.equals("EnrichmentFile.java"))
+                    .toList();
+
+            if (!only.isEmpty()) {
+                fail("Other main classes name the project-architecture tree: " + only);
+            }
+            assertEquals(1, readers.size(), "EnrichmentFile is the one reader of the tree");
+        }
+    }
+}

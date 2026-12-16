@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -24,13 +23,13 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.EnrichmentFile;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
 import de.planmarshall.core.domain.ProfileSkills;
 import de.planmarshall.core.role.corpus.JsonValue;
-import de.planmarshall.core.role.corpus.MalformedJson;
 
 /**
  * The read-only computations behind the {@code pm://architecture/*} resources (Domain Extensions § Architecture Query
@@ -176,15 +175,18 @@ public final class ArchitectureQueries {
      * The facts of one module with its profiles, its resolved {@code skill://} URIs and its persisted enrichment read
      * as an opaque input (Domain Extensions § Architecture Query Resources, {@code modules/{module_id}}).
      *
-     * @param facts       the discovered facts of the module
-     * @param profiles    the activated profiles per applicable domain
-     * @param skillUris   the resolved {@code skill://} URIs, sorted and distinct
-     * @param enrichment  the persisted enrichment document, or {@code null} when no valid file exists
+     * @param facts             the discovered facts of the module
+     * @param profiles          the activated profiles per applicable domain
+     * @param skillUris         the resolved {@code skill://} URIs, sorted and distinct
+     * @param enrichment        the persisted enrichment document, or {@code null} when none is present or valid
+     * @param enrichmentRefusal the refusal of the persisted enrichment file naming the file and the rule, or
+     *                          {@code null} when the file is absent or valid
      * @since 0.1
      */
     @Builder
     public record ModuleAnswer(DiscoveredModuleFacts facts, Map<String, List<String>> profiles,
-            List<String> skillUris, @Nullable JsonValue enrichment) {
+            List<String> skillUris, @Nullable JsonValue enrichment,
+            EnrichmentFile.@Nullable Refusal enrichmentRefusal) {
 
         /**
          * @throws NullPointerException if the facts, profiles or skill URIs are {@code null}
@@ -219,9 +221,6 @@ public final class ArchitectureQueries {
             Objects.requireNonNull(moduleId, "moduleId");
         }
     }
-
-    /** The largest persisted enrichment document the query reads, in bytes. */
-    private static final long ENRICHMENT_MAX_BYTES = 1024L * 1024;
 
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
@@ -282,10 +281,13 @@ public final class ArchitectureQueries {
         var enrichment = new int[3];
         var refusedFiles = new ArrayList<String>();
         for (var module : inputs.modules()) {
-            if (readEnrichment(module.moduleId()).isPresent()) {
-                enrichment[0]++;
-            } else {
-                enrichment[1]++;
+            switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId())) {
+                case EnrichmentFile.Reading.Present ignored -> enrichment[0]++;
+                case EnrichmentFile.Reading.Absent ignored -> enrichment[1]++;
+                case EnrichmentFile.Reading.Refused(var refusal) -> {
+                    enrichment[2]++;
+                    refusedFiles.add(refusal.file());
+                }
             }
         }
         var status = new EnrichmentSummary(enrichment[0], enrichment[1], enrichment[2], refusedFiles);
@@ -326,12 +328,21 @@ public final class ArchitectureQueries {
                 addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, module));
             }
         }
-        var enrichment = readEnrichment(moduleId).orElse(null);
+        JsonValue enrichment = null;
+        EnrichmentFile.Refusal enrichmentRefusal = null;
+        switch (EnrichmentFile.read(inputs.projectRoot(), moduleId)) {
+            case EnrichmentFile.Reading.Present(var file, var document) -> enrichment = document;
+            case EnrichmentFile.Reading.Absent ignored -> {
+                // no persisted enrichment is no refusal
+            }
+            case EnrichmentFile.Reading.Refused(var refusal) -> enrichmentRefusal = refusal;
+        }
         var answer = ModuleAnswer.builder()
                 .facts(module)
                 .profiles(profiles)
                 .skillUris(List.copyOf(skillUris))
                 .enrichment(enrichment)
+                .enrichmentRefusal(enrichmentRefusal)
                 .build();
         return new QueryResult.Answered<>(answer,
                 provenance("module_facts", "module_discovery", "profiles", "domain_catalog",
@@ -563,25 +574,6 @@ public final class ArchitectureQueries {
     private static void addSkills(Set<String> target, ProfileSkills skills) {
         target.addAll(skills.defaults());
         target.addAll(skills.optionals());
-    }
-
-    private Path enrichmentFile(String moduleId) {
-        return inputs.projectRoot().resolve(".marshall/project-architecture").resolve(moduleId)
-                .resolve("enriched.json");
-    }
-
-    private Optional<JsonValue> readEnrichment(String moduleId) {
-        var file = enrichmentFile(moduleId);
-        return ConfinedFiles.readBounded(inputs.projectRoot(), file, ENRICHMENT_MAX_BYTES)
-                .flatMap(ArchitectureQueries::parseEnrichment);
-    }
-
-    private static Optional<JsonValue> parseEnrichment(byte[] content) {
-        try {
-            return Optional.of(JsonValue.parse(content));
-        } catch (MalformedJson e) {
-            return Optional.empty();
-        }
     }
 
     private static List<QueryResult.Provenance> provenance(String... pairs) {

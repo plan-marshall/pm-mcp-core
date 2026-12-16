@@ -479,9 +479,12 @@ and the architecture enrichment `enriched.json` had neither schema nor consequen
 unless the table and the code are held together.
 Guard:: The module that writes a team file kind ships its closed schema file and a refusing fixture per rule; a
 population test asserts that every reader of a file under `.marshall/` and every operator file reader is one of the
-kinds of the table, with its consequence class, so a reader without a row fails. For `enriched.json` a fixture with an
-undeclared member leaves the module unenriched and names the file in the query result; for a sanity file it refuses the
-scope creation with `config_invalid`.
+kinds of the table, with its consequence class, so a reader without a row fails. For `enriched.json` the closed schema
+is `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json` (class path
+`de/planmarshall/core/architecture/enriched.schema.json`), read by `core.architecture.EnrichmentFile`; its refusing
+fixture per rule is `EnrichmentFileTest`, and `ArchitectureQueriesOverviewTest` proves the degraded module answer names
+the refused file and the rule. Remaining: the population test over every reader of `.marshall/` and every operator
+file reader, and the sanity-file refusal with `config_invalid`, owed to the plans that build those kinds.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Catalogues as Data

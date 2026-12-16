@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.EnrichmentFile;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.ApplicabilityRule;
@@ -247,9 +249,48 @@ class ArchitectureQueriesOverviewTest {
                                     "skill://pm/domain/java/optional"), answer.skillUris(),
                             "The resolved skill URIs are listed"),
                     () -> assertNotNull(answer.enrichment(), "The persisted enrichment is read as input"),
+                    () -> assertNull(answer.enrichmentRefusal(), "A valid file carries no refusal"),
                     () -> assertTrue(answered.provenance().stream()
                                     .anyMatch(entry -> "skill_uris".equals(entry.fact())),
                             "The answer names the skill provenance"));
+        }
+
+        @Test
+        @DisplayName("answers the module without a refused enrichment and names the file and the rule")
+        void answersTheModuleWithARefusedEnrichment(@TempDir Path root) throws Exception {
+            var refusedId = moduleId();
+            var validId = moduleId();
+            var absentId = moduleId();
+            var refusedFile = root.resolve(EnrichmentFile.relativePath(refusedId));
+            Files.createDirectories(refusedFile.getParent());
+            Files.writeString(refusedFile, "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+            var validFile = root.resolve(EnrichmentFile.relativePath(validId));
+            Files.createDirectories(validFile.getParent());
+            Files.writeString(validFile, "{\"format_version\": 1, \"responsibility\": \"does things\"}");
+            var modules = List.of(
+                    module(refusedId, refusedId, Set.of("maven"), Set.of()),
+                    module(validId, validId, Set.of("maven"), Set.of()),
+                    module(absentId, absentId, Set.of("maven"), Set.of()));
+            var queries = queries(root, modules, FileInventorySource.of(Set.of(), Set.of()), () -> true);
+
+            var refused = assertInstanceOf(ArchitectureQueries.ModuleAnswer.class,
+                    answered(queries.module(refusedId)).value(), "The module is still answered");
+            var valid = assertInstanceOf(ArchitectureQueries.ModuleAnswer.class,
+                    answered(queries.module(validId)).value(), "The valid module is answered");
+            var absent = assertInstanceOf(ArchitectureQueries.ModuleAnswer.class,
+                    answered(queries.module(absentId)).value(), "The absent module is answered");
+
+            assertAll("The refusal is a typed member of the module answer",
+                    () -> assertNull(refused.enrichment(), "The refused module carries no enrichment"),
+                    () -> assertNotNull(refused.enrichmentRefusal(), "The refusal member is present"),
+                    () -> assertEquals(EnrichmentFile.relativePath(refusedId),
+                            refused.enrichmentRefusal().file(), "The refusal names the refused file"),
+                    () -> assertEquals(EnrichmentFile.Refusal.UNDECLARED_MEMBER,
+                            refused.enrichmentRefusal().rule(), "The refusal names the rule"),
+                    () -> assertNull(valid.enrichmentRefusal(), "A valid file carries no refusal member"),
+                    () -> assertNotNull(valid.enrichment(), "A valid file carries its enrichment"),
+                    () -> assertNull(absent.enrichmentRefusal(), "An absent file carries no refusal member"),
+                    () -> assertNull(absent.enrichment(), "An absent file carries no enrichment"));
         }
 
         @Test
