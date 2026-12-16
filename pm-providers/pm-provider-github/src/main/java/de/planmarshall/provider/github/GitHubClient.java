@@ -577,7 +577,7 @@ public final class GitHubClient {
         @Nullable String mergeCommitSha = text(pullRequest, "mergeCommit", "oid").orElse(null);
         @Nullable String reviewDecision = Json.string(pullRequest, "reviewDecision")
                 .filter(value -> !value.isBlank()).orElse(null);
-        @Nullable String statusCheckRollupState = Json.list(pullRequest, "commits", "nodes").stream()
+        @Nullable String statusCheckRollupState = Json.list(pullRequest, "commits", NODES).stream()
                 .findFirst()
                 .flatMap(node -> Json.string(node, "commit", "statusCheckRollup", STATE))
                 .filter(value -> !value.isBlank()).orElse(null);
