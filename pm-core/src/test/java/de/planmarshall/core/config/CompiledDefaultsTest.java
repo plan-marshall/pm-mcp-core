@@ -42,8 +42,8 @@ class CompiledDefaultsTest {
         var actual = CompiledDefaults.rows().stream().map(row -> row.key().key())
                 .collect(Collectors.toCollection(TreeSet::new));
 
-        assertEquals(27, expected.size(), "The key table should mark 27 compiled defaults");
-        assertEquals(27, CompiledDefaults.rows().size(), "The table should hold 27 compiled default rows");
+        assertEquals(25, expected.size(), "The key table should mark 25 compiled defaults");
+        assertEquals(25, CompiledDefaults.rows().size(), "The table should hold 25 compiled default rows");
         assertEquals(expected, actual, "The table keys should equal the compiled-default flags");
         assertEquals(Set.of("review-bot-windows.floor_seconds"), CompiledDefaults.pinnedConstants().keySet(),
                 "The pinned part should hold the one floor constant");
@@ -66,8 +66,6 @@ class CompiledDefaultsTest {
         expected.put("local-config.cleanup.plans_after_days", JsonNode.integer(30));
         expected.put("local-config.cleanup.epics_after_days", JsonNode.integer(30));
         expected.put("local-config.cleanup.logs_after_days", JsonNode.integer(30));
-        expected.put("local-config.upstream_mcp.servers.*.connect_timeout_seconds", JsonNode.integer(10));
-        expected.put("local-config.upstream_mcp.servers.*.read_timeout_seconds", JsonNode.integer(60));
         expected.put("local-config.epic.auto_start", JsonNode.bool(true));
         expected.put("local-config.epic.overlap_max_files", JsonNode.integer(0));
         expected.put("local-config.epic.parallelization_scope", JsonNode.integer(1));
@@ -123,12 +121,12 @@ class CompiledDefaultsTest {
     }
 
     @Test
-    @DisplayName("Should resolve a concrete wildcard key to its compiled default")
+    @DisplayName("Should resolve no concrete wildcard key of a removed upstream_mcp row")
     void shouldResolveAConcreteWildcardKey() {
         var concrete = "local-config.upstream_mcp.servers.example.connect_timeout_seconds";
 
-        assertEquals(JsonNode.integer(10), CompiledDefaults.valueOf(concrete).orElseThrow(),
-                "A concrete wildcard key should resolve its row value");
+        assertTrue(CompiledDefaults.valueOf(concrete).isEmpty(),
+                "A concrete wildcard key of a removed row should be absent");
         assertTrue(CompiledDefaults.valueOf("project.base_branch").isEmpty(),
                 "A key without a compiled default should be absent");
     }

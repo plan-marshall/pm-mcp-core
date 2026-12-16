@@ -529,22 +529,9 @@ and the domain set only the detected and the `always_on` domains. A fixture adds
 domain record whose detection does not match the fixture project: the project's gates, participation records and
 active domains are unchanged. Matched control: the same review-bot record named in `required_bots` gates, and the
 same domain set `always_on` acts.
-Source:: design review.
-
-[#PM-WATCH-EXT-45]
-=== PM-WATCH-EXT-45: A level entry merges member by member, never element by element, and keeps its level
-
-Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-merge[Domain Extensions § Merge, Switch-Off and Provenance],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
-Hazard:: A merge that appends a level's array to the lower one leaves no way to drop a shipped pattern and makes the
-effective record differ from what the operator wrote; a member patch applied to a catalogue of merge mode `replace`
-(a harness or endpoint profile, a role set, a workflow unit) voids the verification its digest is bound to; an effective
-member without its level
-leaves the published view unable to say where a value comes from.
-Guard:: Property test over generated level stacks: arrays and objects are replaced whole, members a level does not
-name keep the lower value, a `replace` catalogue takes a level's record as a whole, a switch-off holds at its level and
-above until a higher level sets `enabled: true`, and every effective member carries its level (`release`, `machine`,
-`project`). An incomplete entry of an unknown key is refused `unknown_catalogue_record`; an entry of a retired key is ignored with `retired_catalogue_record`.
+Remaining:: The catalogue mechanism and the review-bot records are built (`CatalogueLoader`, `ReviewBotCatalogue`); the
+gating readers that take only the selected bots and the detected or `always_on` domains are owed to
+`plan-marshall-mcp` (the automatic-review step and the domain extension reader).
 Source:: design review.
 
 [#PM-WATCH-EXT-46]
@@ -557,27 +544,10 @@ text the system trusts (a review bot's `author_login`, `trigger_token`, or a mar
 screening), what runs on the host (a build template, a wrapper), or where data goes (a provider origin). An exemption
 added to the team-settable members of one catalogue, or a descriptor that defaults a new member to team-settable,
 widens the team's reach without a change of the specification.
-Guard:: Per catalogue descriptor a test asserts that its team-settable members are exactly those of the catalogue
-table and that every member it does not list is operator-only. A team-file fixture per operator-only member, and a
-`project.json` with `review.bot_registry`, refuse with `unknown_config_key`, consequence `refuse_lifecycle`. Matched
-control: the same member in the machine's catalogue file is applied.
-Source:: design review.
-
-[#PM-WATCH-EXT-47]
-=== PM-WATCH-EXT-47: An invalid level record degrades to the record below it, reported, never silent and never total
-
-Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-validation[Domain Extensions § Validation],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
-Hazard:: An invalid record of the machine or the project's level aborts the computation of the whole catalogue (no
-review bot, no domain, no provider), or is dropped without a finding, so the operator sees the release's record in
-force without learning that his own was refused. A validator that checks the level entry alone admits a patch that is
-valid by itself and yields an invalid merged record. A shipped record names an implementation that is not registered,
-or a registered implementation is named by no shipped record, and the gap shows only at run time.
-Guard:: Fixtures per finding (`catalogue_record_invalid`, `unknown_catalogue_record`, `unknown_implementation`): the
-lower level's record stays in force and the finding appears with file, pointer and level in `catalogues[]` of
-`pm://project/config`; a patch valid alone and invalid merged is refused. The build test validates every shipped
-record and asserts that the implementations the shipped records name equal the registry's `ids()`; a parity test pins
-each hand-written validator to its schema file.
+Remaining:: Descriptors declare their team-settable members explicitly and every other member is operator-only; the
+review-bot reader refuses a project configuration carrying `review.bot_registry` as `unknown_config_key`. The team-file
+fixtures per operator-only member of the other catalogues are owed to the plans that add those catalogues and to the
+assembly's team-file readers.
 Source:: design review.
 
 [#PM-WATCH-EXT-48]
@@ -589,9 +559,27 @@ Hazard:: A plan reads the live effective catalogue instead of its snapshot, so a
 effect in the middle of a phase; or the digest of one catalogue is missing from `config_hash`, so the change is never
 offered as `config_drift`; or the cache of an effective catalogue is keyed by something other than the digests of its
 inputs and serves a stale catalogue after a level file changed.
-Guard:: For each catalogue a plan acts on (review bots, domains, build systems, language servers, server templates,
-providers) a fixture changes one level record during a phase: the running plan keeps its values until its next
-handshake, where `config_drift` names the catalogue and `adopt` or `keep` applies. A population test asserts that
-every such catalogue contributes to `config_hash`, and a changed level-file digest invalidates the cache. Matched
-control: a changed harness profile applies to the next worker without drift.
+Remaining:: `ConfigHash.compute` includes the effective catalogues' digests and `EffectiveConfiguration` publishes
+`catalogues[]`; the phase handshake's `config_drift` with `adopt` or `keep`, its fixture and the effective-catalogue
+cache are owed to `pm-workflow` and the assembly.
 Source:: design review.
+
+[#PM-WATCH-EXT-49]
+=== PM-WATCH-EXT-49: A fixture project or an ignored directory is never discovered as a module
+
+Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery] (reactor-only trees, ignored paths),
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
+Hazard:: The independent-roots leg of the module set makes every reactor-less descriptor a module. A crawl that skips
+only version control, plan state and third-party trees therefore turns the fixture projects of a project's own tests
+and a git-ignored directory with a descriptor into modules: they get discovery jobs, ecosystems and kit items, and a
+plan that adds a fixture shows an added module in its change map. A test-root check that reads only the test roots of
+the descriptor's own build system misses a Maven fixture below a `pyproject` test root; an ignored-path read that
+fails and is taken as "nothing ignored" without a diagnostic hides the cause.
+Guard:: A fixture project with a `pyproject.toml` root whose declared test root holds Maven, Gradle and npm fixture
+reactors with members, and a git-ignored `.opencode/package.json`, yields the root module alone and one diagnostic per
+excluded descriptor; matched control: the same fixture reactor named by a reactor of its build system is a module, a
+tracked descriptor a `.gitignore` matches is a module, and an untracked descriptor git does not ignore is a module.
+Fixture:: `plan-marshall` tracks 25 fixture descriptors below `test/` (its `pyproject.toml` declares
+`testpaths = ["test"]`; Maven, Gradle and npm fixture reactors among them) and ignores `.opencode/package.json`;
+`ModuleDiscovery.SKIPPED_DIRECTORIES` and `BUILD_OUTPUT_DIRECTORIES` held neither as of `f1b26ec95`.
+Source:: ingestion of `git-pkgs/brief`, whose detection takes no evidence from fixture, vendored or ignored paths.

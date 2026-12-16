@@ -355,6 +355,63 @@ class RemovedSchemaMembersTest {
                     () -> assertTrue(properties(registry).containsKey("rate_limit_class"),
                             "the rate-limit class should stay declared"));
         }
+
+        @Test
+        @DisplayName("no_new_commits_class is gone and the catalogue members and bounds are declared")
+        void removedAndAddedMembersArePinned() {
+            var registry = schema(FINDINGS + "review-bot-registry.schema.json");
+            var declared = properties(registry);
+            var trigger = object(declared.get("trigger_token"));
+            var interval = object(declared.get("rate_interval_seconds"));
+            var ceiling = object(declared.get("attempt_ceiling"));
+
+            assertAll("The removed and added members are pinned",
+                    () -> assertFalse(declared.containsKey("no_new_commits_class"),
+                            "no_new_commits_class should be absent"),
+                    () -> assertTrue(declared.containsKey("implementation"),
+                            "implementation should be declared"),
+                    () -> assertTrue(declared.containsKey("enabled"), "enabled should be declared"),
+                    () -> assertTrue(declared.containsKey("footer_patterns"),
+                            "footer_patterns should be declared"),
+                    () -> assertEquals("64", String.valueOf(trigger.get("maxLength")),
+                            "the trigger mention is bounded to 64"),
+                    () -> assertEquals("86400", String.valueOf(interval.get("maximum")),
+                            "the rate interval is bounded to 86400"),
+                    () -> assertEquals("12", String.valueOf(ceiling.get("maximum")),
+                            "the attempt ceiling is bounded to 12"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Removed project and local-config members")
+    class RemovedProjectAndLocalMembers {
+
+        @Test
+        @DisplayName("review.bot_registry, upstream_mcp and their keys and defaults are gone")
+        void removedConfigMembersAreGone() {
+            var project = schema("de/planmarshall/core/config/config-project.schema.json");
+            var review = object(properties(project).get("review"));
+            var local = schema("de/planmarshall/core/config/local-config.schema.json");
+
+            assertAll("The removed configuration members are gone",
+                    () -> assertFalse(properties(review).containsKey("bot_registry"),
+                            "review.bot_registry should be absent"),
+                    () -> assertTrue(properties(review).containsKey("required_bots"),
+                            "review.required_bots should stay declared"),
+                    () -> assertFalse(properties(local).containsKey("upstream_mcp"),
+                            "upstream_mcp should be absent"),
+                    () -> assertTrue(properties(local).containsKey("plan_defaults"),
+                            "plan_defaults should stay declared"),
+                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
+                            .find("project.review.bot_registry").isEmpty(),
+                            "the bot registry key should be absent"),
+                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
+                            .find("local-config.upstream_mcp").isEmpty(),
+                            "the upstream_mcp key should be absent"),
+                    () -> assertTrue(de.planmarshall.core.config.CompiledDefaults
+                            .row("local-config.upstream_mcp.servers.*.connect_timeout_seconds").isEmpty(),
+                            "the upstream timeout default should be absent"));
+        }
     }
 
     @Nested

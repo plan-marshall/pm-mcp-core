@@ -1,0 +1,45 @@
+= ADR 010: The providers are catalogue records read through the one mechanism
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § Providers and Store Schemas § Machine Provider Defaults require the providers to be records of the
+effective provider catalogue, keyed by `provider_id`, with the closed compiled set of implementations `git`, `github`,
+`gitlab`, `forgejo` and `sonar`. The `Provider` enum was a closed compiled list of five names, and the machine and
+local-config schemas fixed those five names.
+
+== Decision
+
+`pm-runtime` ships `classpath:/catalogues/providers.json` and the validator `ProviderCatalogue` (schema
+`provider-v1.schema.json`), read through `core.catalogue`. `Provider` is a record with `provider_id`, `implementation`,
+`cli_variant`, `origins`, `display_name` and `enabled`; its five shipped values `GIT`, `GITHUB`, `GITLAB`, `FORGEJO`
+and `SONAR` are read from the shipped records. `machine-config.schema.json` `providers` and
+`local-config.schema.json` `integrations` are keyed by `provider_id` instead of fixing the five names; `ci_provider`
+and the compiled `project.ci_provider` key accept a `provider_id`. `MachineConfigurationCodec` resolves a `providers`
+key against the effective provider catalogue and refuses an unregistered key with `unknown_catalogue_record`. The
+audit record's `integration` is the record's `provider_id` (`Provider.wireName`).
+
+== Alternatives Considered
+
+Keeping the enum beside the records was not taken: the five names would stay a second source of truth and an operator
+could not add a second GitLab instance. Fixing the five names in the schemas was not taken for the same reason.
+
+== Consequences
+
+A second instance of a compiled implementation (for example `gitlab-work` naming `gitlab`) is a machine-level record.
+The compiled implementation set stays closed, so the closed outbound list remains a list of implementations. The forge
+hosts of `pm-providers` as provider origins belong to `pm-mcp-core-providers`.
+
+== Source
+
+PLAN-CL-93 deliverable 3; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-providers[Domain
+Extensions § Providers]; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#provider-defaults[Store
+Schemas § Machine Provider Defaults].

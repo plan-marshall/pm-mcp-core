@@ -1,0 +1,43 @@
+= ADR 001: The catalogue mechanism is one package with descriptor and validator per catalogue
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § One Mechanism requires one generic mechanism in `pm-core` that owns the levels, the key, the
+merge, the switch-off, the retired keys, the member provenance, the owner-class gating and the digest, while each
+catalogue contributes only its descriptor and its validator. Every member of a catalogue is either team-settable or
+operator-only; a descriptor that defaulted a new member to team-settable would silently widen the team's reach.
+
+== Decision
+
+`de.planmarshall.core.catalogue` is that one package. `CatalogueDescriptor` declares the catalogue name, its key
+member, the explicit set of team-settable members (every member outside the set is operator-only), its sealed
+host-deciding members, its merge mode (`patch` or `replace`), its levels, its implementation member with the closed
+compiled set of implementation ids, and a `CatalogueValidator`. `CatalogueLoader` applies the descriptor to the
+release records and the machine and project level files; `CatalogueValidators` are hand-written and never load a
+schema at run time.
+
+== Alternatives Considered
+
+A per-catalogue loader was not taken because the levels, merge, provenance, findings and digest would be copied per
+catalogue and drift. Defaulting undeclared members to team-settable was not taken because it widens the team's reach
+without a specification change.
+
+== Consequences
+
+A new catalogue is a descriptor, a validator and its shipped resource in the module that owns its content. Its
+team-settable members are an explicit list; a member not listed is operator-only. A validator checks the effective
+record after the merge, so a patch valid alone and invalid merged is refused.
+
+== Source
+
+PLAN-CL-93 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc[Domain Extensions §
+Catalogues as Data].

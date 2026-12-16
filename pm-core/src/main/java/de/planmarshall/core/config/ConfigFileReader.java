@@ -249,9 +249,20 @@ public class ConfigFileReader {
         }
     }
 
+    private static final java.util.regex.Pattern PROVIDER_ID = java.util.regex.Pattern
+            .compile("^[a-z][a-z0-9-]{0,31}$");
+    private static final java.util.regex.Pattern CREDENTIAL_KEY = java.util.regex.Pattern
+            .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+
     static boolean admits(ConfigValueDomain domain, JsonNode value, String key) {
         if (value.isNull()) {
             return NULLABLE_KEYS.contains(key);
+        }
+        if ("project.ci_provider".equals(key)) {
+            return value.isString() && PROVIDER_ID.matcher(value.text().orElse("")).matches();
+        }
+        if (key.startsWith("local-config.integrations.") && key.endsWith(".credential_key")) {
+            return value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches();
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()

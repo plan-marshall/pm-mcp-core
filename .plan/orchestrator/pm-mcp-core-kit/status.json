@@ -1,8 +1,12 @@
 {
   "kind": "orchestrator",
   "title": "The kit: registry, intake, ecosystems, levels, local upstream servers and its fetches",
-  "phase": "init",
-  "workstreams": [],
+  "phase": "orchestrating",
+  "workstreams": [
+    "WS-01-local-upstream-servers",
+    "WS-02-intake-and-model-work",
+    "WS-03-kit-selection-data"
+  ],
   "metadata": {
     "parallelization_scope": "1",
     "plan_profile": "default"
