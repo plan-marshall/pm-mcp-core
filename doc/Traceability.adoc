@@ -211,6 +211,7 @@ link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[De
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Developer Guide § The Operator's Control of the Runtime],
 link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
 link:../pm-runtime/doc/adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR runtime-start/030],
+link:../pm-runtime/doc/adr/runtime-start/031-a-withdrawal-whose-readmit-fails-returns-to-running-audited-and-announced.adoc[ADR runtime-start/031],
 link:../pm-runtime/doc/developer/runtime-lock.adoc#_the_stale_lease_sweep[Developer Guide § The Stale Lease Sweep],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#drain-timeout-seconds[User Guide § drain_timeout_seconds],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#what-a-drain-does[User Guide § What a Drain Does],

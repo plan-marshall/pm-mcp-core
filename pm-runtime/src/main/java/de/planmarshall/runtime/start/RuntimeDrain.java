@@ -58,7 +58,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * what still runs is stopped and settled as after the drain timeout. A stop with {@code now} during a running drain
  * cuts that drain's wait ({@link #cutNow()}). A drain the operator asked can be withdrawn while its wait runs:
  * {@link #withdraw()} readmits work on every participant, returns the runtime to {@code running} and records the
- * withdrawal; a drain asked by a signal or the service manager, and a drain whose stop has already begun, refuse with
+ * withdrawal; a participant whose readmission fails names it in the withdrawal answer with {@value #READMIT_FAILED}
+ * and the runtime still returns to running, so the operator is told of both the withdrawal and the failed
+ * participant; a drain asked by a signal or the service manager, and a drain whose stop has already begun, refuse with
  * {@code not_withdrawable}.
  * <p>
  * The drain runs once. The first call runs it; every further call, also a concurrent one, waits for that run and
@@ -151,24 +153,46 @@ public final class RuntimeDrain {
     /**
      * The answer to a withdrawal request.
      *
-     * @param withdrawn whether the drain was withdrawn
-     * @param reason    {@value #NOT_WITHDRAWABLE} when the drain cannot be withdrawn, {@code null} otherwise
+     * @param withdrawn      whether the drain was withdrawn, so the runtime returns to {@code running}
+     * @param reason         {@value #NOT_WITHDRAWABLE} when the drain cannot be withdrawn, {@value #READMIT_FAILED}
+     *                       when it was withdrawn and a participant failed to readmit, {@code null} otherwise
+     * @param failedReadmit  the names of the participants whose readmission failed; empty when every participant
+     *                       readmitted
      * @since 0.1
      */
-    public record Withdrawal(boolean withdrawn, @Nullable String reason) {
+    public record Withdrawal(boolean withdrawn, @Nullable String reason, List<String> failedReadmit) {
 
         /**
-         * @return the accepted withdrawal
+         * Copies the failed names.
+         */
+        public Withdrawal {
+            failedReadmit = List.copyOf(failedReadmit);
+        }
+
+        /**
+         * @return the accepted withdrawal whose participants all readmitted
          */
         public static Withdrawal accepted() {
-            return new Withdrawal(true, null);
+            return new Withdrawal(true, null, List.of());
+        }
+
+        /**
+         * @param failedReadmit the names of the participants whose readmission failed; at least one
+         * @return the withdrawal of a drain that returned to running with failed readmissions
+         * @throws IllegalArgumentException if the list is empty
+         */
+        public static Withdrawal acceptedWithFailedReadmit(List<String> failedReadmit) {
+            if (Objects.requireNonNull(failedReadmit, "failedReadmit").isEmpty()) {
+                throw new IllegalArgumentException("A withdrawal with failed readmissions names at least one");
+            }
+            return new Withdrawal(true, READMIT_FAILED, failedReadmit);
         }
 
         /**
          * @return the refusal with {@value #NOT_WITHDRAWABLE}
          */
         public static Withdrawal notWithdrawable() {
-            return new Withdrawal(false, NOT_WITHDRAWABLE);
+            return new Withdrawal(false, NOT_WITHDRAWABLE, List.of());
         }
     }
 
@@ -565,15 +589,18 @@ public final class RuntimeDrain {
     }
 
     private Outcome finishWithdrawal(List<String> failures, List<String> ended, List<String> terminated) {
-        var failuresBefore = failures.size();
+        var failedReadmit = new ArrayList<String>();
         for (var participant : participants) {
-            call(participant, "readmit", () -> {
+            var attempt = call(participant, "readmit", () -> {
                 participant.readmit();
                 return Boolean.TRUE;
             }, failures);
+            if (attempt.failure() != null) {
+                failedReadmit.add(participant.name());
+            }
         }
-        var withdrawal = failures.size() > failuresBefore ? new Withdrawal(false, READMIT_FAILED)
-                : Withdrawal.accepted();
+        var withdrawal = failedReadmit.isEmpty() ? Withdrawal.accepted()
+                : Withdrawal.acceptedWithFailedReadmit(failedReadmit);
         CompletableFuture<Withdrawal> toComplete;
         synchronized (monitor) {
             phase = Phase.RUNNING;

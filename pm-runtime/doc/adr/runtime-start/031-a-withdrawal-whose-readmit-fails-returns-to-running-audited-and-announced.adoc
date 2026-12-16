@@ -1,0 +1,65 @@
+= ADR runtime-start 031: A Withdrawal Whose Readmit Fails Returns to Running Audited and Announced
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The operator can withdraw a drain the operator asked: `RuntimeDrain.withdraw()` readmits every participant, returns
+the runtime to `running`, keeps the runtime files and the singleton lock and records one withdrawal. At the head,
+`RuntimeDrain.finishWithdrawal` reset the phase to `RUNNING`, cleared the run and completed the withdrawal as
+`Withdrawal(false, READMIT_FAILED)` when a participant's `readmit()` failed, while `RuntimeControl.withdraw` appended
+`runtime_stop_withdrawn` and announced `runtime.drain_withdrawn` only when the withdrawal succeeded. The runtime was
+therefore running again with a refusal, no audit record and no event (the major M1 of the PLAN-CL-27 landing;
+`RuntimeDrain.READMIT_FAILED` was named by no test or document).
+
+Two answers were open and the operator decided between them: stay draining on the failed readmit (nothing audited
+as withdrawn), or return to running with the withdrawal audited and announced and the failed participant named in
+both. The operator selected the second (2026-12-16).
+
+== Decision
+
+* *The runtime returns to running.* `Withdrawal` carries the failed readmit's participant names in
+  `failedReadmit()`, keeps `withdrawn() == true` and names `READMIT_FAILED` in `reason()` when a participant failed;
+  `withdrawn()` is false only for a drain that cannot be withdrawn (`NOT_WITHDRAWABLE`). The runtime is never left
+  draining by a failed readmit and never returns to running with a refusal alone.
+* *Both surfaces name the failed participant.* `RuntimeControl.withdraw` audits `runtime_stop_withdrawn` with the
+  channel, the device when present and `failed_participants`, and announces `EventName.RUNTIME_DRAIN_WITHDRAWN` with
+  the details map carrying the same name. `RuntimeControl.EventAnnouncer` gains a default two-argument
+  `announce(EventName, Map)`; an implementation that carries no details keeps the one-argument event. The withdrawal
+  result is `Result.ok()`: the withdrawal is accepted and the failure is a readmit outcome it reports, not a refusal.
+* *The all-readmitted path is unchanged.* `Withdrawal.accepted()` carries no reason and no failed participant, and the
+  audit record, announcement and `Result.ok()` stay as before.
+
+== Alternatives Considered
+
+* *Stay draining with the failed participant named and nothing audited as withdrawn.* Rejected by the operator in
+  favour of reporting the state the runtime is in and telling the operator of the failed participant; the outline's
+  recommendation named as its reason that the other participants have already readmitted.
+* *Return to running but keep `Result.refused(READMIT_FAILED)`.* Rejected: the runtime would be running after a
+  refusal, the exact operator-not-told state this decision removes.
+
+== Consequences
+
+* A withdrawal with a failed readmit returns the runtime to `running`, keeps the files and the singleton lock, and
+  its audit record and announcement name the failed participant under `failed_participants`; the `Withdrawal` answer
+  names it in `failedReadmit()` with `READMIT_FAILED`.
+* `RuntimeControl.EventAnnouncer` implementations that do not need event details still compile and announce the bare
+  event name; the assembly (`plan-marshall-mcp`) carries `failed_participants` on the event stream when it wires the
+  two-argument method.
+* A drain a signal or the service manager asked, and a drain whose stop has begun, stay refused with
+  `not_withdrawable`, audited and announced by nothing as before.
+
+== Source
+
+* PLAN-CL-94 deliverable 4; the PLAN-CL-27 landing major M1 (merge `7d2500643`).
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime
+  Lifecycle § Drain, Stop & Upgrade].
+* link:029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029].

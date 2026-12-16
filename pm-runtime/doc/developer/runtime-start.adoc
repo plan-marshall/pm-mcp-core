@@ -605,8 +605,11 @@ of `pm-api` stay absent until the runtime update exists; the assembly's status r
 `RuntimeDrain.Ask` and `RuntimeDrain.Withdrawal`:: The ask (`when` `drain`/`now`, `then` `exit`/`restart`, who asked)
 and the withdrawal answer (`not_withdrawable` for a signal, service-manager or already-stopping drain). A stop with
 `now` cuts the wait to zero (`cutNow()` during a running drain); `withdraw()` reads the participants' `readmit()`,
-returns the runtime to `running`, keeps the files and the lock and records one withdrawal. A drained runtime keeps
-its one-shot outcome; a withdrawn one resets the run so a later drain may start.
+returns the runtime to `running`, keeps the files and the lock and records one withdrawal. A participant whose
+`readmit()` fails does not keep the runtime draining: the withdrawal still returns the runtime to `running` and the
+answer names the failed participant (`failedReadmit()`) with the reason `READMIT_FAILED`, so the operator is told of
+both the withdrawal and the failed participant. A drained runtime keeps its one-shot outcome; a withdrawn one resets
+the run so a later drain may start.
 `RuntimeRestart`:: Finishes `then: restart` after the drain. Under the service manager it starts no successor and
 answers exit code `75` (`EX_TEMPFAIL`), on which the unit written by `ServiceUnitFile` and installed by
 `ServiceUnitInstaller` restarts it; outside one it starts the detached successor exactly once through `OnDemandStart`
@@ -614,7 +617,10 @@ and exits cleanly. A repeated ask returns the first decision and starts no secon
 `RuntimeControl`:: The logic the three operator acts call (`stop`, `withdraw`, `restart`). It checks the caller
 through the `OperatorChannelCheck` port the assembly implements, appends the `operator` audit record with the channel
 (`runtime_stop_requested` with `when` and `then`, or `runtime_stop_withdrawn`), starts the drain with the ask and
-announces the matching event (`runtime.draining`, `runtime.drain_withdrawn`, `runtime.stopping`) once. An
+announces the matching event (`runtime.draining`, `runtime.drain_withdrawn`, `runtime.stopping`) once. A withdrawal
+whose participant failed to readmit is no refusal: the runtime returns to `running` and both the audit record
+`runtime_stop_withdrawn` and the event `runtime.drain_withdrawn` name the failed participants under
+`RuntimeControl.FAILED_PARTICIPANTS` (the event's details through `EventAnnouncer.announce(EventName, Map)`). An
 unprivileged caller receives `not_privileged`, nothing is appended, no event is announced and no state changes.
 `RuntimeResponsiveness`:: `statusOf(RuntimeSelfWatch)` builds the runtime's own status answer: `not responding` with
 the late heartbeat and the age of its last stamp or touch when one is late, `running` with fresh heartbeats.
@@ -624,8 +630,12 @@ runtime (it starts nothing), `not responding` with the recorded pid when a live 
 its timeout and the reading of `runtime.json` by the client are owed to `plan-marshall/pm-mcp-clients`.
 
 `RuntimeDrainTest`, `RuntimeLifecycleTest`, `RuntimeRestartTest`, `RuntimeControlTest` and
-`RuntimeResponsivenessTest` guard the behaviour; link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR
-runtime-start/029] records the drain and participant decisions.
+`RuntimeResponsivenessTest` guard the behaviour (including a withdrawal whose participant fails to readmit, which
+names the failed participant in the answer, the audit record and the announcement);
+link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029] records
+the drain and participant decisions and
+link:../adr/runtime-start/031-a-withdrawal-whose-readmit-fails-returns-to-running-audited-and-announced.adoc[ADR
+runtime-start/031] records the failed-readmit decision.
 
 [#_the_previous_unit_of_a_failed_load]
 == The Previous Unit of a Failed Load
