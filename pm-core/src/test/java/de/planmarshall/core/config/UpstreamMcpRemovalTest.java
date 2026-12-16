@@ -36,7 +36,7 @@ class UpstreamMcpRemovalTest {
         assertAll("The upstream_mcp member is refused",
                 () -> assertFalse(reading.usable(), "the file should not be usable"),
                 () -> assertTrue(reading.findings().stream().anyMatch(finding ->
-                        finding.code() == Code.UNKNOWN_CONFIG_KEY),
+                                finding.code() == Code.UNKNOWN_CONFIG_KEY),
                         "the finding should be unknown_config_key"));
     }
 

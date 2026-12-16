@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -163,7 +164,7 @@ class ShippedProfilesTest {
         var document = ProfileFixtures.validBytes();
         var jarFile = directory.resolve(JAR);
         try (var jar = new JarOutputStream(Files.newOutputStream(jarFile))) {
-            addEntry(jar, ShippedProfiles.INDEX, (HARNESS_ID + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            addEntry(jar, ShippedProfiles.INDEX, (HARNESS_ID + "\n").getBytes(StandardCharsets.UTF_8));
             addEntry(jar, "profiles/" + HARNESS_ID + ".json", document);
         }
 
