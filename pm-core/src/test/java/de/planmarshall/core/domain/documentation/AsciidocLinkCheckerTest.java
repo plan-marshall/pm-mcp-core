@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -122,7 +121,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("cross-document angle references to a missing document or anchor")
-        void crossDocumentAngleReferences(@TempDir Path root) throws IOException {
+        void crossDocumentAngleReferences(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"),
                     "See <<missing.adoc>>.\nSee <<target.adoc#no-anchor>>.\nSee <<target.adoc#_section>>.\n");
             Files.writeString(root.resolve("target.adoc"), "= Target\n\n== Section\n");
@@ -141,7 +140,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("resolves expanded attributes, bare local ids and the images directory")
-        void attributesLocalIdsAndImagesDirectory(@TempDir Path root) throws IOException {
+        void attributesLocalIdsAndImagesDirectory(@TempDir Path root) throws Exception {
             Files.createDirectories(root.resolve("images"));
             Files.writeString(root.resolve("images/logo.png"), CoreGenerators.lowerCaseWords(1, 3).next());
             Files.writeString(root.resolve("target.adoc"), "= Target\n\n[[here]]\n== Section\n");
@@ -164,7 +163,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("reports invalid target syntax as a finding without throwing")
-        void invalidTargetSyntaxIsAFinding(@TempDir Path root) throws IOException {
+        void invalidTargetSyntaxIsAFinding(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), "See link:bad\u0000name[x].\n");
 
             var findings = findings(root, "source.adoc");
@@ -175,7 +174,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("a missing anchor in an existing target and an escaping target")
-        void missingAnchorInExistingTargetAndEscapingTarget(@TempDir Path base) throws IOException {
+        void missingAnchorInExistingTargetAndEscapingTarget(@TempDir Path base) throws Exception {
             var root = base.resolve("repo");
             Files.createDirectories(root);
             Files.writeString(root.resolve("source.adoc"),

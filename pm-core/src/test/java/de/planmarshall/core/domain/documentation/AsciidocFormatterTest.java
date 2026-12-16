@@ -75,7 +75,7 @@ class AsciidocFormatterTest {
                     () -> assertEquals(Severity.WARNING, findings.get(0).severity(), "A format finding is a warning"),
                     () -> assertEquals("trailing.adoc", findings.get(0).file(), "The finding names the file"),
                     () -> assertTrue(result.text().lines()
-                            .noneMatch(line -> line.endsWith(" ") || line.endsWith("\t")),
+                                    .noneMatch(line -> line.endsWith(" ") || line.endsWith("\t")),
                             "No line keeps trailing whitespace"));
         }
 
