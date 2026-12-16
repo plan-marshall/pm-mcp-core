@@ -279,7 +279,7 @@ class FaultsAndResumabilityStageTest {
 
             assertAll(
                     () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
-                            "A stale job that continues the session without the canary passes"),
+                            "A stale job continuing without the canary passes"),
                     () -> assertEquals("stale_not_measured",
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
                             "The code names the stale form not measured"));

@@ -54,9 +54,7 @@ import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.start.ProjectRecovery.Result;
 import de.planmarshall.runtime.start.RecoveryStep.Name;
-import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
-import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The recovery of onboarding entries ({@code onboardings/<entry_id>/}, Runtime Lifecycle § Per-Project Recovery): its
@@ -142,11 +140,11 @@ class ProjectRecoveryOnboardingEntriesTest {
 
     @Test
     @DisplayName("an interrupted entry's journal is rolled forward")
-    void interruptedEntryJournalRolledForward() throws IOException {
+    void interruptedEntryJournalRolledForward() throws Exception {
         var entryId = entryId();
         var scope = entryScope(entryId);
         var content = Generators.letterStrings(5, 24).next().getBytes(StandardCharsets.UTF_8);
-        var journal = RecoveryStepFixtures.interruptedReplace(scope, content);
+        RecoveryStepFixtures.interruptedReplace(scope, content);
 
         var recovery = recovery();
         recovery.startBackgroundPass();
@@ -162,12 +160,12 @@ class ProjectRecoveryOnboardingEntriesTest {
                 () -> assertArrayEquals(content, Files.readAllBytes(scope.resolve(RecoveryStepFixtures.STORE)),
                         "the journaled target must be applied"),
                 () -> assertFalse(Files.exists(scope.journalFile()),
-                        "the rolled-forward journal of " + journal.transactionId().value() + " must be gone"));
+                        "the rolled-forward journal must be gone"));
     }
 
     @Test
     @DisplayName("an entry's unsettled probe is settled killed and its job-private directory removed")
-    void entryJobSettledAndDirectoryRemoved() throws IOException {
+    void entryJobSettledAndDirectoryRemoved() throws Exception {
         var entryId = entryId();
         var job = writeQueuedProbe(entryId);
         var jobPrivate = base.resolve("run/jobs").resolve(job.jobId().value());
@@ -193,7 +191,7 @@ class ProjectRecoveryOnboardingEntriesTest {
 
     @Test
     @DisplayName("matched control: a running job of another scope keeps its job-private directory")
-    void runningJobOfAnotherScopeKeepsItsDirectory() throws IOException {
+    void runningJobOfAnotherScopeKeepsItsDirectory() throws Exception {
         var entryId = entryId();
         mkdirs("onboardings/" + entryId);
         var machine = JobRecordStore.ofMachine(base);
@@ -226,7 +224,7 @@ class ProjectRecoveryOnboardingEntriesTest {
 
     @Test
     @DisplayName("an entry with no interrupted work is left untouched")
-    void entryWithNoInterruptedWorkIsLeftUntouched() throws IOException {
+    void entryWithNoInterruptedWorkIsLeftUntouched() throws Exception {
         var entryId = entryId();
         var home = base.resolve("onboardings").resolve(entryId);
         Files.createDirectories(home);
