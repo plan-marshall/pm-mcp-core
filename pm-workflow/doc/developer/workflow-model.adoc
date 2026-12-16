@@ -98,8 +98,6 @@ one place that turns a corpus into a qualification record, and it uses the ports
 
 . *Consent*: a declined offer returns `Declined(owed)` and writes nothing; the setup and `pm-operator roles qualify` own
   the offer, its expected tokens (`GradingOffer`, a compiled estimate) and the owed record.
-. *Import*: a failed corpus import refuses `corpus_import_failed`; no role is qualified on it. A partial import is graded
-  and its missed sources are named in the record.
 . *Independence*: a judge whose model is the graded model or a declared sibling refuses `scorer_not_independent`.
 . *Topics*: the role's topics come from the corpus items' `role` field; a role without a corpus topic refuses
   `no_topics`.

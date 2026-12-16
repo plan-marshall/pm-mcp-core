@@ -56,7 +56,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.ShippedRoles;
-import de.planmarshall.runtime.corpus.HuggingFaceSourceRepository;
 import de.planmarshall.runtime.endpoint.EndpointClient;
 import de.planmarshall.runtime.guard.fixtures.ChannelFixture;
 import de.planmarshall.runtime.guard.fixtures.ClientSocketFixture;
@@ -160,28 +159,13 @@ class OutboundCallsArchTest {
     private static final String RUNTIME_PACKAGE = "de.planmarshall.runtime";
 
     /**
-     * The corpus-fetch destinations that {@code doc/plans/corpus-import-out-of-the-release.adoc} moves out of
-     * {@code pm-runtime}; until that work package lands they stay allow-listed here while the specification no longer
-     * names them.
-     */
-    private static final Set<String> PENDING_CORPUS_REMOVAL = Set.of(
-            "de.planmarshall.runtime.corpus.HuggingFaceSourceRepository",
-            "de.planmarshall.runtime.corpus.LfsBatchClient");
-
-    /**
      * The destination classes of the closed list that use the {@code cui-http} client, one entry per class, each with
      * the sentence of the specification it implements. A class not on this list may not use the client at all.
      */
     private static final List<DestinationClass> DESTINATION_CLASSES = List.of(
             new DestinationClass("de.planmarshall.runtime.endpoint.EndpointClient", "loopback endpoint",
                     "Credentials & Enrolment § Closed List of Outbound Calls: the loopback endpoint of a client "
-                            + "profile (Harness Profiles § The Request)"),
-            new DestinationClass("de.planmarshall.runtime.corpus.HuggingFaceSourceRepository", "corpus sources",
-                    "Pending removal: doc/plans/corpus-import-out-of-the-release.adoc moves the corpus fetch out "
-                            + "of the release"),
-            new DestinationClass("de.planmarshall.runtime.corpus.LfsBatchClient", "Git LFS batch request",
-                    "Pending removal: doc/plans/corpus-import-out-of-the-release.adoc moves the corpus fetch out "
-                            + "of the release"));
+                            + "profile (Harness Profiles § The Request)"));
 
     /** The names of {@link #DESTINATION_CLASSES}: the allow-list rule B refuses every other user against. */
     private static final Set<String> ALLOW_LIST = DESTINATION_CLASSES.stream()
@@ -337,7 +321,7 @@ class OutboundCallsArchTest {
         @Test
         @DisplayName("the rule holds, and the import is not empty")
         void ruleHolds() {
-            var nonVacuous = mainClasses.contain(HuggingFaceSourceRepository.class)
+            var nonVacuous = mainClasses.contain(EndpointClient.class)
                     && mainClasses.contain(WorkerEgressProxy.class)
                     && mainClasses.contain(ShippedRoles.class);
 
@@ -425,8 +409,7 @@ class OutboundCallsArchTest {
         @Test
         @DisplayName("the rule holds, and the import is not empty")
         void ruleHolds() {
-            var nonVacuous = mainClasses.contain(EndpointClient.class)
-                    && mainClasses.contain(HuggingFaceSourceRepository.class);
+            var nonVacuous = mainClasses.contain(EndpointClient.class);
 
             assertTrue(nonVacuous, "The import contains the destination classes");
             classes().that().resideInAPackage(RUNTIME_PACKAGE + "..")
@@ -444,7 +427,6 @@ class OutboundCallsArchTest {
         @DisplayName("every allow-list entry carries its specification sentence")
         void everyEntryCarriesItsSentence() {
             var unnamed = DESTINATION_CLASSES.stream()
-                    .filter(destination -> !PENDING_CORPUS_REMOVAL.contains(destination.name()))
                     .filter(destination -> !destination.specification()
                             .contains("Closed List of Outbound Calls")
                             || !destination.specification().contains(destination.reason()))
@@ -460,15 +442,12 @@ class OutboundCallsArchTest {
             // the specification file of this repository, read from the module's own working directory
             var specification = Files.readString(CLOSED_LIST_SPECIFICATION);
             var listed = Stream.concat(DESTINATION_CLASSES.stream().map(DestinationClass::name),
-                    EXEMPTIONS.keySet().stream())
-                    .filter(name -> !PENDING_CORPUS_REMOVAL.contains(name))
-                    .map(OutboundCallsArchTest::simpleName).toList();
+                    EXEMPTIONS.keySet().stream()).map(OutboundCallsArchTest::simpleName).toList();
 
             var unnamed = listed.stream().filter(name -> !specification.contains("`" + name + "`")).toList();
 
             assertAll(
-                    () -> assertEquals(DESTINATION_CLASSES.size() + EXEMPTIONS.size()
-                            - PENDING_CORPUS_REMOVAL.size(), listed.size(),
+                    () -> assertEquals(DESTINATION_CLASSES.size() + EXEMPTIONS.size(), listed.size(),
                             "every listed class is looked for"),
                     () -> assertEquals(List.of(), unnamed, "the specification names every listed class"));
         }

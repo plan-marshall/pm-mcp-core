@@ -8,16 +8,16 @@
  * the root of this repository.
  */
 /**
- * The corpus sources of the model verification corpus: the formats of its own part, the fetch of public datasets at
- * their pinned commits, the generation of the imported items and the validation of the corpus.
+ * The model verification corpus as a shipped module reads it: the format of a corpus item and its codec, and the
+ * validation of the corpus's own items.
  * <p>
- * The corpus a role configuration is graded against (PM-WORK-6) is its own part plus items generated from public
- * datasets. A source is named by its manifest {@code sources/<name>/manifest.json} ({@link SourceManifest}: the
- * repository, the kind of source it is, the pinned commit, the licence and the files with their SHA-256), and its items
- * by its overlay {@code sources/<name>/overlay.json} ({@link SourceOverlay}: the selected rows of one file with the
- * framing of each item). An item generated from a row is an {@link ImportedItem}, in the format of a corpus item with a
- * fetched provenance. Each of the three formats has a closed JSON schema below this package's resources and a strict
- * codec.
+ * A role configuration is graded on an operator's machine against the corpus's own items alone, which the release ships
+ * (PM-WORK-6). An item is an {@link ImportedItem}, in the format of a corpus item; the items the local verification
+ * of the project's own development generates from public datasets have the same format with a fetched provenance. The
+ * public datasets, their manifests and overlays, their fetch and the generation of their items are no part of this
+ * package nor of any shipped module: they live in the module {@code pm-corpus-sources}, which no shipped module depends
+ * on. {@link CorpusFields} holds the formats the item shares with a source manifest, and {@link CorpusValidator} checks
+ * the corpus's own items and any further directory of items against the item schema of the corpus.
  * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} § Role Qualification.
  */

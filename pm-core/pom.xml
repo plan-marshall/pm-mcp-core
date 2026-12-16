@@ -17,9 +17,6 @@
         <!-- Enabled by the integration-tests profile -->
         <skipITs>true</skipITs>
         <maven.jar.plugin.automatic.module.name>de.planmarshall.core</maven.jar.plugin.automatic.module.name>
-        <!-- The JSON Schema validator (draft 2020-12) the schema tests validate the codecs' documents with; not
-             managed by the parent. -->
-        <version.json-schema-validator>3.0.9</version.json-schema-validator>
         <!-- The checkout of plan-marshall-mcp whose corpus the validator test reads; override with -Dpm.product.root -->
         <pm.product.root>${maven.multiModuleProjectDirectory}/../plan-marshall-mcp</pm.product.root>
     </properties>
@@ -157,6 +154,8 @@
                                 <include>de/planmarshall/core/testing/routing/**</include>
                                 <include>de/planmarshall/core/SchemaResource.class</include>
                                 <include>de/planmarshall/core/SchemaResource$*.class</include>
+                                <include>de/planmarshall/core/SchemaValidation.class</include>
+                                <include>de/planmarshall/core/ProductCorpus.class</include>
                             </includes>
                             <excludes>
                                 <exclude>**/*Test.class</exclude>

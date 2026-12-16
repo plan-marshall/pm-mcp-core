@@ -38,6 +38,13 @@ import org.junit.jupiter.api.Test;
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
  * place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
+ * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
+ * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
+ * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
+ * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the unshipped module
+ * {@code pm-corpus-sources} (repository ADR 036).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -47,11 +54,14 @@ class ConfigFileKindPinTest {
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, and for {@code finding-record.schema.json} in place under version 1.
+     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
+     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, and for
+     * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
+     * schemas of the corpus sources moved out of {@code pm-core}.
      */
-    private static final String PIN = "ef3c70b348c447eed572031e9e5aff1e5bf841f23e804f40885326d5d8fd86d7";
+    private static final String PIN = "1c33eb67dc5c58f311c4de2855c26b314edd74b023e046fad0364956bd9ecdc3";
 
-    private static final int COUNT = 73;
+    private static final int COUNT = 71;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);

@@ -27,7 +27,7 @@ sentence of its `package-info.java`.
 * `queue`: the task queue store of a project below `projects/<project_id>/queue/` and of the machine below `machine/queue/`, with the generation fence and the activity journal of a task.
 * `recipe`: the recipes and the extension points a domain contributes to.
 * `role`: the role sets: the schema of a role artifact, the shipped, machine and project sets with their override and validation against the client profiles, and the qualification records.
-* `role.corpus`: the corpus sources of the model verification corpus: the formats of its own part, the fetch of public datasets at their pinned commits, the generation of the imported items and the validation of the corpus.
+* `role.corpus`: the model verification corpus as a shipped module reads it: the format of a corpus item and its codec, and the validation of the corpus's own items.
 * `service`: the service interfaces the foundation declares and `pm-runtime` implements: the job runner, the secret source and plan locking.
 * `spi`: the primitive SPI and the engine ports: the interface every deterministic server operation implements, and the interfaces through which the workflow engine causes and observes what lies outside the status store.
 * `spi.validation`: the content validators: the checks a text passes before the server stores it.
@@ -64,7 +64,7 @@ in its own POM, as the five that do.
 
 A JSON schema of the specification is a file of the module that owns the codec of its record:
 `src/main/resources/<resource package of the codec>/<record>.schema.json`, one file per schema block, its text the
-text of the block byte for byte. The corpus schemas in `src/main/resources/de/planmarshall/core/role/corpus/` are the
+text of the block byte for byte. The corpus item schema in `src/main/resources/de/planmarshall/core/role/corpus/` is the
 precedent. A test loads a schema file from the class path with `SchemaResource.load("<resource path>")`, the path
 absolute and without a leading slash (for example `de/planmarshall/core/role/corpus/<record>.schema.json`); an absent
 resource, a file that is not JSON or not a JSON object fails the test, it is never skipped. The decision is
@@ -90,7 +90,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/developer/core-profile.adoc[Harness Profiles (`core.profile`)]
 * link:doc/developer/core-queue.adoc[Task Queue (`core.queue`)]
 * link:doc/developer/core-role.adoc[Role Artifacts, Role Sets and the Effective Configuration (`core.role`)]
-* link:doc/developer/core-role-corpus.adoc[Corpus Sources (`core.role.corpus`)]
+* link:doc/developer/core-role-corpus.adoc[The Verification Corpus (`core.role.corpus`)]
 * link:doc/developer/core-service.adoc[Service Interfaces (`core.service`)]
 * link:doc/developer/core-spi.adoc[Primitive SPI and Content Validators (`core.spi`, `core.spi.validation`)]
 * link:doc/developer/core-store.adoc[Scope Stores and Engine Ports (`core.store`, `core.spi`)], with the job records
@@ -136,7 +136,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/adr/core-queue/[`doc/adr/core-queue/`]: the task queue; ADRs 001 and 003 are superseded, ADR 002 stands, ADRs 004 to 008 and 010 record the generation fence, the record's combinations at the write boundary, the journal's sibling lock, the projected events mapping, the journal's masking and the refused destination.
 * link:doc/adr/core-role/[`doc/adr/core-role/`]: the role sets, the digests of the effective configuration, the
   qualification and grading records and where the grading adapter lives.
-* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the row readers, the verdict of an import, the corpus validator and the Python meaning of its patterns.
+* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the corpus validator and the Python meaning of its patterns; numbers 002, 003 and 006 moved with the import to `pm-corpus-sources`.
 * link:doc/adr/core-service/[`doc/adr/core-service/`]: the service interfaces:
   link:doc/adr/core-service/001-job-runner-service-interface-beside-the-engine-port.adoc[ADR 001] the job runner beside
   the engine port.

@@ -63,13 +63,7 @@ public final class DomainNarrowing {
         }
         var rows = new ArrayList<DomainMatch>();
         for (var domainId : surviving) {
-            var evidenceRows = evidence.matchesOf(domainId);
-            if (evidenceRows.isEmpty() && (matchesDeliverables(detector, domainId, paths)
-                    || (!detected.overProvisioned() && hasEvidence(detected, domainId)))) {
-                rows.addAll(deliverableEvidence(detector, domainId, paths));
-            } else {
-                rows.addAll(evidenceRows);
-            }
+            rows.addAll(rowsFor(detector, detected, evidence, domainId, paths));
             rows.addAll(detected.matchesOf(domainId).stream()
                     .filter(match -> match.source() == DomainMatch.Source.RECORDED).toList());
         }
@@ -96,26 +90,22 @@ public final class DomainNarrowing {
 
     private static boolean matchesDeliverables(DomainDetector detector, String domainId,
             Collection<String> deliverablePaths) {
-        return deliverableMatchCount(detector, domainId, deliverablePaths) > 0;
+        return detector.globMatches(domainId, deliverablePaths) > 0;
     }
 
-    private static int deliverableMatchCount(DomainDetector detector, String domainId,
-            Collection<String> deliverablePaths) {
-        var axis = detector.catalogue().domain(domainId);
-        if (axis.isEmpty()) {
-            return 0;
+    private static List<DomainMatch> rowsFor(DomainDetector detector, DomainDetection detected, DomainDetection evidence,
+            String domainId, Collection<String> deliverablePaths) {
+        var evidenceRows = evidence.matchesOf(domainId);
+        if (evidenceRows.stream().anyMatch(DomainMatch::matched)) {
+            return evidenceRows;
         }
-        var globs = detector.overrides().detectionGlobs(domainId, axis.get().providesFileGlobs());
-        var matched = 0;
-        for (var path : deliverablePaths) {
-            for (var glob : globs) {
-                if (GlobPattern.detection(glob, path)) {
-                    matched++;
-                    break;
-                }
-            }
+        if (matchesDeliverables(detector, domainId, deliverablePaths)) {
+            return deliverableEvidence(detector, domainId, deliverablePaths);
         }
-        return matched;
+        if (!detected.overProvisioned() && hasEvidence(detected, domainId)) {
+            return detected.matchesOf(domainId).stream().filter(DomainMatch::matched).toList();
+        }
+        return evidenceRows;
     }
 
     private static List<DomainMatch> deliverableEvidence(DomainDetector detector, String domainId,
@@ -131,7 +121,7 @@ public final class DomainNarrowing {
         var globs = detector.overrides().detectionGlobs(domainId, axis.get().providesFileGlobs());
         if (!globs.isEmpty()) {
             rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB,
-                    deliverableMatchCount(detector, domainId, deliverablePaths)));
+                    detector.globMatches(domainId, deliverablePaths)));
         }
         return rows;
     }

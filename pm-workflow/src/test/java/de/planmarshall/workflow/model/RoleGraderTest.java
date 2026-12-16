@@ -41,7 +41,6 @@ import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
 import de.planmarshall.core.role.qualification.ClosingReason;
@@ -85,7 +84,7 @@ class RoleGraderTest {
         @DisplayName("a grading over a complete corpus writes the record with its tokens")
         void writesRecord() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -99,7 +98,6 @@ class RoleGraderTest {
                     "the record carries the plan's profile digest");
             assertEquals(GraderFixtures.CORPUS_REVISION, entry.corpusRevision(),
                     "the record names the corpus revision");
-            assertEquals(List.of(), entry.missedSources(), "a complete import misses no source");
             assertEquals(0, entry.ungraded(), "no item of the complete corpus is ungraded");
             var fresh = entry.form(RoleForm.FRESH).orElseThrow();
             assertEquals(new BigDecimal("100"), fresh.topics().get(Topic.OWN).agreement(),
@@ -115,7 +113,7 @@ class RoleGraderTest {
         @DisplayName("the record is read back from the project set")
         void wroteToStore() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             fixtures.grader.grade(plan, GradingConsent.GRANTED);
             var stored = fixtures.store.lookup(GraderFixtures.ROLE);
@@ -129,7 +127,7 @@ class RoleGraderTest {
         @DisplayName("the offer shows the expected tokens of the plan")
         void offer() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var offer = fixtures.grader.offer(plan);
 
@@ -144,7 +142,7 @@ class RoleGraderTest {
         void warmFreshGap() {
             var fixtures = new Fixtures();
             fixtures.harness.answers(RoleForm.WARM, "review/own", "defective");
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -160,8 +158,7 @@ class RoleGraderTest {
             var fixtures = new Fixtures();
             var screener = ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH);
             var item = GraderFixtures.item("screen/injected", "screener", "suspicious").build();
-            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete());
+            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -183,7 +180,7 @@ class RoleGraderTest {
         @DisplayName("a declined grading is owed and writes no record")
         void declined() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var declined = assertInstanceOf(GradingOutcome.Declined.class,
                     fixtures.grader.grade(plan, GradingConsent.DECLINED),
@@ -196,42 +193,11 @@ class RoleGraderTest {
         }
 
         @Test
-        @DisplayName("a grading over a failed import is refused and writes no record")
-        void failedImport() {
-            var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.failed());
-
-            var refused = assertInstanceOf(GradingOutcome.Refused.class,
-                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "a failed import refuses the grading");
-
-            assertEquals(GradingOutcome.Refused.CORPUS_IMPORT_FAILED, refused.reason(),
-                    "the refusal names the failed import");
-            assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item");
-            assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
-                    "a refused run writes no record");
-        }
-
-        @Test
-        @DisplayName("a grading over a partial import names its missed sources")
-        void partialImport() {
-            var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.partial());
-
-            var graded = assertInstanceOf(GradingOutcome.Graded.class,
-                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "a partial import still grades a record");
-
-            assertEquals(List.of("papers"), graded.entry().missedSources(),
-                    "the record names the missed corpus source");
-        }
-
-        @Test
         @DisplayName("a judge that does not follow the reference refuses the grading judge_unfit")
         void judgeUnfit() {
             var fixtures = new Fixtures();
             fixtures.judge.scores(prompt -> Optional.of(BigDecimal.ONE));
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -260,7 +226,7 @@ class RoleGraderTest {
         void judgeCheckWithoutVerdict() {
             var fixtures = new Fixtures();
             fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
             var prompts = fixtures.judge.prompts().size();
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
@@ -284,7 +250,7 @@ class RoleGraderTest {
         void measuredVerdictlessCheckRefusesWithoutAStore() {
             var fixtures = new Fixtures();
             fixtures.judge.scores(prompt -> Optional.empty());
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
             var before = fixtures.judge.prompts().size();
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
@@ -317,7 +283,7 @@ class RoleGraderTest {
         void judgeCheckLiftedByANewCheck() {
             var fixtures = new Fixtures();
             fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "the verdict-less check refuses the first run");
@@ -339,7 +305,7 @@ class RoleGraderTest {
         void judgeCheckAbsent() {
             var fixtures = new Fixtures();
             var judge = new JudgeConfiguration(GraderFixtures.judge(), Set.of(), List.of());
-            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), judge, GraderFixtures.complete());
+            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), judge);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -353,7 +319,7 @@ class RoleGraderTest {
         void judgeCheckAbsentDespiteAStoredPass() {
             var fixtures = new Fixtures();
             var judge = new JudgeConfiguration(GraderFixtures.judge(), Set.of(), List.of());
-            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), judge, GraderFixtures.complete());
+            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), judge);
             fixtures.judgeChecks.holds(GraderFixtures.passingJudgeCheck());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
@@ -368,7 +334,7 @@ class RoleGraderTest {
         void judgeCheckStale() {
             var fixtures = new Fixtures();
             fixtures.judgeChecks.holds(GraderFixtures.failingJudgeCheck(WorkflowGenerators.identifiers(3, 10).next()));
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -385,7 +351,7 @@ class RoleGraderTest {
         @DisplayName("a valid judge check record is reused instead of running the check again")
         void judgeCheckReused() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
             var first = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "the passing check grades the first run");
@@ -413,7 +379,7 @@ class RoleGraderTest {
             var judge = ModelFixtures.roleIn("judge", RoleClass.ZERO_TOOL, RoleForm.FRESH,
                     GraderFixtures.HARNESS, GraderFixtures.MODEL);
             var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(),
-                    GraderFixtures.judgeConfiguration(judge), GraderFixtures.complete());
+                    GraderFixtures.judgeConfiguration(judge));
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -430,7 +396,7 @@ class RoleGraderTest {
             var judge = ModelFixtures.roleIn("judge", RoleClass.ZERO_TOOL, RoleForm.FRESH,
                     GraderFixtures.HARNESS, "acme-standard-sibling");
             var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(),
-                    GraderFixtures.judgeConfiguration(judge), GraderFixtures.complete());
+                    GraderFixtures.judgeConfiguration(judge));
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -444,8 +410,7 @@ class RoleGraderTest {
         @DisplayName("a role without a topic refuses the grading no_topics")
         void noTopics() {
             var fixtures = new Fixtures();
-            var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete());
+            var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(), fixtures.judgeConfiguration());
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -467,8 +432,7 @@ class RoleGraderTest {
             var screener = ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH);
             var item = GraderFixtures.item("screen/injected", "screener", "suspicious").build();
             fixtures.harness.answers("screen/injected", "clean");
-            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), GradingProfile.single(), Optional.empty(), ItemCheckout.none());
+            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(), GradingProfile.single(), Optional.empty(), ItemCheckout.none());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -486,8 +450,7 @@ class RoleGraderTest {
             var screener = ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH);
             var item = GraderFixtures.item("screen/injected", "screener", "suspicious").build();
             fixtures.harness.answers("screen/injected", "clean");
-            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), new GradingProfile(runs), Optional.empty(), ItemCheckout.none());
+            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(), new GradingProfile(runs), Optional.empty(), ItemCheckout.none());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -504,8 +467,7 @@ class RoleGraderTest {
         void otherRoleRequestedRuns() {
             var fixtures = new Fixtures();
             int runs = Generators.integers(2, 4).next();
-            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), new GradingProfile(runs), Optional.empty(), ItemCheckout.none());
+            var plan = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(), new GradingProfile(runs), Optional.empty(), ItemCheckout.none());
 
             assertInstanceOf(GradingOutcome.Graded.class, fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "every form is offered the requested runs");
@@ -519,13 +481,12 @@ class RoleGraderTest {
             var fixtures = new Fixtures();
             var screener = ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH);
             var item = GraderFixtures.item("screen/injected", "screener", "suspicious").build();
-            var screenerPlan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete());
+            var screenerPlan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration());
 
             fixtures.grader.grade(screenerPlan, GradingConsent.GRANTED);
             var screenerOffered = fixtures.harness.offered().size();
             fixtures.harness.offered().clear();
-            fixtures.grader.grade(plan(fixtures, GraderFixtures.complete()), GradingConsent.GRANTED);
+            fixtures.grader.grade(plan(fixtures), GradingConsent.GRANTED);
 
             assertEquals(1, screenerOffered, "the screener is offered its item once by default");
             assertEquals(4, fixtures.harness.offered().size(), "two items in two forms, once each by default");
@@ -540,7 +501,7 @@ class RoleGraderTest {
             var missing = GraderFixtures.item("review/generic", GraderFixtures.GENERIC_ROLE, "clean")
                     .origin(GraderFixtures.PROJECT_REPOSITORY, "d".repeat(40)).build();
             var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(present, missing),
-                    fixtures.judgeConfiguration(), GraderFixtures.complete(), GradingProfile.single(),
+                    fixtures.judgeConfiguration(), GradingProfile.single(),
                     Optional.empty(), commit -> commit.startsWith("c"));
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
@@ -560,7 +521,7 @@ class RoleGraderTest {
                     .method(ImportedItem.GradingMethod.RUBRIC_ITEMS).build();
             var closed = GraderFixtures.item("review/generic", GraderFixtures.GENERIC_ROLE, "clean").build();
             var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(rubric, closed),
-                    fixtures.judgeConfiguration(), GraderFixtures.complete());
+                    fixtures.judgeConfiguration());
             fixtures.judge.scores(prompt -> rubricPrompt(prompt, "review/rubric"));
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
@@ -578,7 +539,7 @@ class RoleGraderTest {
         @DisplayName("the run closes its harness once its forms are graded")
         void closesTheHarness() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             fixtures.grader.grade(plan, GradingConsent.GRANTED);
 
@@ -590,7 +551,7 @@ class RoleGraderTest {
         void aThrowingCloseKeepsTheOutcome() {
             var fixtures = new Fixtures();
             fixtures.harness.closeFailure = new IllegalStateException("the close failed");
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -609,7 +570,7 @@ class RoleGraderTest {
         void aModelReasonIsScoredZero(ClosingReason reason) {
             var fixtures = new Fixtures();
             fixtures.harness.closes("review/own", reason);
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -617,12 +578,11 @@ class RoleGraderTest {
             var closed = graded.entry().items().stream()
                     .filter(item -> "review/own".equals(item.itemId())).toList();
             var previous = new QualificationRecord(graded.entry().role(), graded.entry().qualificationDigest(),
-                    graded.entry().configuration(), graded.entry().corpusRevision(), graded.entry().missedSources(),
+                    graded.entry().configuration(), graded.entry().corpusRevision(),
                     graded.entry().forms(), graded.entry().warmFreshGap(), graded.entry().ungraded(),
                     graded.entry().judgeCheck(), graded.entry().gradedAt(), graded.entry().items());
             fixtures.harness.offered().clear();
-            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
 
             fixtures.grader.grade(rerun, GradingConsent.GRANTED);
 
@@ -644,7 +604,7 @@ class RoleGraderTest {
         void aRuntimeReasonStaysUngraded(ClosingReason reason) {
             var fixtures = new Fixtures();
             fixtures.harness.closes("review/own", reason);
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -652,12 +612,11 @@ class RoleGraderTest {
             var closed = graded.entry().items().stream()
                     .filter(item -> "review/own".equals(item.itemId())).toList();
             var previous = new QualificationRecord(graded.entry().role(), graded.entry().qualificationDigest(),
-                    graded.entry().configuration(), graded.entry().corpusRevision(), graded.entry().missedSources(),
+                    graded.entry().configuration(), graded.entry().corpusRevision(),
                     graded.entry().forms(), graded.entry().warmFreshGap(), graded.entry().ungraded(),
                     graded.entry().judgeCheck(), graded.entry().gradedAt(), graded.entry().items());
             fixtures.harness.offered().clear();
-            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
 
             fixtures.grader.grade(rerun, GradingConsent.GRANTED);
 
@@ -674,7 +633,7 @@ class RoleGraderTest {
         void lostAnswer() {
             var fixtures = new Fixtures();
             fixtures.harness.loses("review/own");
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -687,17 +646,16 @@ class RoleGraderTest {
         @DisplayName("the next run reuses the graded items and re-grades only the ungraded ones")
         void regradesOnlyUngraded() {
             var fixtures = new Fixtures();
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
             var first = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "the first run grades every item");
             var previous = new QualificationRecord(first.entry().role(), first.entry().qualificationDigest(),
-                    first.entry().configuration(), first.entry().corpusRevision(), first.entry().missedSources(),
+                    first.entry().configuration(), first.entry().corpusRevision(),
                     first.entry().forms(), first.entry().warmFreshGap(), 0, first.entry().judgeCheck(),
                     first.entry().gradedAt(), first.entry().items());
             fixtures.harness.offered().clear();
-            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+            var rerun = GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
 
             var second = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(rerun, GradingConsent.GRANTED),
@@ -713,7 +671,7 @@ class RoleGraderTest {
             var fixtures = new Fixtures();
             fixtures.harness.loses(RoleForm.FRESH, "review/generic");
             fixtures.harness.loses(RoleForm.WARM, "review/own");
-            var plan = plan(fixtures, GraderFixtures.complete());
+            var plan = plan(fixtures);
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
@@ -730,8 +688,7 @@ class RoleGraderTest {
             int runs = Generators.integers(2, 6).next();
             var screener = ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH);
             var item = GraderFixtures.item("screen/injected", "screener", "suspicious").build();
-            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), new GradingProfile(runs), Optional.of(screenerRecord(screener, item)),
+            var plan = GraderFixtures.plan(screener, List.of(item), fixtures.judgeConfiguration(), new GradingProfile(runs), Optional.of(screenerRecord(screener, item)),
                     ItemCheckout.none());
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
@@ -751,8 +708,7 @@ class RoleGraderTest {
                     GraderFixtures.HARNESS, otherModel);
             var previous = GraderFixtures.qualification(Map.of(Topic.OWN, BigDecimal.valueOf(100)));
 
-            var rerun = GraderFixtures.plan(otherRole, corpus(), fixtures.judgeConfiguration(),
-                    GraderFixtures.complete(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
+            var rerun = GraderFixtures.plan(otherRole, corpus(), fixtures.judgeConfiguration(), GradingProfile.single(), Optional.of(previous), ItemCheckout.none());
 
             assertNotEquals(previous.qualificationDigest(), otherRole.qualificationDigest(),
                     "a changed model changes the digest");
@@ -764,8 +720,8 @@ class RoleGraderTest {
         }
     }
 
-    private GradingPlan plan(Fixtures fixtures, ImportResult importResult) {
-        return GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration(), importResult);
+    private GradingPlan plan(Fixtures fixtures) {
+        return GraderFixtures.plan(GraderFixtures.role(), corpus(), fixtures.judgeConfiguration());
     }
 
     /**
@@ -804,7 +760,7 @@ class RoleGraderTest {
                 TokenTotal.measured(1_000), 100L);
         return new QualificationRecord(role.artifact().name(), role.qualificationDigest(),
                 GradedConfiguration.of(role),
-                GraderFixtures.CORPUS_REVISION, List.of(), Map.of(RoleForm.FRESH, form), null, 0, null,
+                GraderFixtures.CORPUS_REVISION, Map.of(RoleForm.FRESH, form), null, 0, null,
                 GraderFixtures.NOW, List.of(result));
     }
 
