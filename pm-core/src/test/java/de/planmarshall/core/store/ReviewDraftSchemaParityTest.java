@@ -195,7 +195,7 @@ class ReviewDraftSchemaParityTest {
                 () -> assertEquals(pattern(SchemaParity.member(rowSchema, "plan_id")), ReviewDraft.PLAN_ID.pattern(),
                         "the row plan_id pattern is the file's"),
                 () -> assertEquals(pattern(SchemaParity.object(SchemaParity.member(rowSchema, "prerequisites")
-                                .get("items"))), ReviewDraft.PLAN_ID.pattern(),
+                        .get("items"))), ReviewDraft.PLAN_ID.pattern(),
                         "the prerequisite pattern is the plan id grammar"),
                 () -> assertEquals(pattern(SchemaParity.member(rowSchema, "workstream_id")),
                         ReviewDraft.WORKSTREAM_ID.pattern(), "the workstream pattern is the file's"),

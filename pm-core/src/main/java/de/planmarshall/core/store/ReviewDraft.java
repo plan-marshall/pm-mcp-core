@@ -15,9 +15,9 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -268,7 +268,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         return item(itemId).orElseThrow(() -> new IllegalArgumentException("The draft holds no item: " + itemId));
     }
 
-    private ReviewDraft replace(String itemId, Instant at, java.util.function.UnaryOperator<Item> change) {
+    private ReviewDraft replace(String itemId, Instant at, UnaryOperator<Item> change) {
         Objects.requireNonNull(itemId, "itemId");
         Objects.requireNonNull(at, "at");
         var current = requireItem(itemId);
