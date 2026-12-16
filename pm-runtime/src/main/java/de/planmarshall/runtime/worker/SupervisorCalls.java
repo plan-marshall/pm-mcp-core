@@ -346,8 +346,8 @@ public final class SupervisorCalls implements WorkerCalls {
     }
 
     /**
-     * Forgets every value the calls keep for one generation, once its end is complete: its detection, its loss and the
-     * configuration digest its last wait carried.
+     * Forgets every value the calls keep for one generation, once its end is complete: its detection, its loss, its
+     * configuration digest its last wait carried and its paused budget entry.
      *
      * @param generationId the worker's generation
      */
@@ -359,6 +359,7 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         losses.remove(generationId);
         roleDigests.remove(generationId);
+        pausedBudgets.removeIf(jobId -> jobId.value().equals(generationId));
     }
 
     /**
