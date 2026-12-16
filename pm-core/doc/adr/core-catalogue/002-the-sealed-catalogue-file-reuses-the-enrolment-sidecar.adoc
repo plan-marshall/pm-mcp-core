@@ -1,0 +1,43 @@
+= ADR 002: A sealed catalogue level file reuses the enrolment HMAC sidecar
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § Owner Classes per Member requires a machine or project catalogue file that holds an
+operator-only member deciding what runs on the host or where data goes to carry an HMAC sidecar like
+`host-tools.json`. The hypothesis of PLAN-CL-93 asks whether the sidecar mechanism of `core.profile` can be reused
+without a new one.
+
+== Decision
+
+`CatalogueLoader` verifies the sidecar `<catalogue>.json.hmac` with `EnrolmentSidecar` and the enrolment integrity key
+of `core.store`, using HMAC-SHA-256 over the exact file bytes, the same format and algorithm `ProfileLoader` uses. A
+descriptor lists its sealed host-deciding members; a level file that holds one carries the sidecar, and a file whose
+sidecar is absent or does not verify is refused whole as `catalogue_tampered`, reported to the `CatalogueAudit` sink
+for the `security` audit record. A file that holds only non-host-deciding operator-only members (such as the review
+bots' trust members) carries no sidecar.
+
+== Alternatives Considered
+
+A new sidecar format was not taken: the enrolment sidecar already carries the size, SHA-256 and HMAC over the exact
+bytes and is verified the same way. Sealing every operator-only file was not taken: the specification scopes the
+sidecar to host-deciding members.
+
+== Consequences
+
+The operator acts that write a sealed file write the sidecar in the same transaction; the act that writes the file
+again is its re-baseline. A tampered file leaves the level below in force and never applies its valid part.
+
+== Source
+
+PLAN-CL-93 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc[Domain Extensions §
+Owner Classes per Member]; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store
+Schemas § Catalogue Level Files].

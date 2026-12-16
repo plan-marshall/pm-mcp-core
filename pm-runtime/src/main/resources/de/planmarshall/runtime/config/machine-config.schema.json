@@ -118,15 +118,15 @@
     },
     "providers": {
       "type": "object",
-      "description": "The machine's provider defaults (Machine Provider Defaults).",
-      "propertyNames": { "enum": ["git", "github", "gitlab", "forgejo", "sonar"] },
+      "description": "The machine's provider defaults (Machine Provider Defaults), keyed by the provider_id of a record of the effective provider catalogue.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "provider_id of a record of the effective provider catalogue." },
       "additionalProperties": {
         "type": "object",
         "required": ["available"],
         "additionalProperties": false,
         "properties": {
           "available": { "type": "boolean", "description": "true only once its verification passed, or false on the operator's word after a failed verification; a provider recorded false never serves a project." },
-          "variant": { "type": "string", "enum": ["native", "cli"], "description": "The default integration variant of a project that sets none; required for git, github and gitlab, and omitted for forgejo and sonar, which have no cli variant." },
+          "variant": { "type": "string", "enum": ["native", "cli"], "description": "The default integration variant of a project that sets none; required for a provider record that has a cli_variant, and omitted for one that has none." },
           "credential_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "The credential entry the provider uses where a project names none (identifiers.adoc, credential_key)." },
           "verification": {
             "type": "object",

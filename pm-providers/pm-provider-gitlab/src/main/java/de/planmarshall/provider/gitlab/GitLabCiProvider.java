@@ -416,7 +416,7 @@ public final class GitLabCiProvider implements CiProvider {
         for (GitLabClient.MergeRequestRow row : Objects.requireNonNull(rows.value())) {
             if (row.sourceOwner() == null) {
                 unattributed = true;
-            } else if (owner.equals(row.sourceOwner())) {
+            } else if (owner.equalsIgnoreCase(row.sourceOwner())) {
                 entries.add(new PullRequestLookup.Entry(new PullRequestRef(repository, row.iid()), row.state()));
             }
         }

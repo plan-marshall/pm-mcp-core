@@ -24,6 +24,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
@@ -35,8 +36,10 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The build test of the shipped profile set (PM-CLIENT-5, Profile Sets): every profile the release ships loads and
- * validates, its {@code harness_id} is the name of its resource, and the detection precedences are pairwise different.
+ * The build test of the shipped profile set (PM-CLIENT-5, Profile Sets; Domain Extensions § Levels and Level Files):
+ * every profile the index names loads and validates, its {@code harness_id} is the name of its resource, and the
+ * detection precedences are pairwise different. The reader finds the documents through
+ * {@code META-INF/pm-api/profiles.index} and never lists a resource directory.
  */
 @EnableGeneratorController
 @DisplayName("Shipped harness profiles")
@@ -44,10 +47,8 @@ class ShippedProfilesTest {
 
     // static: an arbitrary jar file name in a temp directory, never asserted
     private static final String JAR = Generators.letterStrings(3, 10).next() + ".jar";
-    // static: the literal 'profiles/nested/' keeps the entry out of the shipped set for every draw
-    private static final String NESTED = "profiles/nested/" + Generators.letterStrings(3, 10).next() + ".json";
-    // static: the literal 'elsewhere/' keeps the entry out of the shipped set for every draw
-    private static final String ELSEWHERE = "elsewhere/" + Generators.letterStrings(3, 10).next() + ".json";
+    // static: a harness id of the registry grammar; the fixtures below name it in their index
+    private static final String HARNESS_ID = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
 
     @Test
     @DisplayName("every shipped profile loads and validates")
@@ -84,59 +85,99 @@ class ShippedProfilesTest {
     }
 
     @Test
-    @DisplayName("a shipped set is read from the JAR of the dependency")
-    void readsAJar(@TempDir Path directory) throws Exception {
+    @DisplayName("every profile the index names is read")
+    void everyProfileNamedByTheIndexIsRead(@TempDir Path directory) throws Exception {
+        var document = ProfileFixtures.validBytes();
+        var resources = directory.resolve("root");
+        var profiles = Files.createDirectories(resources.resolve("profiles"));
+        var meta = Files.createDirectories(resources.resolve("META-INF/pm-api"));
+        Files.writeString(meta.resolve("profiles.index"), "# index\n\n" + HARNESS_ID + "\n");
+        Files.write(profiles.resolve(HARNESS_ID + ".json"), document);
+
+        try (var loader = new URLClassLoader(new URL[]{resources.toUri().toURL()}, null)) {
+            var shipped = ShippedProfiles.read(loader).shipped();
+
+            assertEquals(Set.of(HARNESS_ID), shipped.keySet(), "the index names the shipped profile");
+            assertArrayEquals(document, shipped.get(HARNESS_ID).document(), "document bytes are kept unchanged");
+        }
+    }
+
+    @Test
+    @DisplayName("a profile resource the index omits is not found")
+    void aProfileResourceTheIndexOmitsIsNotRead(@TempDir Path directory) throws Exception {
+        var document = ProfileFixtures.validBytes();
+        var resources = directory.resolve("root");
+        var profiles = Files.createDirectories(resources.resolve("profiles"));
+        var meta = Files.createDirectories(resources.resolve("META-INF/pm-api"));
+        var unindexed = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        Files.writeString(meta.resolve("profiles.index"), HARNESS_ID + "\n");
+        Files.write(profiles.resolve(HARNESS_ID + ".json"), document);
+        Files.write(profiles.resolve(unindexed + ".json"), document);
+
+        try (var loader = new URLClassLoader(new URL[]{resources.toUri().toURL()}, null)) {
+            var shipped = ShippedProfiles.read(loader).shipped();
+
+            assertAll("Only the indexed profile is found",
+                    () -> assertEquals(Set.of(HARNESS_ID), shipped.keySet(), "the unindexed profile is not found"),
+                    () -> assertFalse(shipped.containsKey(unindexed), "the unindexed profile is absent"));
+        }
+    }
+
+    @Test
+    @DisplayName("an index line naming no resource refuses the read")
+    void anIndexLineNamingNoResourceRefuses(@TempDir Path directory) throws Exception {
+        var resources = directory.resolve("root");
+        Files.createDirectories(resources.resolve("profiles"));
+        var meta = Files.createDirectories(resources.resolve("META-INF/pm-api"));
+        Files.writeString(meta.resolve("profiles.index"), HARNESS_ID + "\n");
+
+        try (var loader = new URLClassLoader(new URL[]{resources.toUri().toURL()}, null)) {
+            var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
+                    "the index line naming no resource is refused");
+
+            assertTrue(thrown.getMessage().contains(HARNESS_ID), "the refusal names the index line");
+        }
+    }
+
+    @Test
+    @DisplayName("an index line that is not a harness id refuses the read")
+    void anIndexLineThatIsNoHarnessIdRefuses(@TempDir Path directory) throws Exception {
+        var resources = directory.resolve("root");
+        var profiles = Files.createDirectories(resources.resolve("profiles"));
+        var meta = Files.createDirectories(resources.resolve("META-INF/pm-api"));
+        var invalidName = CoreGenerators.lowerCaseWords(1, 1).next();
+        Files.writeString(meta.resolve("profiles.index"), invalidName + "\n");
+        Files.write(profiles.resolve(invalidName + ".json"), ProfileFixtures.validBytes());
+
+        try (var loader = new URLClassLoader(new URL[]{resources.toUri().toURL()}, null)) {
+            var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
+                    "an index line that is not a harness id is refused");
+
+            assertTrue(thrown.getMessage().contains(invalidName), "the refusal names the refused line");
+        }
+    }
+
+    @Test
+    @DisplayName("nothing lists a directory: a JAR classpath entry works without a directory entry")
+    void readsAJarWithoutADirectoryEntry(@TempDir Path directory) throws Exception {
         var document = ProfileFixtures.validBytes();
         var jarFile = directory.resolve(JAR);
         try (var jar = new JarOutputStream(Files.newOutputStream(jarFile))) {
-            addEntry(jar, "profiles/", null);
-            addEntry(jar, "profiles/acme-cli.json", document);
-            addEntry(jar, NESTED, document);
-            addEntry(jar, ELSEWHERE, document);
+            addEntry(jar, ShippedProfiles.INDEX, (HARNESS_ID + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            addEntry(jar, "profiles/" + HARNESS_ID + ".json", document);
         }
 
         try (var loader = new URLClassLoader(new URL[]{jarFile.toUri().toURL()}, null)) {
             var shipped = ShippedProfiles.read(loader).shipped();
 
-            assertEquals(Set.of("acme-cli"), shipped.keySet(), "only a document directly below profiles/ is shipped");
-            assertArrayEquals(document, shipped.get("acme-cli").document(), "document bytes are kept unchanged");
-        }
-    }
-
-    @Test
-    @DisplayName("a shipped file that is not named by a harness id refuses the read")
-    void refusesAFileNameThatIsNoHarnessId(@TempDir Path directory) throws Exception {
-        var profiles = Files.createDirectories(directory.resolve("profiles"));
-        Files.write(profiles.resolve("Acme CLI.json"), ProfileFixtures.validBytes());
-
-        try (var loader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, null)) {
-            var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
-                    "file name without harness id is refused");
-
-            assertTrue(thrown.getMessage().contains("Acme CLI.json"), "the refusal names the refused file name");
-        }
-    }
-
-    @Test
-    @DisplayName("a shipped file named by one character refuses the read (the registry grammar's lower bound)")
-    void refusesAOneCharacterFileName(@TempDir Path directory) throws Exception {
-        var profiles = Files.createDirectories(directory.resolve("profiles"));
-        var fileName = CoreGenerators.lowerCaseWords(1, 1).next() + ".json";
-        Files.write(profiles.resolve(fileName), ProfileFixtures.validBytes());
-
-        try (var loader = new URLClassLoader(new URL[]{directory.toUri().toURL()}, null)) {
-            var thrown = assertThrows(IllegalStateException.class, () -> ShippedProfiles.read(loader),
-                    "a one-character file name is refused");
-
-            assertTrue(thrown.getMessage().contains(fileName), "the refusal names the refused file name");
+            assertEquals(Set.of(HARNESS_ID), shipped.keySet(), "the JAR index names the shipped profile");
+            assertArrayEquals(document, shipped.get(HARNESS_ID).document(), "document bytes are kept unchanged");
         }
     }
 
     private static void addEntry(JarOutputStream jar, String name, byte[] content) throws IOException {
         jar.putNextEntry(new ZipEntry(name));
-        if (content != null) {
-            jar.write(content);
-        }
+        jar.write(content);
         jar.closeEntry();
     }
 }

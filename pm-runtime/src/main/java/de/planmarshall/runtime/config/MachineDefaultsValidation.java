@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.config;
 
 import java.util.Objects;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -79,7 +80,8 @@ public final class MachineDefaultsValidation {
     }
 
     private static boolean hostingProvider(ProviderDefaults providers) {
-        return providers.available(Provider.GITHUB) || providers.available(Provider.GITLAB)
-                || providers.available(Provider.FORGEJO);
+        return providers.providers().entrySet().stream()
+                .anyMatch(entry -> entry.getValue().available() && Set.of("github", "gitlab", "forgejo")
+                        .contains(entry.getKey().implementation()));
     }
 }

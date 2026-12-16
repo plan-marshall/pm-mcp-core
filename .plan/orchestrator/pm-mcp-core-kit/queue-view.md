@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: New epic (operator 2026-12-16), split out of pm-mcp-core-closure. Inbox: pm-mcp-core-closure-001 (kit items 9 ecosystems half, 10, 11, 15, 16, 18, 19 of doc-review-2026-12-15-001). Next: run /plan-orchestrator decompose slug=pm-mcp-core-kit once PLAN-CL-93 (catalogue mechanism, closure epic, running) has landed, because item 10 rides on it. Vision, scope 1 and profile default are set.
+**Resume anchor**: New epic (operator 2026-12-16), split out of pm-mcp-core-closure. Inbox: pm-mcp-core-closure-001 (kit items 9 ecosystems half, 10, 11, 15, 16, 18, 19 of doc-review-2026-12-15-001). Next: run /plan-orchestrator decompose slug=pm-mcp-core-kit. Its prerequisite PLAN-CL-93 (catalogue mechanism, closure epic) landed 2026-12-16 (#991, 42444d107; landings/PLAN-CL-93.md in pm-mcp-core-closure). Read before item 10: the catalogue digest in config_hash and EffectiveConfiguration.catalogues have no production caller yet, and the deleted watch guards EXT-45 and EXT-47 are unbuilt (closure Open Defect M2). Vision, scope 1 and profile default are set.
 **Phase**: init
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):

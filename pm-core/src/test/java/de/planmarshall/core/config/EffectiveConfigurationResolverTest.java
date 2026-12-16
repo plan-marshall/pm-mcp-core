@@ -182,22 +182,18 @@ class EffectiveConfigurationResolverTest {
     }
 
     @Test
-    @DisplayName("Should add the compiled wildcard defaults of a configured server")
-    void shouldAddCompiledWildcardDefaultsOfAConfiguredServer() {
+    @DisplayName("Should instantiate no compiled default of a removed upstream server")
+    void shouldAddNoCompiledWildcardDefaultsOfARemovedServer() {
         var resolution = EffectiveConfigurationResolver.resolve(
                 List.of(project("{\"format_version\":1}"), workflow("{\"format_version\":1}")),
                 operator("{\"format_version\":1,\"revision\":0,\"upstream_mcp\":{\"servers\":{\"demo\":{\"url\":"
                         + "\"https://example.test\",\"tools\":[\"tool_a\"]}}}}"),
                 Map.of(), Map.of(), Map.of());
 
-        assertEquals(JsonNode.integer(10), entry(resolution,
-                        "local-config.upstream_mcp.servers.demo.connect_timeout_seconds").value(),
-                "The connect timeout default should be instantiated");
-        assertEquals(JsonNode.integer(60), entry(resolution,
-                        "local-config.upstream_mcp.servers.demo.read_timeout_seconds").value(),
-                "The read timeout default should be instantiated");
-        assertEquals(EffectiveConfigurationResolver.Source.DEFAULT, entry(resolution,
-                        "local-config.upstream_mcp.servers.demo.read_timeout_seconds").source(),
-                "The instantiated timeout should come from the table");
+        assertFalse(resolution.entries().stream().anyMatch(entry ->
+                entry.key().startsWith("local-config.upstream_mcp")),
+                "No upstream_mcp entry should be instantiated");
+        assertTrue(resolution.entries().stream().anyMatch(entry -> entry.key().equals("local-config.epic.auto_start")),
+                "The compiled defaults of other keys should stay");
     }
 }

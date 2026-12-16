@@ -97,7 +97,7 @@ of the usage figures with the harness's own record.
 program and its identity probe, the endpoint block with its request settings, the model tiers and the weights probe.
 `ProfileValidator` validates the document; the projection never re-states a rule.
 
-|`ShippedProfiles` |The build test's reader of `classpath:/profiles/`.
+|`ShippedProfiles` |The build test's reader of the profiles index `META-INF/pm-api/profiles.index`, which names the documents under `classpath:/profiles/`; it never lists a resource directory.
 
 |`HarnessProfileRenderer` |Renders a canonical template for a `LoadedProfile`: the seven tool placeholders and
 `{{skill_load:<uri>}}` from the profile, a `{{#technique:<id>}}` guarded section by the project's technique status, and
