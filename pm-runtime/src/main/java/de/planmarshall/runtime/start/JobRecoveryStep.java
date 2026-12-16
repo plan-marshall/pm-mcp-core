@@ -137,6 +137,15 @@ public final class JobRecoveryStep implements RecoveryStep {
     private final Slots slots;
     private final InstantSource clock;
 
+    /** The running counts and ended jobs of one recovery pass. */
+    private static final class SettlementRun {
+
+        private final EnumMap<Rule, Integer> counts = new EnumMap<>(Rule.class);
+        private final List<JobId> ended = new ArrayList<>();
+        private int terminated;
+        private int workers;
+    }
+
     /**
      * @param base the base directory of the runtime, below which the job records of a project lie
      * @return the resolver of the project job stores, {@code projects/<project_id>/jobs/}
@@ -240,6 +249,7 @@ public final class JobRecoveryStep implements RecoveryStep {
      * @param clock       the clock of the settled records
      * @throws NullPointerException if an argument is {@code null}
      */
+    @SuppressWarnings("java:S107") // the constructor takes one argument per collaborator, as the project recovery does
     public JobRecoveryStep(Path base, Stores stores, LockManager lockManager, Signalling signalling, AuditSink audit,
             Instant bootTime, Slots slots, InstantSource clock) {
         this.base = Objects.requireNonNull(base, "base");
@@ -277,48 +287,58 @@ public final class JobRecoveryStep implements RecoveryStep {
             return new Outcome.Failed("the job records of %s were not read: %s".formatted(projectId,
                     e.getMessage()));
         }
-        var counts = new EnumMap<Rule, Integer>(Rule.class);
-        var terminated = 0;
-        var workers = 0;
-        var ended = new ArrayList<JobId>();
+        var run = new SettlementRun();
         for (var job : records) {
-            if (job.status() == Status.ENDED) {
-                ended.add(job.jobId());
-                continue;
+            var failure = accept(projectId, store, job, run);
+            if (failure != null) {
+                return new Outcome.Failed(failure);
             }
-            if (job.status().isSettled()) {
-                continue;
-            }
-            var handling = handle(projectId, job);
-            if (handling.failure() != null) {
-                return new Outcome.Failed(handling.failure());
-            }
-            var rule = handling.rule();
-            if (handling.terminated()) {
-                terminated++;
-            }
-            var settled = job.toBuilder().status(Status.ENDED).fate(KILLED.fate()).outcomeRow(KILLED.row())
-                    .endedAt(clock.instant()).signal(handling.signal()).childWallMs(null).build();
-            var report = JobSettlement.of(store, lockManager).settle(new SettlementStep.Settled(settled,
-                    slots.of(job).orElse(null)));
-            if (report.stoppedAt().isPresent()) {
-                return new Outcome.Failed("job %s was not settled, the settlement stopped at %s: %s".formatted(
-                        job.jobId(), report.stoppedAt().get(), report.steps().getLast().outcome()));
-            }
-            counts.merge(rule, 1, Integer::sum);
-            if (job.kind() == JobId.Kind.LLM) {
-                workers++;
-            }
-            ended.add(job.jobId());
         }
         try {
-            for (var jobId : ended) {
+            for (var jobId : run.ended) {
                 JobPrivateDirectories.remove(base, jobId);
             }
         } catch (UncheckedIOException e) {
             return new Outcome.Failed("a job-private directory was not removed: " + e.getMessage());
         }
-        return new Outcome.Done(report(counts, terminated, workers));
+        return new Outcome.Done(report(run.counts, run.terminated, run.workers));
+    }
+
+    /**
+     * Accepts one job record into the pass: records an already ended job for directory removal, skips another settled
+     * record, or settles the job and counts it.
+     *
+     * @return the failure of settling the job, or {@code null} when the job was handled
+     */
+    private @Nullable String accept(String projectId, JobRecordStore store, JobRecord job, SettlementRun run) {
+        if (job.status() == Status.ENDED) {
+            run.ended.add(job.jobId());
+            return null;
+        }
+        if (job.status().isSettled()) {
+            return null;
+        }
+        var handling = handle(projectId, job);
+        if (handling.failure() != null) {
+            return handling.failure();
+        }
+        if (handling.terminated()) {
+            run.terminated++;
+        }
+        var settled = job.toBuilder().status(Status.ENDED).fate(KILLED.fate()).outcomeRow(KILLED.row())
+                .endedAt(clock.instant()).signal(handling.signal()).childWallMs(null).build();
+        var report = JobSettlement.of(store, lockManager).settle(new SettlementStep.Settled(settled,
+                slots.of(job).orElse(null)));
+        if (report.stoppedAt().isPresent()) {
+            return "job %s was not settled, the settlement stopped at %s: %s".formatted(
+                    job.jobId(), report.stoppedAt().get(), report.steps().getLast().outcome());
+        }
+        run.counts.merge(handling.rule(), 1, Integer::sum);
+        if (job.kind() == JobId.Kind.LLM) {
+            run.workers++;
+        }
+        run.ended.add(job.jobId());
+        return null;
     }
 
     /**

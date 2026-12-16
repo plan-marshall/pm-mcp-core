@@ -124,7 +124,7 @@ class ProjectRecoveryOnboardingEntriesTest {
                 LockKey.onboardingEntry(base, entryId));
     }
 
-    private JobRecord writeQueuedProbe(String entryId) throws IOException {
+    private JobRecord writeQueuedProbe(String entryId) {
         var store = JobRecordStore.ofEntry(base, entryId);
         var scope = new Scope(Scope.Type.ENTRY, entryId);
         try (var transaction = lockManager.openTransaction()) {
@@ -293,9 +293,9 @@ class ProjectRecoveryOnboardingEntriesTest {
         var entryId = entryId();
         var home = base.resolve("onboardings").resolve(entryId);
         Files.createDirectories(home);
-        var record = home.resolve("entry.json");
+        var entryFile = home.resolve("entry.json");
         var state = "{\"state\":\"" + Generators.letterStrings(3, 12).next() + "\"}";
-        Files.writeString(record, state);
+        Files.writeString(entryFile, state);
         var before = names(home);
 
         var recovery = recovery();
@@ -306,7 +306,7 @@ class ProjectRecoveryOnboardingEntriesTest {
         var after = names(home);
         assertAll("the entry without interrupted work",
                 () -> assertFalse(outcome.failed(), "the entry recovery must not fail"),
-                () -> assertEquals(state, Files.readString(record), "the entry record must be unchanged"),
+                () -> assertEquals(state, Files.readString(entryFile), "the entry record must be unchanged"),
                 () -> assertEquals(before, after, "no file must be added to the entry's home"));
     }
 

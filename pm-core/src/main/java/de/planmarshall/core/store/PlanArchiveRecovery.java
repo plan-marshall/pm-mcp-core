@@ -15,12 +15,14 @@ import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.LockManager;
 
@@ -134,17 +136,8 @@ public class PlanArchiveRecovery {
         var ids = new ArrayList<String>();
         try (var entries = Files.newDirectoryStream(plans)) {
             for (var entry : entries) {
-                BasicFileAttributes attributes;
-                try {
-                    attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                } catch (NoSuchFileException _) {
-                    continue;
-                }
-                if (!attributes.isDirectory()) {
-                    continue;
-                }
-                var name = entry.getFileName().toString();
-                if (LockKey.isIdentifier(name) && EntryId.parse(name).isEmpty()) {
+                var name = planIdOf(entry);
+                if (name != null) {
                     ids.add(name);
                 }
             }
@@ -159,6 +152,26 @@ public class PlanArchiveRecovery {
             faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));
             return List.of();
         }
+    }
+
+    /**
+     * Reads the attributes of a listed child and answers its plan id when it is a real plan directory whose name is an
+     * identifier and not the pending entry form.
+     *
+     * @param entry the listed child of {@code plans/}
+     * @return the plan id, or {@code null} when the child vanished, is no directory or is not a plan id
+     * @throws IOException if the child's attributes cannot be read
+     */
+    private static @Nullable String planIdOf(Path entry) throws IOException {
+        try {
+            if (!Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
+                return null;
+            }
+        } catch (NoSuchFileException _) {
+            return null;
+        }
+        var name = entry.getFileName().toString();
+        return LockKey.isIdentifier(name) && EntryId.parse(name).isEmpty() ? name : null;
     }
 
     /**
