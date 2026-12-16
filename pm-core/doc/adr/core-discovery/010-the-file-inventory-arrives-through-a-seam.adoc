@@ -1,0 +1,52 @@
+= ADR core-discovery/010: The file inventory arrives through a seam
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+The tier-0 file inventory (`pm://architecture/files`) counts the file categories and the coverage of the working tree:
+the files scanned, the excluded paths per reason (`git-ignored`, `binary`, `size-capped`, `unreadable`) and whether
+the listing is complete. No class of `core.discovery` reads the working tree's git state: `pm-core` has no provider
+dependency (`GitOperations` lives in `pm-provider-git`), and the git tree listing is the contract operation
+PLAN-PV-01 owes to the assembly.
+
+== Decision
+
+**The listing arrives as a value, `FileInventorySource`.** It carries the tracked and ignored repository-relative
+paths and whether the listing examined the whole working tree. The assembly (`plan-marshall-mcp`) supplies it through
+the git contract operation; no class of `core.discovery` runs git or walks the working tree for this query.
+
+`FileInventory.of(source)` derives the content classes (`code`, `configuration`, `documentation`, `other`) and the
+observed file types from the tracked paths, counts the ignored paths under `git-ignored` and reports the remaining
+exclusion reasons as zero because the path listing carries no such classification. A zero category count is honest
+only when `files_scanned > 0` and `complete: true`; otherwise the category is `FileInventory.Count.Indeterminate`,
+never `0`. Non-module document trees (`docs/`, `workflow/`, any tracked markdown tree) count in `documentation`
+(PM-WATCH-EXT-8).
+
+== Alternatives Considered
+
+* *Call git or walk the working tree in `core.discovery`.* Rejected: `pm-core` depends on `pm-api` alone among the
+  modules of the product and no class of the package reads the working tree's git state; the listing is the
+  assembly's contract operation.
+* *Count a zero category as `0` on an empty or incomplete listing.* Rejected: a zero over a population not examined
+  completely is a false claim; the specification requires `files_scanned > 0` and `complete: true` for an honest
+  zero, otherwise `indeterminate`.
+
+== Consequences
+
+The query owns the classification and the honest-zero rule; the assembly owns the git listing and the completeness
+flag. A project whose listing is incomplete renders every zero category `indeterminate` instead of reporting an empty
+inventory.
+
+== Source
+
+PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources].

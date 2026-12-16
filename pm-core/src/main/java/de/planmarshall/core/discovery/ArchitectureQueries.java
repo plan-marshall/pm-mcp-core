@@ -378,6 +378,124 @@ public final class ArchitectureQueries {
         return FileNeighbours.resolve(path, module, moduleGraph, byId);
     }
 
+    /**
+     * Answers the impact closure of the given modules and the verification set they derive (Domain Extensions §
+     * Architecture Query Resources, {@code impact?modules={csv}}): the modules, their transitive reverse dependents,
+     * every repository-wide test module and the {@code derive-verification} set.
+     *
+     * @param moduleIds the module ids to analyse
+     * @return the impact closure, the closed not-found outcome for an unknown module id, the indeterminate answer over
+     *         an empty graph of two or more modules, or the refusal of a read of an unenrolled project
+     */
+    public QueryResult<ImpactClosure> impact(List<String> moduleIds) {
+        Objects.requireNonNull(moduleIds, "moduleIds");
+        var requested = new TreeSet<String>();
+        for (var moduleId : moduleIds) {
+            requested.add(Objects.requireNonNull(moduleId, "moduleId"));
+        }
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var known = modulesById();
+        for (var moduleId : requested) {
+            if (!known.containsKey(moduleId)) {
+                return new QueryResult.NotFound<>(moduleId, provenance("modules", "module_discovery"));
+            }
+        }
+        if (moduleGraph.isEmptyOverMultipleModules()) {
+            return graphIndeterminate();
+        }
+        return impactOf(requested, null);
+    }
+
+    /**
+     * Answers the impact closure of the plan footprint: the owning modules of the given paths, their transitive
+     * reverse dependents, every repository-wide test module and the verification set derived over those paths.
+     *
+     * @param paths the repository-relative paths of the plan footprint
+     * @return the impact closure, the indeterminate answer over an empty graph of two or more modules, or the
+     *         refusal of a read of an unenrolled project
+     */
+    public QueryResult<ImpactClosure> impactFootprint(List<String> paths) {
+        Objects.requireNonNull(paths, "paths");
+        var footprint = new ArrayList<String>();
+        for (var path : paths) {
+            footprint.add(Objects.requireNonNull(path, "path"));
+        }
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var owners = new TreeSet<String>();
+        for (var path : footprint) {
+            inputs.owningModule().owner(path).ifPresent(owners::add);
+        }
+        if (moduleGraph.isEmptyOverMultipleModules()) {
+            return graphIndeterminate();
+        }
+        return impactOf(owners, footprint);
+    }
+
+    /**
+     * Answers the drift report of the current discovered modules against the structural snapshot value (Domain
+     * Extensions § Architecture Query Resources, {@code drift}).
+     *
+     * @return the drift report, or the refusal of a read of an unenrolled project
+     */
+    public QueryResult<DriftReport> drift() {
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        return new QueryResult.Answered<>(DriftReport.compare(inputs.modules(), inputs.snapshotValue()),
+                provenance("changed", "module_discovery", "indeterminate", "module_discovery"));
+    }
+
+    private QueryResult<ImpactClosure> impactOf(Set<String> seeds, @Nullable List<String> footprint) {
+        var known = modulesById();
+        var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules());
+        var closure = new TreeSet<>(seeds);
+        closure.addAll(reverseDependents);
+        closure.addAll(repositoryWide);
+        var paths = footprint != null ? footprint : pathsOf(closure, known);
+        var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
+                inputs.widenedDomains(), inputs.validatingVerbs());
+        var provenance = provenance("modules", "module_discovery", "reverse_dependents", "derivation_merge",
+                "repository_wide_tests", "module_discovery", "verification", "build_map");
+        return switch (outcome) {
+            case DeriveVerification.Outcome.Derived(var plan) -> new QueryResult.Answered<>(ImpactClosure.builder()
+                    .modules(List.copyOf(seeds))
+                    .reverseDependents(List.copyOf(reverseDependents))
+                    .repositoryWideTestModules(repositoryWide)
+                    .closure(List.copyOf(closure))
+                    .verification(plan)
+                    .build(), provenance);
+            case DeriveVerification.Outcome.Refused(var refusal) ->
+                    new QueryResult.Refused<>(refusal.code().wire(), refusal.diagnostic(), provenance);
+        };
+    }
+
+    private static List<String> pathsOf(Set<String> modules, Map<String, DiscoveredModuleFacts> known) {
+        var paths = new TreeSet<String>();
+        for (var moduleId : modules) {
+            var module = known.get(moduleId);
+            if (module == null) {
+                continue;
+            }
+            var prefix = ".".equals(module.path()) || module.path().isBlank() ? "" : module.path() + "/";
+            for (var file : module.files()) {
+                paths.add(prefix + file);
+            }
+        }
+        return List.copyOf(paths);
+    }
+
+    private QueryResult<ImpactClosure> graphIndeterminate() {
+        return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON,
+                provenance("edges", "derivation_merge", "resolver_status", "derivation_merge",
+                        "modules", "module_discovery"),
+                moduleGraph.resolverReports());
+    }
+
     private Map<String, DiscoveredModuleFacts> modulesById() {
         var byId = new LinkedHashMap<String, DiscoveredModuleFacts>();
         inputs.modules().forEach(module -> byId.put(module.moduleId(), module));

@@ -80,7 +80,7 @@ The file-to-build contract lives in the team file `.marshall/config/build-map.js
 === Architecture Query Resources (`pm://architecture/...`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TOOL-3[PM-TOOL-3: Read-Only MCP Resource URI Surface]_
 
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-5[PM-WATCH-EXT-5], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-8[PM-WATCH-EXT-8], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-10[PM-WATCH-EXT-10], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-25[PM-WATCH-EXT-25]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-5[PM-WATCH-EXT-5]_
 
 Instead of invoking Python CLI scripts via Bash to inspect repository structure, the model reads server-computed MCP resources under `pm://architecture/`. This table is the one definition of their payloads; the resource listing of the MCP tools names them and points here:
 
@@ -116,6 +116,8 @@ Instead of invoking Python CLI scripts via Bash to inspect repository structure,
 |Descriptor regression and module-diff report comparing the current working tree against the structural module snapshot, the derived fact `module_discovery` of the project's `derived-facts.json`, which is the only structural module snapshot (`.marshall/project-architecture/` holds only the enrichment): `changed[]` for modules whose comparison is certified as different, and `indeterminate[]{module, reason}` for modules the hash surface cannot certify. An uncertifiable comparison is `indeterminate`, never `changed`.
 |===
 
-* **Resource Contracts**: Every `pm://architecture/*` resource documents its arguments, its payload, and its zero-result and error semantics. An empty result is returned only for a population that was actually examined; a resource that could not examine its population returns an explicit error or `indeterminate` entry, never an empty list. A read for a project that is not enrolled is refused, never answered with an empty payload.
+The read-only computations behind the resource table are implemented in `core.discovery`; link:../../../pm-core/doc/developer/core-discovery.adoc#_the_architecture_queries[Core Discovery Developer Guide § The Architecture Queries] states how. The resource routing, the URI parsing and the TOON encoding of the URIs are owed to the assembly (`plan-marshall-mcp`).
+
+* **Resource Contracts**: Every `pm://architecture/*` resource documents its arguments, its payload, and its zero-result and error semantics. An empty result is returned only for a population that was actually examined; a resource that could not examine its population returns an explicit error or `indeterminate` entry, never an empty list. A read for a project that is not enrolled is refused, never answered with an empty payload. Every answer carries the provenance of the facts it states.
 * **Empty Graph Is Not Clean**: When the project has at least 2 modules and the merged graph holds 0 edges, `pm://architecture/graph`, `pm://architecture/neighbours/{module_id}`, and `pm://architecture/impact` answer `indeterminate` (with the resolver status reports), never an empty edge set, and every gate reading the graph treats that answer as `indeterminate`.
 * **Two Capability Vocabularies**: Capability status uses two distinct vocabularies that are never mixed: `derivable` / `not_derivable` for derivation capabilities (a discovery tier or resolver can produce the fact) and `available` / `unavailable` for content capabilities (the content can be read or searched).

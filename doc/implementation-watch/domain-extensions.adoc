@@ -55,11 +55,14 @@ Anchor:: link:../specification/domain-extensions/02-merge-algorithms.adoc#_edge_
 link:../specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[§ Architecture Query Resources]
 Hazard:: Resolvers reported 29 edges while the merged graph held 0, and every gate reading the graph was silently
 disarmed; file-level import facts and module-level edges risk being conflated.
-Guard:: End-to-end tests assert on the edge count of `pm://architecture/graph`, not on resolver counts; gates reading
-the graph report `indeterminate` when there are at least 2 modules and 0 merged edges (test with an empty graph);
-Axis C merges only module-level edges. The file-level neighbours of a file whose owning module's edges are `unknown`
-(its build system's discovery job could not run), or of a graph that is `indeterminate`, are `indeterminate`, never an
-empty set, and the light gate then routes the plan `deep` (test with a discovery job that fails).
+Guard:: The in-repository part is covered: `ArchitectureQueriesGraphTest.answersIndeterminateOverAnEmptyGraph` and
+`ArchitectureQueriesImpactDriftTest.answersIndeterminateOverAnEmptyGraph` assert the `indeterminate` answer with the
+resolver status reports over two or more modules and zero merged edges, `ArchitectureQueriesGraphTest` asserts the
+single-module zero-edge case is the only empty edge set, and
+`ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminate` asserts the file-level neighbours of a file over an
+empty multi-module graph are `indeterminate`, never an empty set. Remaining (owed to the assembly and the planning
+phases, R24): the end-to-end `pm://architecture/graph` resource test, not resolver counts, and the light gate's
+`deep` routing on an indeterminate graph.
 Fixture:: markdown 24, maven 0, python 5 edges → merged 0; 12 modules, all roots and leaves.
 Source:: plan-marshall code-intelligence-substrate epic F2 and F4, WS-02 charter.
 
@@ -89,15 +92,6 @@ asserts that discovery reports it; the mutation "the crawl reads the index" turn
 worktree and never consults an index (ADR `core-discovery/001`).
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-054 D2 item 1 (150/G18–G20).
 
-[#PM-WATCH-EXT-8]
-=== PM-WATCH-EXT-8: The inventory covers non-module document trees
-
-Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources] (`pm://architecture/files`)
-Hazard:: 130 markdown files, 33 of them workflow documents, were invisible to both inventories.
-Guard:: The inventory test includes non-module markdown trees and asserts they are categorised.
-Fixture:: 130 markdown files, 33 under `workflow/`.
-Source:: plan-marshall code-intelligence-substrate WS-01.
-
 [#PM-WATCH-EXT-9]
 === PM-WATCH-EXT-9: Maven module-tests and sibling test-jars
 
@@ -110,29 +104,6 @@ Guard:: The Maven canonical template for `module-tests` is verified against a mu
 dependency.
 Fixture:: multi-module project with a `test-jar` consumer.
 Source:: plan-marshall truthful-signals PLAN-TRUTH-150 D3.
-
-[#PM-WATCH-EXT-10]
-=== PM-WATCH-EXT-10: The impact closure includes reverse dependents and repository-wide tests
-
-Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources] (`pm://architecture/impact`),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
-Hazard:: A gate scoped to the module owning a changed file missed a whole-tree naming test living in another module.
-Guard:: The impact closure includes reverse dependents and repository-wide test modules; a fixture with a standard
-in module A checked by a test in module B selects B.
-Source:: plan-marshall orchestrator-refactor PLAN-05 Claims (gate scope).
-
-[#PM-WATCH-EXT-25]
-=== PM-WATCH-EXT-25: Uncertifiable drift is indeterminate, never changed
-
-Anchor:: link:../specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources] (`pm://architecture/drift`),
-link:../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#_normative_resource_uri_templates[MCP Tools § Normative Resource URI Templates] (drift resource)
-Hazard:: The drift report read every module as `changed` on byte-identical baselines, which drove whole-project
-re-enrichment.
-Guard:: A test over a byte-identical baseline asserts `changed[]` is empty; a comparison the hash surface cannot
-certify lands in `indeterminate[]` with a per-module reason.
-Fixture:: 18 of 18 (Token-Sheriff) and 12 of 12 modules reported `changed` on byte-identical baselines, which drove
-whole-project re-enrichment.
-Source:: plan-marshall code-intelligence-substrate epic D27, inbox truthful-signals-059 Item 2.
 
 == A Recipe Is a Workflow
 

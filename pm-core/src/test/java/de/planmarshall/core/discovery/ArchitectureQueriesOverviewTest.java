@@ -293,6 +293,26 @@ class ArchitectureQueriesOverviewTest {
         }
 
         @Test
+        @DisplayName("counts non-module document trees under the documentation content class")
+        void countsNonModuleDocumentTrees(@TempDir Path root) {
+            var id = moduleId();
+            var source = FileInventorySource.of(Set.of(
+                    "docs/overview.md",
+                    "workflow/step.md",
+                    "workflow/nested/rule.md",
+                    id + "/src/main/java/X.java"), Set.of());
+
+            var inventory = answered(queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
+                    source, () -> true).files()).value();
+
+            assertAll("Non-module markdown trees are inventoried",
+                    () -> assertEquals("3", inventory.contentClasses().get("documentation").render(),
+                            "Three markdown documents sit outside every module"),
+                    () -> assertEquals("3", inventory.fileTypes().get("md").render(),
+                            "The markdown file type counts the documents"));
+        }
+
+        @Test
         @DisplayName("renders a zero category indeterminate on an empty or incomplete listing")
         void rendersIndeterminate(@TempDir Path root) {
             var id = moduleId();

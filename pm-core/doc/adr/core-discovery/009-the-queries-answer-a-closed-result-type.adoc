@@ -1,0 +1,60 @@
+= ADR core-discovery/009: The architecture queries answer a closed result type with provenance
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+The read-only computations behind `pm://architecture/*` have to carry the provenance of every fact they state and the
+specified zero-result and error semantics: an empty result only for a population actually examined, `indeterminate`
+otherwise, an unattributed path and an unknown module id as closed outcomes, and a read of a project that is not
+enrolled refused with a closed outcome (Domain Extensions § Architecture Query Resources, Resource Contracts and
+Empty Graph Is Not Clean). A return value of `Optional` alone cannot distinguish "no module owns the path" from "the
+read was refused" or from "the population was not examined completely", and a graph over two or more modules with zero
+edges must not read as a clean empty edge set.
+
+== Decision
+
+**One closed result type, `QueryResult<T>`.** It is a sealed interface with five records:
+
+* `Answered<T>(value, provenance)` — the payload and the `Provenance(fact, source)` list;
+* `Indeterminate<T>(reason, provenance, resolverReports)` — the population was not examined completely, or the
+  merged graph is empty over two or more modules, and the Axis-C resolver status reports travel with the answer;
+* `NotFound<T>(subject, provenance)` — the closed code `module_not_found` for an unknown module id;
+* `Unattributed<T>(path, provenance)` — the closed code `path_unattributed` for a path no module root and no path
+  claim bounds;
+* `Refused<T>(code, reason, provenance)` — the closed code `project_not_enrolled` for a read of a project that is not
+  enrolled.
+
+`ArchitectureQueries` answers every resource query with this type: `overview`, `module`, `files`, `whichModule`,
+`graph`, `neighbours`, `fileNeighbours`, `impact`, `impactFootprint` and `drift`. The enrolment check is the port
+`ArchitectureQueries.EnrolmentCheck`, answered by the assembly; the query service never reads an operator file. The
+two capability vocabularies (`derivable` / `not_derivable` and `available` / `unavailable`) are never mixed in one
+answer.
+
+== Alternatives Considered
+
+* *Throw an exception for refusals.* Rejected: a refusal is an expected outcome of a read (R09) and a caller that
+  reads the answer alone must see the closed outcome; an exception drops the answer.
+* *Return `Optional<T>` and a separate diagnostics list.* Rejected: the caller can drop the diagnostics, an empty
+  `Optional` cannot tell not-found from unattributed from indeterminate, and the reason would not be typed.
+* *Return empty lists for an empty graph.* Rejected: PM-WATCH-EXT-5 and the Empty Graph rule forbid reading an
+  unmeasured or empty multi-module graph as clean; `Indeterminate` carries the resolver status reports instead.
+
+== Consequences
+
+Callers switch over the closed variants and never read an empty payload as "nothing to do". `Indeterminate` carries
+the resolver reports for every query, empty where the answer is not about the graph. The JSON/TOON rendering of each
+variant stays with the assembly (`plan-marshall-mcp`).
+
+== Source
+
+PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
+link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain Extensions § Architecture Query Resources].
