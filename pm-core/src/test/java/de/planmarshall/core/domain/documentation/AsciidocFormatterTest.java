@@ -163,6 +163,20 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("inserts a blank line before a backtick listing fence after a paragraph")
+        void blankLineBeforeBacktickFence() {
+            var source = "paragraph\n```\ncode\n```\n";
+            var result = AsciidocFormatter.format(source, "fence-blank.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The fence blank line",
+                    () -> assertEquals(1, blanks.size(), "The fence boundary is reported"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the fence line"),
+                    () -> assertEquals("paragraph\n\n```\ncode\n```\n", result.text(),
+                            "The blank line is inserted before the fence"));
+        }
+
+        @Test
         @DisplayName("keeps listing content out of the outer list context")
         void listingContentDoesNotLeakListContext() {
             var source = "```\n* x\n```\ntext\n* next\n";

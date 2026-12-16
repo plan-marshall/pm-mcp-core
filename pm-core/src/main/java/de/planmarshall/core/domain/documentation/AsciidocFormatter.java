@@ -270,10 +270,16 @@ public final class AsciidocFormatter {
         if ("--".equals(stripped)) {
             return true;
         }
-        if (stripped.length() < 4) {
+        if (stripped.length() < 3) {
             return false;
         }
         var first = stripped.charAt(0);
+        if (first == '`') {
+            return allSame(stripped, '`', 0);
+        }
+        if (stripped.length() < 4) {
+            return false;
+        }
         if (REPEATED_DELIMITER_CHARACTERS.indexOf(first) >= 0) {
             return allSame(stripped, first, 0);
         }

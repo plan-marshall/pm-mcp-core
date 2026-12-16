@@ -552,7 +552,8 @@ class AsciidocLinkCheckerTest {
         @DisplayName("reports an oversized anchor target as oversized in the link checker")
         void oversizedAnchorTargetIsOversized(@TempDir Path root) throws Exception {
             Files.write(root.resolve("target.adoc"), new byte[BoundedDocumentRead.MAX_BYTES + 1]);
-            Files.writeString(root.resolve("source.adoc"), "See xref:target.adoc#missing[anchor].\n");
+            Files.writeString(root.resolve("source.adoc"),
+                    "See xref:target.adoc#" + "a".repeat(210) + "[anchor].\n");
 
             var findings = findings(root, "source.adoc");
 
@@ -658,16 +659,41 @@ class AsciidocLinkCheckerTest {
         @Test
         @DisplayName("checks a target containing a closing bracket before its attribute list")
         void closingBracketInTargetIsStillChecked(@TempDir Path root) throws Exception {
-            Files.writeString(root.resolve("source.adoc"), "See link:missing]file.txt[x].\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    See link:missing]file.txt[x].
+                    See link:]leading.txt[y].
+                    """);
 
             var findings = findings(root, "source.adoc");
 
-            assertAll("The bracketed target",
-                    () -> assertEquals(1, findings.size(), "The missing target is still reported"),
-                    () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
-                            "The missing target keeps the target rule"),
-                    () -> assertTrue(findings.getFirst().message().contains("missing]file.txt"),
-                            "The finding names the target as written"));
+            assertAll("The bracketed targets",
+                    () -> assertEquals(2, findings.size(), "Both missing targets are reported"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                            "The inner bracket target keeps the target rule"),
+                    () -> assertTrue(finding(findings, 1).message().contains("missing]file.txt"),
+                            "The finding names the inner bracket target as written"),
+                    () -> assertTrue(finding(findings, 2).message().contains("]leading.txt"),
+                            "The finding names the leading bracket target as written"));
+        }
+
+        @Test
+        @DisplayName("gives a book part an id but the document title none")
+        void bookPartGetsGeneratedIdAndDocumentTitleNone(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"),
+                    "= Book\n:doctype: book\n\n= Part One\n\n== Chapter\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_part_one[part]
+                    xref:target.adoc#_book[book]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The book part and title ids",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The book part gets its generated id"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "The document title gets no generated id"));
         }
 
         @Test

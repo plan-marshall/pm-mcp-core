@@ -298,9 +298,13 @@ public final class AsciidocLinkChecker {
         if (lookup.anchors().contains(anchor)) {
             return;
         }
-        var detail = lookup.failure().isEmpty() ? "" : " (" + lookup.failure() + " anchor target)";
-        addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
-                ANCHOR_PREFIX + anchor + "' is not defined in " + display + detail);
+        if (lookup.failure().isEmpty()) {
+            addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
+                    ANCHOR_PREFIX + anchor + "' is not defined in " + display);
+        } else {
+            addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
+                    lookup.failure() + " anchor target: " + ANCHOR_PREFIX + anchor + "' is not defined in " + display);
+        }
     }
 
     private static void checkTargetMacros(Scan scan, int line, String raw) {
@@ -407,7 +411,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static boolean isTargetStart(char character) {
-        return !Character.isWhitespace(character) && character != '[' && character != ']';
+        return !Character.isWhitespace(character) && character != '[';
     }
 
     private static boolean isCheckableTarget(String token) {
@@ -535,27 +539,29 @@ public final class AsciidocLinkChecker {
         }
     }
 
+    private record ScanState(boolean pendingExplicitId, boolean documentTitleSeen) {
+    }
+
     static Set<String> extractAnchors(String text) {
         var anchors = new LinkedHashSet<String>();
         var usedIds = new HashSet<String>();
         var nextSuffixes = new HashMap<String, Integer>();
         var blocks = new BlockTracker();
-        var pendingExplicitId = false;
+        var state = new ScanState(false, false);
         for (var raw : text.split("\\R", -1)) {
             var stripped = raw.strip();
             var toggled = blocks.toggled(raw);
             if (toggled || blocks.inside()) {
-                pendingExplicitId = false;
+                state = new ScanState(false, state.documentTitleSeen());
             } else if (!stripped.startsWith("//")) {
-                pendingExplicitId = scanAnchorLine(raw, stripped, anchors, usedIds, nextSuffixes,
-                        pendingExplicitId);
+                state = scanAnchorLine(raw, stripped, anchors, usedIds, nextSuffixes, state);
             }
         }
         return Set.copyOf(anchors);
     }
 
-    private static boolean scanAnchorLine(String raw, String stripped, Set<String> anchors, Set<String> usedIds,
-            Map<String, Integer> nextSuffixes, boolean pendingExplicitId) {
+    private static ScanState scanAnchorLine(String raw, String stripped, Set<String> anchors, Set<String> usedIds,
+            Map<String, Integer> nextSuffixes, ScanState state) {
         var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
         explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
         addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
@@ -564,18 +570,20 @@ public final class AsciidocLinkChecker {
             var title = heading.group(1).strip();
             anchors.add(title);
             anchors.add(title.toLowerCase(Locale.ROOT));
-            if (!explicitBlockId && !pendingExplicitId && !isDocumentHeader(stripped)) {
+            var levelZero = isLevelZeroHeading(stripped);
+            var documentTitle = levelZero && !state.documentTitleSeen();
+            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle) {
                 anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
             }
-            return false;
+            return new ScanState(false, state.documentTitleSeen() || levelZero);
         }
         if (stripped.isEmpty()) {
-            return pendingExplicitId;
+            return state;
         }
         if (isBlockMetadata(stripped)) {
-            return pendingExplicitId || explicitBlockId;
+            return new ScanState(state.pendingExplicitId() || explicitBlockId, state.documentTitleSeen());
         }
-        return false;
+        return new ScanState(false, state.documentTitleSeen());
     }
 
     private static boolean isBlockMetadata(String stripped) {
@@ -584,7 +592,7 @@ public final class AsciidocLinkChecker {
                         && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
     }
 
-    private static boolean isDocumentHeader(String stripped) {
+    private static boolean isLevelZeroHeading(String stripped) {
         var marker = 0;
         while (marker < stripped.length() && stripped.charAt(marker) == '=') {
             marker++;

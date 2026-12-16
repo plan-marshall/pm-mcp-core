@@ -356,7 +356,7 @@ final class CrossRefDocuments {
             }
             var targetAnchors = anchorsOf(target);
             if (targetAnchors instanceof AnchorRead.Failed(var reason)) {
-                dropped(locator, reference.token(), reason + " anchor target");
+                droppedAnchorFailure(locator, reference.token(), reason);
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
             }
@@ -371,6 +371,10 @@ final class CrossRefDocuments {
 
         private void dropped(String locator, String token, String reason) {
             notes.add(DiagnosticText.sanitize(locator + DROPPED_REFERENCE + token + " (" + reason + ")"));
+        }
+
+        private void droppedAnchorFailure(String locator, String token, String reason) {
+            notes.add(DiagnosticText.sanitize(reason + " anchor target" + DROPPED_REFERENCE + locator + " -> " + token));
         }
 
         private AnchorRead anchorsOf(Path file) {

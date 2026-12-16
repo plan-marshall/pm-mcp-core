@@ -636,14 +636,11 @@ class CrossRefResolversTest {
         @Test
         @DisplayName("reports an oversized anchor target as oversized, not as unreadable")
         void oversizedAnchorTargetIsOversized(@TempDir Path root) throws Exception {
-            // Fixture document and module ids are the cross-reference contract; the oversized bytes are the size contract.
+            // Fixture document and module ids are the cross-reference contract; the long fragment pins reason survival.
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());
             var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
-            write(root, "doc/source.md", """
-                    # Source
-
-                    [guide](../marketplace/bundles/plugin-b/docs/guide.md#guide)
-                    """);
+            write(root, "doc/source.md", "# Source\n\n[guide](../marketplace/bundles/plugin-b/docs/guide.md#"
+                    + "a".repeat(210) + ")\n");
             Files.createDirectories(root.resolve("marketplace/bundles/plugin-b/docs"));
             Files.write(root.resolve("marketplace/bundles/plugin-b/docs/guide.md"),
                     new byte[BoundedDocumentRead.MAX_BYTES + 1]);
