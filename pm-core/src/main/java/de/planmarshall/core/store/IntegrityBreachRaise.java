@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
@@ -19,8 +20,6 @@ import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.core.JsonFactory;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockTransaction;

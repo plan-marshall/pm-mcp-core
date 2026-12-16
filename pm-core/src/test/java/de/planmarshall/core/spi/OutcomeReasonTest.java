@@ -51,7 +51,7 @@ class OutcomeReasonTest {
     void everyMappableKindIsAPersistedConditionKind() {
         assertAll(OutcomeReason.MAPPABLE_CONDITION_KINDS.stream()
                 .<Executable>map(kind -> () -> assertDoesNotThrow(
-                        () -> new WorkflowStatus.PendingCondition(kind, 0, null, "{}", Instant.now()),
+                        () -> new WorkflowStatus.PendingCondition(kind, 0, java.util.List.of(), "{}", Instant.now()),
                         "the status store accepts the mappable kind")));
     }
 

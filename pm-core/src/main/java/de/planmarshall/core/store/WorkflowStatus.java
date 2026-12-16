@@ -550,7 +550,7 @@ Map<String, String> retained) {
                 throw new IllegalArgumentException(
                         "'pending_condition.integrity' is required for integrity_breach and only for it");
             }
-            var seen = new java.util.HashSet<String>();
+            var seen = new HashSet<String>();
             for (var cause : integrities) {
                 if (!seen.add(cause.kind() + "\0" + cause.store())) {
                     throw new IllegalArgumentException("'pending_condition.integrity' holds the cause '%s' of '%s'"
