@@ -1,0 +1,75 @@
+= ADR runtime-start 030: Onboarding Entries Recover with Their Jobs and Journal
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The specification says the machine scope recovers the same way as an enrolled project, and so does every onboarding
+entry: its journal is rolled forward, its job records left `queued` or `running` are settled `killed`, and the
+job-private directories of its ended jobs are removed (Runtime Lifecycle § Per-Project Recovery). An onboarding entry
+lives at `onboardings/<entry_id>/` with `entry.json`, `jobs/` and `mcp/` and is written under
+`onboardings/locks/<entry_id>.lock` (Filesystem Layout § Machine Scope & Onboarding Entries); its jobs are reachable
+through `JobRecordStore.ofEntry` and its lock through `LockKey.onboardingEntry`.
+
+At the head, `ProjectRecovery` recovers only the enrolled projects over `EnrolledProjects`, and `JobRecoveryStep`
+settles jobs of a project's store, leaving the job-private directories of ended jobs to the periodic sweep
+(`FilesystemResidueSweep`). No engine class recovers an onboarding entry, and the engine has no entry store class:
+the entry's journal and job store are addressed by their specified locations.
+
+== Decision
+
+* *A factory builds the entry recovery over `ProjectRecovery`.* `ProjectRecovery.withOnboardingEntries(base,
+  lockManager, auditSink, signalling, bootTime, slots, clock, executor)` recovers the entries listed by
+  `OnboardingEntries.of(base)` (the directories of `onboardings/` whose name is an identifier, `locks/` excluded) with
+  only the two steps an entry has the data for: `JOBS_AND_WORKERS` over `JobRecordStore.ofEntry` and
+  `JOURNAL_ROLL_FORWARD` over the entry home. The other `RecoveryStep.Name`s are not part of that recovery. The
+  factory, its population scan and its executor are the assembly's to wire at startup, as the project recovery is.
+* *The entry journal is a workspace-level journal scope over its home.* `mcp/transaction-journal.json` and
+  `mcp/digests.json` lie in the entry home; the scope is constructed over `onboardings/<entry_id>/` with the entry
+  lock and `JournalScopeType.WORKSPACE`, because `JournalScopeType` is the status vocabulary with no entry value and
+  an onboarding entry has no status document.
+* *The jobs step removes the job-private directories of ended jobs.* `JobRecoveryStep` removes
+  `run/jobs/<job_id>/` for every record of its store with `status: ended`, whatever its fate and kind, those it
+  settled included; a path through a symbolic link below the base is kept for the sweep. It reads the status, not the
+  kind, so ended probes and, when the `speech` kind lands, `speech` jobs are covered. This applies to project recovery
+  as well as to an onboarding entry.
+* *The matched controls stay.* An entry with no interrupted journal and no job is left as it is; the directory of a
+  running job of another scope is not selected.
+
+== Alternatives Considered
+
+* *Recover entries through `EnrolledProjects` and the project step list.* Refused: an entry is not an enrolled
+  project, its id does not name a project store, and the enrolment, lease, worktree and archive steps have no data
+  for an entry.
+* *Add `JournalScopeType.ENTRY`.* Refused: the enum is the status vocabulary compared with the byte-stable
+  `status.schema.json`, which has no entry scope (an onboarding entry has no status document); the journal-only
+  lesson type is the existing exception and a second one is not taken for this plan.
+* *Leave directory removal to the periodic sweep.* Refused by the specification: the login copy of a harness probe
+  must not wait for the periodic sweep, and an ended job whose removal a stop cut off is settled evidence of its end.
+
+== Consequences
+
+* At the start, an interrupted onboarding entry's journal is rolled forward, its unsettled jobs are settled killed and
+  its ended jobs' job-private directories are removed before the entry is served again.
+* A project's ended probe and ended `speech` job leave no job-private directory after the project's recovery either.
+* An entry whose `jobs/` directory does not exist has no job records; its journal step reports nothing to recover.
+* The assembly (`plan-marshall-mcp`) wires `ProjectRecovery.withOnboardingEntries` beside the project recovery after
+  the `SNAPSHOT` deploy.
+
+== Source
+
+* PLAN-CL-94 deliverable 2; work package `doc/plans/start-from-clients.adoc` and `doc/plans/runtime-control.adoc`.
+* link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime
+  Lifecycle § Per-Project Recovery].
+* link:../../../../doc/specification/filesystem-layout/02-machine-runtime.adoc#machine-scope-home[Filesystem Layout
+  § Machine Scope & Onboarding Entries].
+* link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas § Job
+  Record].

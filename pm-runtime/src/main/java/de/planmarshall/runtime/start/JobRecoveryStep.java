@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -69,11 +70,16 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * signal the termination sent; an in-process operation records none. The worker part of the step (the fence of a
  * worker's generation, the revocation of its token, the release of its task lease and the removal of its job-private
  * directory) belongs to the launch of workers and is a seam: a worker's record is settled like every other, and the
- * report names the seam.
+ * report names the seam. The job-private directory {@code run/jobs/<job_id>/} of every job whose record has
+ * {@code status: ended} is removed here, whatever its fate and its kind, those settled here included, so an ended
+ * probe, a {@code speech} job and a worker leave no directory for the periodic sweep (the {@code speech} kind is not
+ * in {@link JobId.Kind} at the head; the removal reads the record's status, not its kind, so it covers the kind when
+ * it lands).
  * <p>
  * Every signal goes through {@link ProcessGroupSignals}, so a test asserts at the lowest signalling call that rules
- * (a) to (c), and a reused PID, send none. A step that cannot read the job records, hand over the orphan note or record a fate fails, and
- * the recovery of its project stops there; a job whose fate was not recorded is settled by the next recovery.
+ * (a) to (c), and a reused PID, send none. A step that cannot read the job records, hand over the orphan note, record a
+ * fate or remove an ended job's directory fails, and the recovery of its project stops there; a job whose fate was not
+ * recorded is settled by the next recovery.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Process Termination &
  * Cancellation Protocol, step 6, Live Orphans after a Runtime Crash);
@@ -110,7 +116,19 @@ public final class JobRecoveryStep implements RecoveryStep {
      */
     static final Duration START_TOLERANCE = Duration.ofSeconds(1);
 
+    /** The store each project id names: {@code ofProject} for a project, {@code ofEntry} for an onboarding entry. */
+    @FunctionalInterface
+    public interface Stores {
+
+        /**
+         * @param id the project id or the onboarding entry id
+         * @return the job records of that scope
+         */
+        JobRecordStore of(String id);
+    }
+
     private final Path base;
+    private final Stores stores;
     private final LockManager lockManager;
     private final ProcessGroupSignals signals;
     private final TerminationProtocol termination;
@@ -118,6 +136,14 @@ public final class JobRecoveryStep implements RecoveryStep {
     private final Instant bootTime;
     private final Slots slots;
     private final InstantSource clock;
+
+    /**
+     * @param base the base directory of the runtime, below which the job records of a project lie
+     * @return the resolver of the project job stores, {@code projects/<project_id>/jobs/}
+     */
+    private static Stores projects(Path base) {
+        return id -> JobRecordStore.ofProject(base, id);
+    }
 
     /**
      * The slot a job of the previous runtime held, which its settlement releases.
@@ -198,7 +224,26 @@ public final class JobRecoveryStep implements RecoveryStep {
      */
     public JobRecoveryStep(Path base, LockManager lockManager, Signalling signalling, AuditSink audit,
             Instant bootTime, Slots slots, InstantSource clock) {
+        this(base, projects(Objects.requireNonNull(base, "base")), lockManager, signalling, audit, bootTime, slots,
+                clock);
+    }
+
+    /**
+     * @param base        the base directory of the runtime, below which the job-private directories lie
+     * @param stores      the job record store of each id the recovery runs for, such as a project's or an onboarding
+     *                    entry's
+     * @param lockManager the lock manager of the runtime
+     * @param signalling  the signalling collaborators, for the probe and the termination of rule (d)
+     * @param audit       where the orphan note of rule (c) is handed over
+     * @param bootTime    the boot time of the system
+     * @param slots       the slots of the jobs, released by their settlement
+     * @param clock       the clock of the settled records
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public JobRecoveryStep(Path base, Stores stores, LockManager lockManager, Signalling signalling, AuditSink audit,
+            Instant bootTime, Slots slots, InstantSource clock) {
         this.base = Objects.requireNonNull(base, "base");
+        this.stores = Objects.requireNonNull(stores, "stores");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         Objects.requireNonNull(signalling, "signalling");
         this.signals = signalling.signals();
@@ -223,7 +268,7 @@ public final class JobRecoveryStep implements RecoveryStep {
      */
     @Override
     public Outcome run(String projectId) {
-        var store = JobRecordStore.ofProject(base, projectId);
+        var store = stores.of(projectId);
         List<JobRecord> records;
         try {
             records = store.records();
@@ -234,7 +279,12 @@ public final class JobRecoveryStep implements RecoveryStep {
         var counts = new EnumMap<Rule, Integer>(Rule.class);
         var terminated = 0;
         var workers = 0;
+        var ended = new ArrayList<JobId>();
         for (var job : records) {
+            if (job.status() == Status.ENDED) {
+                ended.add(job.jobId());
+                continue;
+            }
             if (job.status().isSettled()) {
                 continue;
             }
@@ -258,6 +308,14 @@ public final class JobRecoveryStep implements RecoveryStep {
             if (job.kind() == JobId.Kind.LLM) {
                 workers++;
             }
+            ended.add(job.jobId());
+        }
+        try {
+            for (var jobId : ended) {
+                JobPrivateDirectories.remove(base, jobId);
+            }
+        } catch (UncheckedIOException e) {
+            return new Outcome.Failed("a job-private directory was not removed: " + e.getMessage());
         }
         return new Outcome.Done(report(counts, terminated, workers));
     }

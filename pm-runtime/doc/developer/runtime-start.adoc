@@ -424,14 +424,18 @@ when no signal reached it or one was refused), and none for an in-process operat
 job; `Slots.NONE` names none. Every signal goes through `ProcessGroupSignals`, so a test asserts at the lowest signalling
 call that rules (a) to (c), and a reused PID, send none.
 
-The step reports the jobs settled per rule, the groups terminated and the workers among them. The *worker part* of the
-step (the fence of a worker's generation, the revocation of its token, the release of its task lease and the removal of
-its job-private directory) belongs to the launch of workers and is a seam: a worker's record is settled like every
-other, and the report names the part `not implemented in this runtime`
-(link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
+The step reports the jobs settled per rule, the groups terminated and the workers among them. After settling it removes
+the job-private directory `run/jobs/<job_id>/` of every job whose record has `status: ended`, whatever its fate and its
+kind, those it settled here included, so an ended probe, an ended `speech` job and a worker leave no directory for the
+periodic sweep; the removal reads the record's status, not its kind, so it covers the `speech` kind when that kind
+lands. A directory on a path through a symbolic link below the base is kept for the sweep. The *worker part* of the
+step (the fence of a worker's generation, the revocation of its token and the release of its task lease) belongs to
+the launch of workers and is a seam: a worker's record is settled like every other, and the report names the part
+`not implemented in this runtime` (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
 
 The step fails, and the recovery of its project stops there, when the job records cannot be read, an orphan note
-cannot be handed over, or a fate cannot be recorded; a job whose fate was not recorded is settled by the next recovery.
+cannot be handed over, a fate cannot be recorded or an ended job's directory cannot be removed; a job whose fate was
+not recorded is settled by the next recovery.
 
 `ProjectRecovery.withEnrolment` has an overload that takes the `JobRecoveryStep`: it places the step as step 3 in place
 of any step named `JOBS_AND_WORKERS` in the list, as the two enrolment steps are placed. The overload without it is
@@ -829,6 +833,17 @@ executor after the background pass started the recoveries; the three-argument co
 `EnrolledProjects.of(store)` and the background task `OwedEnrolmentAuditStep.unenrolledPass()`
 (link:runtime-enrolment.adoc#_the_enrolment_steps_of_the_recovery[`runtime.enrolment`]); its overload with a
 `JobRecoveryStep` places that step as step 3 (<<_jobs_recovery_step>>).
+`withOnboardingEntries(base, lockManager, auditSink, signalling, bootTime, slots, clock, executor)` builds the recovery
+of the onboarding entries listed by `OnboardingEntries.of(base)`, over the same `LockManager` and executor: it runs
+only `JOBS_AND_WORKERS` (over `JobRecordStore.ofEntry`) and `JOURNAL_ROLL_FORWARD` (over the entry home
+`onboardings/<entry_id>/` with the entry lock, whose journal is `mcp/transaction-journal.json` and sidecar
+`mcp/digests.json`), with none of the steps that concern a project's enrolment and worktrees; an entry with no
+interrupted journal and no job is left as it is. The assembly wires the factory at the start beside the project
+recovery (link:../adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 030]).
+
+|`OnboardingEntries`
+|The seam that lists the onboarding entry ids of `onboardings/<entry_id>/`: `of(base)` lists the directories whose name
+is an identifier, skipping the reserved `locks/` directory; `NONE` lists none.
 
 |`EnrolledProjects`
 |The seam that lists the enrolled project ids, the population of the recovery and of the sweep. `of(store)` fills it from
@@ -927,6 +942,9 @@ The unit tests run on the JVM with fakes and a test clock: `StartupSequenceTest`
 enrolment steps, a missing name refused, a throwing step, the background task, and end to end over a real enrolment
 store), `EnrolmentIntegrityStepTest`, `OwedEnrolmentAuditStepTest`, `EnrolledProjectsTest`, `LeaseRecoveryStepTest`,
 `JournalRollForwardStepTest`, `CrossScopeReconciliationStepTest`, `PeriodicSweepTest`, `RuntimeSelfWatchTest`,
+`ProjectRecoveryOnboardingEntriesTest` (an interrupted entry's journal rolled forward, its unsettled probe settled and
+its job-private directory removed, a running job of another scope kept and an entry with no interrupted work left
+untouched),
 `PendingEntryRecordsSweepTest` and
 `RelayVersionCheckTest`. The fixtures `ProviderLeaseStores` (a merge-queue and a review-bot lease store, each with one
 lease of a live holder, and the assertion that both are byte-identical after a drain) and `RecoveryStepFixtures` are
