@@ -1,0 +1,629 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
+import de.planmarshall.core.store.EpicRegisterItem.Register;
+import de.planmarshall.core.store.EpicRegisterItem.Trigger;
+
+/**
+ * The review draft {@code epics/<epic_id>/review.json} of the per-project machine store (Store Schemas § Review
+ * Dispositions): the register under review, the planning role's proposal and the operator's disposition per item, and
+ * the draft's last write.
+ * <p>
+ * Every member is the member of the schema file {@code de/planmarshall/core/store/review-draft.schema.json} in the
+ * file's order, with the file's bounds; {@code ReviewDraftSchemaParityTest} holds the record and the file together.
+ * The disposition's {@code move_to_watches} carries the watch's {@code trigger}, because a watch cannot be written
+ * without one, and its {@code promote} carries the drafted staged row with its section text. The rules bound of the
+ * disposition's rewritten rules is {@link #RULES_MAX_LENGTH} (400), distinct from the register item's 512.
+ * <p>
+ * The draft is also the read-back guard: {@link #propose(String, Disposition)} holds a model's proposed change as a
+ * value without changing the draft, {@link #accept(ProposedChange, Instant)} writes it as the item's disposition, and
+ * {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft unchanged.
+ * {@link #acceptRemaining(List, Instant)} accepts the planning proposals of the remaining undecided items in one act
+ * that must list exactly them.
+ *
+ * @param formatVersion the format version of the document; 1
+ * @param register      the register under review
+ * @param items         the reviewed items, in their order
+ * @param updatedAt     the draft's last write
+ * @since 0.1
+ */
+@Builder
+public record ReviewDraft(int formatVersion, Register register, List<Item> items, Instant updatedAt) {
+
+    /** The one format version of the review draft document. */
+    public static final int FORMAT_VERSION = 1;
+
+    /** The least length of a proposal rationale. */
+    public static final int RATIONALE_MIN_LENGTH = 1;
+
+    /** The greatest length of a proposal rationale and of a disposition's reason or statement. */
+    public static final int RATIONALE_MAX_LENGTH = 2000;
+
+    /** The greatest length of a disposition's drop reason. */
+    public static final int REASON_MAX_LENGTH = 2000;
+
+    /** The greatest length of a disposition's rewritten statement. */
+    public static final int STATEMENT_MAX_LENGTH = 2000;
+
+    /** The least length of one rewritten rule. */
+    public static final int RULES_MIN_LENGTH = 1;
+
+    /** The greatest length of one rewritten rule; the review draft's 400, not the register item's 512. */
+    public static final int RULES_MAX_LENGTH = 400;
+
+    /** The least length of a drafted row's done-when. */
+    public static final int DONE_WHEN_MIN_LENGTH = 10;
+
+    /** The greatest length of a drafted row's done-when. */
+    public static final int DONE_WHEN_MAX_LENGTH = 300;
+
+    /** The greatest length of a drafted row's section text. */
+    public static final int SECTION_MAX_LENGTH = 65536;
+
+    /** The grammar of an item id, the schema file's pattern. */
+    static final Pattern ITEM_ID = Pattern.compile("^EI-[0-9]+$");
+
+    /** The grammar of a plan id, the queue row's pattern. */
+    static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+
+    /** The grammar of a workstream id, the epic header's pattern. */
+    static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
+
+    /** The grammar of a section anchor, the epic specification's pattern. */
+    static final Pattern SECTION_ANCHOR = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,127}$");
+
+    /**
+     * @throws IllegalArgumentException if a member is out of its bound or an item id appears twice
+     * @throws NullPointerException     if a non-nullable value is {@code null}
+     */
+    public ReviewDraft {
+        if (formatVersion != FORMAT_VERSION) {
+            throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
+        }
+        Objects.requireNonNull(register, "register");
+        items = List.copyOf(Objects.requireNonNull(items, "items"));
+        var seen = new HashSet<String>();
+        for (var item : items) {
+            Objects.requireNonNull(item, "items[]");
+            if (!seen.add(item.itemId())) {
+                throw new IllegalArgumentException("items holds '%s' twice".formatted(item.itemId()));
+            }
+        }
+        Objects.requireNonNull(updatedAt, "updatedAt");
+    }
+
+    /**
+     * @param itemId an item id
+     * @return the item of the draft with this id, if it holds one
+     */
+    public Optional<Item> item(String itemId) {
+        Objects.requireNonNull(itemId, "itemId");
+        return items.stream().filter(item -> item.itemId().equals(itemId)).findFirst();
+    }
+
+    /**
+     * Records the planning role's proposal for one item without touching its disposition.
+     *
+     * @param itemId   the item
+     * @param proposal the proposal
+     * @param at       the instant of the write
+     * @return the changed draft
+     * @throws IllegalArgumentException if the draft holds no such item
+     */
+    public ReviewDraft withProposal(String itemId, Proposal proposal, Instant at) {
+        Objects.requireNonNull(proposal, "proposal");
+        return replace(itemId, at, current -> new Item(current.itemId(), proposal, current.disposition()));
+    }
+
+    /**
+     * Writes the operator's confirmed disposition for one item, keeping its proposal.
+     *
+     * @param itemId      the item
+     * @param disposition the disposition
+     * @param at          the instant of the write
+     * @return the changed draft
+     * @throws IllegalArgumentException if the draft holds no such item
+     */
+    public ReviewDraft withDisposition(String itemId, Disposition disposition, Instant at) {
+        Objects.requireNonNull(disposition, "disposition");
+        return replace(itemId, at, current -> new Item(current.itemId(), current.proposal(), disposition));
+    }
+
+    /**
+     * Holds a model's proposed change as a value waiting for the operator's read-back; the draft is not changed.
+     *
+     * @param itemId   the item the change applies to
+     * @param proposed the model's proposed disposition
+     * @return the pending change, carrying the item's current disposition as the old side of the read-back
+     * @throws IllegalArgumentException if the draft holds no such item
+     */
+    public ProposedChange propose(String itemId, Disposition proposed) {
+        Objects.requireNonNull(proposed, "proposed");
+        var current = requireItem(itemId);
+        return new ProposedChange(current.itemId(), current.disposition(), proposed);
+    }
+
+    /**
+     * The operator's accept of a model's proposed change: the item's disposition becomes the proposed one.
+     *
+     * @param change the pending change
+     * @param at     the instant of the write
+     * @return the changed draft
+     * @throws IllegalArgumentException if the item is unknown or its disposition changed since the proposal
+     */
+    public ReviewDraft accept(ProposedChange change, Instant at) {
+        Objects.requireNonNull(change, "change");
+        var current = requireItem(change.itemId());
+        if (!Objects.equals(current.disposition(), change.previous())) {
+            throw new IllegalArgumentException("The disposition changed since the proposal: " + change.itemId());
+        }
+        return replace(change.itemId(), at,
+                item -> new Item(item.itemId(), item.proposal(), change.proposed()));
+    }
+
+    /**
+     * The operator's discard of a model's proposed change: the item stays unchanged.
+     *
+     * @param change the pending change
+     * @return this draft, unchanged
+     * @throws IllegalArgumentException if the item is unknown
+     */
+    public ReviewDraft discard(ProposedChange change) {
+        Objects.requireNonNull(change, "change");
+        requireItem(change.itemId());
+        return this;
+    }
+
+    /**
+     * The operator's instruct-again answer to a model's proposal: the change is dropped and the item stays unchanged.
+     *
+     * @param change the pending change
+     * @return this draft, unchanged
+     * @throws IllegalArgumentException if the item is unknown
+     */
+    public ReviewDraft instructAgain(ProposedChange change) {
+        Objects.requireNonNull(change, "change");
+        requireItem(change.itemId());
+        return this;
+    }
+
+    /**
+     * Accepts the planning proposals of every remaining undecided item in one act that must list exactly those items:
+     * a {@code keep} proposal becomes a keep disposition and a {@code drop} proposal a drop with its rationale as the
+     * reason. A {@code promote} or {@code move_to_watches} proposal needs its drafted row or trigger and cannot be
+     * accepted this way.
+     *
+     * @param itemIds the items whose proposals the operator confirms, exactly the remaining undecided items
+     * @param at      the instant of the write
+     * @return the changed draft
+     * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, or one is a
+     *                                  promote or move_to_watches proposal
+     */
+    public ReviewDraft acceptRemaining(List<String> itemIds, Instant at) {
+        Objects.requireNonNull(itemIds, "itemIds");
+        Objects.requireNonNull(at, "at");
+        var listed = new HashSet<String>();
+        for (var itemId : itemIds) {
+            Objects.requireNonNull(itemId, "itemIds[]");
+            if (!listed.add(itemId)) {
+                throw new IllegalArgumentException("The list names '%s' twice".formatted(itemId));
+            }
+        }
+        var remaining = new LinkedHashMap<String, Item>();
+        for (var item : items) {
+            if (item.proposal() != null && item.disposition() == null) {
+                remaining.put(item.itemId(), item);
+            }
+        }
+        if (remaining.isEmpty()) {
+            throw new IllegalArgumentException("There are no remaining proposals to accept");
+        }
+        if (!remaining.keySet().equals(listed)) {
+            throw new IllegalArgumentException(
+                    "The list must name exactly the remaining proposals: " + remaining.keySet());
+        }
+        var changed = new ArrayList<Item>();
+        for (var item : items) {
+            if (!remaining.containsKey(item.itemId())) {
+                changed.add(item);
+                continue;
+            }
+            changed.add(new Item(item.itemId(), item.proposal(), fromProposal(item.proposal())));
+        }
+        return new ReviewDraft(formatVersion, register, changed, at);
+    }
+
+    private static Disposition fromProposal(Proposal proposal) {
+        return switch (proposal.kind()) {
+            case KEEP -> Disposition.keep();
+            case DROP -> Disposition.drop(proposal.rationale());
+            case PROMOTE, MOVE_TO_WATCHES -> throw new IllegalArgumentException(
+                    "A %s proposal needs its drafted row or trigger".formatted(proposal.kind().wireName()));
+        };
+    }
+
+    private Item requireItem(String itemId) {
+        return item(itemId).orElseThrow(() -> new IllegalArgumentException("The draft holds no item: " + itemId));
+    }
+
+    private ReviewDraft replace(String itemId, Instant at, java.util.function.UnaryOperator<Item> change) {
+        Objects.requireNonNull(itemId, "itemId");
+        Objects.requireNonNull(at, "at");
+        var current = requireItem(itemId);
+        var changed = new ArrayList<Item>();
+        for (var item : items) {
+            changed.add(item.itemId().equals(current.itemId()) ? change.apply(item) : item);
+        }
+        return new ReviewDraft(formatVersion, register, changed, at);
+    }
+
+    /**
+     * A model's proposed change waiting for the operator's read-back: the item, the disposition before the proposal
+     * (the old side) and the proposed disposition (the new side).
+     *
+     * @param itemId   the item
+     * @param previous the item's disposition before the proposal, or {@code null} while undecided
+     * @param proposed the model's proposed disposition
+     * @since 0.1
+     */
+    public record ProposedChange(String itemId, @Nullable Disposition previous, Disposition proposed) {
+
+        /**
+         * @throws NullPointerException     if the item id or proposed disposition is {@code null}
+         * @throws IllegalArgumentException if the item id is outside its grammar
+         */
+        public ProposedChange {
+            Objects.requireNonNull(itemId, "itemId");
+            if (!ITEM_ID.matcher(itemId).matches()) {
+                throw new IllegalArgumentException("'item_id' is not an item id: " + itemId);
+            }
+            Objects.requireNonNull(proposed, "proposed");
+        }
+    }
+
+    /**
+     * One reviewed item: its id, the planning role's proposal when made and the operator's disposition while decided.
+     *
+     * @param itemId      the register item's id
+     * @param proposal    the planning role's proposal, or {@code null} until made
+     * @param disposition the operator's disposition, or {@code null} while undecided
+     * @since 0.1
+     */
+    public record Item(String itemId, @Nullable Proposal proposal, @Nullable Disposition disposition) {
+
+        /**
+         * @throws NullPointerException     if the item id is {@code null}
+         * @throws IllegalArgumentException if the item id is outside its grammar
+         */
+        public Item {
+            Objects.requireNonNull(itemId, "itemId");
+            if (!ITEM_ID.matcher(itemId).matches()) {
+                throw new IllegalArgumentException("'item_id' is not an item id: " + itemId);
+            }
+        }
+    }
+
+    /**
+     * The planning role's proposal for one item: its kind and its rationale.
+     *
+     * @param kind      the proposed disposition kind
+     * @param rationale why the role proposes it, 1 to 2000 characters
+     * @since 0.1
+     */
+    public record Proposal(Kind kind, String rationale) {
+
+        /**
+         * @throws NullPointerException     if the kind or rationale is {@code null}
+         * @throws IllegalArgumentException if the rationale is outside its bound
+         */
+        public Proposal {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(rationale, "rationale");
+            var length = rationale.codePointCount(0, rationale.length());
+            if (length < RATIONALE_MIN_LENGTH || length > RATIONALE_MAX_LENGTH) {
+                throw new IllegalArgumentException("a rationale is %d to %d characters: %d".formatted(
+                        RATIONALE_MIN_LENGTH, RATIONALE_MAX_LENGTH, length));
+            }
+        }
+
+        /**
+         * The kinds of a planning role's proposal (Store Schemas § Review Dispositions, {@code proposal.kind}).
+         *
+         * @since 0.1
+         */
+        public enum Kind {
+            /** Keep the item in its register. */
+            KEEP("keep"),
+            /** Drop the item. */
+            DROP("drop"),
+            /** Promote the item to a staged plan. */
+            PROMOTE("promote"),
+            /** Move a finding to the watches. */
+            MOVE_TO_WATCHES("move_to_watches");
+
+            private final String wireName;
+
+            Kind(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the name of the value in the schema file and the document */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName a value of the schema file
+             * @return the kind; empty for an undeclared value
+             */
+            public static Optional<Kind> of(String wireName) {
+                Objects.requireNonNull(wireName, "wireName");
+                return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
+            }
+        }
+    }
+
+    /**
+     * The operator's disposition of one item (Store Schemas § Review Dispositions, {@code disposition}): its kind and
+     * the members that kind carries; the members of the other kinds are absent.
+     *
+     * @param kind      the disposition kind
+     * @param reason    the drop reason; set exactly for {@code drop}
+     * @param statement the rewritten statement; set exactly for {@code edit}
+     * @param rules     the rewritten rules; set exactly for {@code edit}
+     * @param row       the drafted staged row; set exactly for {@code promote}
+     * @param trigger   the watch's trigger; set exactly for {@code move_to_watches}
+     * @since 0.1
+     */
+    @Builder
+    public record Disposition(Kind kind, @Nullable String reason, @Nullable String statement,
+    @Nullable List<String> rules, @Nullable DraftedRow row, @Nullable Trigger trigger) {
+
+        /**
+         * @throws NullPointerException     if the kind is {@code null}
+         * @throws IllegalArgumentException if a member is out of its bound or set for the wrong kind
+         */
+        public Disposition {
+            Objects.requireNonNull(kind, "kind");
+            if (reason != null) {
+                requireLength(reason, REASON_MAX_LENGTH, "reason");
+            }
+            if (statement != null) {
+                requireLength(statement, STATEMENT_MAX_LENGTH, "statement");
+            }
+            if (rules != null) {
+                rules = List.copyOf(rules);
+                for (var rule : rules) {
+                    requireLength(rule, RULES_MAX_LENGTH, "rules[]");
+                }
+            }
+            switch (kind) {
+                case KEEP -> requireAbsent(reason, "reason", statement, "statement", rules, "rules", row, "row",
+                        trigger, "trigger");
+                case DROP -> {
+                    if (reason == null) {
+                        throw new IllegalArgumentException("A drop disposition carries a reason");
+                    }
+                    requireAbsent(statement, "statement", rules, "rules", row, "row", trigger, "trigger");
+                }
+                case EDIT -> {
+                    if (statement == null || rules == null) {
+                        throw new IllegalArgumentException("An edit disposition carries statement and rules");
+                    }
+                    requireAbsent(reason, "reason", row, "row", trigger, "trigger");
+                }
+                case PROMOTE -> {
+                    if (row == null) {
+                        throw new IllegalArgumentException("A promote disposition carries its drafted row");
+                    }
+                    requireAbsent(reason, "reason", statement, "statement", rules, "rules", trigger, "trigger");
+                }
+                case MOVE_TO_WATCHES -> {
+                    if (trigger == null) {
+                        throw new IllegalArgumentException("A move_to_watches disposition carries its trigger");
+                    }
+                    requireAbsent(reason, "reason", statement, "statement", rules, "rules", row, "row");
+                }
+            }
+        }
+
+        /** @return a disposition that keeps the item in its register */
+        public static Disposition keep() {
+            return builder().kind(Kind.KEEP).build();
+        }
+
+        /**
+         * @param reason why the item is dropped
+         * @return a disposition that drops the item with its reason
+         */
+        public static Disposition drop(String reason) {
+            return builder().kind(Kind.DROP).reason(reason).build();
+        }
+
+        /**
+         * @param row the drafted staged row
+         * @return a disposition that promotes the item to the staged row
+         */
+        public static Disposition promote(DraftedRow row) {
+            return builder().kind(Kind.PROMOTE).row(row).build();
+        }
+
+        /**
+         * @param statement the rewritten statement
+         * @param rules     the rewritten rules
+         * @return a disposition that rewrites the item's statement and rules
+         */
+        public static Disposition edit(String statement, List<String> rules) {
+            return builder().kind(Kind.EDIT).statement(statement).rules(rules).build();
+        }
+
+        /**
+         * @param trigger the watch's trigger
+         * @return a disposition that moves the item to the watches
+         */
+        public static Disposition moveToWatches(Trigger trigger) {
+            return builder().kind(Kind.MOVE_TO_WATCHES).trigger(trigger).build();
+        }
+
+        private static void requireLength(String value, int max, String name) {
+            var length = value.codePointCount(0, value.length());
+            if (length < 1 || length > max) {
+                throw new IllegalArgumentException("a %s is 1 to %d characters: %d".formatted(name, max, length));
+            }
+        }
+
+        private static void requireAbsent(@Nullable Object firstValue, String first, @Nullable Object secondValue,
+                String second, @Nullable Object thirdValue, String third, @Nullable Object fourthValue,
+                String fourth, @Nullable Object fifthValue, String fifth) {
+            requireAbsent(List.of(new Presence(firstValue, first), new Presence(secondValue, second),
+                    new Presence(thirdValue, third), new Presence(fourthValue, fourth),
+                    new Presence(fifthValue, fifth)));
+        }
+
+        private static void requireAbsent(@Nullable Object firstValue, String first, @Nullable Object secondValue,
+                String second, @Nullable Object thirdValue, String third, @Nullable Object fourthValue,
+                String fourth) {
+            requireAbsent(List.of(new Presence(firstValue, first), new Presence(secondValue, second),
+                    new Presence(thirdValue, third), new Presence(fourthValue, fourth)));
+        }
+
+        private static void requireAbsent(@Nullable Object firstValue, String first, @Nullable Object secondValue,
+                String second, @Nullable Object thirdValue, String third) {
+            requireAbsent(List.of(new Presence(firstValue, first), new Presence(secondValue, second),
+                    new Presence(thirdValue, third)));
+        }
+
+        private static void requireAbsent(@Nullable Object firstValue, String first) {
+            requireAbsent(List.of(new Presence(firstValue, first)));
+        }
+
+        private static void requireAbsent(List<Presence> presences) {
+            for (var presence : presences) {
+                if (presence.value() != null) {
+                    throw new IllegalArgumentException("The member '%s' is set for the wrong kind".formatted(
+                            presence.name()));
+                }
+            }
+        }
+
+        private record Presence(@Nullable Object value, String name) {
+        }
+
+        /**
+         * The kinds of an operator's disposition (Store Schemas § Review Dispositions, {@code disposition.kind}).
+         *
+         * @since 0.1
+         */
+        public enum Kind {
+            /** Keep the item in its register. */
+            KEEP("keep"),
+            /** Drop the item with its reason. */
+            DROP("drop"),
+            /** Promote the item to its drafted staged row. */
+            PROMOTE("promote"),
+            /** Rewrite the item's statement and rules. */
+            EDIT("edit"),
+            /** Move a finding to the watches. */
+            MOVE_TO_WATCHES("move_to_watches");
+
+            private final String wireName;
+
+            Kind(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the name of the value in the schema file and the document */
+            public String wireName() {
+                return wireName;
+            }
+
+            /**
+             * @param wireName a value of the schema file
+             * @return the kind; empty for an undeclared value
+             */
+            public static Optional<Kind> of(String wireName) {
+                Objects.requireNonNull(wireName, "wireName");
+                return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
+            }
+        }
+    }
+
+    /**
+     * The staged row drafted for a promoted item: of the shape of a decomposition draft row, with its section text.
+     *
+     * @param planId          the row's identity and the name of its queue file
+     * @param workstreamId    the workstream the row belongs to; {@code null} while none
+     * @param prerequisites   the plan ids the row waits for, unique
+     * @param declaredSurface the row's expected surface
+     * @param specSection     the anchor of the row's section in {@code spec.md}
+     * @param doneWhen        the row's observable completion criterion, 10 to 300 characters
+     * @param sectionText     the text of the row's section, 1 to 65536 characters
+     * @since 0.1
+     */
+    @Builder
+    public record DraftedRow(String planId, @Nullable String workstreamId, List<String> prerequisites,
+    DeclaredSurface declaredSurface, String specSection, String doneWhen, String sectionText) {
+
+        /**
+         * @throws IllegalArgumentException if a member is out of its bound
+         * @throws NullPointerException     if a non-nullable value is {@code null}
+         */
+        public DraftedRow {
+            Objects.requireNonNull(planId, "planId");
+            if (!PLAN_ID.matcher(planId).matches()) {
+                throw new IllegalArgumentException("'plan_id' is not a plan id: " + planId);
+            }
+            if (workstreamId != null && !WORKSTREAM_ID.matcher(workstreamId).matches()) {
+                throw new IllegalArgumentException("'workstream_id' is not a workstream id: " + workstreamId);
+            }
+            prerequisites = List.copyOf(Objects.requireNonNull(prerequisites, "prerequisites"));
+            var seen = new HashSet<String>();
+            for (var prerequisite : prerequisites) {
+                Objects.requireNonNull(prerequisite, "prerequisites[]");
+                if (!PLAN_ID.matcher(prerequisite).matches()) {
+                    throw new IllegalArgumentException("'%s' is not a plan id".formatted(prerequisite));
+                }
+                if (!seen.add(prerequisite)) {
+                    throw new IllegalArgumentException("prerequisites holds '%s' twice".formatted(prerequisite));
+                }
+            }
+            Objects.requireNonNull(declaredSurface, "declaredSurface");
+            Objects.requireNonNull(specSection, "specSection");
+            if (!SECTION_ANCHOR.matcher(specSection).matches()) {
+                throw new IllegalArgumentException("'spec_section' is not an anchor: " + specSection);
+            }
+            requireLength(Objects.requireNonNull(doneWhen, "doneWhen"), DONE_WHEN_MIN_LENGTH,
+                    DONE_WHEN_MAX_LENGTH, "done_when");
+            requireLength(Objects.requireNonNull(sectionText, "sectionText"), 1, SECTION_MAX_LENGTH, "section_text");
+        }
+
+        private static void requireLength(String value, int min, int max, String name) {
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
+                throw new IllegalArgumentException("a %s is %d to %d characters: %d".formatted(name, min, max, length));
+            }
+        }
+    }
+}

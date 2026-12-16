@@ -4140,6 +4140,30 @@ character before writing.
 link:../adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120]:
 the draft and the staged specification are `core.store` records, with `source_claims` on the intent.
 
+== The Review Draft
+
+`ReviewDraft` is the record of `epics/<epic_id>/review.json` of the per-project machine store (Store Schemas § Review
+Dispositions): the register under review, the items (each with the planning role's `proposal` of kind `keep`, `drop`,
+`promote` or `move_to_watches` and rationale, and the operator's `disposition` of kind `keep`, `drop` with a reason,
+`promote` with its drafted row, `edit` with the rewritten statement and rules, or `move_to_watches` with its watch
+trigger), and `updated_at`. A disposition carries exactly the members of its kind; the rewritten rules have the bound
+`ReviewDraft.RULES_MAX_LENGTH` (400), distinct from the register item's 512. `DraftedRow` is the shape of a decomposition
+draft row with `section_text` added. `ReviewDraftCodec` reads and writes the document strictly and
+`ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
+`JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
+`ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
+
+The draft is also the read-back guard (link:../adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
+workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
+unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
+return the draft unchanged; `acceptRemaining` accepts the planning proposals of the remaining undecided items only as
+one act that lists exactly them (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale
+as reason, while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
+the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+decisions are in
+link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
+core-store/121].
+
 == Plan Evidence Directory and Failure Envelopes
 
 `EvidenceDirectory` manages a plan's `plans/<plan_id>/evidence/` directory
