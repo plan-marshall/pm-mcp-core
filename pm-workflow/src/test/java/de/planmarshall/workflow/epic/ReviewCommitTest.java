@@ -94,6 +94,7 @@ class ReviewCommitTest {
     private String suffix;
     private String projectId;
     private String epicId;
+    private String workstreamTitle;
     private Instant at;
     private Clock clock;
     private Path ledgerDirectory;
@@ -114,6 +115,7 @@ class ReviewCommitTest {
         projectId = "project-" + suffix;
         epicId = "epic-" + suffix;
         at = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+        workstreamTitle = text(5, 30);
         clock = Clock.fixed(at, ZoneOffset.UTC);
         ledgerDirectory = base.resolve("ledger").resolve(epicId);
         Files.createDirectories(ledgerDirectory);
@@ -146,7 +148,7 @@ class ReviewCommitTest {
                 .title("Epic " + epicId)
                 .createdAt(at)
                 .sources(List.of())
-                .workstreams(List.of(new Workstream("ws-one", text(5, 30), 1)))
+                .workstreams(List.of(new Workstream("ws-one", workstreamTitle, 1)))
                 .parallelizationScope(4)
                 .autoStart(true)
                 .overlapMaxFiles(0)
@@ -189,7 +191,7 @@ class ReviewCommitTest {
                 .build();
     }
 
-    private static ReviewDraft draft(Item... items) {
+    private ReviewDraft draft(Item... items) {
         return ReviewDraft.builder().formatVersion(ReviewDraft.FORMAT_VERSION).register(Register.FINDINGS)
                 .items(List.of(items)).updatedAt(at).build();
     }
@@ -301,10 +303,10 @@ class ReviewCommitTest {
     }
 
     private Stores stores(Path ledger, JournalScope targetScope) {
-        var storeLocks = createMock(LockManager.class);
+        LockManager storeLocks = createMock(LockManager.class);
         expect(storeLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(storeLocks);
-        var sink = createNiceMock(AuditSink.class);
+        AuditSink sink = createNiceMock(AuditSink.class);
         replay(sink);
         var headerStore = new EpicHeaderStore(ledger, epicLock, storeLocks);
         var queueStore = new EpicQueueStore(ledger, epicLock, storeLocks);

@@ -20,6 +20,13 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the archive check that an `open` finding holds (link:epic-resource-and-release.adoc[`epic-resource-and-release`]); the chat sub-workflow (link:chat.adoc[`chat`]).
 
+PLAN-CL-11 built the engine halves of tasks 1 to 4: `EpicRegisters` (the registers' items, moves, watch re-check, the
+watch-trigger check value and the new findings through `NeedsOperatorSource`), `ReviewDraft` and `ReviewDraftStore` (the
+review draft and its read-back guard) and `ReviewCommit` (the one-write commit with the promotion staged under the
+decomposition checks and the `EpicActGuard` refusal on an ended epic). The compiled-only sub-workflow `review` itself
+and its states, the unit text `review.pmwf`, the `…/registers/*` routes and link registrations, the role text and the
+client views remain owed outside (Owed outside), so the package stays `open`.
+
 == Trace
 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).

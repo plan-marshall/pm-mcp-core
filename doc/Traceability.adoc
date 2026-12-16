@@ -1123,6 +1123,15 @@ Documentation (the review draft): link:../pm-core/doc/developer/core-store.adoc#
 link:../pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR workflow-epic/011]
 
+Implementation (of the review commit and the promotion checks of PM-WF-15: the one-write ledger commit in its
+crash-resumable order, the promotion staged under the decomposition checks, the done condition and the EpicActGuard
+refusal on an ended epic): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest]
+
+Documentation (the review commit): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[Epic Package Developer Guide § The Review Commit],
+link:../pm-workflow/doc/adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR workflow-epic/012]
+
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
