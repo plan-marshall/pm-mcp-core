@@ -107,11 +107,46 @@ class AsciidocFormatterTest {
                             "The trailing whitespace before CRLF is reported"),
                     () -> assertTrue(findingsWithRule(crlf.findings(), "format.final-newline").isEmpty(),
                             "A single CRLF final newline needs no finding"),
+                    () -> assertEquals(1, findingsWithRule(crlf.findings(), "format.line-ending").size(),
+                            "The CRLF input reports the line-ending rule"),
                     () -> assertEquals(1, findingsWithRule(newlineOnly.findings(), "format.final-newline").size(),
                             "A newline-only file reports the final newline rule"),
                     () -> assertEquals("\n", newlineOnly.text(), "A newline-only file ends with one newline"),
                     () -> assertEquals("\n", whitespaceOnly.text(),
                             "A whitespace-only file ends with one newline"));
+        }
+
+        @Test
+        @DisplayName("reports CRLF and lone CR line endings and agrees with the check form")
+        void crlfAndLoneCrAreReported() {
+            var crlf = AsciidocFormatter.format("a\r\nb\r\n", "crlf.adoc");
+            var loneCr = AsciidocFormatter.format("a\nb\rc\n", "cr.adoc");
+            var crlfCheck = assertInstanceOf(Findings.class,
+                    AsciidocFormatter.check("a\r\nb\r\n", "crlf.adoc"), "The check form returns findings");
+            var crlfFindings = findingsWithRule(crlf.findings(), "format.line-ending");
+            var loneCrFindings = findingsWithRule(loneCr.findings(), "format.line-ending");
+
+            assertAll("The line-ending findings",
+                    () -> assertEquals(1, crlfFindings.size(), "One CRLF finding per changed file"),
+                    () -> assertEquals(1, crlfFindings.getFirst().line(), "The CRLF first line is named"),
+                    () -> assertEquals(1, loneCrFindings.size(), "One lone CR finding per changed file"),
+                    () -> assertEquals(2, loneCrFindings.getFirst().line(), "The lone CR first line is named"),
+                    () -> assertEquals(crlf.findings(), crlfCheck.findings(),
+                            "The format and check forms report the same findings"));
+        }
+
+        @Test
+        @DisplayName("keeps trailing whitespace inside literal and listing blocks and strips the control")
+        void trailingWhitespaceInsideBlocksIsKept() {
+            var source = "----\ncontext line  \n----\n....\nlisting line  \n....\nplain line  \n";
+            var result = AsciidocFormatter.format(source, "literal.adoc");
+            var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
+
+            assertAll("The verbatim trailing whitespace",
+                    () -> assertEquals("----\ncontext line  \n----\n....\nlisting line  \n....\nplain line\n",
+                            result.text(), "The block content keeps its trailing whitespace"),
+                    () -> assertEquals(1, trailing.size(), "Only the outside line is reported"),
+                    () -> assertEquals(7, trailing.getFirst().line(), "The changed outside line is named"));
         }
 
         @Test
