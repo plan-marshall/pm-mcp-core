@@ -22,13 +22,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-
-import de.planmarshall.core.catalogue.CatalogueLevel;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.catalogue.CatalogueLevel;
 import de.planmarshall.core.config.ConfigFileReader;
 import de.planmarshall.core.config.ConfigFinding;
 import de.planmarshall.core.config.EffectiveConfigKeys;
@@ -39,7 +39,8 @@ import de.planmarshall.core.config.EffectiveConfigKeys;
  * {@code project.json}'s removed {@code review.bot_registry}, the unregistered token and an operator level record.
  */
 @EnableGeneratorController
-@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
+@SuppressWarnings({"java:S6213", "java:S1130"})
+// the specification calls every catalogue entry a record
 @DisplayName("Review-bot catalogue")
 class ReviewBotCatalogueTest {
 
@@ -73,7 +74,7 @@ class ReviewBotCatalogueTest {
 
         assertAll("The long mention is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.code() == Code.CATALOGUE_RECORD_INVALID),
+                                finding.code() == Code.CATALOGUE_RECORD_INVALID),
                         "the finding is catalogue_record_invalid"),
                 () -> assertEquals("@coderabbitai review",
                         catalogue.record("coderabbit").orElseThrow().members().get("trigger_token").text().orElseThrow(),
@@ -90,7 +91,7 @@ class ReviewBotCatalogueTest {
 
         assertAll("The bounds refuse both values",
                 () -> assertEquals(2, catalogue.refused().stream().filter(finding ->
-                        finding.code() == Code.CATALOGUE_RECORD_INVALID).count(),
+                                finding.code() == Code.CATALOGUE_RECORD_INVALID).count(),
                         "both out-of-bound records are refused"),
                 () -> assertNull(catalogue.record("sourcery").orElseThrow().members().get("attempt_ceiling"),
                         "the sourcery ceiling stays absent"),
@@ -118,7 +119,7 @@ class ReviewBotCatalogueTest {
 
         assertAll("review.bot_registry is an unknown key",
                 () -> assertTrue(reading.findings().stream().anyMatch(finding ->
-                        finding.code() == ConfigFinding.Code.UNKNOWN_CONFIG_KEY),
+                                finding.code() == ConfigFinding.Code.UNKNOWN_CONFIG_KEY),
                         "the finding is unknown_config_key"),
                 () -> assertTrue(EffectiveConfigKeys.find("project.review.bot_registry").isEmpty(),
                         "the compiled key table holds none"));
@@ -128,7 +129,7 @@ class ReviewBotCatalogueTest {
     @DisplayName("an unregistered token fails loud as unregistered_kind")
     void unregisteredTokenFailsLoud(@TempDir Path base) {
         var catalogue = ReviewBotCatalogue.load(base, null, null, null);
-        var token = Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+        var token = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
 
         var thrown = assertThrows(UnregisteredKindException.class,
                 () -> ReviewBotCatalogue.require(catalogue, token), "the unregistered token fails loud");

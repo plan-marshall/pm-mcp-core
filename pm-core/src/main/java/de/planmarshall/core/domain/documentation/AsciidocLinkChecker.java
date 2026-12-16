@@ -589,7 +589,7 @@ public final class AsciidocLinkChecker {
     private static boolean isBlockMetadata(String stripped) {
         return stripped.startsWith("[") && stripped.endsWith("]")
                 || stripped.length() > 1 && stripped.charAt(0) == '.'
-                        && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
+                && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
     }
 
     private static boolean isLevelZeroHeading(String stripped) {

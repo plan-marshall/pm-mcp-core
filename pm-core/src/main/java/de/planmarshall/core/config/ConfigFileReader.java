@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -249,9 +250,9 @@ public class ConfigFileReader {
         }
     }
 
-    private static final java.util.regex.Pattern PROVIDER_ID = java.util.regex.Pattern
+    private static final Pattern PROVIDER_ID = Pattern
             .compile("^[a-z][a-z0-9-]{0,31}$");
-    private static final java.util.regex.Pattern CREDENTIAL_KEY = java.util.regex.Pattern
+    private static final Pattern CREDENTIAL_KEY = Pattern
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
     static boolean admits(ConfigValueDomain domain, JsonNode value, String key) {

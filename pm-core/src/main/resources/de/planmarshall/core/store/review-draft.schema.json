@@ -16,7 +16,16 @@
         "additionalProperties": false,
         "properties": {
           "item_id": { "type": "string", "pattern": "^EI-[0-9]+$" },
-          "proposal": { "type": ["object", "null"], "required": ["kind", "rationale"], "additionalProperties": false, "properties": { "kind": { "type": "string", "enum": ["keep", "drop", "promote", "move_to_watches"] }, "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 } }, "description": "The review task's proposal; null until it is made." },
+          "proposal": {
+            "type": ["object", "null"],
+            "required": ["kind", "rationale"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "type": "string", "enum": ["keep", "drop", "promote", "move_to_watches"] },
+              "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            },
+            "description": "The review task's proposal; null until it is made."
+          },
           "disposition": {
             "type": ["object", "null"],
             "description": "The operator's disposition, confirmed at its read-back where a model drafted it; null while undecided.",
@@ -24,15 +33,102 @@
             "additionalProperties": false,
             "properties": {
               "kind": { "type": "string", "enum": ["keep", "drop", "promote", "edit", "move_to_watches"] },
-              "reason": { "type": ["string", "null"], "maxLength": 2000, "description": "drop: the operator's reason." },
-              "statement": { "type": ["string", "null"], "maxLength": 2000, "description": "edit: the rewritten statement." },
+              "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 2000, "description": "drop: the operator's reason." },
+              "statement": { "type": ["string", "null"], "minLength": 1, "maxLength": 2000, "description": "edit: the rewritten statement." },
               "rules": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1, "maxLength": 400 }, "description": "edit: the rewritten rules." },
-              "row": { "type": ["object", "null"], "description": "promote: the staged row drafted for the item, of the shape of a decomposition draft row, with its section text." }
-            }
+              "row": {
+                "type": ["object", "null"],
+                "description": "promote: the staged row drafted for the item, of the shape of a decomposition draft row, with its section text.",
+                "required": ["plan_id", "workstream_id", "prerequisites", "declared_surface", "spec_section", "done_when", "section_text"],
+                "additionalProperties": false,
+                "properties": {
+                  "plan_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+                  "workstream_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$" },
+                  "prerequisites": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" } },
+                  "declared_surface": {
+                    "type": "object",
+                    "required": ["paths", "modules"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                      "modules": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                    }
+                  },
+                  "spec_section": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$" },
+                  "done_when": { "type": "string", "minLength": 10, "maxLength": 300 },
+                  "section_text": { "type": "string", "minLength": 1, "maxLength": 65536 }
+                }
+              },
+              "trigger": {
+                "type": ["object", "null"],
+                "description": "move_to_watches: the watch's trigger, of the shape of the register item's trigger; null otherwise.",
+                "required": ["kind"],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": { "type": "string", "enum": ["landing", "base_advanced"] },
+                  "plan_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+                  "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+                },
+                "allOf": [
+                  {
+                    "if": { "properties": { "kind": { "const": "landing" } }, "required": ["kind"] },
+                    "then": { "properties": { "paths": { "maxItems": 0 } } }
+                  },
+                  {
+                    "if": { "properties": { "kind": { "const": "base_advanced" } }, "required": ["kind"] },
+                    "then": { "properties": { "plan_id": { "type": "null" } } }
+                  }
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "kind": { "const": "keep" } }, "required": ["kind"] },
+                "then": { "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "drop" } }, "required": ["kind"] },
+                "then": { "required": ["reason"], "properties": { "reason": { "type": "string" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "promote" } }, "required": ["kind"] },
+                "then": { "required": ["row"], "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "object" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "edit" } }, "required": ["kind"] },
+                "then": { "required": ["statement", "rules"], "properties": { "reason": { "type": "null" }, "statement": { "type": "string" }, "rules": { "type": "array" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "move_to_watches" } }, "required": ["kind"] },
+                "then": { "required": ["trigger"], "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "object" } } }
+              }
+            ]
           }
         }
       }
     },
     "updated_at": { "type": "string", "format": "date-time" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "register": { "const": "watches" } }, "required": ["register"] },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "disposition": {
+                  "not": {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "move_to_watches" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

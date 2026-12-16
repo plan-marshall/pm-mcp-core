@@ -157,7 +157,7 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/decompos
 [#epic-review-draft]
 === Review Dispositions (`review.json`)
 
-Written by the proposals of the review task and by the operator's dispositions in `review.items`; one review is open per epic at a time.
+Written by the proposals of the review task and by the operator's dispositions in `review.items`; one review is open per epic at a time. A disposition's `move_to_watches` carries the watch's `trigger` (the shape of the register item's trigger) and its `promote` the drafted row with its section text; an `edit` disposition's rewritten rules have the bound 400 (link:../../../pm-core/doc/developer/core-store.adoc#_the_review_draft[`core.store` § The Review Draft]).
 
 The schema is the file `pm-core/src/main/resources/de/planmarshall/core/store/review-draft.schema.json`.
 

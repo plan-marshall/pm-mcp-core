@@ -3556,6 +3556,11 @@ record's shape, never its digest (link:../../../pm-runtime/doc/developer/runtime
 
 `EnginePortsTest` guards the identifier grammars and the tri-state read.
 
+`NeedsOperatorSource` in `core.service` is the port through which each store owner contributes the kinds of work that
+need the operator, each with its count and the address of the first item (Runtime & Interaction Model § What Needs the
+Operator, at a Glance); the kinds are the closed fourteen in `NeedsOperatorSource.Kind` in the specification's order.
+`EpicRegisters` of `pm-workflow` implements it for the kind `findings`; the summary composer is `PLAN-CL-24`'s.
+
 == Testing
 
 The tests run on the JVM over stores in a temporary base. The schema parity tests of this package read the schema file
@@ -4134,6 +4139,35 @@ of six (`section_too_large`). The writer renders deterministically, replaces the
 character before writing.
 link:../adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120]:
 the draft and the staged specification are `core.store` records, with `source_claims` on the intent.
+
+== The Review Draft
+
+`ReviewDraft` is the record of `epics/<epic_id>/review.json` of the per-project machine store (Store Schemas § Review
+Dispositions): the register under review, the items (each with the planning role's `proposal` of kind `keep`, `drop`,
+`promote` or `move_to_watches` and rationale, and the operator's `disposition` of kind `keep`, `drop` with a reason,
+`promote` with its drafted row, `edit` with the rewritten statement and rules, or `move_to_watches` with its watch
+trigger), and `updated_at`. A disposition carries exactly the members of its kind; the rewritten rules have the bound
+`ReviewDraft.RULES_MAX_LENGTH` (400), distinct from the register item's 512. `DraftedRow` is the shape of a decomposition
+draft row with `section_text` added. `ReviewDraftCodec` reads and writes the document strictly and
+`ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
+`JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
+`ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
+`recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
+open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
+only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an
+I/O failure.
+
+The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
+workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
+unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
+return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
+items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
+since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
+while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
+the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+decisions are in
+link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
+core-store/121].
 
 == Plan Evidence Directory and Failure Envelopes
 

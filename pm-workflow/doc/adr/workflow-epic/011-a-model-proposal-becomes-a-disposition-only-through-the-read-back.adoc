@@ -1,0 +1,61 @@
+= ADR 011: A Model Proposal Becomes a Disposition Only Through the Read-Back
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The review of an epic's findings and watches lets the planning role propose a disposition per item and lets the
+operator take it or choose one; a model also proposes a rewrite, a redrafted plan or a chat's change (Model Work § The
+Review). Every model change must be shown to the operator for a read-back before it reaches the register or a drafted
+plan (State Catalogue § Review `review`: `review.read-back` and `review.read-back-plan`), and the remaining proposals
+can be accepted at once only as one act that lists them (`accept_remaining`).
+
+== Decision
+
+`ReviewDraft` is the read-back guard over the machine-store draft. `propose(itemId, proposed)` returns a
+`ReviewDraft.ProposedChange` carrying the item, the disposition before the proposal and the proposed disposition,
+without changing the draft. `accept(change, at)` writes the proposed disposition after checking the item's current
+disposition is still the old side; `discard(change)` and `instructAgain(change)` return the unchanged draft. A
+`promote` or `move_to_watches` proposal carries its drafted row or trigger in the disposition itself and is accepted
+through the same `propose`/`accept` path.
+
+`acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided items in one act that must
+list exactly those items with the proposals the operator was shown: an omitted remaining proposal, an extra or unknown
+id, a duplicate, an already decided item and a proposal that changed since it was shown are refused, so a newer draft
+can never silently replace the choice the operator confirmed. A `keep` proposal becomes a keep disposition and a `drop`
+proposal a drop with its rationale as the reason; a `promote` or `move_to_watches` proposal needs its drafted row or
+trigger and is refused there, to be handled through its own act.
+`ReviewCommit` reads only disposition members and never proposal members, so a model's proposal cannot reach the
+register without an accept.
+
+== Alternatives Considered
+
+1. *Store pending model changes in the draft.* _Rejected_: the schema has no pending-change member, and a pending
+   change is the running review's value shown for the read-back; discarding it needs no write, and leaving the review
+   keeps what the operator decided in the draft.
+2. *Accept all remaining proposals implicitly on finish.* _Rejected_: the specification requires one act that lists
+   them, so the operator sees the population they are accepting; the explicit list is the guard.
+3. *Let `acceptRemaining` invent a row or trigger for promote and move_to_watches proposals.* _Rejected_: a promoted
+   row needs a drafted plan and its checked section, and a moved watch needs a trigger; inventing either would bypass
+   the drafting and the operator's choice.
+
+== Consequences
+
+* `ReviewDraftStoreTest` proves accept, instruct-again and discard, the unchanged item after a discard and the exact
+  listed act; `ReviewCommitTest` proves a draft holding only proposals writes no register record.
+* `PLAN-CL-75`'s chat proposals enter the draft only through the disposition or rewrite accept of this guard.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 2
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-review[Model Work § The Review]
+* link:../../../../doc/specification/state-catalogue/17-epic-decomposition-and-review.adoc#state-catalogue-review[State Catalogue § Review: `review`]
+* `pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java`,
+  `pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java`
