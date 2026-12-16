@@ -78,7 +78,7 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * <p>
  * Every signal goes through {@link ProcessGroupSignals}, so a test asserts at the lowest signalling call that rules
  * (a) to (c), and a reused PID, send none. A step that cannot read the job records, hand over the orphan note, record a
- * fate or remove an ended job's directory fails, and the recovery of its project stops there; a job whose fate was not
+ * fate or remove an ended job's directory fails, and the recovery of its scope stops there; a job whose fate was not
  * recorded is settled by the next recovery.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Process Termination &

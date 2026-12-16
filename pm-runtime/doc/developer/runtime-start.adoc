@@ -434,7 +434,7 @@ step (the fence of a worker's generation, the revocation of its token and the re
 the launch of workers and is a seam: a worker's record is settled like every other, and the report names the part
 `not implemented in this runtime` (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
 
-The step fails, and the recovery of its project stops there, when the job records cannot be read, an orphan note
+The step fails, and the recovery of its scope stops there, when the job records cannot be read, an orphan note
 cannot be handed over, a fate cannot be recorded or an ended job's directory cannot be removed; a job whose fate was
 not recorded is settled by the next recovery.
 

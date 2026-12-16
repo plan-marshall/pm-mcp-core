@@ -24,8 +24,8 @@ import de.planmarshall.core.store.EntryId;
  * The onboarding entries the startup recovery runs over ({@link ProjectRecovery}; doc/specification/runtime-lifecycle/
  * 01-startup-recovery-drain.adoc, Per-Project Recovery; doc/specification/filesystem-layout/02-machine-runtime.adoc,
  * Machine Scope &amp; Onboarding Entries). An entry's home is {@code onboardings/<entry_id>/}; the listing names only
- * directories whose name is an {@link EntryId} and skips the reserved {@code locks/} directory, so a file, another
- * identifier or another name below {@code onboardings/} is never an entry ({@link #of(Path)}).
+ * directories whose name is an {@link EntryId}, so a file, another identifier or another name below
+ * {@code onboardings/} — including the reserved {@code locks/} directory — is never an entry ({@link #of(Path)}).
  * <p>
  * The population is read on each trigger, as {@link EnrolledProjects} is, so a new entry is recovered by the next
  * pass.
@@ -52,7 +52,6 @@ public interface OnboardingEntries {
                 return entries.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS))
                         .map(entry -> entry.getFileName().toString())
                         .filter(name -> EntryId.parse(name).isPresent())
-                        .filter(name -> !"locks".equals(name))
                         .sorted().toList();
             } catch (NoSuchFileException _) {
                 return List.of();
