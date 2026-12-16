@@ -125,9 +125,13 @@ class ProjectConfigurationSchemaParityTest {
         void acceptsNonEmptyTools() {
             String tool = Generators.letterStrings(3, 12).next();
             var schema = projectSchema();
-            var errors = SchemaValidation.validate(schema, projectConfig("[\"" + tool + "\"]"));
+            var document = projectConfig("[\"" + tool + "\"]");
+            var errors = SchemaValidation.validate(schema, document);
+            var reading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, document);
 
-            assertTrue(errors.isEmpty(), "a non-empty tools list should validate");
+            assertAll("The valid code scanning configuration",
+                    () -> assertTrue(errors.isEmpty(), "a non-empty tools list should validate"),
+                    () -> assertTrue(reading.usable(), "the closed reader should accept the key"));
         }
 
         @ParameterizedTest
@@ -142,11 +146,16 @@ class ProjectConfigurationSchemaParityTest {
             String tool = Generators.letterStrings(3, 12).next();
             var schema = projectSchema();
             var invalidErrors = SchemaValidation.validate(schema, invalid);
-            var controlErrors = SchemaValidation.validate(schema, projectConfig("[\"" + tool + "\"]"));
+            var controlDocument = projectConfig("[\"" + tool + "\"]");
+            var controlErrors = SchemaValidation.validate(schema, controlDocument);
+            var invalidReading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, invalid);
+            var controlReading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, controlDocument);
 
             assertAll("The invalid code scanning configuration",
                     () -> assertFalse(invalidErrors.isEmpty(), "the invalid document should be refused"),
-                    () -> assertTrue(controlErrors.isEmpty(), "the matched valid document should validate"));
+                    () -> assertFalse(invalidReading.usable(), "the closed reader should refuse the shape"),
+                    () -> assertTrue(controlErrors.isEmpty(), "the matched valid document should validate"),
+                    () -> assertTrue(controlReading.usable(), "the closed reader accepts the control"));
         }
     }
 

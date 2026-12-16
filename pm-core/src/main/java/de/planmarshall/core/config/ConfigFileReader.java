@@ -240,6 +240,13 @@ public class ConfigFileReader {
                                     .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
                                             registered.get().domain()))
                             .consequenceClass(kind.consequenceClass()).build());
+                } else if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
+                        && child.member("tools").isEmpty()) {
+                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
+                            .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
+                            .reason("%s: '%s' requires the 'tools' list"
+                                    .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath))
+                            .consequenceClass(kind.consequenceClass()).build());
                 } else {
                     values.put(childPath, child);
                     if (child.isObject()) {
@@ -264,6 +271,11 @@ public class ConfigFileReader {
         }
         if (key.startsWith("local-config.integrations.") && key.endsWith(".credential_key")) {
             return value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches();
+        }
+        if ("project.integrations.github-code-scanning.tools".equals(key)) {
+            return value.isArray() && !value.elements().isEmpty() && value.elements().size() <= 64
+                    && value.elements().stream().allMatch(child -> child.isString()
+                            && !child.text().orElse("").isEmpty() && child.text().orElse("").length() <= 128);
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()
