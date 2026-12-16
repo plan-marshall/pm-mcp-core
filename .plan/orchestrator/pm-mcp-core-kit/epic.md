@@ -55,23 +55,19 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2026-12-16 — Not in this epic: the kit's git fetch of a pin (the providers epic, `pm-mcp-core-providers`), the
   `pm-e2e` native catalogue test and the D5 corpus items (plan-marshall-mcp), the kit's client side
   (`PM-WATCH-CLIENT-24`, `PM-WATCH-CLI-33`, in pm-mcp-clients). The catalogue mechanism the kit's templates ride on
-  (item 1 of the message) is `PLAN-CL-93` of `pm-mcp-core-closure`: the kit's item 10 depends on it.
-
-- 2026-12-16 — Decomposed at `origin/main` `186abed6b`, after `PLAN-CL-93` landed (#991). The "Built today" claims of items 9, 10, 11, 15, 16
-  and 19 were re-read at that head and hold. Cut: three workstreams, five plans, 17 deliverables — WS-01 local upstream servers (item 10 split
-  into the records, PLAN-KIT-01, and the pool process, PLAN-KIT-02, because the two are a catalogue like `ReviewBotCatalogue` and a process
-  lifecycle with confinement, which one review should not carry), WS-02 intake and model work (item 11 as PLAN-KIT-03; items 15 and 19 as
-  PLAN-KIT-04, both `pm-workflow`/`pm-core` model-work rules), WS-03 selection data (items 9 `ecosystems` and 16 as PLAN-KIT-05).
-  Queue order is staging order: 01, 02, 03, 04, 05; `parallelization_scope` stays 1. Lane `runbook` on every row (operator, 2026-11-27).
+  (item 1 of the message) is `PLAN-CL-93` of `pm-mcp-core-closure`, landed (#991): the kit's item 10 builds on it, and its Open Defect M2
+  (the catalogue digest and `EffectiveConfiguration.catalogues` have no production caller) binds PLAN-KIT-01.
+- 2026-12-16 — Decomposed at `origin/main` `186abed6b`: three workstreams, five plans, 18 deliverables, lane `runbook` on every row (operator,
+  2026-11-27). Item 10 is split into the records (PLAN-KIT-01) and the pool process (PLAN-KIT-02), because a catalogue like
+  `ReviewBotCatalogue` and a process lifecycle with confinement are two reviews.
 - 2026-12-16 — Item 19 (an envelope closes on a different `tools[]`) stays here as deliverable 4 of PLAN-KIT-04 and does not travel back to
   `PLAN-CL-46` (orchestrator, confidence 85, the operator can reverse). Reasons: the spec of CL-46 declares no `tools[]` on its task record and
   no plan of either epic builds the per-task source, so moving the rule buys it no caller; it is one rule on one file the packer owns; and
-  moving it means editing another epic's staged spec, which this orchestrator does not do. The packer-level rule is built and says in its
-  landing that its input stays empty until a `tools[]` source exists.
+  moving it means editing another epic's staged spec, which this orchestrator does not do. The landing of the packer rule says that its input
+  stays empty until a `tools[]` source exists.
 - 2026-12-16 — Item 18 (the unit text of D5, D6, D9: `kit-intake` terminals and the call states) is owed outside, as the message says: no
-  engine work was found for it here, and the exhaustiveness rule it relies on (every call state routes all outcomes of the called unit) was
-  not found as a validator in `pm-workflow/src/main` either (a search for `kit-intake` and for an outcome-routing check finds none), so it
-  lives in `StateCatalogueDriftTest` of plan-marshall-mcp (R24). No plan here; recorded as a watch.
+  engine work was found for it here, and the exhaustiveness rule it relies on (every call state routes all outcomes of the called unit) is
+  no validator in `pm-workflow/src/main` either, so it lives in `StateCatalogueDriftTest` of plan-marshall-mcp (R24). No plan here.
 - 2026-12-16 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 60 against threshold 70) — The kit work no item
   of the message owns (the machine registry, `roadmap.adoc:902`; the intake driver, `:903`; the levels engine, `:906`; the selection per task,
   `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
@@ -84,24 +80,13 @@ _None._
 
 ## Watches
 
-- DECIDED 2026-12-16 (handle-open, operator's answer, proposal 1; see `## Decisions`): this epic is the home of the registry, intake driver and
-  levels engine; follow-up named: a second `decompose` of this epic once PLAN-KIT-01 has landed (staging stays the operator's word).
-  GAP (unowned): no item of the message builds the machine's kit registry stores (`store-schemas/12-machine-stores.adoc#kit-registry`), the
-  labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver (`kits/02-intake.adoc`) or the per-task selection
-  (`PM-WATCH-TOOL-26`). CORRECTED 2026-12-16 (handle-open): items 12, 13, 14 and 17 of the review are unrelated (the self-check budget key,
-  the onboarding recovery, the waiver wait, `axis_bound`), so nothing was lost in the hand-over. The gap is the review's own: its action 8
-  says Milestone 13 pulls the kit's registry, intake, ecosystems, levels and corpus topics forward "but no package of the index and no plan
-  of this epic holds them", and the operator's answer made this epic the home of items 10, 11, 15, 16, the `ecosystems` half of 9 and the
-  engine side of 18 only. The roadmap's open Milestone 13 lines for the registry (`roadmap.adoc:902`), the intake driver (`:903`), the levels
-  engine (`:906`) and the selection per task (`:907`) have no plan.
-- OBSERVED 2026-12-16 (inbox `brief-ingestion-2026-12-16-001`, ingestion of `git-pkgs/brief`; operator-routed): per detected technology the
-  module record keeps its evidence (the first predicate that held, in the rule's order, and what it matched) and `kit explain --task` shows it
-  beside the technology label (`kits/03-labels-and-match.adoc#technology-evidence`, `kits/04-levels-and-selection.adoc#kit-task`;
-  `PM-SKILL-6`). Verified 2026-12-16: the anchor `technology-evidence` is in the specification; `git grep -il technolog -- '*.java'` at
-  `origin/main` finds no Java source, so nothing exists to extend; `PLAN-AR-15` deliverable 4 (architecture epic) only ties optional skills
-  to a technology and builds no detection rule. No plan here builds the technology detection, the label vocabulary or `kit explain`, so this
-  is carried by the second `decompose` of the GAP watch above, with two standing rules for it: record the evidence in the same deliverable that
-  writes a module's `technologies`, and put the `kit explain` display into the deliverable that records a task's `skills[]` with their
-  reasons. The detection rules run with the module discovery (`core.discovery`, architecture epic), so that decompose aligns the record's
-  shape with that epic's plans first. Touches a staged spec of this epic only indirectly: PLAN-KIT-05 deliverable 3 reads detected
-  technologies from a source that does not exist yet (its HYPOTHESIS at the verify-first), which this watch makes visible.
+- GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
+  (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
+  (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,
+  `:903`, `:906` and `:907`. They go to a second `decompose` once PLAN-KIT-01 has landed.
+- Technology evidence (inbox `brief-ingestion-2026-12-16-001`, `PM-SKILL-6`): per detected technology the module record keeps the first
+  predicate that held and what it matched, and `kit explain --task` shows it beside the label (`kits/03-labels-and-match.adoc#technology-evidence`,
+  `kits/04-levels-and-selection.adoc#kit-task`). No Java source mentions technologies, so nothing exists to extend, and `PLAN-AR-15` builds no
+  detection rule. Carried by the second `decompose`: record the evidence in the deliverable that writes a module's `technologies`, put the
+  display into the deliverable that records a task's `skills[]`, and align the record's shape with the architecture epic's `core.discovery` plans
+  first. PLAN-KIT-05 deliverable 3 reads detected technologies from a source that does not exist yet.
