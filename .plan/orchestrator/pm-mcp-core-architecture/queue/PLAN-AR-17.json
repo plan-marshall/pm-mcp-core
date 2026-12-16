@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-AR-16",
-  "slug": "documentation-verbs-hardening",
+  "id": "PLAN-AR-17",
+  "slug": "documentation-verbs-second-leftovers",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 16
+  "seq": 17
 }
