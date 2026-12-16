@@ -14,6 +14,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -65,15 +66,16 @@ public final class AsciidocLinkChecker {
     static final String RULE_ATTRIBUTE = "asciidoc.attribute";
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
+    private static final String THIS_DOCUMENT = "this document";
 
     private static final Pattern XREF = Pattern
-            .compile("(?<![\\w\\\\])xref:([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+            .compile("(?<![\\w\\\\])xref:([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern ANGLE = Pattern.compile("<<([^,<>\\n]++)(?:,([^<>\\n]*+))?>>");
-    private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+    private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern IMAGE = Pattern
-            .compile("(?<!\\w)image::?([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+            .compile("(?<!\\w)image::?([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern INCLUDE = Pattern
-            .compile("(?<!\\\\)include::([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+            .compile("(?<!\\\\)include::([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
@@ -232,6 +234,9 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkXrefs(Scan scan, int line, String raw) {
+        if (raw.indexOf(']') < 0) {
+            return;
+        }
         for (Matcher match = XREF.matcher(raw); match.find(); ) {
             var token = expandAttributes(scan.defined(), match.group(1).strip());
             if (!token.isEmpty() && !isExternal(token)) {
@@ -243,13 +248,13 @@ public final class AsciidocLinkChecker {
     private static void checkTargetReference(Scan scan, int line, String token) {
         var hash = token.indexOf('#');
         if (hash < 0 && !token.contains(".") && !token.contains("/")) {
-            checkAnchorDefined(scan, line, scan.document(), "this document", token);
+            checkAnchorDefined(scan, line, scan.document(), THIS_DOCUMENT, token);
             return;
         }
         var targetDocument = hash < 0 ? token : token.substring(0, hash).strip();
         var anchor = hash < 0 ? "" : token.substring(hash + 1).strip();
         if (targetDocument.isEmpty()) {
-            checkAnchorDefined(scan, line, scan.document(), "this document", anchor);
+            checkAnchorDefined(scan, line, scan.document(), THIS_DOCUMENT, anchor);
             return;
         }
         if (targetDocument.contains("{")) {
@@ -285,7 +290,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkSameDocumentAnchor(Scan scan, int line, String anchor) {
-        checkAnchorDefined(scan, line, scan.document(), "this document", anchor);
+        checkAnchorDefined(scan, line, scan.document(), THIS_DOCUMENT, anchor);
     }
 
     private static void checkAnchorDefined(Scan scan, int line, Path target, String display, String anchor) {
@@ -308,25 +313,33 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkTargets(Scan scan, int line, String raw, Pattern pattern, String kind) {
+        if (raw.indexOf(']') < 0) {
+            return;
+        }
         for (Matcher match = pattern.matcher(raw); match.find(); ) {
             var token = expandAttributes(scan.defined(), match.group(1).strip());
-            if (token.isEmpty() || isExternal(token) || token.startsWith("#") || token.contains("{")) {
-                continue;
+            if (isCheckableTarget(token)) {
+                reportTarget(scan, line, kind, token);
             }
-            var target = stripTargetSuffix(token);
-            if ("image".equals(kind)) {
-                target = withImagesDirectory(scan.defined(), target);
-            }
-            var resolved = resolve(scan, target);
-            if (resolved.outsideRoots()) {
-                addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
-                        kind + " target '" + token + "' is outside the project roots");
-                continue;
-            }
-            if (resolved.path().isEmpty() || !Files.exists(resolved.path().get())) {
-                addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                        kind + " target '" + token + "' does not exist inside the project root");
-            }
+        }
+    }
+
+    private static boolean isCheckableTarget(String token) {
+        return !token.isEmpty() && !isExternal(token) && !token.startsWith("#") && !token.contains("{");
+    }
+
+    private static void reportTarget(Scan scan, int line, String kind, String token) {
+        var target = stripTargetSuffix(token);
+        if ("image".equals(kind)) {
+            target = withImagesDirectory(scan.defined(), target);
+        }
+        var resolved = resolve(scan, target);
+        if (resolved.outsideRoots()) {
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
+                    kind + " target '" + token + "' is outside the project roots");
+        } else if (resolved.path().isEmpty() || !Files.exists(resolved.path().get())) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target '" + token + "' does not exist inside the project root");
         }
     }
 
@@ -389,7 +402,8 @@ public final class AsciidocLinkChecker {
             if (outcome instanceof Confined(var path)) {
                 return Resolution.confined(path);
             }
-            var outside = outcome instanceof Rejected rejected && rejected.reason() == Reason.OUTSIDE_WORKSPACE;
+            var outside = outcome instanceof Rejected(var reason)
+                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.CANONICALIZATION_FAILED);
             return Resolution.unresolved(outside);
         } catch (InvalidPathException _) {
             return Resolution.unresolved(false);
@@ -437,6 +451,7 @@ public final class AsciidocLinkChecker {
 
     static Set<String> extractAnchors(String text) {
         var anchors = new LinkedHashSet<String>();
+        var generatedIds = new HashSet<String>();
         var blocks = new BlockTracker();
         for (var raw : text.split("\\R", -1)) {
             var stripped = raw.strip();
@@ -450,11 +465,21 @@ public final class AsciidocLinkChecker {
                     var title = heading.group(1).strip();
                     anchors.add(title);
                     anchors.add(title.toLowerCase(Locale.ROOT));
-                    anchors.add(sectionId(title));
+                    anchors.add(uniqueSectionId(sectionId(title), generatedIds));
                 }
             }
         }
         return Set.copyOf(anchors);
+    }
+
+    private static String uniqueSectionId(String base, Set<String> generatedIds) {
+        var candidate = base;
+        var suffix = 2;
+        while (!generatedIds.add(candidate)) {
+            candidate = base + "_" + suffix;
+            suffix++;
+        }
+        return candidate;
     }
 
     private static void addMatches(Set<String> anchors, Matcher matcher) {

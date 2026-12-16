@@ -63,13 +63,7 @@ public final class DomainNarrowing {
         }
         var rows = new ArrayList<DomainMatch>();
         for (var domainId : surviving) {
-            var evidenceRows = evidence.matchesOf(domainId);
-            if (evidenceRows.isEmpty() && (matchesDeliverables(detector, domainId, paths)
-                    || (!detected.overProvisioned() && hasEvidence(detected, domainId)))) {
-                rows.addAll(deliverableEvidence(detector, detected, domainId, paths));
-            } else {
-                rows.addAll(evidenceRows);
-            }
+            rows.addAll(rowsFor(detector, detected, evidence, domainId, paths));
             rows.addAll(detected.matchesOf(domainId).stream()
                     .filter(match -> match.source() == DomainMatch.Source.RECORDED).toList());
         }
@@ -99,8 +93,23 @@ public final class DomainNarrowing {
         return detector.globMatches(domainId, deliverablePaths) > 0;
     }
 
-    private static List<DomainMatch> deliverableEvidence(DomainDetector detector, DomainDetection detected,
+    private static List<DomainMatch> rowsFor(DomainDetector detector, DomainDetection detected, DomainDetection evidence,
             String domainId, Collection<String> deliverablePaths) {
+        var evidenceRows = evidence.matchesOf(domainId);
+        if (!evidenceRows.isEmpty()) {
+            return evidenceRows;
+        }
+        if (matchesDeliverables(detector, domainId, deliverablePaths)) {
+            return deliverableEvidence(detector, domainId, deliverablePaths);
+        }
+        if (!detected.overProvisioned() && hasEvidence(detected, domainId)) {
+            return detected.matchesOf(domainId).stream().filter(DomainMatch::matched).toList();
+        }
+        return List.of();
+    }
+
+    private static List<DomainMatch> deliverableEvidence(DomainDetector detector, String domainId,
+            Collection<String> deliverablePaths) {
         var axis = detector.catalogue().domain(domainId);
         if (axis.isEmpty()) {
             return List.of();
@@ -111,14 +120,8 @@ public final class DomainNarrowing {
         }
         var globs = detector.overrides().detectionGlobs(domainId, axis.get().providesFileGlobs());
         if (!globs.isEmpty()) {
-            var matches = detector.globMatches(domainId, deliverablePaths);
-            if (matches == 0 && !detected.overProvisioned() && hasEvidence(detected, domainId)) {
-                matches = (int) detected.matchesOf(domainId).stream()
-                        .filter(DomainMatch::matched)
-                        .mapToLong(DomainMatch::matches)
-                        .sum();
-            }
-            rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB, matches));
+            rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB,
+                    detector.globMatches(domainId, deliverablePaths)));
         }
         return rows;
     }

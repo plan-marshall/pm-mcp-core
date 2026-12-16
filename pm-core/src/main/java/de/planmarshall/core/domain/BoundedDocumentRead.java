@@ -43,6 +43,8 @@ public final class BoundedDocumentRead {
     /** The largest document the readers accept, in bytes (1 MiB). */
     public static final int MAX_BYTES = 1024 * 1024;
 
+    private static final String DOCUMENT = "document";
+
     /**
      * The outcome of one bounded document read. The interface is public and its three records are public so a caller
      * outside {@code core.domain} — the documentation verbs of {@code core.domain.documentation} — can match on the
@@ -114,9 +116,9 @@ public final class BoundedDocumentRead {
      */
     public static Result read(Path root, Path document) {
         Objects.requireNonNull(root, "root");
-        Objects.requireNonNull(document, "document");
+        Objects.requireNonNull(document, DOCUMENT);
         return read(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()), document,
-                file -> Files.newInputStream(file));
+                Files::newInputStream);
     }
 
     /**
@@ -129,20 +131,20 @@ public final class BoundedDocumentRead {
      */
     public static Result read(WorkspaceRoots roots, Path document) {
         Objects.requireNonNull(roots, "roots");
-        Objects.requireNonNull(document, "document");
-        return read(roots, document, file -> Files.newInputStream(file));
+        Objects.requireNonNull(document, DOCUMENT);
+        return read(roots, document, Files::newInputStream);
     }
 
     static Result read(Path root, Path document, StreamOpener opener) {
         Objects.requireNonNull(root, "root");
-        Objects.requireNonNull(document, "document");
+        Objects.requireNonNull(document, DOCUMENT);
         Objects.requireNonNull(opener, "opener");
         return read(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()), document, opener);
     }
 
     private static Result read(WorkspaceRoots roots, Path document, StreamOpener opener) {
         Objects.requireNonNull(roots, "roots");
-        Objects.requireNonNull(document, "document");
+        Objects.requireNonNull(document, DOCUMENT);
         Objects.requireNonNull(opener, "opener");
         var confined = confine(roots, document);
         if (confined.isEmpty()) {

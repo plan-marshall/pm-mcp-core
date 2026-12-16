@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.DiagnosticText;
@@ -50,7 +49,6 @@ public final class AsciidoctorDiagnostics {
     static final String RULE_UNPARSED = "asciidoc.unparsed";
 
     private static final String PREFIX = "asciidoctor: ";
-    private static final Pattern LOCATED = Pattern.compile("^.+?: line (\\d+): (.*)$");
 
     /**
      * Validates one file from the enrolment: when {@code asciidoctor} or its Ruby interpreter is not enrolled the
@@ -120,23 +118,37 @@ public final class AsciidoctorDiagnostics {
         if (body.indexOf(": ") < 0) {
             return Optional.of(unparsed(file, severity.get(), body));
         }
-        var located = LOCATED.matcher(body);
-        if (located.matches()) {
-            try {
-                var number = Integer.parseInt(located.group(1));
-                if (number >= 1) {
-                    return Optional.of(new DocumentFinding(file, number, severity.get(), RULE,
-                            DiagnosticText.sanitize(located.group(2))));
-                }
-            } catch (NumberFormatException _) {
-                // A line number outside the integer range is an unparsable diagnostic body.
-            }
-            return Optional.of(unparsed(file, severity.get(), body));
-        }
         var prefix = file + ": ";
-        var message = body.startsWith(prefix) ? body.substring(prefix.length()) : body;
-        return Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
-                DiagnosticText.sanitize(message)));
+        if (!body.startsWith(prefix)) {
+            return Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
+                    DiagnosticText.sanitize(body)));
+        }
+        var remainder = body.substring(prefix.length());
+        var located = parseLocated(file, severity.get(), remainder);
+        return located.isPresent() ? located
+                : Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
+                        DiagnosticText.sanitize(remainder)));
+    }
+
+    private static Optional<DocumentFinding> parseLocated(String file, Severity severity, String remainder) {
+        if (!remainder.startsWith("line ")) {
+            return Optional.empty();
+        }
+        var rest = remainder.substring("line ".length());
+        var separator = rest.indexOf(": ");
+        if (separator <= 0) {
+            return Optional.empty();
+        }
+        try {
+            var number = Integer.parseInt(rest.substring(0, separator));
+            if (number >= 1) {
+                return Optional.of(new DocumentFinding(file, number, severity, RULE,
+                        DiagnosticText.sanitize(rest.substring(separator + 2))));
+            }
+        } catch (NumberFormatException _) {
+            // A line number outside the integer range is no location.
+        }
+        return Optional.empty();
     }
 
     private static DocumentFinding unparsed(String file, Severity severity, String message) {

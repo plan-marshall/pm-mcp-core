@@ -72,18 +72,24 @@ final class BlockTracker {
         }
         var candidate = stripped.charAt(0);
         var run = runLength(stripped, candidate);
-        if (run != stripped.length()) {
+        if (candidate == '`') {
+            if (run < 3 || stripped.substring(run).indexOf('`') >= 0) {
+                return false;
+            }
+            return open(candidate, run);
+        }
+        if (run != stripped.length() || run < 4) {
             return false;
         }
-        var minimum = candidate == '`' ? 3 : 4;
-        if (run < minimum) {
+        if (candidate != '-' && candidate != '.' && candidate != '+' && candidate != '/') {
             return false;
         }
-        if (candidate != '-' && candidate != '.' && candidate != '+' && candidate != '/' && candidate != '`') {
-            return false;
-        }
+        return open(candidate, run);
+    }
+
+    private boolean open(char candidate, int length) {
         marker = candidate;
-        length = run;
+        this.length = length;
         open = true;
         return true;
     }

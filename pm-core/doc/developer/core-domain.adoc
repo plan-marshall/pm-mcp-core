@@ -414,7 +414,8 @@ a cross-reference whose target document does not exist (`asciidoc.xref`), an anc
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
 Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
 space and `.` removed, space, `.` and `-` translated to `_`, a run squeezed to one and the `_` prefix, so `Pre-1.0
-Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`), a `link:`, `image::` or
+Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`, and a repeated heading takes the
+next free `_<n>` suffix such as `_intro_2`), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 outside the roots reported as the warning `asciidoc.target-outside-roots` naming the target as written and never
 opened, and an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`). The

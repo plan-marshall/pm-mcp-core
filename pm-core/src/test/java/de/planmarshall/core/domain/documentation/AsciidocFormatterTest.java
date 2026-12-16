@@ -137,6 +137,22 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("ignores compound delimiters inside a literal block")
+        void literalBlockContentDoesNotToggleCompoundState() {
+            var source = "----\n====\n----\nparagraph\n====\ntext\n====\n";
+            var result = AsciidocFormatter.format(source, "compound.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The literal content and compound state",
+                    () -> assertEquals(1, blanks.size(),
+                            "Only the opener after the paragraph gets a blank line"),
+                    () -> assertEquals(5, blanks.getFirst().line(),
+                            "The blank-line finding names the compound opener"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n===="),
+                            "The blank line is inserted before the compound opener"));
+        }
+
+        @Test
         @DisplayName("keeps trailing whitespace inside literal and listing blocks and strips the control")
         void trailingWhitespaceInsideBlocksIsKept() {
             var source = "----\ncontext line  \n----\n....\nlisting line  \n....\nplain line  \n";

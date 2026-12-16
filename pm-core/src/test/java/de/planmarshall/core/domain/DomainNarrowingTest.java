@@ -331,6 +331,47 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("preserves the detected evidence rows and their sources on the narrowed domain")
+        void preservesDetectedEvidenceRowsAndSources() {
+            var catalogue = DomainCatalog.of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of("src/plan/*.adoc")),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var detector = detector(catalogue);
+            var detected = detector.detect(List.of("src/plan/one.adoc"),
+                    List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)));
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The preserved evidence rows",
+                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
+                            "The evidenced domain survives"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 1),
+                                    new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The original detected rows keep their sources and counts"),
+                    () -> assertFalse(narrowed.floorOnly(), "An evidenced domain is no floor-only set"));
+        }
+
+        @Test
+        @DisplayName("keeps narrative evidence of a domain without detection globs")
+        void keepsNarrativeEvidenceWithoutGlobs() {
+            var catalogue = DomainCatalog.of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of()),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var detector = detector(catalogue);
+            var detected = detector.detect(List.of(), List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)));
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The narrative evidence without globs",
+                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
+                            "The narrative domain survives"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)),
+                            narrowed.matchesOf(DOCUMENTATION), "The narrative row is preserved"),
+                    () -> assertFalse(narrowed.floorOnly(), "The narrative evidence is matched"));
+        }
+
+        @Test
         @DisplayName("does not keep a disabled domain the deliverable paths match")
         void disabledDomainIsNotKeptOnDeliverableEvidence() {
             var overrides = new DomainOverrides(DomainOverrides.FORMAT_VERSION,

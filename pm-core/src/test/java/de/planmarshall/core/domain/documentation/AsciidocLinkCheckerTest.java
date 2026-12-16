@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -492,6 +493,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(document, "= Unreadable\n", UTF_8);
             Files.setPosixFilePermissions(document, PosixFilePermissions.fromString("---------"));
             try {
+                assumeFalse(Files.isReadable(document), "The test process can bypass file permissions");
                 var findings = findings(root, "unreadable.adoc");
                 assertAll("The failed read message",
                         () -> assertEquals(1, findings.size(), "One unreadable finding is reported"),
@@ -503,6 +505,85 @@ class AsciidocLinkCheckerTest {
                                 "The message stays bounded"));
             } finally {
                 Files.setPosixFilePermissions(document, PosixFilePermissions.fromString("rw-------"));
+            }
+        }
+
+        @Test
+        @DisplayName("accepts an opening bracket inside a macro attribute list")
+        void openingBracketInAttributeListIsAccepted(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "See link:missing.txt[a[b].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The bracketed attribute list",
+                    () -> assertEquals(1, findings.size(), "The missing target is reported"),
+                    () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
+                            "The rule names the target class"));
+        }
+
+        @Test
+        @DisplayName("suffixes a repeated heading id as Asciidoctor does")
+        void repeatedHeadingIdGetsNumericSuffix(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n== Intro\n\n== Intro\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_intro[first]
+                    xref:target.adoc#_intro_2[second]
+                    xref:target.adoc#_intro_3[third]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The repeated heading ids",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The first heading id resolves"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 2),
+                            "The suffixed second heading id resolves"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "A third id is not defined"));
+        }
+
+        @Test
+        @DisplayName("skips a language-tagged backtick listing fence whole")
+        void languageTaggedBacktickFenceIsSkipped(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    ```java
+                    xref:inside.adoc[inside]
+                    ```
+                    See xref:outside.adoc[outside].
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The language-tagged fence",
+                    () -> assertEquals(1, findings.size(), "Only the macro after the fence is checked"),
+                    () -> assertEquals(4, findings.getFirst().line(), "The outside macro line is reported"),
+                    () -> assertEquals("asciidoc.xref", findings.getFirst().rule(),
+                            "The outside macro keeps its rule"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports an outside target whose probe is denied as outside the roots")
+        void deniedOutsideTargetProbeIsOutsideTheRoots(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var locked = base.resolve("locked");
+            Files.createDirectories(locked);
+            Files.writeString(locked.resolve("target.txt"), "x", UTF_8);
+            Files.writeString(root.resolve("source.adoc"), "See link:../locked/target.txt[x].\n", UTF_8);
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                assumeFalse(Files.isExecutable(locked), "The test process can bypass directory permissions");
+                var findings = findings(root, "source.adoc");
+                assertAll("The denied outside probe",
+                        () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                                "A denied outside probe uses the outside-roots rule"),
+                        () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                                "The outside target is a warning"));
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
             }
         }
 

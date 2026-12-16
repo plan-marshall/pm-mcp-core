@@ -133,8 +133,10 @@ class AsciidoctorDiagnosticsTest {
         @Test
         @DisplayName("keeps an unparsable body as an asciidoc.unparsed finding beside a parsed line")
         void unparsableLineIsKeptBesideParsedOne() {
-            var outcome = AsciidoctorDiagnostics.parse("asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n"
-                    + "asciidoctor: WARNING: unterminated block\n", 0, "doc/guide.adoc");
+            var outcome = AsciidoctorDiagnostics.parse("""
+                    asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block
+                    asciidoctor: WARNING: unterminated block
+                    """, 0, "doc/guide.adoc");
 
             var findings = assertInstanceOf(Findings.class, outcome, "Both lines yield findings")
                     .findings();
@@ -149,6 +151,17 @@ class AsciidoctorDiagnosticsTest {
                             "The unparsed finding names the file parameter"),
                     () -> assertEquals("unterminated block", findings.get(1).message(),
                             "The unparsable body is the finding message"));
+        }
+
+        @Test
+        @DisplayName("keeps location-like text inside an unlocated message with no line")
+        void locationLikeMessageTextIsNoLine() {
+            var finding = singleFinding("asciidoctor: WARNING: doc/guide.adoc: message: line 9: tail\n", 0);
+
+            assertAll("The unlocated location-like message",
+                    () -> assertNull(finding.line(), "The message marker is no line number"),
+                    () -> assertEquals("message: line 9: tail", finding.message(),
+                            "The complete message is preserved"));
         }
 
         @Test

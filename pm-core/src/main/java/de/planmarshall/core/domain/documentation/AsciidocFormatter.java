@@ -199,33 +199,47 @@ public final class AsciidocFormatter {
         for (int index = 0; index < content.size(); index++) {
             var current = content.get(index);
             var currentText = current.text();
-            var strippedCurrent = currentText.strip();
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
-            compound.toggled(currentText);
-            var continuation = listContext && !strippedCurrent.isEmpty() && !startsBlock(currentText)
-                    && !isBlockTitle(strippedCurrent) && isParagraph(currentText);
-            if (strippedCurrent.isEmpty()) {
-                listContext = false;
-            } else if (isListItem(currentText) || listContext && isParagraph(currentText)) {
-                listContext = true;
-            } else {
-                listContext = false;
+            if (!toggled && !blocks.inside()) {
+                compound.toggled(currentText);
             }
-            if (!toggled && !blocks.inside() && index + 1 < content.size()) {
+            var continuation = isContinuation(listContext, currentText);
+            listContext = nextListContext(listContext, currentText);
+            if (needsBlankLine(toggled, blocks, compound, content, index, continuation, currentText)) {
                 var next = content.get(index + 1);
-                var nextText = next.text();
-                var closingCompound = compound.inside() && compound.closes(nextText);
-                if (isParagraph(currentText) && startsBlock(nextText) && !closingCompound
-                        && !(continuation && isListItem(nextText))) {
-                    expanded.add(new Line("", next.line()));
-                    findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
-                            "a blank line is required before a list, table or delimited block"));
-                }
+                expanded.add(new Line("", next.line()));
+                findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
+                        "a blank line is required before a list, table or delimited block"));
             }
         }
         content.clear();
         content.addAll(expanded);
+    }
+
+    private static boolean isContinuation(boolean listContext, String currentText) {
+        var stripped = currentText.strip();
+        return listContext && !stripped.isEmpty() && !startsBlock(currentText) && !isBlockTitle(stripped)
+                && isParagraph(currentText);
+    }
+
+    private static boolean nextListContext(boolean listContext, String currentText) {
+        var stripped = currentText.strip();
+        if (stripped.isEmpty()) {
+            return false;
+        }
+        return isListItem(currentText) || listContext && isParagraph(currentText);
+    }
+
+    private static boolean needsBlankLine(boolean toggled, BlockTracker blocks, CompoundBlocks compound,
+            List<Line> content, int index, boolean continuation, String currentText) {
+        if (toggled || blocks.inside() || index + 1 >= content.size()) {
+            return false;
+        }
+        var nextText = content.get(index + 1).text();
+        var closingCompound = compound.inside() && compound.closes(nextText);
+        return isParagraph(currentText) && startsBlock(nextText) && !closingCompound
+                && !(continuation && isListItem(nextText));
     }
 
     private static boolean isParagraph(String line) {
