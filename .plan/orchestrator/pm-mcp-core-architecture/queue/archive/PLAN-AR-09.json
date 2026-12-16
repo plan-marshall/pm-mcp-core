@@ -2,10 +2,10 @@
   "id": "PLAN-AR-09",
   "slug": "build-parsers-freshness-evidence-uncovered",
   "workstream": "WS-03",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "rb-ar-09-build-parsers-freshness-evidence-uncovered",
+  "pr": "940",
+  "landing": "landings/PLAN-AR-09.md",
   "seq": 9
 }

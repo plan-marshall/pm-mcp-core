@@ -150,7 +150,7 @@ Not surface (R19): `pm-core/src/main/java/de/planmarshall/core/store/ProjectEnro
 
 - Depends on: PLAN-AR-09
 - Waits outside this epic: none for the start (R23; see Standing Constraints for the order with PLAN-CL-93).
-- Sibling plans: PLAN-AR-09 adds `uncovered_changes` to `job-record.schema.json`, which deliverable 3 also edits, hence the edge. PLAN-AR-03 runs on `core.domain` (resolver and narrowing leftovers) and shares `core-domain.adoc` with deliverable 1, an append on both sides. PLAN-AR-08 reads `ModuleDiscovery` and `DiscoveryTemplates`, which deliverable 3 changes, so the two are not parallel on those files. PLAN-AR-11 changes `runtime.job` settlement and `VerifiedJob` neighbours; deliverable 3 re-reads `VerifiedJob.java` at the head before it edits it.
+- Sibling plans: PLAN-AR-09 adds `uncovered_changes` to `job-record.schema.json`, which deliverable 3 also edits, hence the edge. PLAN-AR-03 has landed (#985); PLAN-AR-16 (the documentation-verbs leftovers) changes `DomainNarrowing`, `DomainDetector` and `WorkspaceDiscoveryContext` and shares `core-domain.adoc` with deliverable 1, an append on both sides. PLAN-AR-08 reads `ModuleDiscovery` and `DiscoveryTemplates`, which deliverable 3 changes, so the two are not parallel on those files. PLAN-AR-11 changes `runtime.job` settlement and `VerifiedJob` neighbours; deliverable 3 re-reads `VerifiedJob.java` at the head before it edits it.
 
 ## Hand-Off Command
 
