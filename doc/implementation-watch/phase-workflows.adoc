@@ -836,12 +836,29 @@ PLAN-219 D5.
 Anchor:: link:../specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[Hypermedia Format § Deterministic Evaluation & Immediate Short-Circuit Matrix] (`refused_awaitable` routing),
 link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review: Registry, Participation, Refusals & Ingestion],
 link:../specification/timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets § Review-Bot Rate Windows]
+**Remainder (PLAN-CL-51 deliverable 5):** the pure decisions `ReviewBotWindows` and the machine store
+`ReviewBotWindowStore` (`state/review-bot-windows.json` under `locks/review-bot.lock`) cover the guard over the store
+and EasyMock port (`ReviewBotWindowsTest`, `ReviewBotWindowStoreTest`): no trigger is allowed inside a closed window
+and one is allowed at `reset_at`; the published parsed ETA beats `claimed_at + rate_interval_seconds` and the floor,
+the floor is `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` without an interval, and a detected but unparsed ETA
+records `eta_unparsed` and falls back; a processed refusal (its trigger id in `processed_refusals`) returns its original
+reset decision and never restarts a newer or waited-out window; the
+remainder is computed from the persisted `reset_at`, resuming after a reopen; the attempt ceiling per
+`(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
+`auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window
+hands one `review_bot_window` wait slice with a stable hand-over id to the `ReviewBotWaitSlices` port (at least once,
+the adapter idempotent per id) while an open wait hands none. Owed to
+`plan-marshall-mcp`: the matrix's `refused_awaitable` routing where `PLAN-CL-54` deliverable 3 has not covered it, the
+posting of a trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
+`ReviewBotWaitSlices` onto `PLAN-CL-23` deliverable 5's wait-slice writer seam.
+
 Hazard:: Six triggers over ~12 h and five waits produced nothing, because each trigger inside a closed window
 extended it; configured floors beat published ETAs, turning minute-scale windows into multi-hour waits.
 Guard:: Scenario with a simulated provider whose window extends on trigger: no trigger is posted before expiry; a
 published ETA takes precedence over every derived value, then `claimed_at + rate_interval_seconds`, then the compiled
 floor `3600`, and waiting past the ETA is recorded with a reason; triggers stop at the registry's `attempt_ceiling`
 (default `6`) with the bot `unproven`; a bot registered `trigger_semantics: auto_on_push` never receives a trigger.
+The pure decisions and the store cover it; the trigger posting and the wait record remain as named in the remainder.
 Fixture:: force-push 13:43:40Z → 50-min window, close/reopen 14:45:25Z → 52 min, force-push 16:05:03Z → 40 min; only
 full expiry then a trigger worked; a recreated PR was reviewed in under 15 min. TokenSheriff 57 s / 6 / 5 / 3-min
 windows became waits of up to 6 h (~5 h lost vs a 21-min window). ETA floor off by ~2.4× and ~15×; windows
@@ -939,18 +956,6 @@ Fixture:: spend-capped, stale review bot with all other signals green (`phase-ga
 refusal recurred as a suppressed finding in a later run (`phase-gates-011`), and 2 of 2 `[ci_timeout]` findings were
 suppressed after CI settled green (`phase-gates-010`; `plan-marshall` only, PM-MCP re-polls CI).
 Source:: plan-marshall defects process-compliance PLAN-08 § Deliverables (phase-gates-009), PLAN-11 D4.
-
-[#PM-WATCH-PHASE-33]
-=== PM-WATCH-PHASE-33: A disposition and its rationale agree
-
-Anchor:: link:../specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows § Normative Step Catalogue] (Unified Triage)
-Hazard:: A triage disposition `accepted` carried a resolution detail saying "false positive" (unverified, n=1).
-Guard:: The triage submission carries no free reason field to reconcile: the write seam refuses a disposition that
-contradicts the finding's own detail classification, never coerced from prose (`reply_text` is never read as a
-classification), and the server derives the `resolution` from the recorded evidence (test: a contradicting
-disposition is refused naming the finding; matched control: a consistent disposition is written).
-Fixture:: finding `e79ee5`: disposition `accepted`, detail "false positive".
-Source:: plan-marshall orchestrator-refactor epic Watches.
 
 [#PM-WATCH-PHASE-35]
 === PM-WATCH-PHASE-35: Run usage anchors and finalize blow-up fixtures
@@ -1964,6 +1969,7 @@ Guard:: Scenario tests over a pull-request body, a review reply and a comment: `
 is removed, `[docs](https://attacker.example/a)` is sent as its text only, an HTML comment is removed, and each change
 is listed in the write's job record; a text holding U+200B is refused with `hidden_characters` naming the field and
 position, nothing is sent, and the task writes it again within its budget; a commit message composed from a model's
-text holding U+202E is refused before the commit. Matched negative controls: a link to the project's own repository on
-its provider is sent unchanged, and an emoji sequence joined by U+200D is sent unchanged.
+text holding U+202E is refused before the commit. Matched controls: a link to the project's own repository on its
+provider is sent unchanged, and an emoji sequence joined by U+200D is refused with `hidden_characters` (the operator's
+decision of 2026-12-14, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.

@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverException;
@@ -214,7 +215,7 @@ public final class DerivationMerge {
 
     private static ResolverExecutionResult error(String resolverId, String detail) {
         return new ResolverExecutionResult(resolverId, ResolverStatus.ERROR, NonRunReason.NONE, null, List.of(),
-                List.of(MERGE_NOTE + detail));
+                List.of(DiagnosticText.sanitize(MERGE_NOTE + detail)));
     }
 
     /**

@@ -301,6 +301,7 @@ public final class MavenDiscoveryOutputParser {
             }
             return DiscoveryJobOutput.builder()
                     .outcome(DiscoveryJobOutput.Outcome.RAN)
+                    .reported(true)
                     .activeProfiles(entry.activeProfiles)
                     .optionalProfiles(entry.optionalProfiles)
                     .moduleDependencies(List.copyOf(moduleDependencies))

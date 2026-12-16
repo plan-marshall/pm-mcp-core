@@ -45,11 +45,11 @@ class ConfigFileKindPinTest {
 
     /**
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
-     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}),
-     * and for {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1
-     * per PLAN-CL-10.
+     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
+     * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
+     * PLAN-CL-10, and for {@code finding-record.schema.json} in place under version 1.
      */
-    private static final String PIN = "d9578f20cd87c99a4c0cb5cc532087a94fe4397a3d1f8e95959031a183608c5f";
+    private static final String PIN = "3c2e060f3e19ec62d0c13bc9aa815134978eefd25815309a86ef456cdab95f3c";
 
     private static final int COUNT = 73;
 

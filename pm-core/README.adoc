@@ -17,6 +17,8 @@ sentence of its `package-info.java`.
 * `config`: the configuration: its split into team, local and machine files, the derived facts, and the keys of job budgets and retention.
 * `discovery`: the discovery of the modules of a project and of their facts.
 * `domain`: the domain extensions: the four axes of a domain and the descriptors that declare them.
+* `domain.documentation`: the compiled documentation domain verbs: the AsciiDoc link checker, the house-rule
+  formatter and the enrolled `asciidoctor` invocation and diagnostics parser.
 * `findings`: the provider-neutral findings contract, implemented by the provider modules.
 * `id`: the identifier types and their validation.
 * `log`: the log messages of the module, `CoreLogMessages` with the prefix `PM_CORE`; the one holder of another module that a module may log through.

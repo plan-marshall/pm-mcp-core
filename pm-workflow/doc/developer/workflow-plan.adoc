@@ -702,7 +702,12 @@ qualification record is reported unqualified; its tasks take the qualification f
 
 `PlanSettingsChange` validates and writes a change: an enrolled harness, a model the catalogue allows
 (`model_not_allowed`), an available provider, and a landing variant validated as for the project. It composes the event
-`override` before the write through its caller's `InstanceComposition` seam, refuses `position_not_contained` without
-writing, and writes at the revision the operator read; `PlanOverridesStore.write` refuses an older revision with
-`SettingsConflict` carrying the current document. The change is audited `plan_settings_changed` in the same transaction
+`override` before the write through its caller's `InstanceComposition` seam; the production implementation
+`PlanSettingsChange.EngineComposition` applies the changed axes, posture (or the posture of the levels below the plan
+when the document sets none) and overrides document to the caller's `CompositionRequest`, requires the event `override`
+and the version in force, and calls the real `PlanInstanceComposer` with the validated project, the plan's position and
+the version in force the request carries. A refusal of the position is answered `position_not_contained` without
+writing, and an accepted change answers the version the composer produced; the document is written at the revision the
+operator read, and `PlanOverridesStore.write` refuses an older revision with `SettingsConflict` carrying the current
+document. The change is audited `plan_settings_changed` in the same transaction
 (link:../adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR 032]).

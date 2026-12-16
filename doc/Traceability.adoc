@@ -1092,7 +1092,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationT
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decomposition_draft_and_the_staged_specification[Scope Stores Developer Guide § The Decomposition Draft and the Staged Specification],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_checks_the_commit_and_the_re_cut[Epic Package Developer Guide § The Decomposition, Its Checks, the Commit and the Re-cut],
-link:../pm-core/doc/adr/core-store/118-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/118],
+link:../pm-core/doc/adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120],
 link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
 
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
@@ -1865,8 +1865,10 @@ Implementation (the plan's settings and their change: each value read with the s
 document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
 a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
 model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
-event `override` under the position rule before the write, refused `position_not_contained` without writing, written at
-the operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
+event `override` under the position rule before the write through the production `EngineComposition` seam over the real
+`PlanInstanceComposer` with the validated project, the values-carrying settings seam kept as the second entry point on
+the operator's decision of 2026-12-15 (option A), refused `position_not_contained` without writing, written at the
+operator's revision with `SettingsConflict` on an older one, and audited with its channel and device): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java[PlanSettings],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanOverridesStore.java[PlanOverridesStore]
@@ -3766,8 +3768,10 @@ Implementation (the measured-or-not verdicts of the `faults` and `resumability` 
 detection the runtime measured on the trial's own job, so a matrix no record measures is `not_measured` and settles no
 eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
 after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
-owed, see link:plans/owed-outside.adoc[the owed-outside register] — while the hold is never credited and is reported
-`not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
+owed, see link:plans/owed-outside.adoc[the owed-outside register] — the stale form is measured when the stale job fails
+at once and is credited, while a stale job that continues the session leaves it `not_measured` (`stale_not_measured`)
+and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
+is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before
 every placement, and the `isolation` cleanup is anchored at its workspace root, so it follows no link at any component and
 enters no component the worker replaced):
@@ -3795,6 +3799,10 @@ link:../pm-core/doc/developer/core-profile.adoc#_the_stage_evaluators[Harness Pr
 Evaluators],
 link:../pm-runtime/doc/adr/runtime-worker/036-a-stage-declares-a-list-of-jobs-and-one-preparation.adoc[ADR
 runtime-worker/036],
+link:../pm-runtime/doc/adr/runtime-worker/038-the-stale-refusal-is-measured-or-reported-not-measured.adoc[ADR
+runtime-worker/038],
+link:../pm-runtime/doc/adr/runtime-worker/037-the-isolation-cleanup-is-anchored-at-its-workspace-root.adoc[ADR
+runtime-worker/037],
 link:../pm-runtime/doc/adr/runtime-worker/034-the-decoy-placement-writes-only-new-canary-files.adoc[ADR
 runtime-worker/034],
 link:specification/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
@@ -4071,14 +4079,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DigestSidecarTest.java[
 link:../pm-core/src/test/java/de/planmarshall/core/store/JsonlStoreFileTest.java[JsonlStoreFileTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java[EnrolmentCodecTest]
 
-Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict reading, and the finding record with its `format_version`; writing either store is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
+Implementation (the analysis result record, one line of `analysis.jsonl`, with its canonical JSON line and its strict
+reading; the finding ledger record `Finding` with its strict codec `FindingCodec`, the versioned ledger
+`FindingLedger`, the grounding seam `FindingGrounding` with its `CommitFileReader` port, and the disposition write
+seam `DispositionSeam`; writing `analysis.jsonl` is not implemented yet):
+link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResult.java[AnalysisResult],
 link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisResultCodec.java[AnalysisResultCodec],
-link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding]
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingCodec.java[FindingCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/CommitFileReader.java[CommitFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingGrounding.java[FindingGrounding],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/DispositionSeam.java[DispositionSeam],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FindingLedger.java[FindingLedger]
 
-Verified by (the analysis result record and the finding record): link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
+Verified by (the analysis result record and the finding record, codec, ledger and seams):
+link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultTest.java[AnalysisResultTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultCodecTest.java[AnalysisResultCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/analysis/AnalysisResultSchemaTest.java[AnalysisResultSchemaTest],
-link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingTest.java[FindingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingGroundingTest.java[FindingGroundingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/DispositionSeamTest.java[DispositionSeamTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/FindingLedgerTest.java[FindingLedgerTest]
 
 Implementation (the versioned records of the operator and question stores and the project store identity: one line of `waivers.jsonl`, of `waiver-consumptions.jsonl` and of `questions.jsonl`, the waiver request of a plan's status, and `store.json`, each in `format_version` 1, read strictly with every other version refused naming the file and a refused line naming its line, and written in one canonical form): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecord.java[WaiverRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverRecordCodec.java[WaiverRecordCodec],
@@ -4102,7 +4125,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaPar
 link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreIdentityCodecTest.java[ProjectStoreIdentityCodecTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_operator_and_question_stores[Scope Stores Developer Guide § Operator and Question Stores, the Project Store and the Project Resolution],
-link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
+link:../../plan-marshall-documentation/doc/concepts/store-integrity.adoc#format-versions[Concepts § Store Integrity, Format Versions], link:../pm-core/doc/developer/core-store.adoc#_format_versions[Developer Guide § Store Substrate, Format Versions and Refusals], link:../pm-core/doc/developer/core-analysis.adoc[Developer Guide § Code Analysis, The Analysis Result and Its Codec], link:../pm-core/doc/developer/core-findings.adoc[Developer Guide § Findings], link:../pm-core/doc/developer/core-store.adoc#_the_findings_ledger[Developer Guide § The Findings Ledger], link:../pm-core/doc/adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR core-findings/003], link:../pm-core/doc/adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR core-findings/004], link:../pm-core/doc/adr/core-store/119-the-findings-ledger-reads-the-last-readable-line.adoc[ADR core-store/119], link:../pm-core/doc/developer/core-store.adoc#_the_enrolment_store[Developer Guide § Enrolment Store, Schema and Codec]
 
 Implementation (the derived facts store `derived-facts.json` of a project at `format_version` 1, read strictly over `StrictJson` with every other version refused naming the file, never as an empty store; the store reads and writes the document under its own lock and a read is a lock-free snapshot): link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFacts.java[DerivedFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactsCodec.java[DerivedFactsCodec],
@@ -4553,7 +4576,9 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_build_output_parsing[Job Runt
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
 
-Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the four lease stores with their own documents, the task leases, and the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
+Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the
+remaining lease stores with their own documents (the review-bot rate windows are built below), the task leases, and
+the wiring of the lock manager, the recovery and the reconcilers into the daemon are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/LockLevel.java[LockLevel],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LockOrder.java[LockOrder],
 link:../pm-core/src/main/java/de/planmarshall/core/service/LockManager.java[LockManager],
@@ -4609,6 +4634,20 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreCrashTest.ja
 link:../pm-core/src/test/java/de/planmarshall/core/store/OrderedWriteTest.java[OrderedWriteTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentStoreTest.java[EnrolmentStoreTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest]
+
+Implementation (the review-bot rate-window machine store `state/review-bot-windows.json` under
+`locks/review-bot.lock`, its strict codec, the pure reset/closure/attempt-ceiling decisions and the wait-slice port
+onto `PLAN-CL-23`'s seam): link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindows.java[ReviewBotWindows],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowCodec.java[ReviewBotWindowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewBotWindowStore.java[ReviewBotWindowStore],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ReviewBotWaitSlices.java[ReviewBotWaitSlices]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowsTest.java[ReviewBotWindowsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewBotWindowStoreTest.java[ReviewBotWindowStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsOwnerPinTest.java[CompiledDefaultsOwnerPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_review_bot_rate_windows[Developer Guide § The Review-Bot Rate Windows],
+link:../pm-core/doc/adr/core-store/118-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR core-store/118]
 
 Implementation (the append-only operator and question stores of a scope as targets of its transaction: the waiver and waiver consumption logs of a plan, read as the last readable line of a key; the question log of a plan, an epic, the workspace and an entry, whose invariants (one closing line per question, the current revision) are decided under the scope lock and returned as refusal values with nothing added; the move of an entry's question log into the new scope as a create target and a delete target in two transactions; and the per-project machine store, whose identity record is created once under the project's workspace lock; the single writers of the waiver logs, their audit mirroring, and the runtime/CDI wiring of `QuestionLogRecordReader` into the engine are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverLog.java[WaiverLog],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WaiverConsumptionLog.java[WaiverConsumptionLog],
@@ -4730,6 +4769,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainOverridesReaderT
 Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The
 Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
 core-domain/005]
+
+Implementation (the compiled share of the `documentation` domain verbs: the line-based `asciidoc.verify-links`
+checker over `PathConfinement`, the pure `asciidoc.format` house-rule formatter with its `check` form, and the
+`asciidoc.validate` argument vector through the enrolled Ruby interpreter, `stderr` diagnostics parser and
+`failed_unparsed`/`capability_missing` outcomes, all over the closed `DocumentFinding` and `DocumentVerbOutcome`;
+the primitive registration of the three verbs, the job that writes the plan worktree for `asciidoc.format` and the
+confined job run of `asciidoc.validate` are `plan-marshall-mcp`'s, owed to that repository):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocation.java[AsciidoctorInvocation],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnostics.java[AsciidoctorDiagnostics],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentFinding.java[DocumentFinding],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentVerbOutcome.java[DocumentVerbOutcome]
+
+Verified by:
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocationTest.java[AsciidoctorInvocationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnosticsTest.java[AsciidoctorDiagnosticsTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs],
+link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges

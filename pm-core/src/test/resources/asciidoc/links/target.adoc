@@ -1,0 +1,12 @@
+= Target Fixture
+:toc:
+
+[#explicit]
+== Explicit Anchor
+
+[[block-id]]
+== Block Anchor
+
+== Section One
+
+This section's derived id is `_section_one`.

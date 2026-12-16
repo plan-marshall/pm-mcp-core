@@ -1,4 +1,4 @@
-= ADR 118: The Decomposition Draft and the Staged Specification Are Core-Store Records
+= ADR 120: The Decomposition Draft and the Staged Specification Are Core-Store Records
 :nofooter:
 
 == Status

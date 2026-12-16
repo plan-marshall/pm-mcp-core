@@ -2602,6 +2602,80 @@ unreadable refuses the whole rendering with a `StoreRefusal` naming the row file
 without a row the queue holds would hide a plan that is in flight. Two renders of an unchanged ledger produce the same
 bytes.
 
+[#_the_review_bot_rate_windows]
+== The Review-Bot Rate Windows
+
+`ReviewBotWindowStore` owns the machine lease store `state/review-bot-windows.json` under
+`locks/review-bot.lock` (Store Schemas § Machine Lease Stores; Timeouts &amp; Budgets § Review-Bot Rate Windows).
+The document is `{"format_version": 1, "windows": {"<org>/<bot_kind>": {"owner", "claimed_at", "reset_at",
+"attempts": {"<repository>#<pr_number>#<bot_kind>": N}, "answers_trigger_id", "wait_started_at",
+"processed_refusals": {"<trigger_id>": {"reset_at", "marker"}}}}}`; `ReviewBotWindowCodec` is its strict codec,
+`format_version` 1, and no schema file is added because the other machine lease stores carry none.
+`wait_started_at` is the persisted start of an open wait (null when no wait is open), so a reopened store resumes the
+wait and hands its slice at least once with a stable hand-over id, the adapter idempotent per id. `processed_refusals`
+keeps each processed refusal's original reset decision, so re-reading an earlier refusal returns that decision and
+never restarts a newer or waited-out window. Every update is one short transaction on the machine-store lock and writes
+only a changed document; a read is the lock-free `snapshot()`.
+
+`ReviewBotWindows` holds the pure decisions beside the store. `resetAt(claimedAt, rules, eta)` derives `reset_at` as
+the published parsed ETA, else `claimed_at + rate_interval_seconds`, else `claimed_at` plus the compiled floor, which
+is read through `CompiledDefaults.REVIEW_RATE_WINDOW_FLOOR_SECONDS` and never declared here; a detected but unparsed
+ETA returns the `eta_unparsed` marker and falls back. `decideTrigger(window, attemptKey, rules, now)` refuses inside a
+closed window with the reason, holder and seconds remaining, allows at `reset_at`, resolves the bot `unproven` at its
+`attempt_ceiling` per `(repository, pr_number, bot_kind)` (default `6`), and never triggers an `auto_on_push` bot. The
+`BotRules` value carries the registry fields; the registry reader is `PLAN-CL-54`'s.
+
+`recordRefusal` opens or updates a window, preserving its attempt counters and processed refusal identities; a re-read of
+any processed refusal trigger id returns that refusal's original reset decision and changes nothing, so neither a
+newer refusal nor a waited-out window is ever restarted. `requestTrigger` counts an allowed trigger's attempt; a
+refused trigger inside the closed window records `wait_started_at` once, and when a later allowed trigger closes that
+open wait the store hands one `review_bot_window` wait slice (`PauseSlices.WaitSlice`, deliberate), ending at the
+persisted `reset_at`, with a stable hand-over id (`<org>/<bot_kind>@<wait_started_at epoch millis>`) to the `core.spi`
+port `ReviewBotWaitSlices` and clears the persisted wait; an open wait hands none. The hand-over is at least once and
+the adapter is idempotent per hand-over id, so a failed write or crash re-hands the identical slice under the same id
+without a second row; a failing port leaves the wait open for the retry. The persisted `wait_started_at` keeps the original start across a reopen. The adapter of that port
+onto `PLAN-CL-23` deliverable 5's wait-slice writer seam is owed to `plan-marshall-mcp`. The decisions are
+link:../adr/core-store/118-the-review-bot-windows-are-a-machine-lease-store.adoc[ADR 118] and, for the floor constant,
+link:../adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR `core-config`
+012]. The re-review completion allowance and timeout are not built here.
+
+Tests: `ReviewBotWindowsTest` (the ETA precedence, the interval and floor fallback, the unparsed-ETA marker, the
+closed-window refusal and reset-time allow, the attempt ceiling per pull request, `auto_on_push`, the wait slice, the
+registry bounds and key grammars, and the source scan that keeps the store free of its own `3600` copy),
+`ReviewBotWindowStoreTest` (the reopened remainder, the contended claim, the one wait slice and the silent open wait,
+the same-refusal no-restart rule, the preserved attempts, the ceiling, `auto_on_push`, the unparsed ETA and the
+strict codec), and `CompiledDefaultsOwnerPinTest` pinning the store's read of the floor constant.
+
+[#_the_findings_ledger]
+== The Findings Ledger
+
+`FindingLedger` is the append-only, versioned JSONL ledger of findings of a scope, `findings.jsonl`
+(link:{spec}/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas §
+Findings Ledger Record]). The constructor takes the plan or workspace `JournalScope`: a plan's
+`projects/<project_id>/plans/<plan_id>/findings.jsonl` under `LockKey.plan`; the workspace scope's
+`projects/<project_id>/workspace/findings.jsonl` under `LockKey.workspace` — the locations Filesystem Layout states.
+
+Every change appends the full record again with a new `updated_at`; `append(transaction, finding, updatedAt)` stamps that
+instant on the record and validates the written document through the strict `FindingCodec` before adding the line as an
+append target to the caller's `ScopeTransaction`. A document the codec refuses is never written and leaves the ledger
+unchanged. The append is journaled and covered by the scope's digest sidecar; a torn tail is repaired first and an
+unreadable complete line stays in place. For a plan scope the append checks under the plan lock that the plan's status
+is present (the plan is live), so an archived plan's active directory is never recreated; a live plan with no ledger
+yet still takes its first append.
+
+A read takes no lock: `current(findingId)` returns the last readable line with that id, falling back to the previous
+readable record when the last line is unreadable; `history(findingId)` returns every readable record of the finding in
+store order, and `all()` every readable record. Lines are decoded through `FindingCodec`; a refusal on one line never
+hides another. The decisions are
+link:../adr/core-store/119-the-findings-ledger-reads-the-last-readable-line.adoc[ADR 119] and, for the record's members
+and codec, link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] of
+`core-findings`; the codec and the schema pin are documented in
+link:core-findings.adoc#_testing[`core.findings` § Testing].
+
+Tests: `FindingLedgerTest` (the stamped `updated_at` and sidecar coverage, current and history, the fallback over an
+unreadable last line, the codec refusal before any write, the refusal of an archived plan, and the two scope
+locations).
+
 [#_the_store_substrate]
 == The Store Substrate
 
@@ -4058,7 +4132,7 @@ level-two heading. A claim section is the exact-case heading `Claim Labels`; its
 only case-insensitively is `unreadable`. The numbered deliverables under `Deliverables` are counted against the limit
 of six (`section_too_large`). The writer renders deterministically, replaces the file atomically and refuses a hidden
 character before writing.
-link:../adr/core-store/118-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/118]:
+link:../adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120]:
 the draft and the staged specification are `core.store` records, with `source_claims` on the intent.
 
 == Plan Evidence Directory and Failure Envelopes

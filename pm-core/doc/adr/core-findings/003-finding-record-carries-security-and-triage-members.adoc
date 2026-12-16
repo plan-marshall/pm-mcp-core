@@ -1,0 +1,56 @@
+= ADR 003: The Finding Record Carries the Security and Triage Members and `evidence.class` Stays `none`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The specification of the findings ledger states `submitted_severity`, `security` (with `security.ingress`, the
+attacker position, required privileges, evidence level and cap rule) and `reading`, and the triage grouping key
+`rule_id` and `domain`, while the record `Finding` held none of them; the schema held `submitted_severity`, `security`
+and `reading` and neither `rule_id` nor `domain`. The schema-parity test `componentsInSchemaOrder` was disabled since
+the security calibration was specified. The schema also fixes `evidence.class` to the one value `none`, and the open
+question was whether it stays one-valued or an operator verb writes another value.
+
+== Decision
+
+* `Finding` carries `submittedSeverity`, `security` (the nested record `Security` with `Ingress` and the enumerations
+  `AttackerPosition`, `PrivilegesRequired` and `EvidenceLevel`, each with `wireName()`) and `reading` (the enum
+  `Reading`, wire values `1` and `2`) in schema order.
+* `rule_id` and `domain` are added to the schema and the specification text and become the nullable components
+  `ruleId` and `domain` of `Finding`, in schema order between `status` and `disposition`.
+* `security` is present exactly for source `security_audit` and null otherwise; `submitted_severity` is set only for
+  that source.
+* `evidence.class` stays the one-valued `none`: no operator verb, producer or server writes another value in the
+  contract; the removed `verifier` and `substitute` values stay absent, asserted by
+  `FindingSchemaParityTest.evidenceClassListsNoRemovedValue`.
+* `FindingSchemaParityTest.componentsInSchemaOrder` is re-enabled and pins the record, its nested records and its
+  enumerations to the schema.
+
+Rationale not recorded beyond the specification statements above.
+
+== Alternatives Considered
+
+* Adding a second `evidence.class` value on spec: rejected; no operator verb writes one value other than `none`, so a
+  value no command could produce would be dead contract surface.
+* Holding `rule_id` and `domain` only in triage's descriptor: rejected; the triage grouping key and the `duplicate`
+  test read them from the finding record.
+
+== Consequences
+
+* A finding of source `security_audit` without `security` is refused; a `security` on another source is refused.
+* A writer of `Finding` must supply the new components in schema order; the builder exposes them.
+* The schema and the record change together; the parity test fails when either changes alone.
+
+== Source
+
+* Work package link:../../../../doc/plans/remediation-units.adoc[`remediation-units`], Task 6
+* Work package link:../../../../doc/plans/security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`], Task 1
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
