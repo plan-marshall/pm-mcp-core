@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-03",
+  "slug": "documentation-domain-verbs",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-ar-03-documentation-domain-verbs",
+  "pr": "985",
+  "landing": "landings/PLAN-AR-03.md",
+  "seq": 3
+}
