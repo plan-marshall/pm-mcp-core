@@ -428,6 +428,8 @@ class SupervisorCallsTest {
                         "the hold moves the generation to holding"),
                 () -> assertEquals(TASK, holding.leasedTask(), "a hold keeps the lease of its task"),
                 () -> assertEquals(generation.slot(), holding.slot(), "a hold keeps the model slot"),
+                () -> assertEquals(List.of(generation.jobId()), fixture.pausedBudgets,
+                        "the hold pauses the job budget clock"),
                 () -> assertTrue(ending.requestedCause(generation.generationId()).isEmpty(),
                         "a held wait suppresses the silence signal"));
     }
@@ -439,9 +441,12 @@ class SupervisorCallsTest {
 
         calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
 
-        assertEquals(WorkerLifecycle.EXECUTING,
-                supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
-                "the answer ends the hold and resumes the execution");
+        assertAll(
+                () -> assertEquals(WorkerLifecycle.EXECUTING,
+                        supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
+                        "the answer ends the hold and resumes the execution"),
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the answer resumes the job budget clock"));
     }
 
     @Test

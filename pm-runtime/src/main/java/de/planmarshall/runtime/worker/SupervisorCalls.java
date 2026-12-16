@@ -202,6 +202,7 @@ public final class SupervisorCalls implements WorkerCalls {
         if (generation.lifecycle() == WorkerLifecycle.HOLDING) {
             // A closed task ends the hold as well: its wait closes, so the silence limit counts again from here.
             detection(generation).waitClosed(at);
+            supervisor.environment().starter().resumeBudget(generation.jobId());
         }
         supervisor.replaced(next);
         recycling.afterTaskClosed(next, roleDigests.get(generationId));
@@ -222,6 +223,7 @@ public final class SupervisorCalls implements WorkerCalls {
         // A worker that asks has received its task: the hold is the acknowledgement of the offer, so the offer's
         // acknowledgement deadline must not fire for a generation that holds.
         detection.acknowledged(at);
+        supervisor.environment().starter().pauseBudget(generation.jobId());
         supervisor.replaced(holding);
         // The hold opens on a turn, so that turn decides the budget too: a generation whose context already reached it
         // is recycled here instead of holding with its silence suppressed and never being recycled.
@@ -239,6 +241,7 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         var executing = generation.advanceTo(WorkerLifecycle.EXECUTING);
         detection(generation).waitClosed(at);
+        supervisor.environment().starter().resumeBudget(generation.jobId());
         supervisor.replaced(executing);
     }
 
@@ -257,6 +260,7 @@ public final class SupervisorCalls implements WorkerCalls {
         detection.waitClosed(at);
         detection.answerDelivered(at);
         // The answer ends the hold: the continued worker executes, so a later turn at the budget is no hold's end.
+        supervisor.environment().starter().resumeBudget(generation.jobId());
         supervisor.replaced(generation.advanceTo(WorkerLifecycle.EXECUTING));
     }
 
