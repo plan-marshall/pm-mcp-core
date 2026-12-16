@@ -89,13 +89,13 @@ class MergeRefusalTest {
     }
 
     @Test
-    @DisplayName("names the refusal statuses of each forge and walks every row of its table")
+    @DisplayName("names the table statuses of each forge and walks every row of its table")
     void walksTheTable() {
         assertAll("the table's statuses",
                 () -> assertEquals(Set.of(405, 422), MergeRefusal.statuses(MergeRefusal.GITHUB),
                         "GitHub's table names its refusal statuses"),
-                () -> assertEquals(Set.of(400, 405, 406, 422), MergeRefusal.statuses(MergeRefusal.GITLAB),
-                        "GitLab's table names its refusal statuses"));
+                () -> assertEquals(Set.of(400, 405, 406), MergeRefusal.statuses(MergeRefusal.GITLAB),
+                        "GitLab's table statuses omit the follow-up-only 422"));
         for (MergeRefusal.Row row : MergeRefusal.rows()) {
             assertEquals(Optional.of(row.refusal()),
                     MergeRefusal.bySignature(row.forge(), row.status(), "prefix " + row.fragment() + " suffix"),
