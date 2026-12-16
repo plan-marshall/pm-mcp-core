@@ -48,8 +48,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The lock-free integrity-hold reader of the task protocol (State Catalogue § Conditions, {@code integrity_breach}): a
- * stored condition of that kind answers held on every scope type, another condition, no condition, a missing and an
- * unreadable status answer not held, and the hold of one scope does not read as the hold of another.
+ * stored condition of that kind answers held on every scope type, another condition or no condition answers not held,
+ * an unreadable status answers held (the gate fails closed, PLAN-CL-17 D6), a missing status answers not held, and the
+ * hold of one scope does not read as the hold of another.
  * <p>
  * The condition kinds, the digests and the facts are the contract the status store persists; the project, the plan and
  * the epic ids are generated.
@@ -213,8 +214,8 @@ class StoredScopeIntegrityHoldTest {
     }
 
     @Test
-    @DisplayName("an unreadable status document is not held")
-    void unreadableStatusIsNotHeld() {
+    @DisplayName("an unreadable status document is held: the gate fails closed (PLAN-CL-17 D6)")
+    void unreadableStatusIsHeld() {
         var scope = scopeOf(ScopeType.PLAN);
         var store = new WorkflowStatusStore(journalOf(scope));
         try {
@@ -224,7 +225,7 @@ class StoredScopeIntegrityHoldTest {
             throw new UncheckedIOException(e);
         }
 
-        assertFalse(hold().isHeld(scope), "an unreadable status holds nothing");
+        assertTrue(hold().isHeld(scope), "an unreadable status holds its scope closed");
     }
 
     @Test

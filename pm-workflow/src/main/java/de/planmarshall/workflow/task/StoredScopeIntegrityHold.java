@@ -12,13 +12,11 @@ package de.planmarshall.workflow.task;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
 
 import de.planmarshall.core.queue.QueueTaskRecord.Scope;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
-import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatusStore;
 
 /**
@@ -33,9 +31,10 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * The answer is the condition kind {@code integrity_breach} alone, and it is asked of every scope type a task can
  * belong to, because the condition holds a plan, an epic, the workspace of the project and the machine scope alike. The
  * other condition kinds leave the scope's tasks offerable: their self-remedy runs while the scope works. A scope with
- * no status document, an ended scope and a status the reader refuses answer {@code false}: failing open keeps a scope
- * that can run runnable rather than wedging it behind a store the reader cannot see, the same direction
- * {@link StoredPlanPause} takes for the pause.
+ * no status document and an ended scope answer {@code false}; a status the reader refuses answers {@code true}: the
+ * gate fails closed (PLAN-CL-17 D6), because an unreadable status is exactly the damaged or tampered store the
+ * {@code integrity_breach} condition exists for, and no task of such a scope is offered until the document reads
+ * again. {@link StoredPlanPause} takes the same direction for the pause.
  * <p>
  * The implementation belongs to the assembly's wiring: {@code plan-marshall-mcp} replaces
  * {@link ScopeIntegrityHold#NEVER} with it when it builds the task protocol.
@@ -67,22 +66,21 @@ public final class StoredScopeIntegrityHold implements ScopeIntegrityHold {
      * Reads the scope's status without a lock and answers whether it carries an {@code integrity_breach}.
      *
      * @param scope the scope of the task
-     * @return {@code true} only for the condition kind {@code integrity_breach}; {@code false} for another condition,
-     *         for a scope without a condition, without a status document and with an unreadable one
+     * @return {@code true} for the condition kind {@code integrity_breach} and for a status document the reader
+     *         refuses; {@code false} for another condition, for a scope without a condition and without a status
+     *         document
      * @throws NullPointerException if the scope is {@code null}
      */
     @Override
     public boolean isHeld(Scope scope) {
         Objects.requireNonNull(scope, "scope");
-        return condition(scope).filter(held -> INTEGRITY_BREACH.equals(held.kind())).isPresent();
-    }
-
-    private Optional<PendingCondition> condition(Scope scope) {
         var store = new WorkflowStatusStore(journalOf(scope));
         try {
-            return store.read().flatMap(WorkflowStatus::condition);
+            return store.read().flatMap(WorkflowStatus::condition)
+                    .filter(held -> INTEGRITY_BREACH.equals(held.kind())).isPresent();
         } catch (StoreRefusal | UncheckedIOException _) {
-            return Optional.empty();
+            // fail closed (PLAN-CL-17 D6): an unreadable status is held, only an absent one holds nothing
+            return true;
         }
     }
 

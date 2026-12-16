@@ -30,10 +30,10 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * <p>
  * The answer is {@link WorkflowStatus.Activity#PAUSED} alone. A pausing plan still runs until the point its pause names,
  * so its tasks stay offerable and the engine's pause points decide when the plan holds; only a pause that reached its
- * point takes the plan's tasks out of the offer. A plan with no status document, a terminal plan and a status the reader
- * refuses answer {@code false}: failing open to "not paused" keeps a plan that can run runnable rather than wedging it
- * behind a store the reader cannot see, and the refusal is reported where the operator reads the plan, not from inside a
- * queue transaction.
+ * point takes the plan's tasks out of the offer. A plan with no status document and a terminal plan answer
+ * {@code false}; a status the reader refuses answers {@code true}: the gate fails closed (the operator's decision of
+ * PLAN-CL-17 D6, 2026-12-16), so a plan whose pause record cannot be read offers no task until the document reads
+ * again, the same direction {@link StoredScopeIntegrityHold} takes for the integrity hold.
  * <p>
  * The implementation belongs to the assembly's wiring: {@code plan-marshall-mcp} replaces {@link PlanPause#NEVER} with
  * it when it builds the task protocol.
@@ -59,8 +59,8 @@ public final class StoredPlanPause implements PlanPause {
      * Reads the plan's status without a lock and answers whether it is paused.
      *
      * @param planId the plan
-     * @return {@code true} only for the activity {@code PAUSED}; {@code false} for a running or pausing plan, a plan
-     *         without a status document and an unreadable one
+     * @return {@code true} for the activity {@code PAUSED} and for a status document the reader refuses;
+     *         {@code false} for a running or pausing plan and a plan without a status document
      * @throws NullPointerException if the plan is {@code null}
      */
     @Override
@@ -73,7 +73,8 @@ public final class StoredPlanPause implements PlanPause {
                     .filter(activity -> activity == WorkflowStatus.Activity.PAUSED)
                     .isPresent();
         } catch (StoreRefusal | UncheckedIOException _) {
-            return false;
+            // fail closed (PLAN-CL-17 D6, the operator's decision): an unreadable status pauses, an absent does not
+            return true;
         }
     }
 }
