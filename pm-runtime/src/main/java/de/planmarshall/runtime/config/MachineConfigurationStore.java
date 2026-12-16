@@ -180,7 +180,7 @@ public final class MachineConfigurationStore {
                 : current.providers(), bytes -> bytes == null
                 ? MachineConfigurationCodec.create(providers)
                 : MachineConfigurationCodec.write(storeFile.store(), bytes, providers, revision + 1, integrityKey,
-                        audit));
+                audit));
     }
 
     /**

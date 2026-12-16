@@ -18,7 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +84,7 @@ class TaskProtocolResumeGateTest {
 
     private static Answers answer() {
         return Answers.empty().plus(new AnswerFact(QUESTION, null, "Which option?",
-                "option_" + Generators.letterStrings(1, 8).next().toLowerCase(java.util.Locale.ROOT),
+                "option_" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT),
                 "Option", "the operator's note", AnswerFact.Kind.CHOSEN));
     }
 

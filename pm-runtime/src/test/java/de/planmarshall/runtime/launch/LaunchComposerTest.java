@@ -136,7 +136,7 @@ class LaunchComposerTest {
             var request = requestWithBlock(block, LaunchFixtures.writer(skills));
 
             assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
-                    "the launch refuses inline settings overwriting " + reserved);
+                    "the launch refuses an inline setting collision");
         }
     }
 
@@ -149,8 +149,7 @@ class LaunchComposerTest {
                 .getBytes(StandardCharsets.UTF_8), "agents");
 
         assertAll(
-                () -> assertTrue(agents.members().keySet().equals(java.util.Set.of("pm-job")),
-                        "null inline settings render the bare agent map"),
+                () -> assertEquals(agents.members().keySet(), Set.of("pm-job"), "null inline settings render the bare agent map"),
                 () -> assertNotNull(launch.mcpConfig(), "null inline settings keep the MCP configuration"));
     }
 
