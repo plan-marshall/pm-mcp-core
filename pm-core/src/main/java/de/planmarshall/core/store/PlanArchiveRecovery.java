@@ -12,13 +12,13 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.service.LockManager;
@@ -130,11 +130,29 @@ public class PlanArchiveRecovery {
      */
     private static List<String> livePlanIds(ProjectStore store, List<String> faults) {
         var plans = store.directory(ProjectStore.Directory.PLANS);
-        try (Stream<Path> entries = Files.list(plans)) {
-            return entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString())
-                    .filter(LockKey::isIdentifier).filter(name -> EntryId.parse(name).isEmpty())
-                    .sorted(Comparator.naturalOrder()).toList();
-        } catch (NoSuchFileException _) {
+        var ids = new ArrayList<String>();
+        try (var entries = Files.newDirectoryStream(plans)) {
+            for (var entry : entries) {
+                BasicFileAttributes attributes;
+                try {
+                    attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (NoSuchFileException _) {
+                    continue;
+                }
+                if (!attributes.isDirectory()) {
+                    continue;
+                }
+                var name = entry.getFileName().toString();
+                if (LockKey.isIdentifier(name) && EntryId.parse(name).isEmpty()) {
+                    ids.add(name);
+                }
+            }
+            ids.sort(Comparator.naturalOrder());
+            return ids;
+        } catch (NoSuchFileException e) {
+            if (Files.exists(plans, LinkOption.NOFOLLOW_LINKS)) {
+                faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));
+            }
             return List.of();
         } catch (IOException | UncheckedIOException e) {
             faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));

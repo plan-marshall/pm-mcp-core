@@ -339,26 +339,31 @@ class ReviewBotWindowStoreTest {
     void unparsedEtaIsRecorded() {
         var port = silentPort();
         var store = store(port);
+        var interval = Generators.longs(60L, 600L).next();
+        var replayInterval = Generators.longs(601L, 1_200L).next();
+        var replayOffset = Generators.longs(1L, 60L).next();
+        var parsedOffset = Generators.longs(10_000L, 20_000L).next();
+        var fallback = NOW.plusSeconds(interval);
 
-        var decision = store.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(120L, null), Eta.unparsed(), NOW);
+        var decision = store.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(interval, null), Eta.unparsed(), NOW);
         var reopened = store(port);
         var stored = reopened.snapshot().windows().get(KEY);
-        var replay = reopened.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(600L, null),
-                Eta.parsed(NOW.plusSeconds(9_999)), NOW.plusSeconds(5));
+        var replay = reopened.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(replayInterval, null),
+                Eta.parsed(NOW.plusSeconds(parsedOffset)), NOW.plusSeconds(replayOffset));
 
         assertAll(
                 () -> assertEquals(ReviewBotWindows.ETA_UNPARSED, decision.marker(), "eta_unparsed is recorded"),
-                () -> assertEquals(NOW.plusSeconds(120), decision.resetAt(), "the interval is the fallback"),
-                () -> assertEquals(NOW.plusSeconds(120), stored.resetAt(),
+                () -> assertEquals(fallback, decision.resetAt(), "the interval is the fallback"),
+                () -> assertEquals(fallback, stored.resetAt(),
                         "the fallback reset instant is persisted"),
                 () -> assertEquals(ReviewBotWindows.ETA_UNPARSED,
                         stored.processedRefusals().get(TRIGGER_1).marker(),
                         "the eta_unparsed marker is persisted with the refusal"),
-                () -> assertEquals(NOW.plusSeconds(120), stored.processedRefusals().get(TRIGGER_1).resetAt(),
+                () -> assertEquals(fallback, stored.processedRefusals().get(TRIGGER_1).resetAt(),
                         "the reset_at is persisted with the refusal"),
                 () -> assertEquals(ReviewBotWindows.ETA_UNPARSED, replay.marker(),
                         "the replay returns the stored marker"),
-                () -> assertEquals(NOW.plusSeconds(120), replay.resetAt(),
+                () -> assertEquals(fallback, replay.resetAt(),
                         "the replay returns the stored reset_at"),
                 () -> verify(port));
     }

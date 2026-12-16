@@ -429,7 +429,8 @@ The step reports the jobs settled per rule, the groups terminated and the worker
 the job-private directory `run/jobs/<job_id>/` of every job whose record has `status: ended`, whatever its fate and its
 kind, those it settled here included, so an ended probe, an ended `speech` job and a worker leave no directory for the
 periodic sweep; the removal reads the record's status, not its kind, so it covers the `speech` kind when that kind
-lands. A directory on a path through a symbolic link below the base is kept for the sweep. The *worker part* of the
+lands. A directory on a path through a symbolic link below the base is kept untouched for the operator, not followed
+by the sweep either. The *worker part* of the
 step (the fence of a worker's generation, the revocation of its token and the release of its task lease) belongs to
 the launch of workers and is a seam: a worker's record is settled like every other, and the report names the part
 `not implemented in this runtime` (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).

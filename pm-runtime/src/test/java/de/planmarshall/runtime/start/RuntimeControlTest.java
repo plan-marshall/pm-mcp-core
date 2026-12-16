@@ -287,8 +287,10 @@ class RuntimeControlTest {
     void withdrawWithFailedReadmitRecordsAndAnnounces() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var participantName = Generators.letterStrings(3, 12).next();
+        var readmitFailure = Generators.letterStrings(5, 20).next();
         DrainParticipant participant = createMock(DrainParticipant.class);
-        expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.name()).andReturn(participantName).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
@@ -299,14 +301,14 @@ class RuntimeControlTest {
             return true;
         });
         participant.readmit();
-        expectLastCall().andThrow(new IOException("readmit failed"));
+        expectLastCall().andThrow(new IOException(readmitFailure));
         AuditSink audit = createMock(AuditSink.class);
         Capture<AuditEvent> captured = newCapture(CaptureType.ALL);
         audit.append(capture(captured));
         expectLastCall();
         RuntimeControl.EventAnnouncer events = createMock(RuntimeControl.EventAnnouncer.class);
         events.announce(EventName.RUNTIME_DRAIN_WITHDRAWN,
-                Map.of(RuntimeControl.FAILED_PARTICIPANTS, List.of("jobs")));
+                Map.of(RuntimeControl.FAILED_PARTICIPANTS, List.of(participantName)));
         expectLastCall();
         RuntimeControl.OperatorChannelCheck privilege = createMock(RuntimeControl.OperatorChannelCheck.class);
         var caller = new RuntimeControl.Caller(CLI, null);
@@ -326,7 +328,7 @@ class RuntimeControlTest {
         assertAll("the failed readmit withdrawal",
                 () -> assertTrue(result.accepted(), "the withdrawal must be accepted"),
                 () -> assertEquals(RUNTIME_STOP_WITHDRAWN, event.event(), "the record is runtime_stop_withdrawn"),
-                () -> assertEquals(List.of("jobs"),
+                () -> assertEquals(List.of(participantName),
                         event.details().get(RuntimeControl.FAILED_PARTICIPANTS),
                         "the record names the failed participant"),
                 () -> assertFalse(drain.isDraining(), "the withdrawn runtime is running again"));

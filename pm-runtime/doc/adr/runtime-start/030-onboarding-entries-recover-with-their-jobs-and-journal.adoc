@@ -38,7 +38,8 @@ the entry's journal and job store are addressed by their specified locations.
   an onboarding entry has no status document.
 * *The jobs step removes the job-private directories of ended jobs.* `JobRecoveryStep` removes
   `run/jobs/<job_id>/` for every record of its store with `status: ended`, whatever its fate and kind, those it
-  settled included; a path through a symbolic link below the base is kept for the sweep. It reads the status, not the
+  settled included; a path through a symbolic link below the base is kept untouched for the operator and not followed
+  by the sweep either. It reads the status, not the
   kind, so ended probes and, when the `speech` kind lands, `speech` jobs are covered. This applies to project recovery
   as well as to an onboarding entry.
 * *The matched controls stay.* An entry with no interrupted journal and no job is left as it is; the directory of a

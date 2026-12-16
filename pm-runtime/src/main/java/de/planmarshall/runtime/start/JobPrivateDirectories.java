@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -31,9 +32,9 @@ import de.planmarshall.core.store.JobId;
  * by the recovery included, so no login copy of a harness probe or a worker's data directory waits for the periodic
  * sweep.
  * <p>
- * A removal never follows a symbolic link: a link on the path below the base keeps the directory for the periodic
- * sweep, and a link inside the directory is unlinked without touching its target. The directory of a value that is no
- * job id is never selected.
+ * A removal never follows a symbolic link: a link on the path below the base keeps the directory untouched for the
+ * operator, and a link inside the directory is unlinked without touching its target. The directory of a value that is
+ * no job id is never selected.
  *
  * @since 0.1
  */
@@ -55,8 +56,15 @@ final class JobPrivateDirectories {
         Objects.requireNonNull(jobId, "jobId");
         var canonical = base.toAbsolutePath().normalize();
         var directory = canonical.resolve(RUN_JOBS).resolve(jobId.value());
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS) || linkBelow(canonical, directory).isPresent()) {
+        if (linkBelow(canonical, directory).isPresent()) {
             return;
+        }
+        try {
+            Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException _) {
+            return;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Job-private directory cannot be read: " + directory, e);
         }
         removeTree(directory);
     }

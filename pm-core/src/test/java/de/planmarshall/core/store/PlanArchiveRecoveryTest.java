@@ -171,6 +171,45 @@ class PlanArchiveRecoveryTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a plans directory without search permission is a fault with nothing archived")
+    void plansWithoutSearchPermissionIsAFault() throws Exception {
+        Files.createDirectories(plans().resolve(planId()));
+        Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("r--------"));
+        PlanArchiveRecovery.Outcome outcome;
+        try {
+            assumeFalse(Files.isExecutable(plans()), "runs with directory search bypass");
+            outcome = PlanArchiveRecovery.recover(locks, store);
+        } finally {
+            Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("rwx------"));
+        }
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "an unsearchable plans directory is a fault");
+        assertAll("the plans directory without search permission",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a dangling plans symlink is a fault with nothing archived")
+    void danglingPlansSymlinkIsAFault() throws Exception {
+        Files.createDirectories(plans().getParent());
+        Files.createSymbolicLink(plans(), base.resolve("missing-plans-target"));
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "a dangling plans link is a fault");
+        assertAll("the dangling plans link",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
     @DisplayName("matched control: an empty readable plans directory archives nothing and reports no fault")
     void emptyPlansDirectoryArchivesNothing() throws Exception {
         Files.createDirectories(plans());
