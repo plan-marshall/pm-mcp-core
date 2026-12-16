@@ -73,7 +73,7 @@ final class BlockTracker {
         var candidate = stripped.charAt(0);
         var run = runLength(stripped, candidate);
         if (candidate == '`') {
-            if (run < 3 || stripped.substring(run).indexOf('`') >= 0) {
+            if (run < 3 || stripped.indexOf('`', run) >= 0) {
                 return false;
             }
             return open(candidate, run);
