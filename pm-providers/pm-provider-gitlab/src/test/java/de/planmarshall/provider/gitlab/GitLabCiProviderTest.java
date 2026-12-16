@@ -956,14 +956,15 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("the refusal statuses the client answers are the table's statuses")
+    @DisplayName("the row-decided refusal statuses the client answers are the table's statuses")
     void refusalSetMatchesTheTable() {
         var statuses = new TreeSet<>(GitLabClient.refusalStatuses());
+        // 409 is head_moved and 422 is classified by the follow-up read alone
         statuses.remove(409);
         statuses.remove(422);
 
         assertEquals(MergeRefusal.statuses(MergeRefusal.GITLAB), Set.copyOf(statuses),
-                "a status without a row or a row without a status fails");
+                "table statuses match the row-decided refusals");
     }
 
     /**

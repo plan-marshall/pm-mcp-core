@@ -41,10 +41,11 @@ classification is a status-and-text table per forge plus **one** follow-up read 
   recognises is `unknown`.
 * The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
 
-The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the set of statuses
-a client answers as a refusal equals the forge's table statuses. A refusal status added to a client without a row fails
-that test, and so does a row whose status no client answers. A forge message reworded at a covered status is not caught
-by the walk; it falls to `unknown` until its row is corrected.
+The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the statuses a
+client answers as refusals — less `409` and GitLab's follow-up-only `422` — equal the forge's table statuses. A refusal
+status added to a client without a row (or without the follow-up read GitLab's `422` has) fails that test, and so does a
+row whose status no client answers. A forge message reworded at a covered status is not caught by the walk; it falls to
+`unknown` until its row is corrected.
 
 === The Table
 
@@ -126,10 +127,9 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 
 == Consequences
 
-* Every non-ambiguous refusal status a client answers has a row; GitLab's `422` is the ambiguous status without one
-  and takes the follow-up read. A new status is a change of the table and of the client together, caught by the
-  table-walk test. A reworded message at a covered status is not caught: it falls to `unknown` until the row is
-  corrected.
+* Every refusal status a client answers has a row except GitLab's `422`, which takes the follow-up read with no row. A
+  new status is a change of the table and of the client together, caught by the table-walk test. A reworded message at
+  a covered status is not caught: it falls to `unknown` until the row is corrected.
 * The rows whose text no recorded response shows are assumptions: every GitHub row — `is failing`, `required status
   check`, `is expected`, `review required`, `approving review`, `draft`, `merge queue` and `not allowed` at `405`, and
   `not allowed` at `422` —, GitLab's `405` disabled merge train, its `405` `not allowed to merge`, its `406` `cannot be

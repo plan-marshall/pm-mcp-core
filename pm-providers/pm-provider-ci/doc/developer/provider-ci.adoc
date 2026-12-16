@@ -663,9 +663,9 @@ closed on every merge write); `merge_commit_sha` is optional. The enqueue is
 
 A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal (module ADR
 `provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal status a client answers
-without a row fails the walk, and so does a row whose status no client answers. A forge message reworded at a covered
-status is not caught by the walk; it falls to `unknown` until its row is corrected. The order of a forge's rows is part
-of the table, because the first matching row wins.
+without a row fails the walk — except `409` and GitLab's follow-up-only `422` — and so does a row whose status no client
+answers. A forge message reworded at a covered status is not caught by the walk; it falls to `unknown` until its row is
+corrected. The order of a forge's rows is part of the table, because the first matching row wins.
 
 [cols="1,1,2,1",options="header"]
 |===

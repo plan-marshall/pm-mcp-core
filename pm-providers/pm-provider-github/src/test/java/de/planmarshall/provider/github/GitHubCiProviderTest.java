@@ -1429,6 +1429,21 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("prObserve reports a missing merge state as an unspecified behind value")
+    void observesWithMissingMergeStateStatus(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), null, false, null);
+        rulesResponse.set(json(200, List.of()));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the missing merge state",
+                () -> assertEquals(PullRequest.State.OPEN, observation.prState(), "the state is still observed"),
+                () -> assertEquals(fixture.headSha(), observation.headSha(), "the head is still observed"),
+                () -> assertNull(observation.behind(), "a missing merge state says nothing about ancestry"));
+    }
+
+    @Test
     @DisplayName("prObserve reads an open pull request neither behind nor queued")
     void observesOpenPullRequest(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
@@ -1767,6 +1782,20 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge answers a 409 without a moved-head marker text as HEAD_MOVED and reads nothing")
+    void merge409WithoutMarkerIsHeadMoved(MockWebServer server) {
+        // the refusal text carries no moved-head marker, so only the 409 status can classify it
+        primeMerge(409, "the base branch refused the merge");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the bare 409",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "a 409 without a marker is still the head-moved outcome"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows the 409 status"));
+    }
+
+    @Test
     @DisplayName("ci.merge classifies a table refusal without a follow-up read")
     void mergeMethodNotAllowed(MockWebServer server) {
         primeMerge(405, "Merge commits are not allowed on this repository");
@@ -1821,6 +1850,23 @@ class GitHubCiProviderTest {
                         "the refusal is not mergeable"),
                 () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
                         result.value().refusal(), "the observation's members decide the blocked class"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers an observation without a merge state as UNKNOWN")
+    void mergeMissingMergeStateStatusIsUnknown(MockWebServer server) {
+        primeMerge(405, "Pull Request is not mergeable");
+        graphqlQueue.add(observation("OPEN", null, "head"));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the missing merge state",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a missing merge state is unknown, no guessed class"),
                 () -> assertEquals(2, server.getRequestCount(),
                         "exactly one follow-up read follows the refusal"));
     }
