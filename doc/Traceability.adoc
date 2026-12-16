@@ -1489,7 +1489,9 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/012-the-main
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR provider-git-primitive/013],
 link:../pm-core/doc/adr/core-store/087-the-commit-attempt-caps-are-a-member-of-the-workflow-state.adoc[ADR core-store/087],
 link:../pm-core/doc/adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR core-store/088],
-link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089],
+link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089] (superseded),
+link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
+link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
 
 [#PM-WF-17]

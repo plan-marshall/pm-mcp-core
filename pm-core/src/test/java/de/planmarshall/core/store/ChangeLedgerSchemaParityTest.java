@@ -67,10 +67,16 @@ class ChangeLedgerSchemaParityTest {
                 .recordedAt(recordedAt()).build());
     }
 
+    private static String path() {
+        return "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
+    }
+
     private static byte[] writtenBuildRow() {
         return ChangeLedgerCodec.write(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(digest())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind("quality-gate")
-                .outcome(Outcome.SUCCEEDED).recordedAt(recordedAt()).build());
+                .outcome(Outcome.SUCCEEDED).head(commit()).dirtyPaths(List.of(path()))
+                .testFiles(List.of(new ChangeLedgerRecord.TestFile(path(), digest())))
+                .failedTests(List.of(Generators.letterStrings(3, 12).next())).recordedAt(recordedAt()).build());
     }
 
     @Test
@@ -113,6 +119,34 @@ class ChangeLedgerSchemaParityTest {
 
         assertEquals(ChangeLedgerCodec.TEST_FILE_REQUIRED, SchemaParity.required(items),
                 "the test file's required members should be the schema's");
+    }
+
+    @Test
+    @DisplayName("the nested members of a test file are the schema's")
+    void fileNestedMembersMatchSchema() {
+        var schema = SchemaParity.load(RESOURCE);
+        var items = SchemaParity.object(SchemaParity.member(schema, "test_files").get("items"));
+        var writtenTestFiles = SchemaParity.array(SchemaParity.document(writtenBuildRow()).get("test_files"));
+        var writtenTestFile = SchemaParity.object(writtenTestFiles.getFirst());
+
+        assertEquals(new TreeSet<>(SchemaParity.properties(items)),
+                new TreeSet<>(SchemaParity.members(writtenTestFile)),
+                "the nested test file members should equal the schema's");
+    }
+
+    @Test
+    @DisplayName("the patterns of head and diff_digest are the wire contract")
+    void headAndDiffDigestPatternsMatchTheContract() {
+        var schema = SchemaParity.load(RESOURCE);
+        var testFileItems = SchemaParity.object(SchemaParity.member(schema, "test_files").get("items"));
+        var testFileProperties = SchemaParity.object(testFileItems.get("properties"));
+
+        assertAll("the digest patterns are the wire contract",
+                () -> assertEquals("^[0-9a-f]{40}$", SchemaParity.member(schema, "head").get("pattern"),
+                        "head's schema pattern stays the 40-hex commit grammar"),
+                () -> assertEquals("^[0-9a-f]{64}$",
+                        SchemaParity.object(testFileProperties.get("diff_digest")).get("pattern"),
+                        "diff_digest's schema pattern stays the 64-hex SHA-256 grammar"));
     }
 
     @Test
