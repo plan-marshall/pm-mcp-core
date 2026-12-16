@@ -14,6 +14,7 @@ sentence of its `package-info.java`.
 * `analysis`: the provider-neutral code-analysis contract, implemented by the provider modules.
 * `architecture`: the merges over the contributions of the domain extensions: edge derivation and path ownership, and the setup's enrichment cost offer.
 * `build`: the build output parsers, the evaluation of a gate, and the compiled artifact pattern table.
+* `catalogue`: the one catalogue mechanism: the levels, the shallow merge, the switch-off, the retired keys, the member provenance, the owner classes, the sealed-level-file sidecar and the digest.
 * `config`: the configuration: its split into team, local and machine files, the derived facts, and the keys of job budgets and retention.
 * `discovery`: the discovery of the modules of a project and of their facts.
 * `domain`: the domain extensions: the four axes of a domain and the descriptors that declare them.
@@ -80,6 +81,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/developer/core-analysis.adoc[Code Analysis (`core.analysis`)]
 * link:doc/developer/core-architecture.adoc[Architecture Values (`core.architecture`)]
 * link:doc/developer/core-build.adoc[Build Output Parsers (`core.build`)]
+* link:doc/developer/core-catalogue.adoc[The One Catalogue Mechanism (`core.catalogue`)]
 * link:doc/developer/core-config.adoc[Consents, Model Catalogue and Role Assignments (`core.config`)]
 * link:doc/developer/core-discovery.adoc[Module Discovery (`core.discovery`)]
 * link:doc/developer/core-findings.adoc[Findings (`core.findings`)]
@@ -102,6 +104,8 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
   enrichment cost as a compiled token estimate.
 * link:doc/adr/core-build/[`doc/adr/core-build/`]: the build output parsers, the unparsed excerpt, the coverage model, the
   redactor and the bounds of untrusted build input.
+* link:doc/adr/core-catalogue/[`doc/adr/core-catalogue/`]: the catalogue mechanism as one package, the sealed level
+  file's enrolment sidecar and the digest's place in `config_hash`.
 * link:doc/adr/core-config/[`doc/adr/core-config/`]: the consent store's gate and the settings conflict that carries the
   current value.
 * link:doc/adr/core-discovery/[`doc/adr/core-discovery/`]: the live crawl and its descriptor hash, the strict TOML subset

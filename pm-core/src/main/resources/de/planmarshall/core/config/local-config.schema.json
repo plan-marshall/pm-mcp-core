@@ -9,14 +9,10 @@
     "revision": { "type": "integer", "minimum": 0, "description": "Settings revision, incremented by every write; a change against an older revision is refused with conflict." },
     "integrations": {
       "type": "object",
-      "additionalProperties": false,
-      "description": "The project's integration variant and credential; absent: the machine's provider defaults, then the derived variant.",
+      "propertyNames": { "pattern": "^(provenance|[a-z][a-z0-9-]{0,31})$", "description": "provenance, or the provider_id of a record of the effective provider catalogue." },
+      "additionalProperties": { "$ref": "#/$defs/integration" },
+      "description": "The project's integration variant and credential by provider_id; absent: the machine's provider defaults, then the derived variant.",
       "properties": {
-        "git":     { "$ref": "#/$defs/integration_with_variant" },
-        "github":  { "$ref": "#/$defs/integration_with_variant" },
-        "gitlab":  { "$ref": "#/$defs/integration_with_variant" },
-        "forgejo": { "$ref": "#/$defs/integration_native" },
-        "sonar":   { "$ref": "#/$defs/integration_native" },
         "provenance": { "$ref": "#/$defs/integration_provenance" }
       }
     },
@@ -61,49 +57,17 @@
         "epics_after_days": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json#/$defs/cleanup_duration" },
         "logs_after_days": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json#/$defs/cleanup_duration" }
       }
-    },
-    "upstream_mcp": {
-      "type": "object",
-      "required": ["servers"],
-      "additionalProperties": false,
-      "description": "Upstream MCP allowlist of the project (PM-SVC-3); written only on pm-operator upstream allow|deny; absent means no upstream server.",
-      "properties": {
-        "servers": {
-          "type": "object",
-          "propertyNames": { "pattern": "^[a-z][a-z0-9]{0,15}$", "description": "server_id (identifiers.adoc)" },
-          "additionalProperties": {
-            "type": "object",
-            "required": ["url", "tools"],
-            "additionalProperties": false,
-            "properties": {
-              "url": { "type": "string", "format": "uri", "pattern": "^https://", "description": "Remote HTTPS endpoint of the upstream server, called through cui-http; the only transport." },
-              "credential_key": { "type": "string", "pattern": "^mcp-[a-z][a-z0-9]{0,15}$", "description": "Present for an authenticated server and then equal to mcp-<server_id> (identifiers.adoc, credential_key); absent: the server is called without a credential." },
-              "tools": { "type": "array", "uniqueItems": true, "description": "The upstream tools the server may call; a tool not listed is not reachable.", "items": { "type": "string", "pattern": "^[a-z0-9_]{1,44}$" } },
-              "connect_timeout_seconds": { "type": "integer", "minimum": 1, "default": 10, "description": "timeouts.adoc, Outbound HTTPS and upstream MCP call timeouts." },
-              "read_timeout_seconds": { "type": "integer", "minimum": 1, "default": 60, "description": "timeouts.adoc, Outbound HTTPS and upstream MCP call timeouts." }
-            }
-          }
-        }
-      }
     }
   },
   "allOf": [ { "$ref": "#/$defs/settings" } ],
   "unevaluatedProperties": false,
   "$defs": {
-    "integration_with_variant": {
+    "integration": {
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
         "variant": { "type": "string", "enum": ["native", "cli"] },
-        "credential_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }
-      }
-    },
-    "integration_native": {
-      "type": "object",
-      "required": ["credential_key"],
-      "additionalProperties": false,
-      "properties": {
         "credential_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }
       }
     },

@@ -1,0 +1,44 @@
+= ADR 005: The review-bot catalogue is a shipped record set read through the one mechanism
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § Review Bots and Store Schemas § Review-Bot Registry Record make the review-bot registry the
+project's effective catalogue `review-bots`, keyed by `bot_kind`, shipped in
+`classpath:/catalogues/review-bots.json` of `pm-core`. The team file only selects through `review.required_bots` and
+`review.optional_bots`; it holds no record. A record has no `no_new_commits_class`, bounded trigger mentions and
+compiled maxima for `rate_interval_seconds` and `attempt_ceiling`, and only `coderabbit` and `sourcery` ship.
+
+== Decision
+
+`ReviewBotCatalogue` is the one shared reader: it supplies the `CatalogueDescriptor` (key `bot_kind`, implementation
+member `implementation` with the closed compiled set `pr-comment-bot`, patch merge, the three levels) and the
+hand-written validator of `review-bot-registry.schema.json`, and loads the shipped resource through `CatalogueLoader`.
+Both shipped records name `pr-comment-bot`; `cuioss-review-bot` is not shipped and is a record an operator level
+adds. An unregistered token fails loud with `UnregisteredKindException` (`unregistered_kind`).
+`config-project.schema.json` and `EffectiveConfigKeys` lose `review.bot_registry`, so the team only selects.
+
+== Alternatives Considered
+
+A compiled reader per bot was not taken: the records are data and several records may name one compiled recogniser.
+Keeping `no_new_commits_class` was not taken: a bot without a `full` verb resolving `refused` with mode
+`no_unreviewed_commit` is the rule of `PLAN-CL-54` deliverable 4.
+
+== Consequences
+
+The schema gains `implementation`, `enabled` and `footer_patterns` and loses `no_new_commits_class`; its bounds
+mirror the compiled maxima of `ReviewBotWindows` and the mention form of the specification. A project file carrying
+`review.bot_registry` is refused `unknown_config_key`.
+
+== Source
+
+PLAN-CL-93 deliverable 2; link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store
+Schemas § Review-Bot Registry Record].

@@ -52,6 +52,25 @@ screener task that closes `lost`, once with an unqualified role in the machine s
 with the item `active`.
 Source:: design review.
 
+[#PM-WATCH-TOOL-31]
+=== PM-WATCH-TOOL-31: An absolute address in a skill's text makes it suspicious, whatever the screener says
+
+Anchor:: link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Level 2_),
+link:../specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
+link:../specification/model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work § Screening a Kit Item],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+Hazard:: The server's flag is taken from the screener's verdict or its cache instead of computed, so a `clean`
+verdict lets a skill that names an address to fetch from reach the labeller; the scan reads only the prose and misses
+an address inside an inline code span or a fenced block of any language; the flag is derived from the text before level
+1, so its spans point at the wrong offsets of the cleaned file the operator sees.
+Guard:: Scenario tests of the intake with a screener stub that returns `clean` for every file: a skill whose `SKILL.md`
+names an address bare in prose, one with it in an inline code span, one with it in a fenced block of language `text`,
+and one with it in a supporting file each enter `kit-intake.suspicious` with a span of reason `absolute_url` at the
+address's offsets in the cleaned file, never `kit-intake.label`; the same skills with a cached `clean` verdict do the
+same. Matched controls: each twin without the address, and with a relative link to its own supporting file, enters
+`kit-intake.label`.
+Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
+
 [#PM-WATCH-TOOL-30]
 === PM-WATCH-TOOL-30: The kit fetches only on the operator's act and sends nothing beyond the request
 

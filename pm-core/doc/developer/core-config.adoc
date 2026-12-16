@@ -303,11 +303,14 @@ level — the value that would win without it — raises the advisory `redundant
 
 `ConfigHash.compute` is the SHA-256 over the canonical serialization of the effective configuration: every effective
 value with its source, the digests of the process units the project loads, the derived facts the values rest on (value
-and `input_digest`), the team files and the operator file, and `CompiledDefaults.digest()`. For a file the hash includes
+and `input_digest`), the team files and the operator file, `CompiledDefaults.digest()` and the canonical digest of
+every effective catalogue by catalogue name (`core.catalogue`; the harness profiles, the role sets and the model
+catalogue stay outside it). For a file the hash includes
 its reading's status and accepted values, not the raw file bytes: an invalid file contributes `INVALID` with an empty
 value map, so two invalid files with different unknown keys hash alike. Canonical ordering keeps a reordered map or file
 input stable. `EffectiveConfiguration` is the read
-model of `pm://project/config`: `configHash`, `entries[]`, `units[]` and `findings[]` with file and pointer or line. The
+model of `pm://project/config`: `configHash`, `entries[]`, `units[]`, `findings[]` with file and pointer or line, and
+`catalogues[]` with each catalogue's digest, records, member provenance and refused entries. The
 resource, the local-API routes and the wiring of the hash into the phase handshake are owed outside this repository.
 
 == The Registry of the Runtime's Metrics

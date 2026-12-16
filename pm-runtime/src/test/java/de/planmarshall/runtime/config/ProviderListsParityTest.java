@@ -12,17 +12,15 @@ package de.planmarshall.runtime.config;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
@@ -30,166 +28,134 @@ import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKeys;
 
 /**
- * The provider lists of the five code carriers name every member of {@link Provider} their domain covers.
- * <p>
- * The carriers are the compiled configuration table ({@code EffectiveConfigKeys}: {@code project.ci_provider} and the
- * {@code local-config.integrations} entries), the four schemas ({@code config-project.schema.json} {@code ci_provider},
- * {@code local-config.schema.json} {@code integrations}, {@code machine-config.schema.json} {@code providers} and
- * {@code credential-file.schema.json} {@code token_kind}), and {@link Provider} itself is the reference they are checked
- * against, not a sixth carrier.
- * <p>
- * Every expected member set is derived from {@link Provider#values()} at run time, and the one thing each carrier states
- * itself is which members its domain leaves out: the machine providers and the integrations name every provider, the CI
- * provider and the token kinds name every provider except {@code git} (a transport) and {@code sonar} (a code-analysis
- * adapter with no CI provider and no {@code token_kind}). A sixth provider is therefore expected in every carrier until
- * each of them is extended, and a carrier that lacks {@code forgejo} is reported (the matched negative control).
- * <p>
- * The test lives in {@code pm-runtime} because only there the {@link Provider} enum and the {@code pm-core} schemas are
- * both on the classpath.
+ * The provider records and their carriers (Domain Extensions § Providers): the five shipped records name the providers
+ * the earlier enum carried, and the configuration schemas no longer fix the five names, keying {@code providers} and
+ * {@code integrations} by a {@code provider_id}.
  */
-@DisplayName("Provider lists parity")
+@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
+@DisplayName("Provider records and their carriers")
 class ProviderListsParityTest {
 
-    /** The project configuration schema (the {@code ci_provider} list). */
     private static final String CONFIG_PROJECT = "de/planmarshall/core/config/config-project.schema.json";
-    /** The operator local configuration schema (the {@code integrations} list). */
     private static final String LOCAL_CONFIG = "de/planmarshall/core/config/local-config.schema.json";
-    /** The machine configuration schema (the {@code providers} list). */
     private static final String MACHINE_CONFIG = "de/planmarshall/runtime/config/machine-config.schema.json";
-    /** The credential file schema (the {@code token_kind} list). */
     private static final String CREDENTIAL_FILE = "de/planmarshall/runtime/credentials/credential-file.schema.json";
 
-    /** The member of the integrations object that is no provider. */
-    private static final String PROVENANCE = "provenance";
-
-    /** @return every provider's wire name, sorted */
     private static List<String> providerNames() {
-        return sorted(Arrays.stream(Provider.values()).map(Provider::wireName).toList());
+        return ProviderCatalogue.shipped().keys();
     }
 
-    /**
-     * @return the providers the CI-carrier domain admits: every provider that is neither the git transport nor the
-     *         code-analysis adapter
-     */
     private static Set<String> ciProviders() {
-        return Arrays.stream(Provider.values()).map(Provider::wireName)
-                .filter(name -> !Set.of(Provider.GIT.wireName(), Provider.SONAR.wireName()).contains(name))
-                .collect(Collectors.toCollection(TreeSet::new));
+        var names = new TreeSet<String>();
+        ProviderCatalogue.shipped().records().forEach(record -> {
+            var implementation = record.members().get("implementation").text().orElseThrow();
+            if (!Set.of("git", "sonar").contains(implementation)) {
+                names.add(implementation);
+            }
+        });
+        return names;
     }
 
     @Test
-    @DisplayName("the compiled ci_provider key names every CI provider")
+    @DisplayName("the five shipped records name the providers the enum carried")
+    void fiveShippedRecords() {
+        assertEquals(List.of("forgejo", "git", "github", "gitlab", "sonar"), providerNames(),
+                "the five shipped provider records are present");
+    }
+
+    @Test
+    @DisplayName("the ci_provider key is a provider_id text, not a fixed enumeration")
     void compiledCiProviderKey() {
         var domain = EffectiveConfigKeys.find("project.ci_provider").orElseThrow().domain();
 
-        assertEquals(sorted(ciProviders()), sorted(((ConfigValueDomain.Enumeration) domain).values()),
-                "the compiled ci_provider key names every CI provider");
+        assertTrue(domain instanceof ConfigValueDomain.Text,
+                "the ci_provider key accepts a provider_id");
     }
 
     @Test
-    @DisplayName("the compiled integrations keys name every provider")
+    @DisplayName("the compiled integrations keys use a wildcard segment for the provider_id")
     void compiledIntegrationKeys() {
-        var integrations = EffectiveConfigKeys.all().stream()
-                .map(key -> key.key().split("\\.", -1))
-                .filter(segments -> segments.length == 3 && "local-config".equals(segments[0])
-                        && "integrations".equals(segments[1]))
-                .map(segments -> segments[2]).toList();
+        var keys = EffectiveConfigKeys.all().stream().map(key -> key.key())
+                .filter(key -> key.startsWith("local-config.integrations"))
+                .filter(key -> key.contains("*")).toList();
 
-        assertEquals(Set.of(), new TreeSet<>(missing(integrations, providerNames())),
-                "the compiled integrations keys name every provider");
+        assertEquals(Set.of("local-config.integrations.*", "local-config.integrations.*.variant",
+                "local-config.integrations.*.credential_key"), new TreeSet<>(keys),
+                "the compiled integrations keys use the wildcard segment");
     }
 
     @Test
-    @DisplayName("the ci_provider list of the project schema names every CI provider")
+    @DisplayName("the ci_provider property of the project schema carries a provider_id pattern")
     void projectSchemaCiProvider() {
         var schema = SchemaResource.load(CONFIG_PROJECT);
+        var properties = SchemaResource.object(schema.get("properties"));
+        var ciProvider = SchemaResource.object(properties.get("ci_provider"));
 
-        assertEquals(sorted(ciProviders()), sorted(enumeration(schema, "ci_provider")),
-                "the project schema's ci_provider names every CI provider");
+        assertAll("The ci_provider schema is a provider_id pattern",
+                () -> assertFalse(ciProvider.containsKey("enum"), "the schema no longer fixes the list"),
+                () -> assertTrue(ciProvider.containsKey("pattern"), "the schema carries a provider_id pattern"));
     }
 
     @Test
-    @DisplayName("the integrations list of the local-config schema names every provider")
+    @DisplayName("the integrations object of the local-config schema no longer fixes the providers")
     void localConfigSchemaIntegrations() {
         var schema = SchemaResource.load(LOCAL_CONFIG);
-        var integrations = SchemaResource.object(SchemaResource.object(
-                SchemaResource.object(schema.get("properties")).get("integrations")).get("properties")).keySet()
-                .stream().map(String::valueOf).filter(name -> !PROVENANCE.equals(name)).toList();
+        var integrations = SchemaResource.object(SchemaResource.object(schema.get("properties"))
+                .get("integrations"));
+        var properties = SchemaResource.object(integrations.get("properties")).keySet().stream()
+                .map(String::valueOf).toList();
 
-        assertEquals(Set.of(), new TreeSet<>(missing(integrations, providerNames())),
-                "the local-config integrations name every provider");
+        assertAll("The integrations schema is keyed by provider_id",
+                () -> assertTrue(integrations.containsKey("propertyNames"),
+                        "the integrations object declares provider_id property names"),
+                () -> assertEquals(List.of("provenance"), List.copyOf(properties),
+                        "only provenance stays a fixed property"),
+                () -> assertTrue(integrations.get("additionalProperties") instanceof Map<?, ?>,
+                        "the other integration keys are validated by one schema"));
     }
 
     @Test
-    @DisplayName("the providers list of the machine schema names every provider")
+    @DisplayName("the providers object of the machine schema no longer fixes the providers")
     void machineSchemaProviders() {
         var schema = SchemaResource.load(MACHINE_CONFIG);
         var providers = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("providers"));
-        var names = SchemaResource.array(SchemaResource.object(providers.get("propertyNames")).get("enum")).stream()
-                .map(String::valueOf).toList();
+        var propertyNames = SchemaResource.object(providers.get("propertyNames"));
 
-        assertEquals(providerNames(), sorted(names), "the machine providers list names every provider");
+        assertAll("The machine providers schema is keyed by provider_id",
+                () -> assertFalse(propertyNames.containsKey("enum"), "the schema no longer fixes the five names"),
+                () -> assertTrue(propertyNames.containsKey("pattern"), "the schema carries a provider_id pattern"));
     }
 
     @Test
-    @DisplayName("the token kinds of the credential schema cover every CI provider")
+    @DisplayName("the token kinds of the credential schema cover every CI provider implementation")
     void credentialSchemaTokenKinds() {
-        var kinds = enumeration(SchemaResource.load(CREDENTIAL_FILE), "token_kind");
-
+        var schema = SchemaResource.load(CREDENTIAL_FILE);
+        var properties = SchemaResource.object(schema.get("properties"));
+        var kinds = SchemaResource.array(SchemaResource.object(properties.get("token_kind")).get("enum")).stream()
+                .map(String::valueOf).toList();
         var uncovered = new TreeSet<String>();
         for (String provider : ciProviders()) {
             if (kinds.stream().noneMatch(kind -> kind.startsWith(provider + "_"))) {
                 uncovered.add(provider);
             }
         }
-        assertAll("the token kinds",
+
+        assertAll("The token kinds",
                 () -> assertFalse(kinds.isEmpty(), "the credential schema names token kinds"),
                 () -> assertEquals(Set.of(), uncovered, "every CI provider has a token kind"));
     }
 
-    /** @return the {@code enum} of one property of a schema, as strings */
-    private static List<String> enumeration(Map<?, ?> schema, String property) {
-        var properties = SchemaResource.object(schema.get("properties"));
-        return SchemaResource.array(SchemaResource.object(properties.get(property)).get("enum")).stream()
-                .map(String::valueOf).toList();
+    @Test
+    @DisplayName("a missing expected member is reported")
+    void missingMemberIsReported() {
+        var carrier = new ArrayList<>(providerNames());
+        carrier.remove("forgejo");
+
+        assertEquals(List.of("forgejo"), missing(carrier, providerNames()),
+                "a carrier list without forgejo is reported");
     }
 
-    /**
-     * @param carrier  a carrier's list
-     * @param expected the expected members
-     * @return the expected members the carrier lacks, sorted
-     */
-    static List<String> missing(Collection<String> carrier, Collection<String> expected) {
+    private static List<String> missing(Collection<String> carrier, Collection<String> expected) {
         return expected.stream().filter(member -> !carrier.contains(member)).sorted().toList();
-    }
-
-    /** @return the values of a list, sorted */
-    private static List<String> sorted(Collection<String> values) {
-        var sorted = new ArrayList<>(values);
-        sorted.sort(String::compareTo);
-        return List.copyOf(sorted);
-    }
-
-    /** The negative controls of the guard, over lists the test writes itself. */
-    @Nested
-    @DisplayName("negative controls")
-    class NegativeControls {
-
-        @Test
-        @DisplayName("a carrier list without forgejo is reported")
-        void carrierWithoutForgejoIsReported() {
-            var carrier = List.of(Provider.GIT.wireName(), Provider.GITHUB.wireName(), Provider.GITLAB.wireName(),
-                    Provider.SONAR.wireName());
-
-            assertEquals(List.of(Provider.FORGEJO.wireName()), missing(carrier, providerNames()),
-                    "a list without forgejo is reported");
-        }
-
-        @Test
-        @DisplayName("a carrier list with every provider is accepted")
-        void completeCarrierIsAccepted() {
-            assertEquals(List.of(), missing(providerNames(), providerNames()),
-                    "a complete list has nothing missing");
-        }
     }
 }
