@@ -84,20 +84,21 @@ class ProfileValidatorTest {
         var notAnObjectBytes = notAnObject.bytes();
         var collidesAgentBytes = collidesAgent.bytes();
         var collidesMcpBytes = collidesMcp.bytes();
+        var rules = ProfileRules.none();
 
         assertAll(
                 () -> assertDoesNotThrow(() -> ProfileValidator.validate(nullBytes, DOCUMENT,
-                        ProfileRules.none()), "an inline settings null validates"),
-                () -> assertDoesNotThrow(() -> ProfileValidator.validate(objectBytes, DOCUMENT, ProfileRules.none()),
+                        rules), "an inline settings null validates"),
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(objectBytes, DOCUMENT, rules),
                         "an inline settings object validates"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(notAnObjectBytes, DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(notAnObjectBytes, DOCUMENT, rules),
                         "an inline settings array is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(collidesAgentBytes, DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(collidesAgentBytes, DOCUMENT, rules),
                         "the server's agent key is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(collidesMcpBytes, DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(collidesMcpBytes, DOCUMENT, rules),
                         "the server's mcp key is refused"));
     }
 
