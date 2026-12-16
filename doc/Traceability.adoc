@@ -2406,7 +2406,11 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/005-the-status-and-the
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/006-the-new-reads-share-one-revision-helper-and-one-path-rule.adoc[ADR provider-git/006],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/007-the-merge-base-of-a-criss-cross-history-and-the-unrelated-outcome.adoc[ADR provider-git/007],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/008-the-tree-listing-entry-shape-and-no-blob-read.adoc[ADR provider-git/008],
-link:../pm-providers/pm-provider-git/doc/adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR provider-git/009]
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/009-the-blame-follows-renames-and-names-its-closed-outcomes.adoc[ADR provider-git/009],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/010-the-project-reads-live-in-a-helper.adoc[ADR provider-git/010]
+(the reads live in `ProjectReads`) and
+link:../pm-providers/pm-provider-git/doc/adr/provider-git/011-the-variant-suppresses-the-monster-class-rule.adoc[ADR provider-git/011]
+(the class-dependency count of `JGitOperations` and its suppression)
 
 Implementation (the trial merge, the diff between two revisions, the range log and the capture of the git contract, served
 natively in process on JGit with typed inputs and closed outcomes: `git.merge-preview` on the recursive merger with the

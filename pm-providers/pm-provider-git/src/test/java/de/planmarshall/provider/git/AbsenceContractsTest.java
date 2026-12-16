@@ -101,7 +101,8 @@ class AbsenceContractsTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a tracking ref a fetch creates has no old id")
     void refUpdateWithoutAnOldId() throws Exception {
-        var remote = temp.resolve("remote.git");
+        // generated bare repository directory name with standard .git suffix
+        var remote = temp.resolve(names.next() + ".git");
         Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch(branch).call().close();
         String head = git.open(repo).value().head();
         var uri = new URIish(remote.toUri().toString());

@@ -359,6 +359,30 @@ class JGitOperationsSnapshotTest extends JGitOperationsFixtures {
                         "replacing file matches worktree bytes"));
     }
 
+    @Test
+    @DisplayName("a bare repository has no worktree and the snapshot answers a failure that names it")
+    void bareRepositoryHasNoWorktree() throws Exception {
+        write("tracked.txt", text());
+        commit(text());
+        // generated bare repository directory name with standard .git suffix
+        Path bare = temp.resolve(names.next() + ".git");
+        try (var clone = Git.cloneRepository().setURI(repo.toUri().toString()).setBare(true)
+                     .setDirectory(bare.toFile()).call()) {
+            // the clone does not inherit the fixture's identity, and the snapshot asks for one before it reads the index
+            var config = clone.getRepository().getConfig();
+            config.setString("user", null, "name", author.name());
+            config.setString("user", null, "email", author.email());
+            config.save();
+
+            var result = git.captureSnapshot(bare);
+
+            assertAll(result.detail(),
+                    () -> assertEquals(GitOutcome.FAILED, result.outcome(), "a bare root yields no snapshot"),
+                    () -> assertTrue(result.detail().contains("no worktree"),
+                            "the detail names the missing worktree"));
+        }
+    }
+
     private static boolean has(List<TreeEntry> entries, String path) {
         return entries.stream().anyMatch(entry -> entry.path().equals(path));
     }
