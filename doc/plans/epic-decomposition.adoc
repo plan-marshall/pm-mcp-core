@@ -22,6 +22,12 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the chat sub-workflow (link:chat.adoc[`chat`]); the raise of `parallelization_scope` (link:epic-resource-and-release.adoc[`epic-resource-and-release`]); the automatic mode (link:epic-auto.adoc[`epic-auto`]).
 
+PLAN-CL-10 built the engine halves of tasks 1 to 7: `EpicIntent.source_claims`, the decomposition draft and its
+machine-store record, `EpicSpec`, the submits, the checks and ready condition, the agreement commit and the re-cut
+evaluation, including the `decompose` task's submit contract and the commit state's ledger write. The sub-workflow
+`decomposition` itself, the chat on the draft, the role text, the client views and the epic resource's serving remain
+owed outside (PLAN-CL-10 § Owed outside), so the package stays `open`.
+
 == Trace
 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
@@ -32,5 +38,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-86[PM-WATCH-DISP-86] (drafting again).
 * Tests: a first decomposition and a later one that adds, drops or re-scopes a plan reaching the ledger only through _agree_ with every check passing; a recut applied without the review; each operator act and each branch of the read-back; no state asking `parallelization_scope`; a later run changing only staged rows; the intent round-tripping into `epic.json` and the draft in one ledger write, seeding a plan's claims, unchanged by a plan revision, read by `epic.through`; _agree_ refused while a source claim names no row, non-goal, or reason, and after the operator drops the row a claim names; a redraft refused for an edited row and a dropped plan, and accepted for one its instruction names.

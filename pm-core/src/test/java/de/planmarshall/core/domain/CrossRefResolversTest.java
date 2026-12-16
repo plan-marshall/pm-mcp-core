@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -589,7 +590,7 @@ class CrossRefResolversTest {
                     [guide](../marketplace/bundles/plugin-b/docs/guide.md)
                     """);
             var huge = new byte[BoundedDocumentRead.MAX_BYTES + 1];
-            java.util.Arrays.fill(huge, (byte) 0xFF);
+            Arrays.fill(huge, (byte) 0xFF);
             Files.write(root.resolve("doc/huge.md"), huge);
             write(root, "marketplace/bundles/plugin-b/docs/guide.md", "# Guide\n");
             var context = context(root, List.of(docs, bundle));
@@ -619,7 +620,7 @@ class CrossRefResolversTest {
                     """);
             Files.createDirectories(root.resolve("marketplace/bundles/plugin-b/docs"));
             Files.write(root.resolve("marketplace/bundles/plugin-b/docs/guide.md"),
-                    new byte[] { (byte) 0xFF, (byte) 0xFE });
+                    new byte[]{(byte) 0xFF, (byte) 0xFE});
             var context = context(root, List.of(docs, bundle));
 
             var result = new DocumentationCrossRefResolver().deriveEdges(context);

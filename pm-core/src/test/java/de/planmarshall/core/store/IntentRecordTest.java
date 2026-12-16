@@ -193,7 +193,7 @@ class IntentRecordTest {
         var epic = new EpicIntent("The planning phases state their intent and outline as records",
                 List.of("The intent record round-trips", "The outline record round-trips",
                         "The simplify step runs"),
-                List.of("No chat integration"), List.of());
+                List.of("No chat integration"), List.of(), List.of());
         var seeded = new IntentAcceptance.Context(PLAN_ID, question -> Optional.empty(),
                 new IntentAcceptance.EpicSeed(epic, "The plan lands with its records"), FILE);
 

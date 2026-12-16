@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -43,7 +42,7 @@ class BoundedDocumentReadTest {
 
         @Test
         @DisplayName("reads a document within the limit")
-        void readsWithinLimit(@TempDir Path root) throws IOException {
+        void readsWithinLimit(@TempDir Path root) throws Exception {
             var file = root.resolve("guide.md");
             var text = "# Guide\n";
             Files.writeString(file, text, UTF_8);
@@ -56,7 +55,7 @@ class BoundedDocumentReadTest {
 
         @Test
         @DisplayName("refuses a document one byte over the limit without decoding it")
-        void refusesOneByteOverTheLimit(@TempDir Path root) throws IOException {
+        void refusesOneByteOverTheLimit(@TempDir Path root) throws Exception {
             var file = root.resolve("oversized.md");
             var bytes = new byte[BoundedDocumentRead.MAX_BYTES + 1];
             Arrays.fill(bytes, (byte) 0xFF);
@@ -77,9 +76,9 @@ class BoundedDocumentReadTest {
 
         @Test
         @DisplayName("reports a non-UTF-8 document as unreadable")
-        void nonUtf8IsUnreadable(@TempDir Path root) throws IOException {
+        void nonUtf8IsUnreadable(@TempDir Path root) throws Exception {
             var file = root.resolve("broken.md");
-            Files.write(file, new byte[] { (byte) 0xFF, (byte) 0xFE, 0x00 });
+            Files.write(file, new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00});
 
             var outcome = BoundedDocumentRead.read(root, file);
 
@@ -88,7 +87,7 @@ class BoundedDocumentReadTest {
 
         @Test
         @DisplayName("reports a document outside the root as unreadable")
-        void outsideRootIsUnreadable(@TempDir Path base) throws IOException {
+        void outsideRootIsUnreadable(@TempDir Path base) throws Exception {
             var root = base.resolve("repo");
             Files.createDirectories(root);
             var outside = base.resolve("outside.md");
