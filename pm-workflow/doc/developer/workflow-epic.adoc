@@ -317,11 +317,13 @@ draft's and still in the reviewed register), and moving an item already in the w
 item therefore leaves no earlier disposition written.
 
 Every disposition is applied in draft order: a promoted item writes its section through `EpicSpec.writeSection`, then
-stages its queue row through `EpicQueueStore.create`, then its register record in the state `promoted` with
-`promoted_to` the row; every other disposition appends its register record through `EpicRegisters`. Each write is
-idempotent so a crash between two writes resumes to the same ledger (a section with the same canonical text, preserving
-a leading blank line and trimming trailing blank lines, and a queue row staged no earlier than the draft with the
-row's exact staged fields are skipped); the test runs with a frozen clock, and a later attempt stamps the remaining
-writes with its own instant. The draft's deletion is the last write and refuses while the epic scope's journal stays
-open after recovery (deferred audit delivery). Only the draft's dispositions are written: a model's proposal without an
-accepted disposition reaches no register record. Tests: `ReviewCommitTest`.
+its register record in the state `promoted` with `promoted_to` the row, then stages its queue row through
+`EpicQueueStore.create`; every other disposition appends its register record through `EpicRegisters`. The section and
+register record precede the row so admission never sees an unfinished promotion. Each write is idempotent so a crash
+between two writes resumes to the same ledger (a section with the same canonical text, preserving a leading blank line
+and trimming trailing blank lines, is skipped; a queue row is skipped when the item is already promoted to it with the
+same staged fields, also when the row has since advanced, or when it matches a row staged no earlier than the draft);
+the test runs with a frozen clock, and a later attempt stamps the remaining writes with its own instant. The draft's
+deletion is the last write and refuses while the epic scope's journal stays open after recovery (deferred audit
+delivery). Only the draft's dispositions are written: a model's proposal without an accepted disposition reaches no
+register record. Tests: `ReviewCommitTest`.

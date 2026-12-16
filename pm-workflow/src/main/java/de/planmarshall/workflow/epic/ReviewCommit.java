@@ -233,7 +233,8 @@ public final class ReviewCommit {
                 repeatedPlan = true;
             }
             var existingRow = rowOf(committed, row.planId());
-            if (existingRow.isPresent() && !ownStagedRow(existingRow.get(), row, draft.updatedAt())) {
+            var currentItem = itemOf(registerItems, item.itemId());
+            if (existingRow.isPresent() && !promotionOwnsRow(currentItem, existingRow.get(), row, draft.updatedAt())) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), DUPLICATE_PLAN_ID,
                         "a queue row of the plan id exists"));
             }
@@ -396,14 +397,15 @@ public final class ReviewCommit {
         } else if (!existingText.equals(canonicalSection(row.sectionText()))) {
             throw new IllegalStateException("The section conflicts with the promotion: " + row.specSection());
         }
+        writeRegister(item, disposition, now);
         var existing = queue.read(row.planId());
         if (existing.isEmpty()) {
             queue.create(position -> queueRow(row, now));
             after(Step.QUEUE_ROW);
-        } else if (!ownStagedRow(existing.get(), row, draftUpdatedAt)) {
+        } else if (!promotionOwnsRow(registerStore.item(item.itemId()).orElse(null), existing.get(), row,
+                draftUpdatedAt)) {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
-        writeRegister(item, disposition, now);
     }
 
     private void requireStoredDraftMatches(ReviewDraft draft, Instant now) {
@@ -522,13 +524,24 @@ public final class ReviewCommit {
         return rows.stream().filter(row -> row.planId().equals(planId)).findFirst();
     }
 
-    private static boolean ownStagedRow(EpicQueueRow existing, DraftedRow row, Instant draftUpdatedAt) {
+    private static @Nullable EpicRegisterItem itemOf(List<EpicRegisterItem> items, String itemId) {
+        return items.stream().filter(item -> item.itemId().equals(itemId)).findFirst().orElse(null);
+    }
+
+    private static boolean promotionOwnsRow(@Nullable EpicRegisterItem current, EpicQueueRow existing, DraftedRow row,
+            Instant draftUpdatedAt) {
+        if (current != null && current.state() == State.PROMOTED && row.planId().equals(current.promotedTo())) {
+            return sameStagedFields(existing, row);
+        }
         return sameRow(existing, row) && !existing.stagedAt().isBefore(draftUpdatedAt);
     }
 
     private static boolean sameRow(EpicQueueRow existing, DraftedRow row) {
-        return existing.status() == EpicQueueRow.Status.STAGED
-                && Objects.equals(existing.workstreamId(), row.workstreamId())
+        return existing.status() == EpicQueueRow.Status.STAGED && sameStagedFields(existing, row);
+    }
+
+    private static boolean sameStagedFields(EpicQueueRow existing, DraftedRow row) {
+        return Objects.equals(existing.workstreamId(), row.workstreamId())
                 && existing.prerequisites().equals(row.prerequisites())
                 && existing.declaredSurface().equals(row.declaredSurface())
                 && existing.specSection().equals(row.specSection())
