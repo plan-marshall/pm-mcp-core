@@ -127,7 +127,7 @@ public final class AsciidoctorDiagnostics {
         var located = parseLocated(file, severity.get(), remainder);
         return located.isPresent() ? located
                 : Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
-                        DiagnosticText.sanitize(remainder)));
+                DiagnosticText.sanitize(remainder)));
     }
 
     private static Optional<DocumentFinding> parseLocated(String file, Severity severity, String remainder) {
