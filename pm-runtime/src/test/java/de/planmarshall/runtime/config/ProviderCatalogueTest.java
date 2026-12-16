@@ -182,25 +182,35 @@ class ProviderCatalogueTest {
                         "provider_id")), "every effective record carries its provider_id"));
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"provider_id\":\"one\",\"implementation\":\"git\",\"cli_variant\":\"git\",\"origins\":[],\"display_name\":\"One\",\"extra\":1}",
+            "{\"provider_id\":\"two\",\"implementation\":\"git\",\"cli_variant\":\"bad\",\"origins\":[],\"display_name\":\"Two\"}",
+            "{\"provider_id\":\"three\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":\"x\",\"display_name\":\"Three\"}",
+            "{\"provider_id\":\"four\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":[\"bad host\"],\"display_name\":\"Four\"}",
+            "{\"provider_id\":\"five\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":[],\"display_name\":\" \"}",
+            "{\"provider_id\":\"six\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":[],\"display_name\":\"Six\",\"enabled\":\"yes\"}",
+            "{\"provider_id\":\"BAD!\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":[],\"display_name\":\"Seven\"}",
+            "{\"provider_id\":\"eight\",\"implementation\":\"nope\",\"cli_variant\":null,\"origins\":[],\"display_name\":\"Eight\"}",
+            "{\"provider_id\":\"nine\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":[\"gitlab.example.com\",\"gitlab.example.com\"],\"display_name\":\"Nine\"}"
+    })
     @DisplayName("the validator refuses every malformed provider record")
-    void malformedProviderRecordsAreRefused(@TempDir Path base) throws Exception {
+    void malformedProviderRecordIsRefused(String record, @TempDir Path base) throws Exception {
         var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
-        writeMachineLevel(base, secret, """
-                {"format_version":1,"revision":1,"records":[
-                  {"provider_id":"one","implementation":"git","cli_variant":"git","origins":[],"display_name":"One","extra":1},
-                  {"provider_id":"two","implementation":"git","cli_variant":"bad","origins":[],"display_name":"Two"},
-                  {"provider_id":"three","implementation":"git","cli_variant":null,"origins":"x","display_name":"Three"},
-                  {"provider_id":"four","implementation":"git","cli_variant":null,"origins":["bad host"],"display_name":"Four"},
-                  {"provider_id":"five","implementation":"git","cli_variant":null,"origins":[],"display_name":" "},
-                  {"provider_id":"six","implementation":"git","cli_variant":null,"origins":[],"display_name":"Six","enabled":"yes"},
-                  {"provider_id":"BAD!","implementation":"git","cli_variant":null,"origins":[],"display_name":"Seven"},
-                  {"provider_id":"eight","implementation":"nope","cli_variant":null,"origins":[],"display_name":"Eight"}
-                ]}""");
+        writeMachineLevel(base, secret,
+                "{\"format_version\":1,\"revision\":1,\"records\":[" + record + "]}");
 
         var catalogue = ProviderCatalogue.load(base, null, secret, null);
 
-        assertTrue(catalogue.refused().size() >= 7, "every malformed provider record is refused");
+        assertAll("The malformed provider record is refused",
+                () -> assertEquals(1, catalogue.refused().size(), "one finding is reported"),
+                () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
+                        finding.code() == Code.CATALOGUE_RECORD_INVALID
+                                || finding.code() == Code.UNKNOWN_CATALOGUE_RECORD
+                                || finding.code() == Code.UNKNOWN_IMPLEMENTATION),
+                        "the finding is a record refusal"),
+                () -> assertEquals(List.of("forgejo", "git", "github", "gitlab", "sonar"), catalogue.keys(),
+                        "the malformed record is absent"));
     }
 
     @Test

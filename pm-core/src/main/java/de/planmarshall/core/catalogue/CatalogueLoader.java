@@ -167,7 +167,9 @@ public final class CatalogueLoader {
                     "the level file cannot be read: " + e.getMessage()));
             return;
         }
-        if (Files.isRegularFile(sidecar(file)) && !validSidecar(file, bytes, request.integrityKey())) {
+        var sidecarPresent = Files.isRegularFile(sidecar(file));
+        var verified = sidecarPresent && validSidecar(file, bytes, request.integrityKey());
+        if (sidecarPresent && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar does not verify");
             refused.add(tampered);
@@ -182,7 +184,7 @@ public final class CatalogueLoader {
                     refusal.detail()));
             return;
         }
-        if (containsSealed(root, descriptor.sealedMembers()) && !Files.isRegularFile(sidecar(file))) {
+        if (containsSealed(root, descriptor.sealedMembers()) && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar is absent");
             refused.add(tampered);
