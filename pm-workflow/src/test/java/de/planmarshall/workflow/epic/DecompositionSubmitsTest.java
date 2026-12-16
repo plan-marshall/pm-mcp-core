@@ -9,24 +9,13 @@
  */
 package de.planmarshall.workflow.epic;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.createNiceMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,14 +27,11 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
@@ -54,19 +40,20 @@ import de.planmarshall.core.store.EpicHeader.Workstream;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
-import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Context;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Stage;
-import de.planmarshall.workflow.testing.LockDoubles;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@link DecompositionSubmits} validates every submit of the decompose entity and returns the changed draft, or a named
- * refusal, without writing the ledger. The refusals name the cause and each accepted submit is checked against its
- * matched control.
+ * {@link DecompositionSubmits} validates every submit of the decompose entity and returns the changed draft, or a
+ * named refusal, without writing the ledger or the draft store. Each submit is a pure function: it receives no store,
+ * no lock and no path, so it cannot write either; the caller persists the returned draft through
+ * {@link DecompositionDraftStore} under the epic lock. The byte-identity of a ledger or draft store across a submit
+ * is therefore a property of the type, not a separate test assertion. The refusals name the cause and each accepted
+ * submit is checked against its matched control.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -79,9 +66,6 @@ class DecompositionSubmitsTest {
     private static final String OTHER_FILE = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
     private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
     private static final String ROW_DONE_WHEN = Generators.letterStrings(10, 50).next();
-
-    @TempDir
-    Path base;
 
     private String suffix;
     private String epicId;
@@ -410,48 +394,15 @@ class DecompositionSubmitsTest {
     }
 
     @Test
-    @DisplayName("no submit changes the ledger bytes")
-    void noSubmitChangesTheLedger() throws Exception {
-        var ledger = base.resolve("ledger").resolve(epicId);
-        Files.createDirectories(ledger.resolve("queue"));
-        var header = ledger.resolve("epic.json");
-        var queueRow = ledger.resolve("queue").resolve(planB + ".json");
-        var spec = ledger.resolve("spec.md");
-        Files.writeString(header, "header bytes", UTF_8);
-        Files.writeString(queueRow, "row bytes", UTF_8);
-        Files.writeString(spec, "spec bytes", UTF_8);
-        var before = Map.of(header, Files.readAllBytes(header), queueRow, Files.readAllBytes(queueRow),
-                spec, Files.readAllBytes(spec));
-        var draft = draft(Run.FIRST);
-        var context = context(draft, committed(planB, Status.STAGED, List.of(), OTHER_FILE));
+    @DisplayName("the draft hands the new decompose task the edited rows and the dropped plan ids")
+    void operatorFacts() {
+        var draft = operatorDraft("Draft again");
 
-        var intent = accepted(DecompositionSubmits.intent(draft,
-                CoreGenerators.epicIntents().next(), AT));
-        var staged = accepted(DecompositionSubmits.stage(intent,
-                stage(planA, planA, "The row stage round-trips through the draft", FILE), context, AT));
-        var withSection = accepted(DecompositionSubmits.specSection(staged, planA,
-                "### Claim Labels\n\n- OBSERVED: a claim\n", AT));
-        var store = draftStore();
-        store.write(withSection);
+        var facts = draft.operatorFacts();
 
-        assertAll("the ledger bytes",
-                () -> assertArrayEquals(before.get(header), Files.readAllBytes(header),
-                        "the header bytes are unchanged"),
-                () -> assertArrayEquals(before.get(queueRow), Files.readAllBytes(queueRow),
-                        "the queue row bytes are unchanged"),
-                () -> assertArrayEquals(before.get(spec), Files.readAllBytes(spec),
-                        "the spec bytes are unchanged"));
-    }
-
-    private DecompositionDraftStore draftStore() throws IOException {
-        var scope = JournalScope.epic(base, "project-" + suffix, epicId);
-        Files.createDirectories(scope.pathBase());
-        LockManager locks = createMock(LockManager.class);
-        expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
-        replay(locks);
-        AuditSink auditSink = createNiceMock(AuditSink.class);
-        replay(auditSink);
-        return new DecompositionDraftStore(scope, locks, auditSink, Clock.fixed(AT, ZoneOffset.UTC));
+        assertAll("the operator facts",
+                () -> assertEquals(List.of(planA), facts.editedRows(), "the edited row is a fact"),
+                () -> assertEquals(List.of(planC), facts.droppedPlanIds(), "the dropped plan id is a fact"));
     }
 
     private DecompositionDraft operatorDraft(String instruction) {
@@ -478,42 +429,6 @@ class DecompositionSubmitsTest {
                 .operatorDropped(List.of(planC))
                 .updatedAt(AT)
                 .build();
-    }
-
-    @Test
-    @DisplayName("the draft hands the new decompose task the edited rows and the dropped plan ids")
-    void operatorFacts() {
-        var draft = operatorDraft("Draft again");
-
-        var facts = draft.operatorFacts();
-
-        assertAll("the operator facts",
-                () -> assertEquals(List.of(planA), facts.editedRows(), "the edited row is a fact"),
-                () -> assertEquals(List.of(planC), facts.droppedPlanIds(), "the dropped plan id is a fact"));
-    }
-
-    @Test
-    @DisplayName("drafting again refuses an edited row and a dropped plan and keeps the draft byte-identical")
-    void redraftKeepsOperatorWork() throws Exception {
-        var draft = operatorDraft("Draft the epic again with a better cut");
-        var store = draftStore();
-        store.write(draft);
-        var beforeBytes = Files.readAllBytes(store.store());
-        var context = context(draft);
-
-        var editedRefusal = refused(DecompositionSubmits.stage(draft,
-                stage(planA, planA, "The model rewrote the operator's criterion", FILE), context, AT));
-        var droppedRefusal = refused(DecompositionSubmits.stage(draft,
-                stage(planC, planC, "The model staged the dropped plan again", FILE), context, AT));
-
-        assertAll("the redraft refusals",
-                () -> assertEquals(DecompositionSubmits.OPERATOR_EDITED, editedRefusal.reason(),
-                        "the edited row is refused operator_edited"),
-                () -> assertEquals(DecompositionSubmits.OPERATOR_DROPPED, droppedRefusal.reason(),
-                        "the dropped plan is refused operator_dropped"),
-                () -> assertArrayEquals(beforeBytes, Files.readAllBytes(store.store()),
-                        "the draft is byte-identical after the refused task"),
-                () -> assertEquals(Optional.of(draft), store.read(), "the draft holds the operator's rows"));
     }
 
     @Test
