@@ -1,0 +1,242 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+
+/**
+ * The file-level neighbours of one repository-relative file (Domain Extensions § Architecture Query Resources,
+ * {@code files/{+path}/neighbours}): its paired test or production file by the owning build system's source-set
+ * convention ({@code none} when there is none), the descriptor of its owning module and the modules adjacent to that
+ * module in the module graph (its direct upstream dependencies and direct downstream consumers). No import scanning is
+ * performed: the answer is the same for every language.
+ * <p>
+ * The source-set convention is the owning build system's: Maven pairs {@code src/main/java/...} with
+ * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
+ * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
+ * files carry it; otherwise the pair is {@code none}. Where the module graph is {@code indeterminate} (two or more
+ * modules with zero edges), the adjacent-modules part is {@code indeterminate}, never an empty set.
+ *
+ * @param path             the repository-relative file path
+ * @param owningModule     the descriptor of the file's owning module
+ * @param pairedFile       the paired test or production file, or {@code null} when there is none
+ * @param adjacentModules  the adjacent modules, or the indeterminate answer of the graph
+ * @since 0.1
+ */
+@Builder
+public record FileNeighbours(String path, ModuleDescriptor owningModule, @Nullable String pairedFile,
+        QueryResult<List<AdjacentModule>> adjacentModules) {
+
+    /**
+     * @throws NullPointerException if a required member is {@code null}
+     */
+    public FileNeighbours {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(owningModule, "owningModule");
+        Objects.requireNonNull(adjacentModules, "adjacentModules");
+    }
+
+    /**
+     * The descriptor of one module: its id and repository-relative path.
+     *
+     * @param moduleId the module id
+     * @param path     the repository-relative module path
+     * @since 0.1
+     */
+    public record ModuleDescriptor(String moduleId, String path) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public ModuleDescriptor {
+            Objects.requireNonNull(moduleId, "moduleId");
+            Objects.requireNonNull(path, "path");
+        }
+    }
+
+    /**
+     * One module adjacent to the owning module with the resolver ids of its edges.
+     *
+     * @param moduleId    the adjacent module id
+     * @param path        the repository-relative path of the adjacent module
+     * @param resolverIds the sorted resolver ids of the merged edges
+     * @since 0.1
+     */
+    public record AdjacentModule(String moduleId, String path, List<String> resolverIds) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public AdjacentModule {
+            Objects.requireNonNull(moduleId, "moduleId");
+            Objects.requireNonNull(path, "path");
+            resolverIds = List.copyOf(Objects.requireNonNull(resolverIds, "resolverIds"));
+        }
+    }
+
+    /**
+     * @return the paired file's answer: its path, or {@code none} when there is no paired file
+     */
+    public String pairedFileAnswer() {
+        return pairedFile == null ? "none" : pairedFile;
+    }
+
+    /**
+     * Resolves the file-level neighbours of one attributed path.
+     *
+     * @param path   the repository-relative file path
+     * @param module the owning module's discovered facts
+     * @param graph  the merged module graph
+     * @param byId   the discovered modules keyed by module id
+     * @return the neighbours
+     */
+    public static QueryResult<FileNeighbours> resolve(String path, DiscoveredModuleFacts module, ModuleGraph graph,
+            Map<String, DiscoveredModuleFacts> byId) {
+        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(module, "module");
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(byId, "byId");
+        var paired = pairedFile(path, module).orElse(null);
+        var descriptor = new ModuleDescriptor(module.moduleId(), module.path());
+        var adjacent = adjacent(module, graph, byId);
+        return new QueryResult.Answered<>(new FileNeighbours(path, descriptor, paired, adjacent), provenance());
+    }
+
+    @SuppressWarnings("unchecked") // the graph's answer carries a List<ModuleGraph.Neighbour>, read as an Object
+    private static QueryResult<List<AdjacentModule>> adjacent(DiscoveredModuleFacts module, ModuleGraph graph,
+            Map<String, DiscoveredModuleFacts> byId) {
+        var result = graph.adjacentModules(module.moduleId());
+        return switch (result) {
+            case QueryResult.Answered<?>(var value, var provenance) -> {
+                var neighbours = (List<ModuleGraph.Neighbour>) value;
+                var mapped = new ArrayList<AdjacentModule>();
+                for (var neighbour : neighbours) {
+                    var facts = byId.get(neighbour.moduleId());
+                    if (facts != null) {
+                        mapped.add(new AdjacentModule(neighbour.moduleId(), facts.path(), neighbour.resolverIds()));
+                    }
+                }
+                yield new QueryResult.Answered<>(List.copyOf(mapped), provenance);
+            }
+            case QueryResult.Indeterminate<?>(var reason, var provenance, var reports) ->
+                    new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
+            case QueryResult.NotFound<?>(var subject, var provenance) ->
+                    new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance);
+            case QueryResult.Unattributed<?>(var unattributedPath, var provenance) ->
+                    new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance);
+            case QueryResult.Refused<?>(var code, var reason, var provenance) ->
+                    new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
+        };
+    }
+
+    private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module) {
+        var maven = module.hasBuildSystem("maven");
+        var gradle = module.hasBuildSystem("gradle");
+        if (!maven && !gradle) {
+            return Optional.empty();
+        }
+        var modulePrefix = modulePrefix(module.path());
+        var relative = path.startsWith(modulePrefix) ? path.substring(modulePrefix.length()) : path;
+        var production = productionToTest(relative, maven, gradle)
+                .filter(candidate -> existsInModule(module, modulePrefix, candidate))
+                .map(candidate -> modulePrefix + candidate);
+        if (production.isPresent()) {
+            return production;
+        }
+        return testToProduction(relative, maven, gradle)
+                .filter(candidate -> existsInModule(module, modulePrefix, candidate))
+                .map(candidate -> modulePrefix + candidate);
+    }
+
+    private static Optional<String> productionToTest(String relative, boolean maven, boolean gradle) {
+        return swapSourceSet(relative, "src/main/", "src/test/", maven, gradle).map(FileNeighbours::addTestSuffix);
+    }
+
+    private static Optional<String> testToProduction(String relative, boolean maven, boolean gradle) {
+        return swapSourceSet(relative, "src/test/", "src/main/", maven, gradle)
+                .or(() -> swapSourceSet(relative, "src/integrationTest/", "src/main/", maven, gradle))
+                .map(FileNeighbours::removeTestSuffix);
+    }
+
+    private static Optional<String> swapSourceSet(String relative, String from, String to, boolean maven,
+            boolean gradle) {
+        var index = relative.startsWith(from) ? 0 : relative.indexOf("/" + from);
+        if (index < 0) {
+            return Optional.empty();
+        }
+        var prefix = index == 0 ? "" : relative.substring(0, index + 1);
+        var rest = relative.substring(prefix.length() + from.length());
+        var slash = rest.indexOf('/');
+        if (slash <= 0) {
+            return Optional.empty();
+        }
+        var language = rest.substring(0, slash);
+        if (!gradle && !"java".equals(language)) {
+            return Optional.empty();
+        }
+        return Optional.of(prefix + to + rest);
+    }
+
+    private static String addTestSuffix(String relative) {
+        var slash = relative.lastIndexOf('/');
+        var directory = slash < 0 ? "" : relative.substring(0, slash + 1);
+        var name = relative.substring(slash + 1);
+        var dot = name.lastIndexOf('.');
+        var stem = dot <= 0 ? name : name.substring(0, dot);
+        var extension = dot <= 0 ? "" : name.substring(dot);
+        if (stem.endsWith("Test")) {
+            return relative;
+        }
+        return directory + stem + "Test" + extension;
+    }
+
+    private static String removeTestSuffix(String relative) {
+        var slash = relative.lastIndexOf('/');
+        var directory = slash < 0 ? "" : relative.substring(0, slash + 1);
+        var name = relative.substring(slash + 1);
+        var dot = name.lastIndexOf('.');
+        var stem = dot <= 0 ? name : name.substring(0, dot);
+        var extension = dot <= 0 ? "" : name.substring(dot);
+        if (!stem.endsWith("Test") || stem.length() <= "Test".length()) {
+            return relative;
+        }
+        return directory + stem.substring(0, stem.length() - "Test".length()) + extension;
+    }
+
+    private static boolean existsInModule(DiscoveredModuleFacts module, String modulePrefix, String candidate) {
+        var relative = candidate.startsWith(modulePrefix) ? candidate.substring(modulePrefix.length()) : candidate;
+        return module.files().contains(relative);
+    }
+
+    private static String modulePrefix(String modulePath) {
+        if (modulePath == null || modulePath.isBlank() || ".".equals(modulePath)) {
+            return "";
+        }
+        var normalized = modulePath.replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        return normalized.endsWith("/") ? normalized : normalized + "/";
+    }
+
+    private static List<QueryResult.Provenance> provenance() {
+        return List.of(new QueryResult.Provenance("owning_module", "module_discovery"),
+                new QueryResult.Provenance("paired_file", "source_set_convention"),
+                new QueryResult.Provenance("adjacent_modules", "derivation_merge"));
+    }
+}

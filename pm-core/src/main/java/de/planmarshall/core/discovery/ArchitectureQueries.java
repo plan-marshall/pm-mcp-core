@@ -12,6 +12,7 @@ package de.planmarshall.core.discovery;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -348,6 +349,39 @@ public final class ArchitectureQueries {
         }
         return new QueryResult.Answered<>(FileInventory.of(inputs.fileInventorySource()),
                 provenance("categories", "file_listing", "coverage", "file_listing"));
+    }
+
+    /**
+     * Answers the file-level neighbours of one repository-relative file: its paired test or production file, the
+     * descriptor of its owning module and the modules adjacent to that module in the module graph.
+     *
+     * @param path the repository-relative file path
+     * @return the neighbours, the closed unattributed outcome, the closed not-found outcome, or the refusal of an
+     *         unenrolled project
+     */
+    public QueryResult<FileNeighbours> fileNeighbours(String path) {
+        Objects.requireNonNull(path, "path");
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var owner = inputs.owningModule().owner(path);
+        if (owner.isEmpty()) {
+            return new QueryResult.Unattributed<>(path,
+                    provenance("owner", "path_attribution_merge", "module_roots", "module_discovery"));
+        }
+        var byId = modulesById();
+        var module = byId.get(owner.get());
+        if (module == null) {
+            return new QueryResult.NotFound<>(owner.get(),
+                    provenance("owning_module", "module_discovery"));
+        }
+        return FileNeighbours.resolve(path, module, moduleGraph, byId);
+    }
+
+    private Map<String, DiscoveredModuleFacts> modulesById() {
+        var byId = new LinkedHashMap<String, DiscoveredModuleFacts>();
+        inputs.modules().forEach(module -> byId.put(module.moduleId(), module));
+        return byId;
     }
 
     /**

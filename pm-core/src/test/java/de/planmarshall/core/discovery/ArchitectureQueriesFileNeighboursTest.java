@@ -1,0 +1,231 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.RawEdge;
+import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.role.corpus.JsonValue;
+
+/**
+ * The file-level neighbours query (Domain Extensions § Architecture Query Resources,
+ * {@code files/{+path}/neighbours}): a production file answers its paired test file and a test file its production
+ * file by the source-set convention of two build systems, a file without a pair answers {@code none}, an unattributed
+ * path answers the closed outcome and an empty module graph over two or more modules makes the adjacent-modules part
+ * {@code indeterminate}.
+ */
+@EnableGeneratorController
+@DisplayName("Architecture queries: file-level neighbours")
+class ArchitectureQueriesFileNeighboursTest {
+
+    private static String moduleId() {
+        return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static DiscoveredModuleFacts module(String id, String path, Set<String> buildSystems, Set<String> files) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(id)
+                .path(path)
+                .packaging("jar")
+                .declaredDependencies(List.of())
+                .buildSystems(buildSystems)
+                .testDirectoryPresent(true)
+                .files(files)
+                .coordinates(Map.of())
+                .parent(null)
+                .componentRefs(List.of())
+                .descriptorHash("a".repeat(64))
+                .build();
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results) {
+        var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
+        var roots = new LinkedHashMap<String, String>();
+        modules.forEach(module -> roots.put(module.path(), module.moduleId()));
+        return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
+                .projectRoot(root)
+                .modules(modules)
+                .derivation(new DerivationMerge().merge(ids, results))
+                .owningModule(OwningModule.of(roots,
+                        new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
+                .buildMapReading(new BuildMapReader.Reading.Read(new BuildMap(Map.of())))
+                .fileInventorySource(FileInventorySource.of(Set.of(), Set.of()))
+                .domainCatalog(DomainCatalog.of(List.of()))
+                .snapshotValue(new JsonValue.JsonObject(Map.of()))
+                .enrolment(() -> true)
+                .build());
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Answered<T> answered(QueryResult<T> result) {
+        return (QueryResult.Answered<T>) assertInstanceOf(QueryResult.Answered.class, result,
+                "The query answers a value");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Indeterminate<T> indeterminate(QueryResult<T> result) {
+        return (QueryResult.Indeterminate<T>) assertInstanceOf(QueryResult.Indeterminate.class, result,
+                "The query answers indeterminate");
+    }
+
+    @Nested
+    @DisplayName("of the paired file")
+    class PairedFile {
+
+        @Test
+        @DisplayName("answers the paired test and production files for Maven and Gradle modules")
+        void answersPairsAcrossBuildSystems(@TempDir Path root) {
+            var mavenId = moduleId();
+            var gradleId = moduleId();
+            var mavenPath = "services/" + mavenId;
+            var gradlePath = "libs/" + gradleId;
+            var modules = List.of(
+                    module(mavenId, mavenPath, Set.of("maven"),
+                            Set.of("src/main/java/X.java", "src/test/java/XTest.java")),
+                    module(gradleId, gradlePath, Set.of("gradle"),
+                            Set.of("src/main/kotlin/Y.kt", "src/test/kotlin/YTest.kt")));
+            var queries = queries(root, modules, List.of());
+
+            var mavenProduction = answered(queries.fileNeighbours(
+                    mavenPath + "/src/main/java/X.java")).value();
+            var mavenTest = answered(queries.fileNeighbours(mavenPath + "/src/test/java/XTest.java")).value();
+            var gradleProduction = answered(queries.fileNeighbours(
+                    gradlePath + "/src/main/kotlin/Y.kt")).value();
+            var gradleTest = answered(queries.fileNeighbours(
+                    gradlePath + "/src/test/kotlin/YTest.kt")).value();
+
+            assertAll("The source-set convention pairs both build systems",
+                    () -> assertEquals(mavenPath + "/src/test/java/XTest.java", mavenProduction.pairedFileAnswer(),
+                            "The Maven production file pairs its test"),
+                    () -> assertEquals(mavenPath + "/src/main/java/X.java", mavenTest.pairedFileAnswer(),
+                            "The Maven test file pairs its production file"),
+                    () -> assertEquals(gradlePath + "/src/test/kotlin/YTest.kt",
+                            gradleProduction.pairedFileAnswer(),
+                            "The Gradle production file pairs its test"),
+                    () -> assertEquals(gradlePath + "/src/main/kotlin/Y.kt", gradleTest.pairedFileAnswer(),
+                            "The Gradle test file pairs its production file"));
+        }
+
+        @Test
+        @DisplayName("answers none for a file without a paired file")
+        void answersNoneForAFileWithoutAPair(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"),
+                    Set.of("src/main/java/Lonely.java")));
+
+            var neighbours = answered(queries(root, modules, List.of())
+                    .fileNeighbours(path + "/src/main/java/Lonely.java")).value();
+
+            assertAll("A file without a pair answers none",
+                    () -> assertEquals("none", neighbours.pairedFileAnswer(),
+                            "The paired-file answer is none"),
+                    () -> assertNull(neighbours.pairedFile(), "No paired file is carried"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of the owning module and adjacency")
+    class OwnershipAndAdjacency {
+
+        @Test
+        @DisplayName("answers the owning module descriptor and the adjacent modules with provenance")
+        void answersOwnerAndAdjacent(@TempDir Path root) {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            var firstPath = "services/" + firstId;
+            var secondPath = "services/" + secondId;
+            var modules = List.of(
+                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
+                    module(secondId, secondPath, Set.of("maven"), Set.of("src/main/java/Y.java")));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(firstId, secondId, null))));
+
+            var neighbours = answered(queries(root, modules, results)
+                    .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
+            var adjacent = answered(neighbours.adjacentModules()).value();
+
+            assertAll("The owning module and its adjacent module",
+                    () -> assertEquals(firstId, neighbours.owningModule().moduleId(),
+                            "The descriptor names the owning module"),
+                    () -> assertEquals(firstPath, neighbours.owningModule().path(),
+                            "The descriptor names the owning module path"),
+                    () -> assertEquals(1, adjacent.size(), "The adjacent module is one neighbour"),
+                    () -> assertEquals(secondId, adjacent.getFirst().moduleId(),
+                            "The direct dependency is the adjacent module"),
+                    () -> assertEquals(List.of("maven"), adjacent.getFirst().resolverIds(),
+                            "The adjacent module carries resolver provenance"));
+        }
+
+        @Test
+        @DisplayName("answers the closed unattributed outcome for a path no source owns")
+        void answersUnattributed(@TempDir Path root) {
+            var id = moduleId();
+            var path = "outside/" + id + "/X.java";
+            var modules = List.of(module(id, "services/" + id, Set.of("maven"), Set.of()));
+
+            var result = queries(root, modules, List.of()).fileNeighbours(path);
+
+            var unattributed = assertInstanceOf(QueryResult.Unattributed.class, result,
+                    "A path of no owner is unattributed");
+            assertEquals(path, unattributed.path(), "The unattributed path is echoed");
+        }
+
+        @Test
+        @DisplayName("makes the adjacent-modules part indeterminate over an empty multi-module graph")
+        void makesAdjacencyIndeterminate(@TempDir Path root) {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            var firstPath = "services/" + firstId;
+            var modules = List.of(
+                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of()),
+                    ResolverExecutionResult.notRun("lsp", NonRunReason.ABSENT, "the language-server milestone"));
+
+            var neighbours = answered(queries(root, modules, results)
+                    .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
+
+            var indeterminate = indeterminate(neighbours.adjacentModules());
+            assertAll("Empty graph over two modules makes adjacency indeterminate",
+                    () -> assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, indeterminate.reason(),
+                            "The adjacency names the empty-graph reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "lsp".equals(report.resolverId())),
+                            "The adjacency carries the resolver status reports"));
+        }
+    }
+}
