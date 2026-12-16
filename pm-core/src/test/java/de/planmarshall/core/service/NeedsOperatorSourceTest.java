@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
@@ -23,8 +25,10 @@ import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 
 /**
  * The needs-operator port declares the closed fourteen kinds in the specification's order and validates an entry's
- * count and address.
+ * count and address. Every datum of this test — the kind list, the address shape and the counts and nulls of the
+ * contract checks — is contract data, not generated.
  */
+@EnableGeneratorController
 @SuppressWarnings("java:S5778")
 // each assertion builds the value under test in the assertion, by design
 @DisplayName("Needs operator source port")

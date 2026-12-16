@@ -40,6 +40,7 @@ import de.planmarshall.core.store.ReviewDraft.DraftedRow;
 import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.text.HiddenCharacters;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,6 +65,7 @@ public final class ReviewCommit {
 
     private static final String DUPLICATE_PLAN_ID = "duplicate_plan_id";
     private static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
+    private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
     /** The writes of the commit, in their crash-resumable order. */
     public enum Step {
@@ -325,6 +327,7 @@ public final class ReviewCommit {
                     throw new IllegalStateException("The review names an unknown register item: " + item.itemId());
                 }
             }
+            requireNoHiddenCharacters(draft);
             var now = clock.instant();
             for (var item : draft.items()) {
                 var disposition = item.disposition();
@@ -454,6 +457,44 @@ public final class ReviewCommit {
                 .startedAt(null)
                 .updatedAt(now)
                 .build();
+    }
+
+    private static void requireNoHiddenCharacters(ReviewDraft draft) {
+        for (var item : draft.items()) {
+            var disposition = item.disposition();
+            if (disposition == null) {
+                continue;
+            }
+            checkHidden("reason", disposition.reason());
+            checkHidden("statement", disposition.statement());
+            if (disposition.rules() != null) {
+                for (var rule : disposition.rules()) {
+                    checkHidden("rules", rule);
+                }
+            }
+            if (disposition.row() != null) {
+                var row = disposition.row();
+                checkHidden("done_when", row.doneWhen());
+                checkHidden("section_text", row.sectionText());
+                for (var path : row.declaredSurface().paths()) {
+                    checkHidden("declared_surface.paths", path);
+                }
+                for (var module : row.declaredSurface().modules()) {
+                    checkHidden("declared_surface.modules", module);
+                }
+            }
+            if (disposition.trigger() != null) {
+                for (var path : disposition.trigger().paths()) {
+                    checkHidden("trigger.paths", path);
+                }
+            }
+        }
+    }
+
+    private static void checkHidden(String field, @Nullable String value) {
+        if (value != null && HiddenCharacters.isHidden(value)) {
+            throw new IllegalArgumentException(HIDDEN_CHARACTERS + " in " + field);
+        }
     }
 
     private void after(Step step) {

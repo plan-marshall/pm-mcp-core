@@ -1104,7 +1104,8 @@ the watch-trigger check handed to `EpicNextWork` as a predicate value and the ne
 needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest],
+link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorSourceTest.java[NeedsOperatorSourceTest]
 
 Documentation (the registers semantics): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_registers_the_watch_trigger_check_and_the_new_findings[Epic Package Developer Guide § The Registers, the Watch Trigger Check and the New Findings],
 link:../pm-core/doc/developer/core-store.adoc#_engine_ports[Scope Stores Developer Guide § Engine Ports],

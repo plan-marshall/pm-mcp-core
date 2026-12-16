@@ -308,9 +308,9 @@ class ReviewCommitTest {
         replay(storeLocks);
         AuditSink sink = createNiceMock(AuditSink.class);
         replay(sink);
-        var headerStore = new EpicHeaderStore(ledger, epicLock, storeLocks);
-        var queueStore = new EpicQueueStore(ledger, epicLock, storeLocks);
-        var registersStore = new EpicRegisterStore(ledger, epicLock, storeLocks);
+        var headerStore = new EpicHeaderStore(ledger, targetScope.lockKey(), storeLocks);
+        var queueStore = new EpicQueueStore(ledger, targetScope.lockKey(), storeLocks);
+        var registersStore = new EpicRegisterStore(ledger, targetScope.lockKey(), storeLocks);
         var epicRegisters = new EpicRegisters(registersStore, epicId, storeLocks, targetScope.lockKey());
         var draftStore = new ReviewDraftStore(targetScope, storeLocks, sink, clock);
         return new Stores(at, storeLocks, sink, headerStore, queueStore, registersStore, epicRegisters, draftStore);
@@ -527,10 +527,11 @@ class ReviewCommitTest {
                 Disposition.promote(draftedRow(promotedPlan, FILE_A))));
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
 
+        // The refusal reason codes are contract data.
         assertAll("the queue row conflict",
                 () -> assertFalse(commit.doneOffered(draft, view), "done is not offered on a row conflict"),
                 () -> assertTrue(commit.promotionFindings(draft, view).stream()
-                        .anyMatch(finding -> "duplicate_plan_id".equals(finding.cause())),
+                                .anyMatch(finding -> "duplicate_plan_id".equals(finding.cause())),
                         "the finding names the duplicate plan id"));
     }
 
@@ -546,11 +547,31 @@ class ReviewCommitTest {
                 Disposition.promote(draftedRow(promotedPlan, FILE_A))));
         var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
 
+        // The refusal reason codes are contract data.
         assertAll("the section conflict",
                 () -> assertFalse(commit.doneOffered(draft, view), "done is not offered on a section conflict"),
                 () -> assertTrue(commit.promotionFindings(draft, view).stream()
-                        .anyMatch(finding -> "spec_section_in_use".equals(finding.cause())),
+                                .anyMatch(finding -> "spec_section_in_use".equals(finding.cause())),
                         "the finding names the section in use"));
+    }
+
+    @Test
+    @DisplayName("a hidden character in a disposition refuses the commit before any write")
+    void hiddenCharacterInDispositionRefusesBeforeAnyWrite() throws Exception {
+        var valid = openFinding(text(10, 60));
+        var draft = draft(decided(valid.itemId(), Disposition.drop(text(5, 20) + "\u200B")));
+        var before = Files.readAllBytes(registerStore.store());
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "the hidden character refuses the commit");
+
+        assertAll("the hidden-character refusal",
+                () -> assertTrue(refusal.getMessage().contains("hidden"), "the refusal names hidden characters"),
+                () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
+                        "the register is unchanged"),
+                () -> assertEquals(State.OPEN, registerStore.item(valid.itemId()).orElseThrow().state(),
+                        "the item stays open in the register"));
     }
 
     private EpicQueueRow row(String planId, String path) {

@@ -53,7 +53,8 @@ read; a model's `proposal` without the operator's accept reaches no register rec
 
 == Consequences
 
-* A crash between any two writes resumes to the same ledger bytes, and the draft is cleared only after every write.
+* A crash between any two writes resumes to the same logical ledger records; the test compares the bytes under a
+  frozen clock, and with a live clock a later attempt stamps the remaining writes with its own instant.
 * A review commit on a terminal or released epic is refused before any draft or ledger change.
 * A review draft holding only model proposals commits nothing and clears the draft; the proposals never become register
   records without the operator's accept.

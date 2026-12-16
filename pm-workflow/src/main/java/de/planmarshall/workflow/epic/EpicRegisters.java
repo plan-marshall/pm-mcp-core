@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,9 +34,11 @@ import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.text.HiddenCharacters;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -124,6 +130,9 @@ public final class EpicRegisters implements NeedsOperatorSource {
         }
         if (epicLock.level() != LockLevel.EPIC) {
             throw new IllegalArgumentException("The registers are guarded by the epic lock: " + epicLock.lockFile());
+        }
+        if (!epicLock.id().equals(epicId)) {
+            throw new IllegalArgumentException("The epic lock belongs to another epic: " + epicLock.id());
         }
     }
 
@@ -268,6 +277,12 @@ public final class EpicRegisters implements NeedsOperatorSource {
      */
     public Result moveToWatches(String itemId, Trigger trigger, Instant at, AuditSink auditSink) {
         Objects.requireNonNull(trigger, "trigger");
+        for (var path : trigger.paths()) {
+            var hidden = hiddenRefusal(path);
+            if (hidden.isPresent()) {
+                return hidden.get();
+            }
+        }
         return change(itemId, at, auditSink, current -> copyOf(current).register(Register.WATCHES)
                 .trigger(trigger).state(State.KEPT).dropReason(null).promotedTo(null).updatedAt(at).build());
     }
@@ -431,17 +446,45 @@ public final class EpicRegisters implements NeedsOperatorSource {
      *         than {@code open}); every open finding while no disposition exists
      */
     public List<EpicRegisterItem> newFindings() {
-        var items = store.current().items();
-        Optional<Instant> lastDisposition = items.stream().filter(item -> item.state() != State.OPEN)
-                .map(EpicRegisterItem::updatedAt).max(Comparator.naturalOrder());
+        var lastDisposition = lastCommittedDisposition();
         var findings = new ArrayList<EpicRegisterItem>();
-        for (var item : items) {
-            if (item.register() == Register.FINDINGS && item.state() == State.OPEN
-                    && (lastDisposition.isEmpty() || item.updatedAt().isAfter(lastDisposition.get()))) {
+        for (var item : store.current().openFindings()) {
+            if (lastDisposition.isEmpty() || item.updatedAt().isAfter(lastDisposition.get())) {
                 findings.add(item);
             }
         }
         return List.copyOf(findings);
+    }
+
+    /**
+     * The last committed disposition is the greatest {@code updated_at} of any record in a state other than
+     * {@code open} over the append-only register log, not only the current records: a kept item later turned into an
+     * open finding keeps its earlier disposition in the history.
+     */
+    private Optional<Instant> lastCommittedDisposition() {
+        var file = store.store();
+        if (Files.notExists(file)) {
+            return Optional.empty();
+        }
+        try {
+            return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+                    .filter(line -> !line.isBlank())
+                    .map(line -> recordOf(file, line))
+                    .flatMap(Optional::stream)
+                    .filter(item -> item.state() != State.OPEN)
+                    .map(EpicRegisterItem::updatedAt)
+                    .max(Comparator.naturalOrder());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The register cannot be read: " + file, e);
+        }
+    }
+
+    private static Optional<EpicRegisterItem> recordOf(java.nio.file.Path file, String line) {
+        try {
+            return Optional.of(EpicRegisterItemCodec.read(file, line.getBytes(StandardCharsets.UTF_8)));
+        } catch (StoreRefusal _) {
+            return Optional.empty();
+        }
     }
 
     /** @return the number of {@link #newFindings()} */

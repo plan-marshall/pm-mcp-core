@@ -313,6 +313,28 @@ class EpicRegistersTest {
     }
 
     @Test
+    @DisplayName("a historical disposition still dates an older open finding")
+    void historicalDispositionStillDatesAnOlderOpenFinding() {
+        var t0 = instant();
+        var t2 = t0.plusSeconds(60);
+        var t3 = t0.plusSeconds(120);
+        var earlier = submitFinding(new Origin(OriginKind.OBSERVATION, null), t0);
+        var watch = submitWatch(baseAdvancedTrigger(List.of(FILE_A)), t0);
+        accepted(registers.keep(watch.itemId(), t2, auditSink));
+        var turned = accepted(registers.recheckToFinding(watch.itemId(), t3, auditSink));
+
+        var newFindings = registers.newFindings();
+
+        assertAll("the historical disposition",
+                () -> assertEquals(List.of(turned.itemId()),
+                        newFindings.stream().map(EpicRegisterItem::itemId).toList(),
+                        "only the finding after the historical disposition is new"),
+                () -> assertFalse(newFindings.stream().anyMatch(item -> item.itemId().equals(earlier.itemId())),
+                        "the older open finding is not new after the move"),
+                () -> assertEquals(1, registers.newFindingsCount(), "the count ignores the older finding"));
+    }
+
+    @Test
     @DisplayName("the findings item is offered only while the new count is above zero")
     void offersTheFindingsItemOnlyWhileNewFindingsWait() {
         var t0 = instant();
