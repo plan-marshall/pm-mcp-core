@@ -82,20 +82,20 @@ public final class ArchitectureQueries {
          * @throws NullPointerException if a required input is {@code null}
          */
         public Inputs {
-            Objects.requireNonNull(projectRoot, "projectRoot");
-            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
-            Objects.requireNonNull(derivation, "derivation");
-            Objects.requireNonNull(owningModule, "owningModule");
-            Objects.requireNonNull(buildMapReading, "buildMapReading");
-            Objects.requireNonNull(fileInventorySource, "fileInventorySource");
-            Objects.requireNonNull(domainCatalog, "domainCatalog");
-            Objects.requireNonNull(snapshotValue, "snapshotValue");
-            Objects.requireNonNull(enrolment, "enrolment");
+            Objects.requireNonNull(projectRoot);
+            modules = List.copyOf(Objects.requireNonNull(modules));
+            Objects.requireNonNull(derivation);
+            Objects.requireNonNull(owningModule);
+            Objects.requireNonNull(buildMapReading);
+            Objects.requireNonNull(fileInventorySource);
+            Objects.requireNonNull(domainCatalog);
+            Objects.requireNonNull(snapshotValue);
+            Objects.requireNonNull(enrolment);
             widenedDomains = widenedDomains == null ? Set.of() : Set.copyOf(widenedDomains);
             var verbs = new TreeMap<String, List<String>>();
             if (validatingVerbs != null) {
-                validatingVerbs.forEach((domain, values) -> verbs.put(Objects.requireNonNull(domain, "domain"),
-                        List.copyOf(Objects.requireNonNull(values, "validating verbs of " + domain))));
+                validatingVerbs.forEach((domain, values) -> verbs.put(Objects.requireNonNull(domain),
+                        List.copyOf(Objects.requireNonNull(values))));
             }
             validatingVerbs = Collections.unmodifiableMap(verbs);
         }
@@ -118,11 +118,10 @@ public final class ArchitectureQueries {
          * @throws NullPointerException if a component is {@code null}
          */
         public Overview {
-            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
-            activeDomains = List.copyOf(Objects.requireNonNull(activeDomains, "activeDomains"));
-            resolverStatusReports = List.copyOf(
-                    Objects.requireNonNull(resolverStatusReports, "resolverStatusReports"));
-            Objects.requireNonNull(enrichment, "enrichment");
+            modules = List.copyOf(Objects.requireNonNull(modules));
+            activeDomains = List.copyOf(Objects.requireNonNull(activeDomains));
+            resolverStatusReports = List.copyOf(Objects.requireNonNull(resolverStatusReports));
+            Objects.requireNonNull(enrichment);
         }
     }
 
@@ -140,9 +139,9 @@ public final class ArchitectureQueries {
          * @throws NullPointerException if a component is {@code null}
          */
         public ModuleSummary {
-            Objects.requireNonNull(moduleId, "moduleId");
-            Objects.requireNonNull(path, "path");
-            buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems, "buildSystems"));
+            Objects.requireNonNull(moduleId);
+            Objects.requireNonNull(path);
+            buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems));
         }
     }
 
@@ -167,7 +166,7 @@ public final class ArchitectureQueries {
             if (enriched < 0 || unenriched < 0 || refused < 0) {
                 throw new IllegalArgumentException("An enrichment count is not negative");
             }
-            refusedFiles = List.copyOf(Objects.requireNonNull(refusedFiles, "refusedFiles"));
+            refusedFiles = List.copyOf(Objects.requireNonNull(refusedFiles));
         }
     }
 
@@ -192,12 +191,12 @@ public final class ArchitectureQueries {
          * @throws NullPointerException if the facts, profiles or skill URIs are {@code null}
          */
         public ModuleAnswer {
-            Objects.requireNonNull(facts, "facts");
+            Objects.requireNonNull(facts);
             var confirmed = new TreeMap<String, List<String>>();
-            Objects.requireNonNull(profiles, "profiles").forEach((domain, values) -> confirmed.put(
-                    Objects.requireNonNull(domain, "domain"), List.copyOf(Objects.requireNonNull(values, "profiles"))));
+            Objects.requireNonNull(profiles).forEach((domain, values) -> confirmed.put(Objects.requireNonNull(domain),
+                    List.copyOf(Objects.requireNonNull(values))));
             profiles = Collections.unmodifiableMap(confirmed);
-            skillUris = List.copyOf(Objects.requireNonNull(skillUris, "skillUris"));
+            skillUris = List.copyOf(Objects.requireNonNull(skillUris));
         }
     }
 
@@ -217,10 +216,26 @@ public final class ArchitectureQueries {
          * @throws NullPointerException if the path or the module id is {@code null}
          */
         public WhichModule {
-            Objects.requireNonNull(path, "path");
-            Objects.requireNonNull(moduleId, "moduleId");
+            Objects.requireNonNull(path);
+            Objects.requireNonNull(moduleId);
         }
     }
+
+    private static final String MODULE_DISCOVERY = "module_discovery";
+
+    private static final String DERIVATION_MERGE = "derivation_merge";
+
+    private static final String PATH_ATTRIBUTION_MERGE = "path_attribution_merge";
+
+    private static final String MODULE_ROOTS = "module_roots";
+
+    private static final String DOMAIN_CATALOG = "domain_catalog";
+
+    private static final String BUILD_MAP = "build_map";
+
+    private static final String MODULES_FACT = "modules";
+
+    private static final String OWNER_FACT = "owner";
 
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
@@ -230,7 +245,7 @@ public final class ArchitectureQueries {
      * @throws NullPointerException if the inputs are {@code null}
      */
     public ArchitectureQueries(Inputs inputs) {
-        this.inputs = Objects.requireNonNull(inputs, "inputs");
+        this.inputs = Objects.requireNonNull(inputs);
         this.moduleGraph = ModuleGraph.of(inputs.modules(), inputs.derivation());
     }
 
@@ -255,7 +270,7 @@ public final class ArchitectureQueries {
      *         project
      */
     public QueryResult<ModuleGraph.NeighboursView> neighbours(String moduleId) {
-        Objects.requireNonNull(moduleId, "moduleId");
+        Objects.requireNonNull(moduleId);
         if (!enrolled()) {
             return notEnrolled();
         }
@@ -281,20 +296,21 @@ public final class ArchitectureQueries {
         var enrichment = new int[3];
         var refusedFiles = new ArrayList<String>();
         for (var module : inputs.modules()) {
-            switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId())) {
-                case EnrichmentFile.Reading.Present ignored -> enrichment[0]++;
-                case EnrichmentFile.Reading.Absent ignored -> enrichment[1]++;
-                case EnrichmentFile.Reading.Refused(var refusal) -> {
-                    enrichment[2]++;
-                    refusedFiles.add(refusal.file());
-                }
+            var reading = EnrichmentFile.read(inputs.projectRoot(), module.moduleId());
+            if (reading instanceof EnrichmentFile.Reading.Present) {
+                enrichment[0]++;
+            } else if (reading instanceof EnrichmentFile.Reading.Absent) {
+                enrichment[1]++;
+            } else if (reading instanceof EnrichmentFile.Reading.Refused refusal) {
+                enrichment[2]++;
+                refusedFiles.add(refusal.refusal().file());
             }
         }
         var status = new EnrichmentSummary(enrichment[0], enrichment[1], enrichment[2], refusedFiles);
         return new QueryResult.Answered<>(
                 new Overview(summaries, activeDomains, inputs.derivation().resolverReports(), status),
-                provenance("modules", "module_discovery", "active_domains", "domain_catalog",
-                        "resolver_status", "derivation_merge", "enrichment_status", "enrichment_files"));
+                provenance(MODULES_FACT, MODULE_DISCOVERY, "active_domains", DOMAIN_CATALOG,
+                        "resolver_status", DERIVATION_MERGE, "enrichment_status", "enrichment_files"));
     }
 
     /**
@@ -305,13 +321,13 @@ public final class ArchitectureQueries {
      * @return the module answer, the closed not-found outcome, or the refusal of an unenrolled project
      */
     public QueryResult<ModuleAnswer> module(String moduleId) {
-        Objects.requireNonNull(moduleId, "moduleId");
+        Objects.requireNonNull(moduleId);
         if (!enrolled()) {
             return notEnrolled();
         }
         var found = inputs.modules().stream().filter(module -> module.moduleId().equals(moduleId)).findFirst();
         if (found.isEmpty()) {
-            return new QueryResult.NotFound<>(moduleId, provenance("modules", "module_discovery"));
+            return new QueryResult.NotFound<>(moduleId, provenance(MODULES_FACT, MODULE_DISCOVERY));
         }
         var module = found.get();
         var profiles = new TreeMap<String, List<String>>();
@@ -330,12 +346,11 @@ public final class ArchitectureQueries {
         }
         JsonValue enrichment = null;
         EnrichmentFile.Refusal enrichmentRefusal = null;
-        switch (EnrichmentFile.read(inputs.projectRoot(), moduleId)) {
-            case EnrichmentFile.Reading.Present(var file, var document) -> enrichment = document;
-            case EnrichmentFile.Reading.Absent ignored -> {
-                // no persisted enrichment is no refusal
-            }
-            case EnrichmentFile.Reading.Refused(var refusal) -> enrichmentRefusal = refusal;
+        var reading = EnrichmentFile.read(inputs.projectRoot(), moduleId);
+        if (reading instanceof EnrichmentFile.Reading.Present present) {
+            enrichment = present.enrichment();
+        } else if (reading instanceof EnrichmentFile.Reading.Refused refusal) {
+            enrichmentRefusal = refusal.refusal();
         }
         var answer = ModuleAnswer.builder()
                 .facts(module)
@@ -345,8 +360,8 @@ public final class ArchitectureQueries {
                 .enrichmentRefusal(enrichmentRefusal)
                 .build();
         return new QueryResult.Answered<>(answer,
-                provenance("module_facts", "module_discovery", "profiles", "domain_catalog",
-                        "skill_uris", "domain_catalog", "enrichment", "enrichment_file"));
+                provenance("module_facts", MODULE_DISCOVERY, "profiles", DOMAIN_CATALOG,
+                        "skill_uris", DOMAIN_CATALOG, "enrichment", "enrichment_file"));
     }
 
     /**
@@ -371,20 +386,19 @@ public final class ArchitectureQueries {
      *         unenrolled project
      */
     public QueryResult<FileNeighbours> fileNeighbours(String path) {
-        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(path);
         if (!enrolled()) {
             return notEnrolled();
         }
         var owner = inputs.owningModule().owner(path);
         if (owner.isEmpty()) {
             return new QueryResult.Unattributed<>(path,
-                    provenance("owner", "path_attribution_merge", "module_roots", "module_discovery"));
+                    provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE, MODULE_ROOTS, MODULE_DISCOVERY));
         }
         var byId = modulesById();
         var module = byId.get(owner.get());
         if (module == null) {
-            return new QueryResult.NotFound<>(owner.get(),
-                    provenance("owning_module", "module_discovery"));
+            return new QueryResult.NotFound<>(owner.get(), provenance("owning_module", MODULE_DISCOVERY));
         }
         return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.derivation().resolverReports());
     }
@@ -399,10 +413,10 @@ public final class ArchitectureQueries {
      *         an empty graph of two or more modules, or the refusal of a read of an unenrolled project
      */
     public QueryResult<ImpactClosure> impact(List<String> moduleIds) {
-        Objects.requireNonNull(moduleIds, "moduleIds");
+        Objects.requireNonNull(moduleIds);
         var requested = new TreeSet<String>();
         for (var moduleId : moduleIds) {
-            requested.add(Objects.requireNonNull(moduleId, "moduleId"));
+            requested.add(Objects.requireNonNull(moduleId));
         }
         if (!enrolled()) {
             return notEnrolled();
@@ -410,7 +424,7 @@ public final class ArchitectureQueries {
         var known = modulesById();
         for (var moduleId : requested) {
             if (!known.containsKey(moduleId)) {
-                return new QueryResult.NotFound<>(moduleId, provenance("modules", "module_discovery"));
+                return new QueryResult.NotFound<>(moduleId, provenance(MODULES_FACT, MODULE_DISCOVERY));
             }
         }
         if (moduleGraph.isEmptyOverMultipleModules()) {
@@ -428,10 +442,10 @@ public final class ArchitectureQueries {
      *         refusal of a read of an unenrolled project
      */
     public QueryResult<ImpactClosure> impactFootprint(List<String> paths) {
-        Objects.requireNonNull(paths, "paths");
+        Objects.requireNonNull(paths);
         var footprint = new ArrayList<String>();
         for (var path : paths) {
-            footprint.add(Objects.requireNonNull(path, "path"));
+            footprint.add(Objects.requireNonNull(path));
         }
         if (!enrolled()) {
             return notEnrolled();
@@ -457,7 +471,7 @@ public final class ArchitectureQueries {
             return notEnrolled();
         }
         return new QueryResult.Answered<>(DriftReport.compare(inputs.modules(), inputs.snapshotValue()),
-                provenance("changed", "module_discovery", "indeterminate", "module_discovery"));
+                provenance("changed", MODULE_DISCOVERY, "indeterminate", MODULE_DISCOVERY));
     }
 
     private QueryResult<ImpactClosure> impactOf(Set<String> seeds, @Nullable List<String> footprint) {
@@ -470,8 +484,8 @@ public final class ArchitectureQueries {
         var paths = footprint != null ? footprint : pathsOf(closure, known);
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
-        var provenance = provenance("modules", "module_discovery", "reverse_dependents", "derivation_merge",
-                "repository_wide_tests", "module_discovery", "verification", "build_map");
+        var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
+                "repository_wide_tests", MODULE_DISCOVERY, "verification", BUILD_MAP);
         return switch (outcome) {
             case DeriveVerification.Outcome.Derived(var plan) -> new QueryResult.Answered<>(ImpactClosure.builder()
                     .modules(List.copyOf(seeds))
@@ -502,8 +516,8 @@ public final class ArchitectureQueries {
 
     private QueryResult<ImpactClosure> graphIndeterminate() {
         return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON,
-                provenance("edges", "derivation_merge", "resolver_status", "derivation_merge",
-                        "modules", "module_discovery"),
+                provenance("edges", DERIVATION_MERGE, "resolver_status", DERIVATION_MERGE,
+                        MODULES_FACT, MODULE_DISCOVERY),
                 moduleGraph.resolverReports());
     }
 
@@ -520,27 +534,24 @@ public final class ArchitectureQueries {
      * @return the owner and route, the closed unattributed outcome, or the refusal of an unenrolled project
      */
     public QueryResult<WhichModule> whichModule(String path) {
-        Objects.requireNonNull(path, "path");
+        Objects.requireNonNull(path);
         if (!enrolled()) {
             return notEnrolled();
         }
         var owner = inputs.owningModule().owner(path);
         if (owner.isEmpty()) {
             return new QueryResult.Unattributed<>(path,
-                    provenance("owner", "path_attribution_merge", "module_roots", "module_discovery"));
+                    provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE, MODULE_ROOTS, MODULE_DISCOVERY));
         }
         RoutePrecedence.Claim claim = null;
         var provenance = new ArrayList<QueryResult.Provenance>();
-        provenance.add(new QueryResult.Provenance("owner", "path_attribution_merge"));
-        provenance.add(new QueryResult.Provenance("owner", "module_roots"));
-        switch (inputs.buildMapReading()) {
-            case BuildMapReader.Reading.Read(var map) -> {
-                claim = new RoutePrecedence(map)
-                        .classify(PathAttributionMerge.normalizeSpelling(path)).orElse(null);
-                provenance.add(new QueryResult.Provenance("build_map_route", "build_map"));
-            }
-            case BuildMapReader.Reading.Refused ignored -> provenance.add(
-                    new QueryResult.Provenance("build_map_route", "build_map_unavailable"));
+        provenance.add(new QueryResult.Provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE));
+        provenance.add(new QueryResult.Provenance(OWNER_FACT, MODULE_ROOTS));
+        if (inputs.buildMapReading() instanceof BuildMapReader.Reading.Read(var map)) {
+            claim = new RoutePrecedence(map).classify(PathAttributionMerge.normalizeSpelling(path)).orElse(null);
+            provenance.add(new QueryResult.Provenance("build_map_route", BUILD_MAP));
+        } else {
+            provenance.add(new QueryResult.Provenance("build_map_route", "build_map_unavailable"));
         }
         return new QueryResult.Answered<>(new WhichModule(path, owner.get(), claim),
                 List.copyOf(provenance));

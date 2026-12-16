@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -55,8 +56,8 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
          * @throws NullPointerException if a component is {@code null}
          */
         public IndeterminateModule {
-            Objects.requireNonNull(module, "module");
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(module);
+            Objects.requireNonNull(reason);
         }
     }
 
@@ -64,8 +65,8 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
      * @throws NullPointerException if a component is {@code null}
      */
     public DriftReport {
-        changed = List.copyOf(Objects.requireNonNull(changed, "changed"));
-        indeterminate = List.copyOf(Objects.requireNonNull(indeterminate, "indeterminate"));
+        changed = List.copyOf(Objects.requireNonNull(changed));
+        indeterminate = List.copyOf(Objects.requireNonNull(indeterminate));
     }
 
     /**
@@ -76,106 +77,105 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
      * @return the drift report
      */
     public static DriftReport compare(List<DiscoveredModuleFacts> modules, JsonValue snapshotValue) {
-        Objects.requireNonNull(modules, "modules");
-        Objects.requireNonNull(snapshotValue, "snapshotValue");
+        Objects.requireNonNull(modules);
+        Objects.requireNonNull(snapshotValue);
         var snapshotModules = snapshotModules(snapshotValue);
         var currentById = new TreeMap<String, DiscoveredModuleFacts>();
         modules.forEach(module -> currentById.put(module.moduleId(), module));
         var changed = new TreeSet<String>();
         var indeterminate = new TreeMap<String, IndeterminateModule>();
         for (var entry : currentById.entrySet()) {
-            var moduleId = entry.getKey();
-            var current = entry.getValue();
-            if (snapshotModules == null) {
-                indeterminate.put(moduleId, new IndeterminateModule(moduleId, "the snapshot carries no modules array"));
-                continue;
-            }
-            var snapshot = snapshotModules.get(moduleId);
-            if (snapshot == null) {
-                indeterminate.put(moduleId, new IndeterminateModule(moduleId,
-                        "the structural snapshot holds no entry for the module"));
-                continue;
-            }
-            if (snapshot.descriptorHash() == null) {
-                indeterminate.put(moduleId, new IndeterminateModule(moduleId,
-                        "the snapshot entry carries no descriptor_hash"));
-                continue;
-            }
-            if (!snapshot.descriptorHash().equals(current.descriptorHash())) {
-                changed.add(moduleId);
-                continue;
-            }
-            var beyondDigest = beyondDigestDifference(snapshot, current);
-            if (beyondDigest != null) {
-                indeterminate.put(moduleId, new IndeterminateModule(moduleId, beyondDigest));
-            }
+            classify(entry.getKey(), entry.getValue(), snapshotModules, changed).ifPresent(
+                    reason -> indeterminate.put(entry.getKey(),
+                            new IndeterminateModule(entry.getKey(), reason)));
         }
-        if (snapshotModules != null) {
-            for (var moduleId : snapshotModules.keySet()) {
-                if (!currentById.containsKey(moduleId)) {
-                    indeterminate.put(moduleId, new IndeterminateModule(moduleId,
-                            "the structural snapshot names a module the crawl did not discover"));
-                }
-            }
-        }
+        snapshotModules.ifPresent(snapshots -> addSnapshotOnlyModules(snapshots, currentById, indeterminate));
         return new DriftReport(List.copyOf(changed), List.copyOf(indeterminate.values()));
+    }
+
+    private static Optional<String> classify(String moduleId, DiscoveredModuleFacts current,
+            Optional<Map<String, SnapshotModule>> snapshotModules, Set<String> changed) {
+        if (snapshotModules.isEmpty()) {
+            return Optional.of("the snapshot carries no modules array");
+        }
+        var snapshot = snapshotModules.get().get(moduleId);
+        if (snapshot == null) {
+            return Optional.of("the structural snapshot holds no entry for the module");
+        }
+        if (snapshot.descriptorHash().isEmpty()) {
+            return Optional.of("the snapshot entry carries no descriptor_hash");
+        }
+        if (!snapshot.descriptorHash().get().equals(current.descriptorHash())) {
+            changed.add(moduleId);
+            return Optional.empty();
+        }
+        return beyondDigestDifference(snapshot, current);
+    }
+
+    private static void addSnapshotOnlyModules(Map<String, SnapshotModule> snapshots,
+            Map<String, DiscoveredModuleFacts> currentById, Map<String, IndeterminateModule> indeterminate) {
+        for (var moduleId : snapshots.keySet()) {
+            if (!currentById.containsKey(moduleId)) {
+                indeterminate.put(moduleId, new IndeterminateModule(moduleId,
+                        "the structural snapshot names a module the crawl did not discover"));
+            }
+        }
     }
 
     /**
      * @param value the structural snapshot value
-     * @return the snapshot's module entries keyed by module id, or {@code null} when the value carries no modules
-     *         array
+     * @return the snapshot's module entries keyed by module id; empty when the value carries no modules array
      */
-    private static Map<String, SnapshotModule> snapshotModules(JsonValue value) {
+    private static Optional<Map<String, SnapshotModule>> snapshotModules(JsonValue value) {
         if (!(value instanceof JsonObject(var members)) || !(members.get("modules") instanceof JsonList(var modules))) {
-            return null;
+            return Optional.empty();
         }
         var byId = new LinkedHashMap<String, SnapshotModule>();
         for (var entry : modules) {
-            if (!(entry instanceof JsonObject(var moduleMembers))
-                    || !(moduleMembers.get("module_id") instanceof JsonString(var moduleId))) {
-                continue;
+            if (entry instanceof JsonObject(var moduleMembers)
+                    && moduleMembers.get("module_id") instanceof JsonString(var moduleId)) {
+                Map<String, JsonValue> facts = moduleMembers.get("facts") instanceof JsonObject(var factMembers)
+                        ? factMembers : Map.<String, JsonValue>of();
+                var descriptorHash = facts.get("descriptor_hash") instanceof JsonString(var hash)
+                        ? Optional.of(hash) : Optional.<String>empty();
+                byId.put(moduleId, new SnapshotModule(descriptorHash, moduleMembers, facts));
             }
-            Map<String, JsonValue> facts = moduleMembers.get("facts") instanceof JsonObject(var factMembers)
-                    ? factMembers : Map.<String, JsonValue>of();
-            var descriptorHash = facts.get("descriptor_hash") instanceof JsonString(var hash) ? hash : null;
-            byId.put(moduleId, new SnapshotModule(descriptorHash, moduleMembers, facts));
         }
-        return byId;
+        return Optional.of(byId);
     }
 
-    private static String beyondDigestDifference(SnapshotModule snapshot, DiscoveredModuleFacts current) {
+    private static Optional<String> beyondDigestDifference(SnapshotModule snapshot, DiscoveredModuleFacts current) {
         if (snapshot.carriesJobFacts()) {
-            return "the facts beyond the descriptor digest differ: job_facts";
+            return Optional.of("the facts beyond the descriptor digest differ: job_facts");
         }
         if (!snapshot.buildSystems().equals(new TreeSet<>(current.buildSystems()))) {
-            return "the facts beyond the descriptor digest differ: build_systems";
+            return Optional.of("the facts beyond the descriptor digest differ: build_systems");
         }
         if (!snapshot.testDirectoryPresent().equals(Optional.of(current.testDirectoryPresent()))) {
-            return "the facts beyond the descriptor digest differ: test_directory_present";
+            return Optional.of("the facts beyond the descriptor digest differ: test_directory_present");
         }
         if (!snapshot.files().equals(new TreeSet<>(current.files()))) {
-            return "the facts beyond the descriptor digest differ: files";
+            return Optional.of("the facts beyond the descriptor digest differ: files");
         }
         if (!snapshot.declaredDependencies().equals(current.declaredDependencies())) {
-            return "the facts beyond the descriptor digest differ: declared_dependencies";
+            return Optional.of("the facts beyond the descriptor digest differ: declared_dependencies");
         }
         if (!snapshot.coordinates().equals(current.coordinates())) {
-            return "the facts beyond the descriptor digest differ: coordinates";
+            return Optional.of("the facts beyond the descriptor digest differ: coordinates");
         }
         if (!snapshot.packaging().equals(current.packagingFact())) {
-            return "the facts beyond the descriptor digest differ: packaging";
+            return Optional.of("the facts beyond the descriptor digest differ: packaging");
         }
         if (!snapshot.parent().equals(current.parentModule())) {
-            return "the facts beyond the descriptor digest differ: parent";
+            return Optional.of("the facts beyond the descriptor digest differ: parent");
         }
         if (!snapshot.componentRefs().equals(current.componentRefs())) {
-            return "the facts beyond the descriptor digest differ: component_refs";
+            return Optional.of("the facts beyond the descriptor digest differ: component_refs");
         }
-        return null;
+        return Optional.empty();
     }
 
-    private record SnapshotModule(String descriptorHash, Map<String, JsonValue> moduleMembers,
+    private record SnapshotModule(Optional<String> descriptorHash, Map<String, JsonValue> moduleMembers,
             Map<String, JsonValue> facts) {
 
         boolean carriesJobFacts() {

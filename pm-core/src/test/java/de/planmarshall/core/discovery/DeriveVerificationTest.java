@@ -372,14 +372,19 @@ class DeriveVerificationTest {
             paths.add(null);
             var verbs = new LinkedHashMap<String, List<String>>();
             verbs.put(MAVEN, List.of(" "));
+            var fixedReading = reading();
+            var fixedOwner = owningModule();
+            var validatedVerbs = validatingVerbs();
+            var noDomains = Set.<String>of();
+            var noPaths = List.<String>of();
 
             assertAll("Invalid inputs raise their documented exceptions",
                     () -> assertThrows(NullPointerException.class,
-                            () -> DeriveVerification.derive(reading(), owningModule(), paths, Set.of(),
-                                    validatingVerbs()),
+                            () -> DeriveVerification.derive(fixedReading, fixedOwner, paths, noDomains,
+                                    validatedVerbs),
                             "A null path element raises NullPointerException"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> DeriveVerification.derive(reading(), owningModule(), List.of(), Set.of(), verbs),
+                            () -> DeriveVerification.derive(fixedReading, fixedOwner, noPaths, noDomains, verbs),
                             "A blank domain verb raises IllegalArgumentException"));
         }
     }

@@ -16,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -80,7 +82,7 @@ public final class EnrichmentFile {
              * @throws NullPointerException if the file is {@code null}
              */
             public Absent {
-                Objects.requireNonNull(file, "file");
+                Objects.requireNonNull(file);
             }
         }
 
@@ -97,8 +99,8 @@ public final class EnrichmentFile {
              * @throws NullPointerException if a component is {@code null}
              */
             public Present {
-                Objects.requireNonNull(file, "file");
-                Objects.requireNonNull(enrichment, "enrichment");
+                Objects.requireNonNull(file);
+                Objects.requireNonNull(enrichment);
             }
         }
 
@@ -114,7 +116,7 @@ public final class EnrichmentFile {
              * @throws NullPointerException if the refusal is {@code null}
              */
             public Refused {
-                Objects.requireNonNull(refusal, "refusal");
+                Objects.requireNonNull(refusal);
             }
         }
     }
@@ -169,19 +171,42 @@ public final class EnrichmentFile {
          * @throws NullPointerException if a component is {@code null}
          */
         public Refusal {
-            Objects.requireNonNull(file, "file");
-            Objects.requireNonNull(rule, "rule");
-            Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(file);
+            Objects.requireNonNull(rule);
+            Objects.requireNonNull(detail);
         }
     }
 
-    private static final Set<String> DOCUMENT_MEMBERS = Set.of("format_version", "responsibility",
-            "responsibility_reasoning", "purpose", "purpose_reasoning", "reasoning", "key_packages");
+    private static final String FORMAT_VERSION_MEMBER = "format_version";
 
-    private static final Set<String> STRING_MEMBERS = Set.of("responsibility_reasoning", "purpose_reasoning",
-            "reasoning");
+    private static final String RESPONSIBILITY = "responsibility";
 
-    private static final Set<String> PACKAGE_MEMBERS = Set.of("package", "description", "components");
+    private static final String RESPONSIBILITY_REASONING = "responsibility_reasoning";
+
+    private static final String PURPOSE = "purpose";
+
+    private static final String PURPOSE_REASONING = "purpose_reasoning";
+
+    private static final String REASONING = "reasoning";
+
+    private static final String KEY_PACKAGES = "key_packages";
+
+    private static final String PACKAGE = "package";
+
+    private static final String DESCRIPTION = "description";
+
+    private static final String COMPONENTS = "components";
+
+    private static final String EMPTY_DETAIL = "the document is empty";
+
+    private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
+
+    private static final Set<String> DOCUMENT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, RESPONSIBILITY,
+            RESPONSIBILITY_REASONING, PURPOSE, PURPOSE_REASONING, REASONING, KEY_PACKAGES);
+
+    private static final Set<String> STRING_MEMBERS = Set.of(RESPONSIBILITY_REASONING, PURPOSE_REASONING, REASONING);
+
+    private static final Set<String> PACKAGE_MEMBERS = Set.of(PACKAGE, DESCRIPTION, COMPONENTS);
 
     private static final Set<String> PURPOSES = Set.of("library", "extension", "deployment", "runtime", "parent",
             "bom", "integration-tests", "benchmark");
@@ -191,7 +216,7 @@ public final class EnrichmentFile {
      * @return the repository-relative path of the module's enrichment file
      */
     public static String relativePath(String module) {
-        Objects.requireNonNull(module, "module");
+        Objects.requireNonNull(module);
         return RELATIVE_DIRECTORY + "/" + module + "/enriched.json";
     }
 
@@ -203,13 +228,13 @@ public final class EnrichmentFile {
      * @return absent, present with the opaque enrichment, or refused naming the file and the rule
      */
     public static Reading read(Path projectRoot, String module) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
-        Objects.requireNonNull(module, "module");
+        Objects.requireNonNull(projectRoot);
+        Objects.requireNonNull(module);
         var relative = relativePath(module);
         Path file;
         try {
             file = projectRoot.resolve(relative);
-        } catch (InvalidPathException e) {
+        } catch (InvalidPathException _) {
             return refused(relative, Refusal.NOT_REGULAR_FILE, "the path is not a valid file path");
         }
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -220,7 +245,7 @@ public final class EnrichmentFile {
         try {
             canonical = file.toRealPath();
             canonicalRoot = projectRoot.toRealPath();
-        } catch (IOException e) {
+        } catch (IOException _) {
             return refused(relative, Refusal.NOT_REGULAR_FILE, "the path cannot be resolved");
         }
         if (!canonical.startsWith(canonicalRoot)) {
@@ -232,28 +257,26 @@ public final class EnrichmentFile {
         long size;
         try {
             size = Files.size(canonical);
-        } catch (IOException e) {
+        } catch (IOException _) {
             return refused(relative, Refusal.UNREADABLE_DOCUMENT, "the file size cannot be read");
         }
         if (size == 0) {
-            return refused(relative, Refusal.EMPTY_DOCUMENT, "the document is empty");
+            return refused(relative, Refusal.EMPTY_DOCUMENT, EMPTY_DETAIL);
         }
         if (size > MAX_BYTES) {
-            return refused(relative, Refusal.OVERSIZED_DOCUMENT,
-                    "the document exceeds " + MAX_BYTES + " bytes");
+            return refused(relative, Refusal.OVERSIZED_DOCUMENT, OVERSIZED_DETAIL);
         }
         byte[] bytes;
         try (var stream = Files.newInputStream(canonical)) {
             bytes = stream.readNBytes((int) Math.min(MAX_BYTES + 1, Integer.MAX_VALUE));
-        } catch (IOException e) {
+        } catch (IOException _) {
             return refused(relative, Refusal.UNREADABLE_DOCUMENT, "the file cannot be read");
         }
         if (bytes.length > MAX_BYTES) {
-            return refused(relative, Refusal.OVERSIZED_DOCUMENT,
-                    "the document exceeds " + MAX_BYTES + " bytes");
+            return refused(relative, Refusal.OVERSIZED_DOCUMENT, OVERSIZED_DETAIL);
         }
         if (new String(bytes, StandardCharsets.UTF_8).isBlank()) {
-            return refused(relative, Refusal.EMPTY_DOCUMENT, "the document is empty");
+            return refused(relative, Refusal.EMPTY_DOCUMENT, EMPTY_DETAIL);
         }
         JsonValue document;
         try {
@@ -275,54 +298,89 @@ public final class EnrichmentFile {
         if (!(document instanceof JsonObject(var members))) {
             return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "the document is not a JSON object"));
         }
+        var undeclared = undeclaredMember(members, DOCUMENT_MEMBERS, "the document");
+        if (undeclared.isPresent()) {
+            return undeclared;
+        }
+        return validateFormatVersion(members)
+                .or(() -> validateResponsibility(members))
+                .or(() -> validateStringMembers(members))
+                .or(() -> validatePurpose(members))
+                .or(() -> validateKeyPackages(members));
+    }
+
+    private static Optional<Violation> undeclaredMember(Map<String, JsonValue> members, Set<String> allowed,
+            String context) {
         for (var name : members.keySet()) {
-            if (!DOCUMENT_MEMBERS.contains(name)) {
+            if (!allowed.contains(name)) {
                 return Optional.of(new Violation(Refusal.UNDECLARED_MEMBER,
-                        "the document carries the undeclared member '" + name + "'"));
+                        context + " carries the undeclared member '" + name + "'"));
             }
         }
-        var version = members.get("format_version");
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validateFormatVersion(Map<String, JsonValue> members) {
+        var version = members.get(FORMAT_VERSION_MEMBER);
         if (version == null) {
             return Optional.of(new Violation(Refusal.MISSING_FORMAT_VERSION,
-                    "the document carries no format_version"));
+                    "the document carries no " + FORMAT_VERSION_MEMBER));
         }
         if (!(version instanceof JsonNumber(var formatValue, boolean integral)) || !integral
                 || formatValue.compareTo(BigDecimal.valueOf(FORMAT_VERSION)) != 0) {
             return Optional.of(new Violation(Refusal.UNKNOWN_FORMAT_VERSION,
-                    "the format_version is not the integer " + FORMAT_VERSION));
+                    "the " + FORMAT_VERSION_MEMBER + " is not the integer " + FORMAT_VERSION));
         }
-        if (!(members.get("responsibility") instanceof JsonString)) {
-            if (!members.containsKey("responsibility")) {
-                return Optional.of(new Violation(Refusal.MISSING_MEMBER, "the document carries no responsibility"));
-            }
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "responsibility is not a string"));
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validateResponsibility(Map<String, JsonValue> members) {
+        if (!members.containsKey(RESPONSIBILITY)) {
+            return Optional.of(new Violation(Refusal.MISSING_MEMBER, "the document carries no " + RESPONSIBILITY));
         }
+        if (!(members.get(RESPONSIBILITY) instanceof JsonString)) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, RESPONSIBILITY + " is not a string"));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validateStringMembers(Map<String, JsonValue> members) {
         for (var name : STRING_MEMBERS) {
             var value = members.get(name);
             if (value != null && !(value instanceof JsonString)) {
                 return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + " is not a string"));
             }
         }
-        var purpose = members.get("purpose");
-        if (purpose != null) {
-            if (!(purpose instanceof JsonString(var purposeValue))) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "purpose is not a string"));
-            }
-            if (!PURPOSES.contains(purposeValue)) {
-                return Optional.of(new Violation(Refusal.INVALID_VALUE,
-                        "purpose '" + purposeValue + "' is not in the closed enumeration"));
-            }
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validatePurpose(Map<String, JsonValue> members) {
+        var purpose = members.get(PURPOSE);
+        if (purpose == null) {
+            return Optional.empty();
         }
-        var keyPackages = members.get("key_packages");
-        if (keyPackages != null) {
-            if (!(keyPackages instanceof JsonList(var packages))) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "key_packages is not an array"));
-            }
-            for (var entry : packages) {
-                var violation = validatePackage(entry);
-                if (violation.isPresent()) {
-                    return violation;
-                }
+        if (!(purpose instanceof JsonString(var purposeValue))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, PURPOSE + " is not a string"));
+        }
+        if (!PURPOSES.contains(purposeValue)) {
+            return Optional.of(new Violation(Refusal.INVALID_VALUE,
+                    PURPOSE + " '" + purposeValue + "' is not in the closed enumeration"));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validateKeyPackages(Map<String, JsonValue> members) {
+        var keyPackages = members.get(KEY_PACKAGES);
+        if (keyPackages == null) {
+            return Optional.empty();
+        }
+        if (!(keyPackages instanceof JsonList(var packages))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, KEY_PACKAGES + " is not an array"));
+        }
+        for (var entry : packages) {
+            var violation = validatePackage(entry);
+            if (violation.isPresent()) {
+                return violation;
             }
         }
         return Optional.empty();
@@ -330,35 +388,43 @@ public final class EnrichmentFile {
 
     private static Optional<Violation> validatePackage(JsonValue entry) {
         if (!(entry instanceof JsonObject(var members))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "a key_packages entry is not an object"));
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
+                    "a " + KEY_PACKAGES + " entry is not an object"));
         }
-        for (var name : members.keySet()) {
-            if (!PACKAGE_MEMBERS.contains(name)) {
-                return Optional.of(new Violation(Refusal.UNDECLARED_MEMBER,
-                        "a key_packages entry carries the undeclared member '" + name + "'"));
-            }
+        var undeclared = undeclaredMember(members, PACKAGE_MEMBERS, "a " + KEY_PACKAGES + " entry");
+        if (undeclared.isPresent()) {
+            return undeclared;
         }
-        for (var required : Set.of("package", "description")) {
+        return validatePackageRequired(members).or(() -> validateComponents(members));
+    }
+
+    private static Optional<Violation> validatePackageRequired(Map<String, JsonValue> members) {
+        for (var required : List.of(PACKAGE, DESCRIPTION)) {
             if (!members.containsKey(required)) {
                 return Optional.of(new Violation(Refusal.MISSING_MEMBER,
-                        "a key_packages entry carries no " + required));
+                        "a " + KEY_PACKAGES + " entry carries no " + required));
             }
             if (!(members.get(required) instanceof JsonString)) {
                 return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                        "the key_packages " + required + " is not a string"));
+                        "the " + KEY_PACKAGES + " " + required + " is not a string"));
             }
         }
-        var components = members.get("components");
-        if (components != null) {
-            if (!(components instanceof JsonList(var list))) {
+        return Optional.empty();
+    }
+
+    private static Optional<Violation> validateComponents(Map<String, JsonValue> members) {
+        var components = members.get(COMPONENTS);
+        if (components == null) {
+            return Optional.empty();
+        }
+        if (!(components instanceof JsonList(var list))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
+                    "the " + KEY_PACKAGES + " " + COMPONENTS + " is not an array"));
+        }
+        for (var component : list) {
+            if (!(component instanceof JsonString)) {
                 return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                        "the key_packages components is not an array"));
-            }
-            for (var component : list) {
-                if (!(component instanceof JsonString)) {
-                    return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                            "a key_packages component is not a string"));
-                }
+                        "a " + KEY_PACKAGES + " component is not a string"));
             }
         }
         return Optional.empty();

@@ -53,18 +53,40 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     /** The reason stated when the owning module's edges are unknown because its discovery job could not run. */
     public static final String MODULE_EDGES_UNKNOWN_REASON = "module_edges_unknown";
 
+    private static final String MAVEN = "maven";
+
+    private static final String GRADLE = "gradle";
+
+    private static final String NPM = "npm";
+
+    private static final String PYPROJECT = "pyproject";
+
+    private static final String DOCUMENTATION = "documentation";
+
+    private static final String MARSHALL_PLUGIN = "marshall-plugin";
+
+    private static final String MARKDOWN = "markdown";
+
+    private static final String SOURCE_MAIN = "src/main/";
+
+    private static final String SOURCE_TEST = "src/test/";
+
+    private static final String SOURCE_INTEGRATION_TEST = "src/integrationTest/";
+
+    private static final String TEST_SUFFIX = "Test";
+
     /** The Axis-C resolver ids that derive the edges of one build system. */
-    private static final Map<String, Set<String>> BUILD_SYSTEM_RESOLVERS = Map.of("maven", Set.of("maven"),
-            "gradle", Set.of("gradle"), "npm", Set.of("npm"), "pyproject", Set.of("pyproject"),
-            "documentation", Set.of("documentation", "markdown"), "marshall-plugin", Set.of("markdown"));
+    private static final Map<String, Set<String>> BUILD_SYSTEM_RESOLVERS = Map.of(MAVEN, Set.of(MAVEN),
+            GRADLE, Set.of(GRADLE), NPM, Set.of(NPM), PYPROJECT, Set.of(PYPROJECT),
+            DOCUMENTATION, Set.of(DOCUMENTATION, MARKDOWN), MARSHALL_PLUGIN, Set.of(MARKDOWN));
 
     /**
      * @throws NullPointerException if a required member is {@code null}
      */
     public FileNeighbours {
-        Objects.requireNonNull(path, "path");
-        Objects.requireNonNull(owningModule, "owningModule");
-        Objects.requireNonNull(adjacentModules, "adjacentModules");
+        Objects.requireNonNull(path);
+        Objects.requireNonNull(owningModule);
+        Objects.requireNonNull(adjacentModules);
     }
 
     /**
@@ -80,8 +102,8 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
          * @throws NullPointerException if a component is {@code null}
          */
         public ModuleDescriptor {
-            Objects.requireNonNull(moduleId, "moduleId");
-            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(moduleId);
+            Objects.requireNonNull(path);
         }
     }
 
@@ -99,9 +121,9 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
          * @throws NullPointerException if a component is {@code null}
          */
         public AdjacentModule {
-            Objects.requireNonNull(moduleId, "moduleId");
-            Objects.requireNonNull(path, "path");
-            resolverIds = List.copyOf(Objects.requireNonNull(resolverIds, "resolverIds"));
+            Objects.requireNonNull(moduleId);
+            Objects.requireNonNull(path);
+            resolverIds = List.copyOf(Objects.requireNonNull(resolverIds));
         }
     }
 
@@ -124,11 +146,11 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
      */
     public static QueryResult<FileNeighbours> resolve(String path, DiscoveredModuleFacts module, ModuleGraph graph,
             Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
-        Objects.requireNonNull(path, "path");
-        Objects.requireNonNull(module, "module");
-        Objects.requireNonNull(graph, "graph");
-        Objects.requireNonNull(byId, "byId");
-        Objects.requireNonNull(resolverReports, "resolverReports");
+        Objects.requireNonNull(path);
+        Objects.requireNonNull(module);
+        Objects.requireNonNull(graph);
+        Objects.requireNonNull(byId);
+        Objects.requireNonNull(resolverReports);
         var paired = pairedFile(path, module).orElse(null);
         var descriptor = new ModuleDescriptor(module.moduleId(), module.path());
         var adjacent = adjacent(module, graph, byId, resolverReports);
@@ -183,16 +205,16 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     }
 
     private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module) {
-        var maven = module.hasBuildSystem("maven");
-        var gradle = module.hasBuildSystem("gradle");
+        var maven = module.hasBuildSystem(MAVEN);
+        var gradle = module.hasBuildSystem(GRADLE);
         if (!maven && !gradle) {
             return Optional.empty();
         }
         var modulePrefix = modulePrefix(module.path());
         var relative = path.startsWith(modulePrefix) ? path.substring(modulePrefix.length()) : path;
         var candidates = new ArrayList<String>();
-        productionToTest(relative, maven, gradle).forEach(candidates::add);
-        testToProduction(relative, maven, gradle).ifPresent(candidates::add);
+        productionToTest(relative, gradle).forEach(candidates::add);
+        testToProduction(relative, gradle).ifPresent(candidates::add);
         for (var candidate : candidates) {
             if (existsInModule(module, modulePrefix, candidate)) {
                 return Optional.of(modulePrefix + candidate);
@@ -201,25 +223,24 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         return Optional.empty();
     }
 
-    private static List<String> productionToTest(String relative, boolean maven, boolean gradle) {
+    private static List<String> productionToTest(String relative, boolean gradle) {
         var candidates = new ArrayList<String>();
-        swapSourceSet(relative, "src/main/", "src/test/", maven, gradle).map(FileNeighbours::addTestSuffix)
+        swapSourceSet(relative, SOURCE_MAIN, SOURCE_TEST, gradle).map(FileNeighbours::addTestSuffix)
                 .ifPresent(candidates::add);
         if (gradle) {
-            swapSourceSet(relative, "src/main/", "src/integrationTest/", maven, gradle)
+            swapSourceSet(relative, SOURCE_MAIN, SOURCE_INTEGRATION_TEST, gradle)
                     .map(FileNeighbours::addTestSuffix).ifPresent(candidates::add);
         }
         return candidates;
     }
 
-    private static Optional<String> testToProduction(String relative, boolean maven, boolean gradle) {
-        return swapSourceSet(relative, "src/test/", "src/main/", maven, gradle)
-                .or(() -> swapSourceSet(relative, "src/integrationTest/", "src/main/", maven, gradle))
+    private static Optional<String> testToProduction(String relative, boolean gradle) {
+        return swapSourceSet(relative, SOURCE_TEST, SOURCE_MAIN, gradle)
+                .or(() -> swapSourceSet(relative, SOURCE_INTEGRATION_TEST, SOURCE_MAIN, gradle))
                 .map(FileNeighbours::removeTestSuffix);
     }
 
-    private static Optional<String> swapSourceSet(String relative, String from, String to, boolean maven,
-            boolean gradle) {
+    private static Optional<String> swapSourceSet(String relative, String from, String to, boolean gradle) {
         var index = relative.startsWith(from) ? 0 : relative.indexOf("/" + from);
         if (index < 0) {
             return Optional.empty();
@@ -244,10 +265,10 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         var dot = name.lastIndexOf('.');
         var stem = dot <= 0 ? name : name.substring(0, dot);
         var extension = dot <= 0 ? "" : name.substring(dot);
-        if (stem.endsWith("Test")) {
+        if (stem.endsWith(TEST_SUFFIX)) {
             return relative;
         }
-        return directory + stem + "Test" + extension;
+        return directory + stem + TEST_SUFFIX + extension;
     }
 
     private static String removeTestSuffix(String relative) {
@@ -257,10 +278,10 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         var dot = name.lastIndexOf('.');
         var stem = dot <= 0 ? name : name.substring(0, dot);
         var extension = dot <= 0 ? "" : name.substring(dot);
-        if (!stem.endsWith("Test") || stem.length() <= "Test".length()) {
+        if (!stem.endsWith(TEST_SUFFIX) || stem.length() <= TEST_SUFFIX.length()) {
             return relative;
         }
-        return directory + stem.substring(0, stem.length() - "Test".length()) + extension;
+        return directory + stem.substring(0, stem.length() - TEST_SUFFIX.length()) + extension;
     }
 
     private static boolean existsInModule(DiscoveredModuleFacts module, String modulePrefix, String candidate) {
@@ -269,7 +290,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     }
 
     private static String modulePrefix(String modulePath) {
-        if (modulePath == null || modulePath.isBlank() || ".".equals(modulePath)) {
+        if (modulePath.isBlank() || ".".equals(modulePath)) {
             return "";
         }
         var normalized = modulePath.replace('\\', '/');

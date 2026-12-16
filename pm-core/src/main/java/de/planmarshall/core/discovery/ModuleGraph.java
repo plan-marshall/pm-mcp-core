@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,7 +54,7 @@ public final class ModuleGraph {
          * @throws NullPointerException if the modules are {@code null}
          */
         public Layer {
-            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
+            modules = List.copyOf(Objects.requireNonNull(modules));
         }
     }
 
@@ -70,8 +71,8 @@ public final class ModuleGraph {
          * @throws NullPointerException if the edges or the layers are {@code null}
          */
         public GraphView {
-            edges = List.copyOf(Objects.requireNonNull(edges, "edges"));
-            layers = List.copyOf(Objects.requireNonNull(layers, "layers"));
+            edges = List.copyOf(Objects.requireNonNull(edges));
+            layers = List.copyOf(Objects.requireNonNull(layers));
         }
     }
 
@@ -88,8 +89,8 @@ public final class ModuleGraph {
          * @throws NullPointerException if a component is {@code null}
          */
         public Neighbour {
-            Objects.requireNonNull(moduleId, "moduleId");
-            resolverIds = List.copyOf(new TreeSet<>(Objects.requireNonNull(resolverIds, "resolverIds")));
+            Objects.requireNonNull(moduleId);
+            resolverIds = List.copyOf(new TreeSet<>(Objects.requireNonNull(resolverIds)));
         }
     }
 
@@ -107,9 +108,9 @@ public final class ModuleGraph {
          * @throws NullPointerException if a component is {@code null}
          */
         public NeighboursView {
-            Objects.requireNonNull(moduleId, "moduleId");
-            upstream = List.copyOf(Objects.requireNonNull(upstream, "upstream"));
-            downstream = List.copyOf(Objects.requireNonNull(downstream, "downstream"));
+            Objects.requireNonNull(moduleId);
+            upstream = List.copyOf(Objects.requireNonNull(upstream));
+            downstream = List.copyOf(Objects.requireNonNull(downstream));
         }
     }
 
@@ -121,13 +122,11 @@ public final class ModuleGraph {
             List<ResolverStatusReport> resolverReports) {
         this.moduleIds = List.copyOf(moduleIds);
         this.edges = edges.stream()
-                .sorted((left, right) -> {
-                    var from = left.fromModule().compareTo(right.fromModule());
-                    return from != 0 ? from : left.toModule().compareTo(right.toModule());
-                })
+                .sorted(Comparator.comparing(MergedDependencyEdge::fromModule)
+                        .thenComparing(MergedDependencyEdge::toModule))
                 .toList();
         this.resolverReports = resolverReports.stream()
-                .sorted((left, right) -> left.resolverId().compareTo(right.resolverId()))
+                .sorted(Comparator.comparing(ResolverStatusReport::resolverId))
                 .toList();
     }
 
@@ -137,7 +136,7 @@ public final class ModuleGraph {
      * @return the graph over those modules and edges
      */
     public static ModuleGraph of(List<DiscoveredModuleFacts> modules, DerivationMergeResult result) {
-        Objects.requireNonNull(modules, "modules");
+        Objects.requireNonNull(modules);
         Objects.requireNonNull(result, "result");
         return of(modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet()),
                 result.edges(), result.resolverReports());
@@ -152,7 +151,7 @@ public final class ModuleGraph {
     public static ModuleGraph of(Set<String> moduleIds, List<MergedDependencyEdge> edges,
             List<ResolverStatusReport> resolverReports) {
         Objects.requireNonNull(moduleIds, "moduleIds");
-        Objects.requireNonNull(edges, "edges");
+        Objects.requireNonNull(edges);
         Objects.requireNonNull(resolverReports, "resolverReports");
         return new ModuleGraph(new ArrayList<>(new TreeSet<>(moduleIds)), List.copyOf(edges),
                 List.copyOf(resolverReports));
@@ -223,7 +222,7 @@ public final class ModuleGraph {
      * @return the neighbours, the closed not-found outcome, or the indeterminate answer
      */
     public QueryResult<NeighboursView> neighbours(String moduleId) {
-        Objects.requireNonNull(moduleId, "moduleId");
+        Objects.requireNonNull(moduleId);
         if (!moduleIds.contains(moduleId)) {
             return new QueryResult.NotFound<>(moduleId, provenance());
         }
@@ -245,7 +244,7 @@ public final class ModuleGraph {
      * @return the adjacent modules, the closed not-found outcome, or the indeterminate answer
      */
     public QueryResult<List<Neighbour>> adjacentModules(String moduleId) {
-        Objects.requireNonNull(moduleId, "moduleId");
+        Objects.requireNonNull(moduleId);
         if (!moduleIds.contains(moduleId)) {
             return new QueryResult.NotFound<>(moduleId, provenance());
         }

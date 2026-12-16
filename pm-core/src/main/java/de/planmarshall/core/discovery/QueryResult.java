@@ -27,6 +27,7 @@ import de.planmarshall.core.architecture.DerivationMerge;
  * @param <T> the payload type of an answered query
  * @since 0.1
  */
+@SuppressWarnings("java:S2326") // the type parameter types the payload of every permitted answer record
 public sealed interface QueryResult<T>
         permits QueryResult.Answered, QueryResult.Indeterminate, QueryResult.NotFound, QueryResult.Unattributed,
         QueryResult.Refused {
@@ -44,8 +45,8 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if a component is {@code null}
          */
         public Provenance {
-            Objects.requireNonNull(fact, "fact");
-            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(fact);
+            Objects.requireNonNull(source);
         }
     }
 
@@ -63,8 +64,8 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if the value or the provenance list is {@code null}
          */
         public Answered {
-            Objects.requireNonNull(value, "value");
-            provenance = List.copyOf(Objects.requireNonNull(provenance, "provenance"));
+            Objects.requireNonNull(value);
+            provenance = List.copyOf(Objects.requireNonNull(provenance));
         }
     }
 
@@ -86,9 +87,9 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if the reason, the provenance list or the resolver reports are {@code null}
          */
         public Indeterminate {
-            Objects.requireNonNull(reason, "reason");
-            provenance = List.copyOf(Objects.requireNonNull(provenance, "provenance"));
-            resolverReports = List.copyOf(Objects.requireNonNull(resolverReports, "resolverReports"));
+            Objects.requireNonNull(reason);
+            provenance = List.copyOf(Objects.requireNonNull(provenance));
+            resolverReports = List.copyOf(Objects.requireNonNull(resolverReports));
         }
 
         /**
@@ -119,8 +120,8 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if the subject or the provenance list is {@code null}
          */
         public NotFound {
-            Objects.requireNonNull(subject, "subject");
-            provenance = List.copyOf(Objects.requireNonNull(provenance, "provenance"));
+            Objects.requireNonNull(subject);
+            provenance = List.copyOf(Objects.requireNonNull(provenance));
         }
     }
 
@@ -142,8 +143,8 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if the path or the provenance list is {@code null}
          */
         public Unattributed {
-            Objects.requireNonNull(path, "path");
-            provenance = List.copyOf(Objects.requireNonNull(provenance, "provenance"));
+            Objects.requireNonNull(path);
+            provenance = List.copyOf(Objects.requireNonNull(provenance));
         }
     }
 
@@ -165,9 +166,9 @@ public sealed interface QueryResult<T>
          * @throws NullPointerException if the code, the reason or the provenance list is {@code null}
          */
         public Refused {
-            Objects.requireNonNull(code, "code");
-            Objects.requireNonNull(reason, "reason");
-            provenance = List.copyOf(Objects.requireNonNull(provenance, "provenance"));
+            Objects.requireNonNull(code);
+            Objects.requireNonNull(reason);
+            provenance = List.copyOf(Objects.requireNonNull(provenance));
         }
     }
 }
