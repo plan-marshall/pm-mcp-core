@@ -784,14 +784,17 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-valu
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[ADR provider-ci/018],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR provider-github/002]
 
 Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
 modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
 bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
 `head_moved` and `not_mergeable` members are all `OK` values and whose merge commit is optional, the `MergeMethod` of the
 project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
-members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub merge
+members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub
+enqueue's moved head read from the observation's head comparison beside the marker fast path and the GitHub `BLOCKED`
+merge state read from the review decision and head check rollup, the GitHub merge
 through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
 `mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact
 `merge_methods_allowed` and the merge train's add and active cars):

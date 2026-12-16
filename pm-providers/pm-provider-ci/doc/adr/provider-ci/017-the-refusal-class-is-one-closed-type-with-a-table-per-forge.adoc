@@ -31,8 +31,9 @@ classification is a status-and-text table per forge plus **one** follow-up read 
 * The table (`MergeRefusal.rows()`) names, per forge, the status and the part of the text the refusal carries. A refusal
   with a matching row is classified without a further read.
 * A `405` or `422` (the ambiguous statuses) whose text matches no row is re-read once — on GitHub through the GraphQL
-  pull-request observation (its `mergeStateStatus` and `state`), on GitLab through the merge request's
-  `detailed_merge_status` and `state` — and classified from that state. A refusal a forge answers without an HTTP status
+  pull-request observation (its `mergeStateStatus`, `state`, `reviewDecision` and the head commit's
+  `statusCheckRollup` state), on GitLab through the merge request's `detailed_merge_status` and `state` — and
+  classified from that state. A refusal a forge answers without an HTTP status
   (GitHub's GraphQL enqueue error) carries no row either. For a GitHub enqueue refusal with status `0`, a text carrying
   one of the two moved-head markers is `head_moved` with no further request; otherwise the same one follow-up read
   compares the observation's `headSha` with the expected head: another head is `head_moved`, the expected head classifies
@@ -92,8 +93,9 @@ queue it chose is not available, which no retry repairs, and `blocked` hands bac
 |`github`
 |the GraphQL observation document
 |`state` `CLOSED` is `closed`, `MERGED` is `merged`; `mergeStateStatus` `BEHIND` is `behind`, `DIRTY` `conflict`, `DRAFT`
-`draft`, `BLOCKED` and `HAS_HOOKS` `blocked`, `UNSTABLE` `checks_failed`; `CLEAN`, `UNKNOWN` and an absent member are
-`unknown`
+`draft`, `UNSTABLE` `checks_failed`, `HAS_HOOKS` `blocked`; `BLOCKED` reads `reviewDecision` `REVIEW_REQUIRED` as
+`review_required`, the head commit's `statusCheckRollup` state `PENDING`/`EXPECTED` as `checks_pending` and
+`FAILURE`/`ERROR` as `checks_failed`, and neither as `blocked`; `CLEAN`, `UNKNOWN` and an absent member are `unknown`
 
 |`gitlab`
 |`GET /projects/{id}/merge_requests/{iid}`
@@ -133,7 +135,11 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
   falls to `unknown`, which is safe (not waivable, not retried) but loses the specific routing until the row is
   corrected.
 * `UNSTABLE` is read as `checks_failed` and `HAS_HOOKS` as `blocked`; GitHub's merge state cannot separate a pending
-  from a failing check, and the refusal text does: `is failing` is `checks_failed`, `is expected` `checks_pending`.
+  from a failing check or a missing review, so a `BLOCKED` state is read inside the same one follow-up read from
+  `reviewDecision` (`REVIEW_REQUIRED` is `review_required`) and the head commit's `statusCheckRollup` state (`PENDING`
+  or `EXPECTED` is `checks_pending`, `FAILURE` or `ERROR` is `checks_failed`, neither is `blocked`). The text rows stay
+  the fast path: `is failing` is `checks_failed`, `is expected` `checks_pending`. `queue_required` stays the table row's
+  alone, so the observation read remains one request and adds no branch-rules read.
 * For a GitHub enqueue refusal with status `0` the two markers stay the fast path and assumptions: a text that carries
   one is `head_moved` without a read, and otherwise the observation's `headSha` is compared with the expected head, so a
   different head is `head_moved` and the expected head leaves the observation to classify the refusal.

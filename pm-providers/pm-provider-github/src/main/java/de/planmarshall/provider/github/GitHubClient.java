@@ -265,18 +265,24 @@ public final class GitHubClient {
      * One pull-request observation read: the fields of the GraphQL observation document, which the REST pull-request
      * read does not carry.
      *
-     * @param state           the state of the pull request
-     * @param baseBranch      the base ref name
-     * @param headSha         the head commit
-     * @param mergeStateStatus GitHub's own merge state ({@code BEHIND}, {@code CLEAN}, {@code BLOCKED}, {@code DIRTY},
-     *                         {@code DRAFT}, {@code HAS_HOOKS}, {@code UNKNOWN} or {@code UNSTABLE});
-     *                         {@code null} when the answer carries none
-     * @param inMergeQueue    whether the pull request holds a merge-queue entry
-     * @param mergeCommitSha  the merge commit; {@code null} unless the pull request is merged
+     * @param state                the state of the pull request
+     * @param baseBranch           the base ref name
+     * @param headSha              the head commit
+     * @param mergeStateStatus     GitHub's own merge state ({@code BEHIND}, {@code CLEAN}, {@code BLOCKED},
+     *                             {@code DIRTY}, {@code DRAFT}, {@code HAS_HOOKS}, {@code UNKNOWN} or
+     *                             {@code UNSTABLE}); {@code null} when the answer carries none
+     * @param inMergeQueue         whether the pull request holds a merge-queue entry
+     * @param mergeCommitSha       the merge commit; {@code null} unless the pull request is merged
+     * @param reviewDecision       GitHub's review decision ({@code REVIEW_REQUIRED}, {@code APPROVED},
+     *                             {@code CHANGES_REQUESTED}); {@code null} when the answer carries none
+     * @param statusCheckRollupState the combined status of the head commit's check rollup ({@code PENDING},
+     *                             {@code EXPECTED}, {@code SUCCESS}, {@code FAILURE} or {@code ERROR});
+     *                             {@code null} when the answer carries none
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
-    @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha) {
+    @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha,
+    @Nullable String reviewDecision, @Nullable String statusCheckRollupState) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -532,9 +538,9 @@ public final class GitHubClient {
 
     /**
      * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
-     * state, the base ref, the head commit, GitHub's merge state, its merge-queue entry and its merge commit. The REST
-     * pull-request read carries neither the merge state nor the queue entry, which is why the observation is GraphQL
-     * (module ADR {@code provider-ci/015}).
+     * state, the base ref, the head commit, GitHub's merge state, the review decision, the head commit's check rollup
+     * state, its merge-queue entry and its merge commit. The REST pull-request read carries neither the merge state
+     * nor the queue entry, which is why the observation is GraphQL (module ADR {@code provider-ci/015}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
@@ -569,10 +575,16 @@ public final class GitHubClient {
         @Nullable String mergeStateStatus = Json.string(pullRequest, "mergeStateStatus")
                 .filter(value -> !value.isBlank()).orElse(null);
         @Nullable String mergeCommitSha = text(pullRequest, "mergeCommit", "oid").orElse(null);
+        @Nullable String reviewDecision = Json.string(pullRequest, "reviewDecision")
+                .filter(value -> !value.isBlank()).orElse(null);
+        @Nullable String statusCheckRollupState = Json.list(pullRequest, "commits", "nodes").stream()
+                .findFirst()
+                .flatMap(node -> Json.string(node, "commit", "statusCheckRollup", STATE))
+                .filter(value -> !value.isBlank()).orElse(null);
         return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
                 .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
                 .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
-                .build());
+                .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState).build());
     }
 
     /**

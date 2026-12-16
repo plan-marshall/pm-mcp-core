@@ -194,11 +194,14 @@ identity whose token authors every write. `Identity` carries both and no separat
 `prObserve` answers `ci.pr-observe` with two reads on every call (no cache, no memo):
 
 . `POST /graphql` with the fixed document `pull-request-observation.graphql`
-  (`GitHubClient.pullRequestObservation`): `state`, `baseRefName`, `headRefOid`, `mergeStateStatus`,
-  `mergeQueueEntry { state }` and `mergeCommit { oid }`. The REST pull-request read carries neither the merge state nor
-  the queue entry, so the observation is GraphQL (link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci`
-  ADR 015]). A body without the state, the base ref or the head commit is `FAILED`; a `null` pull request is
-  `NOT_FOUND`.
+  (`GitHubClient.pullRequestObservation`): `state`, `baseRefName`, `headRefOid`, `mergeStateStatus`, `reviewDecision`,
+  the head commit's `statusCheckRollup { state }` through `commits(last: 1)`, `mergeQueueEntry { state }` and
+  `mergeCommit { oid }`. The REST pull-request read carries neither the merge state nor the queue entry, so the
+  observation is GraphQL (link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci`
+  ADR 015]); the review decision and check rollup feed the refusal reading and are never read by `ci.pr-observe`
+  (module
+  link:../adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR 002]).
+  A body without the state, the base ref or the head commit is `FAILED`; a `null` pull request is `NOT_FOUND`.
 . `GET /repos/{owner}/{repo}/rules/branches/{branch}` (`GitHubClient.branchRules`): the rules of the observed base
   branch, read through the `Link` pagination of the shared base so a rule beyond the first page is not missed. A
   `merge_queue` rule makes `merge_queue_required` `true`; the absence of one makes it `false` only after a complete read.
@@ -282,8 +285,11 @@ reads the pull request first.
 
 *The refusal.* A `405` or `422` whose text matches no row of the closed class's table is re-read once through the GraphQL
 observation document and classified from its `state` and `mergeStateStatus` (`BEHIND` is `behind`, `DIRTY` `conflict`,
-`DRAFT` `draft`, `BLOCKED` and `HAS_HOOKS` `blocked`, `UNSTABLE` `checks_failed`); a case neither recognises is
-`unknown`. The table and its assumptions are ADR `provider-ci/017`'s.
+`DRAFT` `draft`, `UNSTABLE` `checks_failed`, `HAS_HOOKS` `blocked`); a `BLOCKED` state is read from `reviewDecision`
+and the head commit's `statusCheckRollup` state: `REVIEW_REQUIRED` is `review_required`, `PENDING` or `EXPECTED`
+`checks_pending`, `FAILURE` or `ERROR` `checks_failed`, and neither `blocked`. `queue_required` stays the table row's
+alone, so the follow-up read adds no branch-rules request. A case neither recognises is `unknown`. The table and its
+assumptions are ADR `provider-ci/017`'s.
 
 === The Check Read
 

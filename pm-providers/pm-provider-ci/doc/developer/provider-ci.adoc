@@ -685,10 +685,15 @@ of the table, because the first matching row wins.
 |===
 
 A refusal status whose text no row matches is re-read once and classified from the pull request's state: GitHub's
-`mergeStateStatus` and `state` (the observation document), GitLab's `detailed_merge_status` and `state`. The
+`mergeStateStatus`, `state`, `reviewDecision` and the head commit's `statusCheckRollup` state (the observation
+document), GitLab's `detailed_merge_status` and `state`. A GitHub `BLOCKED` merge state is `review_required` for
+`REVIEW_REQUIRED`, `checks_pending` for a `PENDING` or `EXPECTED` rollup, `checks_failed` for `FAILURE` or `ERROR`, and
+`blocked` with neither; `queue_required` stays the table row's alone, so the read adds no branch-rules request. The
 not-mergeable outcomes of the merge and of the enqueue carry the member, so `finalize.merge-refused` routes by the
 class, never by a forge string. `method_not_allowed` on GitLab comes from the derived fact, not from a row. A refusal the
-forge answers without an HTTP status (GitHub's GraphQL enqueue error) carries no row and takes the follow-up read too.
+forge answers without an HTTP status (GitHub's GraphQL enqueue error) carries no row and takes the follow-up read too;
+a text carrying a moved-head marker is `head_moved` without a read, and otherwise the observation's head compared with
+the expected head decides a moved head.
 
 Where no recorded response shows a refusal body, the row is an assumption of ADR 017; a text a live forge words
 differently falls to `unknown`, which is not waivable and not retried.

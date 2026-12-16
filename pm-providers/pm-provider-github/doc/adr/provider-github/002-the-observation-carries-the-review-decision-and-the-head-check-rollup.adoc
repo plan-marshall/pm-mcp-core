@@ -1,0 +1,50 @@
+= 002 — The Observation Carries the Review Decision and the Head Check Rollup
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+An ambiguous GitHub `405` refusal whose body matches no table row is classified from the one GraphQL observation read.
+GitHub's `mergeStateStatus` cannot separate a missing review, a pending required check and a failing required check:
+all three report `BLOCKED`. The table rows that guess those classes from the refusal text are assumptions because no
+recorded response shows them, and a missed phrase classifies those cases as `blocked` or `unknown`.
+
+== Decision
+
+The observation document (`pull-request-observation.graphql`) selects `reviewDecision` on the pull request and the head
+commit's `statusCheckRollup { state }` through `commits(last: 1)`, read into
+`ObservationPayload.reviewDecision()` and `ObservationPayload.statusCheckRollupState()`. Both are nullable: an answer
+that lacks one reads it as absent, never as a default class.
+
+Inside the single follow-up read, a `BLOCKED` merge state is classified: a `REVIEW_REQUIRED` review decision is
+`review_required`; a `PENDING` or `EXPECTED` rollup state is `checks_pending`; a `FAILURE` or `ERROR` rollup state is
+`checks_failed`; a `BLOCKED` state with neither is `blocked`. `UNSTABLE` stays `checks_failed`, `HAS_HOOKS` stays
+`blocked`, and the table rows stay the fast path before the read.
+
+`queue_required` stays the table row's only source: the observation read makes no branch-rules request, so the one-read
+rule of ADR `provider-ci/017` holds.
+
+== Alternatives Considered
+
+* *Use the observation's `mergeQueueEntry` plus the branch-rules read for `queue_required`.* Rejected: it adds a second
+  request to the follow-up read and amends ADR `provider-ci/017`'s one-read rule; the table row stays the fast path for
+  that class.
+* *Infer the class from the `405` body's wording alone.* Rejected: no recorded response shows the texts, and the state
+  already carries the distinction.
+
+== Consequences
+
+* Each observation answer is read into two extra nullable fields; the consumer-visible members of `ci.pr-observe` are
+  unchanged and never read the new fields.
+* A missing `reviewDecision` and a missing `statusCheckRollup` state are absent, and a `BLOCKED` state with neither is
+  `blocked`, never a pending class.
+* A GraphQL answer lacking either member does not fail the observation; only the state, base ref and head commit are
+  required.
+
+== Source
+
+PLAN-PV-16 (epic `pm-mcp-core-providers`), deliverable 2; `GitHubCiProvider.refusalOf`,
+`GitHubClient.pullRequestObservation`, `pull-request-observation.graphql`.
