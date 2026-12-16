@@ -66,14 +66,16 @@ import org.jspecify.annotations.Nullable;
  * {@code worktreeRemove}, {@code releaseBranchReservation}, {@code fetch}, {@code push}, {@code initCache},
  * {@code fetchCommit}, {@code readFile}) prefix a capability refusal with {@code capability refused:} (whether caught
  * locally as {@link CapabilityRefusedException} or returned by the library under the reason tokens {@code RefusingFS}
- * emits at the resolved library version), whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
+ * emits at the resolved library version); no real stimulus reaches {@code worktreeList},
+ * {@code releaseBranchReservation} and {@code fetchCommit}, so the prefix of those three is proved only by a
+ * delegation test with an injected collaborator, whereas pure object- and ref-store reads ({@code mergeBase}, {@code readTreeAt}, {@code blame},
  * {@code mergePreview}, {@code diff}, {@code logRange}, {@code captureRefWrite}) start no process and cannot raise a
  * capability refusal; a {@code REFUSED_BY_POLICY} of {@code fetch}, {@code push} and {@code fetchCommit} names no
  * remote-refused class, so read the detail.
  *
  * @since 0.1
  */
-@SuppressWarnings("java:S6539") // the variant implements the contract's many operations; the metric is inherent (ADR 011)
+@SuppressWarnings("java:S6539") // the contract's records, git-core's types and the helpers it calls; inherent (ADR 011)
 public final class JGitOperations implements GitOperations {
 
     /**
@@ -677,6 +679,8 @@ public final class JGitOperations implements GitOperations {
             return CaptureSnapshots.snapshot(repository);
         } catch (RepositoryNotFoundException _) {
             return CommitPathRefusals.refusedRepository(root);
+        } catch (NoWorkTreeException _) {
+            return GitCoreMapping.unavailable("snapshot: no worktree");
         } catch (CapabilityRefusedException e) {
             return GitCoreMapping.capabilityRefused(e.getReason());
         } catch (GitAPIException | IOException | JGitInternalException | IllegalArgumentException e) {

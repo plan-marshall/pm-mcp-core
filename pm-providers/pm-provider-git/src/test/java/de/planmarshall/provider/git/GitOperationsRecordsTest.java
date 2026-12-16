@@ -9,8 +9,11 @@
  */
 package de.planmarshall.provider.git;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
@@ -18,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
@@ -447,5 +451,62 @@ class GitOperationsRecordsTest {
         var refusal = assertThrows(NullPointerException.class, builder::build, "the builder names the missing base");
 
         assertEquals("LogRangeInput.base", refusal.getMessage(), "the refusal names the missing base");
+    }
+
+    @Test
+    @DisplayName("the diff input without paths reads the whole tree")
+    void diffInputWithoutPathsIsEmpty() {
+        var built = GitOperations.DiffInput.builder().root(path()).oldRevision(text()).newRevision(text()).build();
+
+        assertEquals(List.of(), built.paths(), "an absent path list is the empty list");
+    }
+
+    @Test
+    @DisplayName("the changed file without hunks carries none")
+    void changedFileWithoutHunksIsEmpty() {
+        var built = GitOperations.ChangedFile.builder().path(text()).changeKind(GitOperations.ChangeKind.ADDED)
+                .entryKind(GitOperations.TreeEntryKind.FILE).build();
+
+        assertEquals(List.of(), built.hunks(), "an absent hunk list is the empty list");
+    }
+
+    @Test
+    @DisplayName("the range log input without prefixes carries none")
+    void logRangeInputWithoutPrefixesIsEmpty() {
+        var built = GitOperations.LogRangeInput.builder().root(path()).head(text()).base(text()).maxCount(1).build();
+
+        assertEquals(List.of(), built.prefixes(), "an absent prefix list is the empty list");
+    }
+
+    @Test
+    @DisplayName("the merge preview takes its flag from the list and copies it")
+    void mergePreviewIsTiedToItsList() {
+        var conflicted = new ArrayList<>(List.of(text()));
+
+        var dirty = new GitOperations.MergePreview(false, conflicted);
+        var clean = new GitOperations.MergePreview(true, List.of());
+        conflicted.add(text());
+
+        assertAll("the preview",
+                () -> assertEquals(1, dirty.conflictedPaths().size(), "the list is copied, not shared"),
+                () -> assertFalse(dirty.clean(), "a listed conflict is not clean"),
+                () -> assertTrue(clean.clean(), "an empty list is clean"));
+    }
+
+    @Test
+    @DisplayName("the merge preview refuses a flag that contradicts its list")
+    void mergePreviewRefusesAContradiction() {
+        var conflicted = List.of(text());
+
+        var cleanWithConflict = assertThrows(IllegalArgumentException.class,
+                () -> new GitOperations.MergePreview(true, conflicted), "a clean preview names a conflict");
+        var dirtyWithout = assertThrows(IllegalArgumentException.class,
+                () -> new GitOperations.MergePreview(false, List.of()), "a dirty preview names no conflict");
+
+        assertAll("the refusals",
+                () -> assertTrue(cleanWithConflict.getMessage().contains("MergePreview.clean"),
+                        "the refusal names the flag"),
+                () -> assertTrue(dirtyWithout.getMessage().contains("conflictedPaths"),
+                        "the refusal names the list"));
     }
 }

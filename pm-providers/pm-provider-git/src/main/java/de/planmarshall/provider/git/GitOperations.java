@@ -277,11 +277,13 @@ public interface GitOperations {
      * per-parent changed paths under the prefixes — the paths in which it differs from each of its parents (or from the
      * empty tree for a root commit) — and is listed only when that intersection is non-empty (so {@code changedPaths}
      * is never empty). One exception to the command line follows from that rule: any merge that is {@code TREESAME}
-     * to no parent under the prefixes — whether a clean merge of disjoint prefix changes (e.g. local parent changes
-     * {@code Y}, base parent changes {@code X}, clean merge holds both) or a merge that picks one parent's version of
-     * one path and another parent's version of another — is listed by {@code git log}, whereas {@code logRange} omits
-     * it because the intersection of its per-parent diffs under the prefixes is empty (the merge introduced no path
-     * differing from every parent, and the ahead authoring commits are listed on their own).
+     * to no parent under the prefixes while the intersection of its per-parent diffs under the prefixes is empty —
+     * whether a clean merge of disjoint prefix changes (e.g. local parent changes {@code Y}, base parent changes
+     * {@code X}, clean merge holds both) or a merge that picks one parent's version of one path and another parent's
+     * version of another — is listed by {@code git log}, whereas {@code logRange} omits it (the merge introduced no
+     * path differing from every parent, and the ahead authoring commits are listed on their own). A merge that
+     * resolves a conflict differs from every parent in the resolved path, so its intersection is not empty and both
+     * list it.
      *
      * @param input the input
      * @return {@code OK} with the commits, {@code NOT_FOUND}, {@code AMBIGUOUS},
@@ -664,10 +666,16 @@ public interface GitOperations {
     record MergePreview(boolean clean, List<String> conflictedPaths) {
 
         /**
-         * Copies the paths into an immutable list.
+         * Copies the paths into an immutable list and refuses a preview whose flag contradicts its list, because the
+         * flag is the list's emptiness and nothing else.
+         *
+         * @throws IllegalArgumentException when {@code clean} is not whether the list is empty
          */
         public MergePreview {
             conflictedPaths = List.copyOf(conflictedPaths);
+            if (clean != conflictedPaths.isEmpty()) {
+                throw new IllegalArgumentException("MergePreview.clean must be whether conflictedPaths is empty");
+            }
         }
     }
 
@@ -681,7 +689,7 @@ public interface GitOperations {
      *                    whole tree
      */
     @Builder
-    record DiffInput(Path root, String oldRevision, String newRevision, List<String> paths) {
+    record DiffInput(Path root, String oldRevision, String newRevision, @Nullable List<String> paths) {
 
         /**
          * Requires the root and both revisions, and copies the paths into an immutable list; a builder without paths
@@ -708,10 +716,10 @@ public interface GitOperations {
      */
     @Builder
     record ChangedFile(String path, ChangeKind changeKind, TreeEntryKind entryKind, boolean binary, int linesAdded,
-    int linesRemoved, List<DiffHunk> hunks) {
+    int linesRemoved, @Nullable List<DiffHunk> hunks) {
 
         /**
-         * Copies the hunks into an immutable list.
+         * Copies the hunks into an immutable list; a builder without hunks reads none.
          */
         public ChangedFile {
             hunks = hunks == null ? List.of() : List.copyOf(hunks);
@@ -754,10 +762,11 @@ public interface GitOperations {
      * @param maxCount the maximum number of commits, at least 1
      */
     @Builder
-    record LogRangeInput(Path root, String head, String base, List<String> prefixes, int maxCount) {
+    record LogRangeInput(Path root, String head, String base, @Nullable List<String> prefixes, int maxCount) {
 
         /**
-         * Requires the root, the head and the base, and copies the prefixes into an immutable list.
+         * Requires the root, the head and the base, and copies the prefixes into an immutable list; a builder without
+         * prefixes carries none.
          */
         public LogRangeInput {
             Objects.requireNonNull(root, "LogRangeInput.root");

@@ -52,7 +52,9 @@ its single reader, `WorktreeStatusReader`, which ADR provider-git/005 names as t
 share. The reader is also the only source of the ignored-path listing, which the library does not serve. The ported
 fixtures (`ported/*`, `WorktreeShaDigestTest`) keep every assertion they pin: the one edit the switch forces is the
 outcome of an unavailable digest, which is now `FAILED` with the detail `unavailable: <step>:` instead of the deleted
-`UNAVAILABLE`, so the fixtures assert the prefix where they asserted the constant.
+`UNAVAILABLE`, so the fixtures assert the prefix where they asserted the constant. A digest that the hardened file
+system refuses answers `REFUSED_BY_POLICY` with `capability refused: <reason>` instead, and a consumer that detects an
+unavailable digest checks every outcome other than `OK`, not `FAILED` alone.
 
 `releaseBranchReservation` is *not* taken into the facade: no consumer in this repository needs it, and the contract's
 interface does not change in this plan. A process that ends during an addition leaves a reservation its next addition
