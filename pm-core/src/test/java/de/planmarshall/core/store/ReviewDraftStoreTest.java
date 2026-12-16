@@ -1,0 +1,273 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.EpicRegisterItem.Register;
+import de.planmarshall.core.store.EpicRegisterItem.Trigger;
+import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
+import de.planmarshall.core.store.ReviewDraft.DraftedRow;
+import de.planmarshall.core.store.ReviewDraft.Item;
+import de.planmarshall.core.store.ReviewDraft.Proposal;
+import de.planmarshall.core.store.ReviewDraft.Proposal.Kind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The review draft store holds {@code epics/<epic_id>/review.json} of the machine store through the epic scope
+ * transaction and its digest sidecar: a round trip and resume after a simulated restart, an unreadable file refused, a
+ * hidden character refused, the deletion, and the read-back guard in which a model's proposal becomes a disposition
+ * only through the operator's accept.
+ */
+@EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
+@DisplayName("Review draft store")
+class ReviewDraftStoreTest {
+
+    private static final Instant BASE_TIME = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    private static final Clock CLOCK = Clock.fixed(BASE_TIME, ZoneOffset.UTC);
+
+    @TempDir
+    Path base;
+
+    private String project;
+    private String epicId;
+    private JournalScope scope;
+    private RecordingLockManager locks;
+    private AuditSink auditSink;
+    private ReviewDraftStore store;
+
+    @BeforeEach
+    void createStore() throws IOException {
+        project = CoreGenerators.lowerCaseWords(4, 12).next();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(4, 12).next();
+        scope = JournalScope.epic(base, project, epicId);
+        Files.createDirectories(scope.pathBase());
+        locks = new RecordingLockManager();
+        auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
+        store = new ReviewDraftStore(scope, locks, auditSink, CLOCK);
+    }
+
+    private static String text(int minLength, int maxLength) {
+        return Generators.letterStrings(minLength, maxLength).next();
+    }
+
+    private static Instant instant() {
+        return Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    }
+
+    private static DraftedRow row(int suffix) {
+        return DraftedRow.builder()
+                .planId("plan-" + suffix)
+                .workstreamId("ws-" + suffix)
+                .prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(
+                        List.of("pm-core/src/main/java/de/planmarshall/core/store/"
+                                + CoreGenerators.lowerCaseWords(3, 12).next() + ".java"), List.of()))
+                .specSection("plan-" + suffix)
+                .doneWhen(text(10, 60))
+                .sectionText("### Claim Labels\n\n- OBSERVED: " + CoreGenerators.lowerCaseWords(3, 12).next())
+                .build();
+    }
+
+    private static ReviewDraft draft() {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        var rationale = text(5, 50);
+        var items = List.of(
+                new Item("EI-" + suffix, new Proposal(Kind.KEEP, rationale), ReviewDraft.Disposition.keep()),
+                new Item("EI-" + (suffix + 1), new Proposal(Kind.DROP, rationale),
+                        ReviewDraft.Disposition.drop(text(5, 50))),
+                new Item("EI-" + (suffix + 2), new Proposal(Kind.PROMOTE, rationale),
+                        ReviewDraft.Disposition.promote(row(suffix))),
+                new Item("EI-" + (suffix + 3), new Proposal(Kind.MOVE_TO_WATCHES, rationale),
+                        ReviewDraft.Disposition.edit(text(10, 60), List.of(text(1, 100)))),
+                new Item("EI-" + (suffix + 4), new Proposal(Kind.MOVE_TO_WATCHES, rationale),
+                        ReviewDraft.Disposition.moveToWatches(
+                                new Trigger(TriggerKind.LANDING, "plan-" + (suffix + 1), List.of()))),
+                new Item("EI-" + (suffix + 5), new Proposal(Kind.KEEP, rationale), null));
+        return ReviewDraft.builder()
+                .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .register(Register.FINDINGS)
+                .items(items)
+                .updatedAt(instant())
+                .build();
+    }
+
+    private static ReviewDraft undecidedDraft() {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        var rationale = text(5, 50);
+        return ReviewDraft.builder()
+                .formatVersion(ReviewDraft.FORMAT_VERSION)
+                .register(Register.FINDINGS)
+                .items(List.of(new Item("EI-" + suffix, new Proposal(Kind.KEEP, rationale), null),
+                        new Item("EI-" + (suffix + 1), new Proposal(Kind.DROP, rationale), null)))
+                .updatedAt(instant())
+                .build();
+    }
+
+    /** The file derived from the machine store layout of the specification, never from the store under test. */
+    private Path file() {
+        return scope.pathBase().resolve("review.json");
+    }
+
+    @Test
+    @DisplayName("a draft round-trips and resumes after a simulated restart")
+    void roundTripsAndResumesAfterASimulatedRestart() {
+        var draft = draft();
+        assertEquals(Optional.empty(), store.read(), "an absent draft reads as empty");
+        assertEquals(file().toAbsolutePath().normalize(), store.store(), "the store names the review file");
+
+        store.write(draft);
+
+        var restarted = new ReviewDraftStore(scope, locks, auditSink, CLOCK);
+        assertAll("the restart",
+                () -> assertEquals(Optional.of(draft), restarted.read(), "the restarted store reads the draft back"),
+                () -> assertNotNull(restarted.read().orElseThrow().item(draft.items().getFirst().itemId())
+                        .orElseThrow().disposition(), "a decided item keeps its disposition"),
+                () -> assertNull(restarted.read().orElseThrow().item(draft.items().getLast().itemId())
+                        .orElseThrow().disposition(), "an undecided item resumes undecided"),
+                () -> assertTrue(Files.exists(file()), "the review file exists after the write"),
+                () -> assertTrue(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("review.json"),
+                        "the epic scope digest sidecar covers the review draft"));
+    }
+
+    @Test
+    @DisplayName("a rewrite replaces the previous draft")
+    void rewriteReplaces() {
+        var draft = draft();
+        store.write(draft);
+        var itemId = draft.items().getLast().itemId();
+        var again = draft.withDisposition(itemId, ReviewDraft.Disposition.keep(),
+                draft.updatedAt().plusSeconds(Generators.longs(1, 1_000).next()));
+
+        store.write(again);
+
+        assertEquals(Optional.of(again), store.read(), "the rewritten draft is the one read");
+    }
+
+    @Test
+    @DisplayName("an unreadable draft is refused, never read as empty")
+    void unreadableDraftIsRefused() throws Exception {
+        Files.writeString(file(), "{}", StandardCharsets.UTF_8);
+
+        var refusal = assertThrows(StoreRefusal.class, () -> store.read(), "an unreadable draft is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(), "the refusal names unreadable content");
+    }
+
+    @Test
+    @DisplayName("a hidden character in the draft is refused and nothing is written")
+    void hiddenCharacterIsRefused() {
+        var draft = draft();
+        var itemId = draft.items().getLast().itemId();
+        var withHidden = draft.withProposal(itemId, new Proposal(Kind.KEEP, "bad \u200B text"), BASE_TIME);
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden),
+                "a hidden character is refused");
+
+        assertAll("the hidden-character refusal",
+                () -> assertTrue(refusal.getMessage().contains("hidden"), "the refusal names the hidden character"),
+                () -> assertFalse(Files.exists(file()), "nothing is written to the review file"));
+    }
+
+    @Test
+    @DisplayName("the draft is gone after the delete")
+    void deleteRemovesTheDraft() {
+        store.write(draft());
+
+        var existed = store.delete();
+
+        assertAll("the deletion",
+                () -> assertTrue(existed, "the deletion reports the draft existed"),
+                () -> assertEquals(Optional.empty(), store.read(), "the draft reads absent after deletion"),
+                () -> assertFalse(Files.exists(file()), "the review file is gone"),
+                () -> assertFalse(store.delete(), "a second deletion finds nothing"));
+    }
+
+    @Test
+    @DisplayName("a model change becomes a disposition only through accept")
+    void aModelChangeBecomesADispositionOnlyThroughAccept() {
+        var draft = undecidedDraft();
+        var itemId = draft.items().getFirst().itemId();
+        var proposed = ReviewDraft.Disposition.drop(text(5, 50));
+        var at = instant();
+
+        var change = draft.propose(itemId, proposed);
+        var accepted = draft.accept(change, at);
+        var discarded = draft.discard(change);
+        var again = draft.instructAgain(change);
+
+        assertAll("the read-back guard",
+                () -> assertNull(draft.item(itemId).orElseThrow().disposition(),
+                        "the proposal is no disposition before accept"),
+                () -> assertEquals(proposed, accepted.item(itemId).orElseThrow().disposition(),
+                        "accept writes the proposed disposition"),
+                () -> assertEquals(at, accepted.updatedAt(), "accept stamps the draft's update"),
+                () -> assertEquals(draft, discarded, "discard leaves the item and draft unchanged"),
+                () -> assertNull(discarded.item(itemId).orElseThrow().disposition(),
+                        "discard leaves the item without a disposition"),
+                () -> assertEquals(draft, again, "instructing again leaves the draft unchanged"));
+    }
+
+    @Test
+    @DisplayName("the remaining proposals are accepted at once only as a listed act")
+    void remainingProposalsAreAcceptedAtOnceOnlyAsAListedAct() {
+        var draft = undecidedDraft();
+        var first = draft.items().get(0);
+        var second = draft.items().get(1);
+        var at = instant();
+
+        var missingRefusal = assertThrows(IllegalArgumentException.class,
+                () -> draft.acceptRemaining(List.of(first.itemId()), at),
+                "an incomplete list is refused");
+
+        var accepted = draft.acceptRemaining(List.of(second.itemId(), first.itemId()), at);
+
+        assertAll("the accept-remaining act",
+                () -> assertTrue(missingRefusal.getMessage().contains("remaining"),
+                        "the refusal names the remaining proposals"),
+                () -> assertEquals(ReviewDraft.Disposition.keep(),
+                        accepted.item(first.itemId()).orElseThrow().disposition(),
+                        "the kept proposal becomes a keep disposition"),
+                () -> assertEquals(ReviewDraft.Disposition.drop(second.proposal().rationale()),
+                        accepted.item(second.itemId()).orElseThrow().disposition(),
+                        "the dropped proposal carries its rationale as reason"),
+                () -> assertEquals(at, accepted.updatedAt(), "the act stamps the draft's update"),
+                () -> assertEquals(first.proposal(), accepted.item(first.itemId()).orElseThrow().proposal(),
+                        "the proposals remain on the items"));
+    }
+}
