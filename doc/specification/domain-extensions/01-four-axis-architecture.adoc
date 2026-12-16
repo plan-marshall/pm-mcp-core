@@ -120,9 +120,10 @@ findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill neve
 `asciidoc.verify-links` is a compiled line-based checker in `pm-core`. It reports a missing cross-reference target
 (`asciidoc.xref`), an anchor no target document defines (`asciidoc.anchor`), a `link:`, `image::` or `include::` target
 missing inside the project root (`asciidoc.target`), and an undefined attribute (`asciidoc.attribute`). A target whose
-confined resolution lies outside the project roots is the warning `asciidoc.target-outside-roots`, naming the target
-as written and never opened or checked for existence, while a missing target inside the roots stays the error
-`asciidoc.target`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
+confined resolution is refused — the confinement probe finds the target outside the project roots or cannot
+canonicalize it, as a denied probe does — is the warning `asciidoc.target-outside-roots`, naming the target as
+written and never opened or existence-checked after the refusal, while a missing target inside the roots stays the
+error `asciidoc.target`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
 heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, digits, `_`,
 `-`, space and `.` removed, then space, `.` and `-` translated to the separator `_` and a run squeezed to one, prefixed
 with `_` (`Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` → `_three_layer_analysis`), and a repeated heading

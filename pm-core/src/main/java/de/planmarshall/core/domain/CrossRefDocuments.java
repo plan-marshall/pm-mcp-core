@@ -355,13 +355,13 @@ final class CrossRefDocuments {
                 return true;
             }
             var targetAnchors = anchorsOf(target);
-            if (targetAnchors.anchors().isEmpty()) {
-                var failure = targetAnchors.failure().isEmpty() ? "unreadable" : targetAnchors.failure();
-                dropped(locator, reference.token(), failure + " anchor target");
+            if (targetAnchors instanceof AnchorRead.Failed(var reason)) {
+                dropped(locator, reference.token(), reason + " anchor target");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
             }
-            if (!targetAnchors.anchors().get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+            var anchors = ((AnchorRead.Found) targetAnchors).anchors();
+            if (!anchors.contains(reference.anchor().toLowerCase(Locale.ROOT))) {
                 dropped(locator, reference.token(), "anchor does not resolve");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
@@ -377,17 +377,23 @@ final class CrossRefDocuments {
             return anchors.computeIfAbsent(file, key -> {
                 var read = BoundedDocumentRead.read(root, key);
                 if (read instanceof BoundedDocumentRead.Document(var text)) {
-                    return new AnchorRead(Optional.of(extractAnchors(text, key.getFileName().toString())), "");
+                    return new AnchorRead.Found(extractAnchors(text, key.getFileName().toString()));
                 }
                 if (read instanceof BoundedDocumentRead.Oversized) {
-                    return new AnchorRead(Optional.empty(), "oversized");
+                    return new AnchorRead.Failed("oversized");
                 }
-                return new AnchorRead(Optional.empty(), "unreadable");
+                return new AnchorRead.Failed("unreadable");
             });
         }
     }
 
-    private record AnchorRead(Optional<Set<String>> anchors, String failure) {
+    private sealed interface AnchorRead permits AnchorRead.Found, AnchorRead.Failed {
+
+        record Found(Set<String> anchors) implements AnchorRead {
+        }
+
+        record Failed(String reason) implements AnchorRead {
+        }
     }
 
     private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to,

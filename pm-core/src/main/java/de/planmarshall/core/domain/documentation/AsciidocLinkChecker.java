@@ -234,7 +234,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkXrefs(Scan scan, int line, String raw) {
-        if (raw.indexOf(']') < 0) {
+        if (raw.indexOf('[') < 0 || raw.indexOf(']') < 0) {
             return;
         }
         for (Matcher match = XREF.matcher(raw); match.find(); ) {
@@ -313,7 +313,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkTargets(Scan scan, int line, String raw, Pattern pattern, String kind) {
-        if (raw.indexOf(']') < 0) {
+        if (raw.indexOf('[') < 0 || raw.indexOf(']') < 0) {
             return;
         }
         for (Matcher match = pattern.matcher(raw); match.find(); ) {

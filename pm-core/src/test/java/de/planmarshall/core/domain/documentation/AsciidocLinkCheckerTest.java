@@ -433,7 +433,8 @@ class AsciidocLinkCheckerTest {
             var boundaryFindings = findings(root, "boundary.adoc");
             assertTrue(boundaryFindings.isEmpty(), "No boundary-shaped text is a macro");
 
-            var longLine = "xref:a[".repeat(100_000) + "\n" + "<<".repeat(100_000) + "\n";
+            var longLine = "xref:a[".repeat(100_000) + "\n" + "<<".repeat(100_000) + "\n"
+                    + "xref:".repeat(100_000) + "\n";
             Files.writeString(root.resolve("long.adoc"), longLine, UTF_8);
             assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
                 var outcome = AsciidocLinkChecker.check(roots(root), root.resolve("long.adoc"));

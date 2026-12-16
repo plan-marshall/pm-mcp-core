@@ -34,9 +34,10 @@ and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`E
 and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
 `asciidoc.target`, `asciidoc.target-outside-roots`, `asciidoc.attribute` and `asciidoc.unreadable` for the link
 checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
-`link:`, `image::` or `include::` target whose confined resolution lies outside the project roots is the warning
-`asciidoc.target-outside-roots`, naming the target as written and never opened or checked for existence, while a
-missing target inside the roots stays the error `asciidoc.target` (PLAN-AR-16).
+`link:`, `image::` or `include::` target whose confined resolution is refused — the confinement probe finds it
+outside the project roots or cannot canonicalize it, as a denied probe does — is the warning
+`asciidoc.target-outside-roots`, naming the target as written and never opened or existence-checked after the
+refusal, while a missing target inside the roots stays the error `asciidoc.target` (PLAN-AR-16).
 
 The hardening decisions of PLAN-AR-16 are:
 
