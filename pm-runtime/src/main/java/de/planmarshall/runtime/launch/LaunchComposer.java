@@ -62,6 +62,8 @@ public final class LaunchComposer {
     private static final List<String> EFFORT_SCALE = List.of("low", "medium", "high", "max");
     private static final String RESULT_SCHEMA_FILE = "result-schema.json";
     private static final String CWD = "cwd";
+    private static final String MEMBER_AGENT = "agent";
+    private static final String MEMBER_MCP = "mcp";
     private static final String EPHEMERAL_FLAG = "no-session-persistence";
     private static final String RELAY = "pm-job";
 
@@ -321,8 +323,8 @@ public final class LaunchComposer {
         slots.put(MEMBER_TOOLS, tools.isEmpty() ? null : String.join(",", tools));
         slots.put("cwd", workingDirectory.toString());
         slots.put("mcp_config", mcp.slot());
-        slots.put("agent", block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model, effort,
-                tools, mcp.relay()) : null);
+        slots.put(MEMBER_AGENT, block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model,
+                effort, tools, mcp.relay()) : null);
         slots.put("session_id", request.resumeSessionId());
         var filled = fill(rendered, slots);
         if (filled.isEmpty()) {
@@ -387,9 +389,9 @@ public final class LaunchComposer {
         }
         var provider = model.contains("/") ? model.substring(0, model.indexOf('/')) : model;
         var document = new LinkedHashMap<String, JsonNode>();
-        document.put("agent", agents);
+        document.put(MEMBER_AGENT, agents);
         if (relay != null) {
-            document.put("mcp", JsonNode.object(Map.of(RELAY, relay)));
+            document.put(MEMBER_MCP, JsonNode.object(Map.of(RELAY, relay)));
         }
         mergeSettings(document, settings, provider);
         return CanonicalJson.write(JsonNode.object(document));
@@ -398,13 +400,12 @@ public final class LaunchComposer {
     private static void mergeSettings(Map<String, JsonNode> document, JsonNode settings, String provider) {
         for (var entry : settings.members().entrySet()) {
             var key = entry.getKey().replace("{{provider}}", provider);
-            if ("agent".equals(key) || "mcp".equals(key)) {
+            if (MEMBER_AGENT.equals(key) || MEMBER_MCP.equals(key)) {
                 throw new CompositionException("inline_settings may not overwrite the server-rendered '%s'".formatted(key));
             }
-            if (document.containsKey(key)) {
+            if (document.put(key, resolveProvider(entry.getValue(), provider)) != null) {
                 throw new CompositionException("inline_settings names the member '%s' twice after resolving".formatted(key));
             }
-            document.put(key, resolveProvider(entry.getValue(), provider));
         }
     }
 
@@ -413,10 +414,9 @@ public final class LaunchComposer {
             var members = new LinkedHashMap<String, JsonNode>();
             for (var entry : value.members().entrySet()) {
                 var key = entry.getKey().replace("{{provider}}", provider);
-                if (members.containsKey(key)) {
+                if (members.put(key, resolveProvider(entry.getValue(), provider)) != null) {
                     throw new CompositionException("inline_settings names the member '%s' twice after resolving".formatted(key));
                 }
-                members.put(key, resolveProvider(entry.getValue(), provider));
             }
             return JsonNode.object(members);
         }

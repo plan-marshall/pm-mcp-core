@@ -79,19 +79,25 @@ class ProfileValidatorTest {
         var collidesMcp = ProfileFixtures.valid().set("/headless/agent_mode", "inline")
                 .set("/headless/inline_settings", mapOf("mcp", mapOf()));
 
+        var nullBytes = nullSettings.bytes();
+        var objectBytes = object.bytes();
+        var notAnObjectBytes = notAnObject.bytes();
+        var collidesAgentBytes = collidesAgent.bytes();
+        var collidesMcpBytes = collidesMcp.bytes();
+
         assertAll(
-                () -> assertDoesNotThrow(() -> ProfileValidator.validate(nullSettings.bytes(), DOCUMENT,
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(nullBytes, DOCUMENT,
                         ProfileRules.none()), "an inline settings null validates"),
-                () -> assertDoesNotThrow(() -> ProfileValidator.validate(object.bytes(), DOCUMENT, ProfileRules.none()),
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(objectBytes, DOCUMENT, ProfileRules.none()),
                         "an inline settings object validates"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(notAnObject.bytes(), DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(notAnObjectBytes, DOCUMENT, ProfileRules.none()),
                         "an inline settings array is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(collidesAgent.bytes(), DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(collidesAgentBytes, DOCUMENT, ProfileRules.none()),
                         "the server's agent key is refused"),
                 () -> assertThrows(ProfileRefusal.class,
-                        () -> ProfileValidator.validate(collidesMcp.bytes(), DOCUMENT, ProfileRules.none()),
+                        () -> ProfileValidator.validate(collidesMcpBytes, DOCUMENT, ProfileRules.none()),
                         "the server's mcp key is refused"));
     }
 

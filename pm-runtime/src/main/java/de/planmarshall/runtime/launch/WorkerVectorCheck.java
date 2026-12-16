@@ -563,7 +563,7 @@ class WorkerVectorCheck {
         if (parsed.isEmpty() || !parsed.get().isObject()) {
             return false;
         }
-        var agents = parsed.get().member("agent").orElse(null);
+        var agents = parsed.get().member(SLOT_AGENT).orElse(null);
         if (agents == null || !agents.isObject() || !agents.members().keySet().equals(Set.of(RELAY))
                 || !agents.member(RELAY).orElseThrow().isObject()) {
             return false;
