@@ -386,7 +386,8 @@ public final class ArchitectureQueries {
             return new QueryResult.NotFound<>(owner.get(),
                     provenance("owning_module", "module_discovery"));
         }
-        return FileNeighbours.resolve(path, module, moduleGraph, byId);
+        return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.widenedDomains(),
+                inputs.derivation().resolverReports());
     }
 
     /**
@@ -562,10 +563,11 @@ public final class ArchitectureQueries {
     private List<String> activeDomains() {
         var active = new ArrayList<String>();
         for (var axis : inputs.domainCatalog().domains()) {
+            var domainId = axis.domainId();
             var applies = axis.alwaysOn() || inputs.modules().stream()
-                    .anyMatch(module -> axis.evaluateApplicability(module).applicable());
+                    .anyMatch(module -> inputs.domainCatalog().applies(domainId, module).applicable());
             if (applies) {
-                active.add(axis.domainId());
+                active.add(domainId);
             }
         }
         return List.copyOf(active);

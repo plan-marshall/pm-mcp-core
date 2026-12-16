@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +72,11 @@ class ArchitectureQueriesFileNeighboursTest {
 
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results) {
+        return queries(root, modules, results, Set.of());
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, Set<String> widenedDomains) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
@@ -85,6 +91,7 @@ class ArchitectureQueriesFileNeighboursTest {
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(() -> true)
+                .widenedDomains(widenedDomains)
                 .build());
     }
 
@@ -139,6 +146,21 @@ class ArchitectureQueriesFileNeighboursTest {
         }
 
         @Test
+        @DisplayName("pairs a Gradle production file with its integrationTest file when no unit test exists")
+        void answersAGradleIntegrationTestPair(@TempDir Path root) {
+            var id = moduleId();
+            var path = "libs/" + id;
+            var modules = List.of(module(id, path, Set.of("gradle"),
+                    Set.of("src/main/kotlin/Z.kt", "src/integrationTest/kotlin/ZTest.kt")));
+
+            var neighbours = answered(queries(root, modules, List.of())
+                    .fileNeighbours(path + "/src/main/kotlin/Z.kt")).value();
+
+            assertEquals(path + "/src/integrationTest/kotlin/ZTest.kt", neighbours.pairedFileAnswer(),
+                    "The Gradle production file pairs its integration test");
+        }
+
+        @Test
         @DisplayName("answers none for a file without a paired file")
         void answersNoneForAFileWithoutAPair(@TempDir Path root) {
             var id = moduleId();
@@ -173,8 +195,9 @@ class ArchitectureQueriesFileNeighboursTest {
             var results = List.of(ResolverExecutionResult.ran("maven",
                     List.of(new RawEdge(firstId, secondId, null))));
 
-            var neighbours = answered(queries(root, modules, results)
-                    .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
+            var response = answered(queries(root, modules, results)
+                    .fileNeighbours(firstPath + "/src/main/java/X.java"));
+            var neighbours = response.value();
             var adjacent = answered(neighbours.adjacentModules()).value();
 
             assertAll("The owning module and its adjacent module",
@@ -186,7 +209,32 @@ class ArchitectureQueriesFileNeighboursTest {
                     () -> assertEquals(secondId, adjacent.getFirst().moduleId(),
                             "The direct dependency is the adjacent module"),
                     () -> assertEquals(List.of("maven"), adjacent.getFirst().resolverIds(),
-                            "The adjacent module carries resolver provenance"));
+                            "The adjacent module carries resolver provenance"),
+                    () -> assertFalse(response.provenance().isEmpty(),
+                            "The neighbours answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("makes adjacency indeterminate when the owning module's edges are unknown")
+        void makesAdjacencyIndeterminateForUnknownEdges(@TempDir Path root) {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            var firstPath = "services/" + firstId;
+            var modules = List.of(
+                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(firstId, secondId, null))));
+
+            var neighbours = answered(queries(root, modules, results, Set.of("maven"))
+                    .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
+
+            var indeterminate = indeterminate(neighbours.adjacentModules());
+            assertAll("Unknown owning-module edges make adjacency indeterminate",
+                    () -> assertEquals(FileNeighbours.MODULE_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The adjacency names the unknown-edges reason"),
+                    () -> assertFalse(indeterminate.resolverReports().isEmpty(),
+                            "The adjacency carries the resolver status reports"));
         }
 
         @Test

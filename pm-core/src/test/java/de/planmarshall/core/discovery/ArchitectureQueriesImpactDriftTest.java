@@ -40,6 +40,9 @@ import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverExecutionResult;
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.JsonValue.JsonList;
+import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+import de.planmarshall.core.role.corpus.JsonValue.JsonString;
 
 /**
  * The impact and drift queries (Domain Extensions § Architecture Query Resources, {@code impact} and {@code drift}):
@@ -136,7 +139,8 @@ class ArchitectureQueriesImpactDriftTest {
 
             var result = queries(root, modules, results, EMPTY_SNAPSHOT, () -> true).impact(List.of(coreId));
 
-            var closure = answered(result).value();
+            var answered = answered(result);
+            var closure = answered.value();
             assertAll("The impact closure covers dependents and whole-tree tests",
                     () -> assertEquals(Set.of(coreId, appId, namingId), Set.copyOf(closure.closure()),
                             "The closure holds both modules and the whole-tree test"),
@@ -145,7 +149,30 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertTrue(closure.repositoryWideTestModules().contains(namingId),
                             "The repository-wide test module is listed"),
                     () -> assertFalse(closure.verification().commands().isEmpty(),
-                            "The closure derives a verification command set"));
+                            "The closure derives a verification command set"),
+                    () -> assertFalse(answered.provenance().isEmpty(),
+                            "The impact answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("excludes a requested seed module from the reverse dependents")
+        void excludesSeedsFromReverseDependents(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("src/main/java/App.java"), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven", List.of(new RawEdge(appId, coreId, null))));
+
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true)
+                    .impact(List.of(coreId, appId))).value();
+
+            assertAll("A requested module is not its own reverse dependent",
+                    () -> assertFalse(closure.reverseDependents().contains(appId),
+                            "The requested dependent is not listed as a reverse dependent"),
+                    () -> assertEquals(List.of(coreId, appId).stream().sorted().toList(),
+                            closure.modules().stream().sorted().toList(),
+                            "Both requested modules are in the modules list"));
         }
 
         @Test
@@ -195,9 +222,10 @@ class ArchitectureQueriesImpactDriftTest {
             var changedFiles = module(id, "services/" + id,
                     Set.of("src/main/java/A.java", "src/main/java/B.java"), "a".repeat(64));
 
-            var report = answered(queries(root, List.of(changedFiles),
+            var answered = answered(queries(root, List.of(changedFiles),
                     List.of(ResolverExecutionResult.ran("maven", List.of())), snapshotValue(snapshotModule),
-                    () -> true).drift()).value();
+                    () -> true).drift());
+            var report = answered.value();
 
             assertAll("A non-digest fact difference is indeterminate",
                     () -> assertTrue(report.changed().isEmpty(),
@@ -207,7 +235,37 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertEquals(id, report.indeterminate().getFirst().module(),
                             "The indeterminate entry names the module"),
                     () -> assertTrue(report.indeterminate().getFirst().reason().contains("files"),
-                            "The indeterminate reason names the uncertified fact"));
+                            "The indeterminate reason names the uncertified fact"),
+                    () -> assertFalse(answered.provenance().isEmpty(),
+                            "The drift answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("reports a snapshot with job_facts indeterminate as an uncertifiable fact")
+        void reportsJobFactsIndeterminate(@TempDir Path root) {
+            var id = moduleId();
+            var current = module(id, "services/" + id, Set.of("src/main/java/A.java"), "a".repeat(64));
+            var base =
+                    (JsonObject) snapshotValue(current);
+            var moduleValue = (JsonObject) ((JsonList) base.get("modules").orElseThrow()).elements().getFirst();
+            var members = new LinkedHashMap<>(moduleValue.members());
+            members.put("job_facts", new JsonObject(Map.of("maven.modules",
+                    new JsonObject(Map.of("job_id", new JsonString("b-0000000000000000"))))));
+            var snapshotMembers = new LinkedHashMap<>(base.members());
+            snapshotMembers.put("modules", new JsonList(List.of(new JsonObject(members))));
+            var valueWithJobFacts = new JsonObject(snapshotMembers);
+
+            var report = answered(queries(root, List.of(current),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), valueWithJobFacts, () -> true)
+                    .drift()).value();
+
+            assertAll("Discovery job facts are never certified unchanged",
+                    () -> assertTrue(report.changed().isEmpty(),
+                            "The module is not certified changed on job facts"),
+                    () -> assertEquals(1, report.indeterminate().size(),
+                            "The module lands in the indeterminate list"),
+                    () -> assertTrue(report.indeterminate().getFirst().reason().contains("job_facts"),
+                            "The reason names the uncertified job facts"));
         }
 
         @Test

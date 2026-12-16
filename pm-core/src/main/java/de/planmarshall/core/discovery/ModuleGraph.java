@@ -277,7 +277,8 @@ public final class ModuleGraph {
         while (!frontier.isEmpty()) {
             var next = new TreeSet<String>();
             for (var edge : edges) {
-                if (frontier.contains(edge.toModule()) && dependents.add(edge.fromModule())) {
+                if (frontier.contains(edge.toModule()) && !roots.contains(edge.fromModule())
+                        && dependents.add(edge.fromModule())) {
                     next.add(edge.fromModule());
                 }
             }

@@ -28,7 +28,8 @@ import de.planmarshall.core.domain.CanonicalBuildVerb;
  * ones that derive no command at all — a path no route claims, or a {@code none} path whose domain declares no validating
  * verb — and are reported as unverified, never as passed.
  *
- * @param commands   the derived commands, ordered by domain, scope, module and verb; unmodifiable
+ * @param commands   the derived commands, ordered by domain, scope (whole tree before module), module (nulls first),
+ *                   verb and kind; unmodifiable
  * @param unverified the paths that derive no verification, in sorted path order; unmodifiable
  * @since 0.1
  */

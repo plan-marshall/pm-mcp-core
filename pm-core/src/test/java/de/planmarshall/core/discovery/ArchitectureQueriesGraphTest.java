@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -223,9 +224,12 @@ class ArchitectureQueriesGraphTest {
             var results = List.of(ResolverExecutionResult.ran("maven",
                     List.of(new RawEdge(app, core, null), new RawEdge(web, core, null))));
 
-            var neighbours = answered(queries(root, modules, results).neighbours(core)).value();
+            var neighboursAnswer = answered(queries(root, modules, results).neighbours(core));
+            var neighbours = neighboursAnswer.value();
 
             assertAll("The direct neighbours of the core module",
+                    () -> assertFalse(neighboursAnswer.provenance().isEmpty(),
+                            "The neighbours answer names its provenance"),
                     () -> assertTrue(neighbours.upstream().isEmpty(),
                             "No module is a dependency of the core module"),
                     () -> assertEquals(Set.of(app, web),

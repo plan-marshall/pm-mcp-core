@@ -19,7 +19,7 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 /**
  * The impact closure of a set of modules (Domain Extensions § Architecture Query Resources,
  * {@code impact?modules={csv}}): the given modules, their transitive reverse dependents, every repository-wide test
- * module and the {@code derive-verification} set those modules resolve (PM-WATCH-EXT-10).
+ * module and the {@code derive-verification} set those modules resolve.
  * <p>
  * A repository-wide test module is a module that carries at least one test source whose class name states a whole-tree
  * check: a file under a test source root whose simple name ends with {@code ArchTest.java},

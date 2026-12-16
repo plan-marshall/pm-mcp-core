@@ -26,7 +26,7 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
 
 /**
  * The drift report of the current discovered modules against the structural snapshot, the value of the derived fact
- * {@code module_discovery} (Domain Extensions § Architecture Query Resources, {@code drift}; PM-WATCH-EXT-25).
+ * {@code module_discovery} (Domain Extensions § Architecture Query Resources, {@code drift}).
  * <p>
  * The comparison certifies a module as different only when the per-module {@code descriptor_hash} both sides carry
  * differs: {@code changed[]}. A module the hash surface cannot certify is an {@code indeterminate} entry with a reason,
@@ -145,6 +145,9 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
     }
 
     private static String beyondDigestDifference(SnapshotModule snapshot, DiscoveredModuleFacts current) {
+        if (snapshot.carriesJobFacts()) {
+            return "the facts beyond the descriptor digest differ: job_facts";
+        }
         if (!snapshot.buildSystems().equals(new TreeSet<>(current.buildSystems()))) {
             return "the facts beyond the descriptor digest differ: build_systems";
         }
@@ -173,7 +176,11 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
     }
 
     private record SnapshotModule(String descriptorHash, Map<String, JsonValue> moduleMembers,
-    Map<String, JsonValue> facts) {
+            Map<String, JsonValue> facts) {
+
+        boolean carriesJobFacts() {
+            return moduleMembers.get("job_facts") instanceof JsonObject(var jobFacts) && !jobFacts.isEmpty();
+        }
 
         TreeSet<String> buildSystems() {
             var systems = new TreeSet<String>();

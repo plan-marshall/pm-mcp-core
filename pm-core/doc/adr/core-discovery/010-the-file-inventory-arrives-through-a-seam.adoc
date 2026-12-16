@@ -27,8 +27,7 @@ the git contract operation; no class of `core.discovery` runs git or walks the w
 observed file types from the tracked paths, counts the ignored paths under `git-ignored` and reports the remaining
 exclusion reasons as zero because the path listing carries no such classification. A zero category count is honest
 only when `files_scanned > 0` and `complete: true`; otherwise the category is `FileInventory.Count.Indeterminate`,
-never `0`. Non-module document trees (`docs/`, `workflow/`, any tracked markdown tree) count in `documentation`
-(PM-WATCH-EXT-8).
+never `0`. Non-module document trees (`docs/`, `workflow/`, any tracked markdown tree) count in `documentation`.
 
 == Alternatives Considered
 

@@ -293,18 +293,20 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
   `src/test/<language>` or `src/integrationTest/<language>`; `none` when the paired file is absent from the module's
   discovered files), the `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph
-  (adjacent modules indeterminate where the graph is indeterminate). No import scanner runs and no content search.
+  (adjacent modules indeterminate where the graph is indeterminate or the owning module's build system is in
+  `widenedDomains`, its discovery job could not run). No import scanner runs and no content search.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
   or `RepositoryTest.java`) and the `VerificationPlan` `derive-verification` derives over the closure's paths (or the
-  footprint paths) (PM-WATCH-EXT-10). An empty graph over two or more modules makes the answer `Indeterminate`.
+  footprint paths). An empty graph over two or more modules makes the answer `Indeterminate`.
 * `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
   `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
-  cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, and a module whose
-  facts beyond the digest (test directory, file sets, declared dependencies, build systems, coordinates, parent,
-  component references, packaging) differ. An uncertifiable comparison is `Indeterminate`, never `changed`, and a
-  byte-identical baseline reports neither (PM-WATCH-EXT-25).
+  cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry
+  carrying discovery job facts (`job_facts`, which cover the plugin lists), and a module whose facts beyond the
+  digest (test directory, file sets, declared dependencies, build systems, coordinates, parent, component
+  references, packaging) differ. An uncertifiable comparison is `Indeterminate`, never `changed`, and a
+  byte-identical baseline reports neither.
 
 == Invariants and Failure Modes
 

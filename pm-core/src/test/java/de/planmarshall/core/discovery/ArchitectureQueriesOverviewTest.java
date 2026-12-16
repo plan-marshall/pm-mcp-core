@@ -319,11 +319,14 @@ class ArchitectureQueriesOverviewTest {
             var id = moduleId();
             var source = FileInventorySource.of(Set.of(id + "/src/main/java/X.java"), Set.of(id + "/.env"));
 
-            var inventory = answered(queries(root,
-                    List.of(module(id, id, Set.of("maven"), Set.of())), source, () -> true).files()).value();
+            var filesAnswer = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), source, () -> true).files());
+            var inventory = filesAnswer.value();
 
             assertAll("The honest zero of a complete non-empty listing",
                     () -> assertEquals(1, inventory.coverage().filesScanned(), "The scanned count is reported"),
+                    () -> assertFalse(filesAnswer.provenance().isEmpty(),
+                            "The files answer names its provenance"),
                     () -> assertEquals(1, inventory.coverage().excluded().get("git-ignored"),
                             "The ignored files are counted per reason"),
                     () -> assertTrue(inventory.coverage().complete(), "The listing is complete"),
@@ -396,6 +399,8 @@ class ArchitectureQueriesOverviewTest {
                     "The answer carries owner and route");
             assertAll("Which-module answers owner and route",
                     () -> assertEquals(id, which.moduleId(), "The owning module is named"),
+                    () -> assertFalse(answered.provenance().isEmpty(),
+                            "The which-module answer names its provenance"),
                     () -> assertNotNull(which.buildMapClaim(), "The matching build-map route is named"),
                     () -> assertEquals("java", which.buildMapClaim().domain(),
                             "The claim names its build-map domain"));

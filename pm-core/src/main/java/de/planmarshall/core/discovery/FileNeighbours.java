@@ -14,9 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.architecture.DerivationMerge.ResolverStatusReport;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
@@ -41,6 +43,9 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 @Builder
 public record FileNeighbours(String path, ModuleDescriptor owningModule, @Nullable String pairedFile,
 QueryResult<List<AdjacentModule>> adjacentModules) {
+
+    /** The reason stated when the owning module's edges are unknown because its discovery job could not run. */
+    public static final String MODULE_EDGES_UNKNOWN_REASON = "module_edges_unknown";
 
     /**
      * @throws NullPointerException if a required member is {@code null}
@@ -99,27 +104,36 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     /**
      * Resolves the file-level neighbours of one attributed path.
      *
-     * @param path   the repository-relative file path
-     * @param module the owning module's discovered facts
-     * @param graph  the merged module graph
-     * @param byId   the discovered modules keyed by module id
+     * @param path           the repository-relative file path
+     * @param module         the owning module's discovered facts
+     * @param graph          the merged module graph
+     * @param byId           the discovered modules keyed by module id
+     * @param widenedDomains the build-map domains whose discovery job could not run
+     * @param resolverReports the Axis-C resolver status reports
      * @return the neighbours
      */
     public static QueryResult<FileNeighbours> resolve(String path, DiscoveredModuleFacts module, ModuleGraph graph,
-            Map<String, DiscoveredModuleFacts> byId) {
+            Map<String, DiscoveredModuleFacts> byId, Set<String> widenedDomains,
+            List<ResolverStatusReport> resolverReports) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(module, "module");
         Objects.requireNonNull(graph, "graph");
         Objects.requireNonNull(byId, "byId");
+        Objects.requireNonNull(widenedDomains, "widenedDomains");
+        Objects.requireNonNull(resolverReports, "resolverReports");
         var paired = pairedFile(path, module).orElse(null);
         var descriptor = new ModuleDescriptor(module.moduleId(), module.path());
-        var adjacent = adjacent(module, graph, byId);
+        var adjacent = adjacent(module, graph, byId, widenedDomains, resolverReports);
         return new QueryResult.Answered<>(new FileNeighbours(path, descriptor, paired, adjacent), provenance());
     }
 
     @SuppressWarnings("unchecked") // the graph's answer carries a List<ModuleGraph.Neighbour>, read as an Object
     private static QueryResult<List<AdjacentModule>> adjacent(DiscoveredModuleFacts module, ModuleGraph graph,
-            Map<String, DiscoveredModuleFacts> byId) {
+            Map<String, DiscoveredModuleFacts> byId, Set<String> widenedDomains,
+            List<ResolverStatusReport> resolverReports) {
+        if (module.buildSystems().stream().anyMatch(widenedDomains::contains)) {
+            return new QueryResult.Indeterminate<>(MODULE_EDGES_UNKNOWN_REASON, provenance(), resolverReports);
+        }
         var result = graph.adjacentModules(module.moduleId());
         return switch (result) {
             case QueryResult.Answered<?>(var value, var provenance) -> {
@@ -152,19 +166,26 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         }
         var modulePrefix = modulePrefix(module.path());
         var relative = path.startsWith(modulePrefix) ? path.substring(modulePrefix.length()) : path;
-        var production = productionToTest(relative, maven, gradle)
-                .filter(candidate -> existsInModule(module, modulePrefix, candidate))
-                .map(candidate -> modulePrefix + candidate);
-        if (production.isPresent()) {
-            return production;
+        var candidates = new ArrayList<String>();
+        productionToTest(relative, maven, gradle).forEach(candidates::add);
+        testToProduction(relative, maven, gradle).ifPresent(candidates::add);
+        for (var candidate : candidates) {
+            if (existsInModule(module, modulePrefix, candidate)) {
+                return Optional.of(modulePrefix + candidate);
+            }
         }
-        return testToProduction(relative, maven, gradle)
-                .filter(candidate -> existsInModule(module, modulePrefix, candidate))
-                .map(candidate -> modulePrefix + candidate);
+        return Optional.empty();
     }
 
-    private static Optional<String> productionToTest(String relative, boolean maven, boolean gradle) {
-        return swapSourceSet(relative, "src/main/", "src/test/", maven, gradle).map(FileNeighbours::addTestSuffix);
+    private static List<String> productionToTest(String relative, boolean maven, boolean gradle) {
+        var candidates = new ArrayList<String>();
+        swapSourceSet(relative, "src/main/", "src/test/", maven, gradle).map(FileNeighbours::addTestSuffix)
+                .ifPresent(candidates::add);
+        if (gradle) {
+            swapSourceSet(relative, "src/main/", "src/integrationTest/", maven, gradle)
+                    .map(FileNeighbours::addTestSuffix).ifPresent(candidates::add);
+        }
+        return candidates;
     }
 
     private static Optional<String> testToProduction(String relative, boolean maven, boolean gradle) {
