@@ -335,18 +335,31 @@ class ReviewBotWindowStoreTest {
     }
 
     @Test
-    @DisplayName("an unparsed ETA is recorded and the window falls back to the interval")
+    @DisplayName("an unparsed ETA is recorded and read back with its marker and reset_at, and a replay returns it")
     void unparsedEtaIsRecorded() {
         var port = silentPort();
         var store = store(port);
 
         var decision = store.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(120L, null), Eta.unparsed(), NOW);
+        var reopened = store(port);
+        var stored = reopened.snapshot().windows().get(KEY);
+        var replay = reopened.recordRefusal(KEY, OWNER_A, TRIGGER_1, rules(600L, null),
+                Eta.parsed(NOW.plusSeconds(9_999)), NOW.plusSeconds(5));
 
         assertAll(
                 () -> assertEquals(ReviewBotWindows.ETA_UNPARSED, decision.marker(), "eta_unparsed is recorded"),
                 () -> assertEquals(NOW.plusSeconds(120), decision.resetAt(), "the interval is the fallback"),
-                () -> assertEquals(NOW.plusSeconds(120), store.snapshot().windows().get(KEY).resetAt(),
+                () -> assertEquals(NOW.plusSeconds(120), stored.resetAt(),
                         "the fallback reset instant is persisted"),
+                () -> assertEquals(ReviewBotWindows.ETA_UNPARSED,
+                        stored.processedRefusals().get(TRIGGER_1).marker(),
+                        "the eta_unparsed marker is persisted with the refusal"),
+                () -> assertEquals(NOW.plusSeconds(120), stored.processedRefusals().get(TRIGGER_1).resetAt(),
+                        "the reset_at is persisted with the refusal"),
+                () -> assertEquals(ReviewBotWindows.ETA_UNPARSED, replay.marker(),
+                        "the replay returns the stored marker"),
+                () -> assertEquals(NOW.plusSeconds(120), replay.resetAt(),
+                        "the replay returns the stored reset_at"),
                 () -> verify(port));
     }
 
