@@ -296,14 +296,13 @@ public final class ArchitectureQueries {
         var enrichment = new int[3];
         var refusedFiles = new ArrayList<String>();
         for (var module : inputs.modules()) {
-            var reading = EnrichmentFile.read(inputs.projectRoot(), module.moduleId());
-            if (reading instanceof EnrichmentFile.Reading.Present) {
-                enrichment[0]++;
-            } else if (reading instanceof EnrichmentFile.Reading.Absent) {
-                enrichment[1]++;
-            } else if (reading instanceof EnrichmentFile.Reading.Refused refusal) {
-                enrichment[2]++;
-                refusedFiles.add(refusal.refusal().file());
+            switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId())) {
+                case EnrichmentFile.Reading.Present _ -> enrichment[0]++;
+                case EnrichmentFile.Reading.Absent _ -> enrichment[1]++;
+                case EnrichmentFile.Reading.Refused refusal -> {
+                    enrichment[2]++;
+                    refusedFiles.add(refusal.refusal().file());
+                }
             }
         }
         var status = new EnrichmentSummary(enrichment[0], enrichment[1], enrichment[2], refusedFiles);
@@ -346,11 +345,12 @@ public final class ArchitectureQueries {
         }
         JsonValue enrichment = null;
         EnrichmentFile.Refusal enrichmentRefusal = null;
-        var reading = EnrichmentFile.read(inputs.projectRoot(), moduleId);
-        if (reading instanceof EnrichmentFile.Reading.Present present) {
-            enrichment = present.enrichment();
-        } else if (reading instanceof EnrichmentFile.Reading.Refused refusal) {
-            enrichmentRefusal = refusal.refusal();
+        switch (EnrichmentFile.read(inputs.projectRoot(), moduleId)) {
+            case EnrichmentFile.Reading.Present present -> enrichment = present.enrichment();
+            case EnrichmentFile.Reading.Absent _ -> {
+                // an absent file is no refusal and carries no enrichment
+            }
+            case EnrichmentFile.Reading.Refused refusal -> enrichmentRefusal = refusal.refusal();
         }
         var answer = ModuleAnswer.builder()
                 .facts(module)

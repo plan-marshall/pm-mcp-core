@@ -199,6 +199,8 @@ public final class EnrichmentFile {
 
     private static final String EMPTY_DETAIL = "the document is empty";
 
+    private static final String NOT_STRING_DETAIL = " is not a string";
+
     private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
 
     private static final Set<String> DOCUMENT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, RESPONSIBILITY,
@@ -339,7 +341,7 @@ public final class EnrichmentFile {
             return Optional.of(new Violation(Refusal.MISSING_MEMBER, "the document carries no " + RESPONSIBILITY));
         }
         if (!(members.get(RESPONSIBILITY) instanceof JsonString)) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, RESPONSIBILITY + " is not a string"));
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, RESPONSIBILITY + NOT_STRING_DETAIL));
         }
         return Optional.empty();
     }
@@ -348,7 +350,7 @@ public final class EnrichmentFile {
         for (var name : STRING_MEMBERS) {
             var value = members.get(name);
             if (value != null && !(value instanceof JsonString)) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + " is not a string"));
+                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + NOT_STRING_DETAIL));
             }
         }
         return Optional.empty();
@@ -360,7 +362,7 @@ public final class EnrichmentFile {
             return Optional.empty();
         }
         if (!(purpose instanceof JsonString(var purposeValue))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, PURPOSE + " is not a string"));
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, PURPOSE + NOT_STRING_DETAIL));
         }
         if (!PURPOSES.contains(purposeValue)) {
             return Optional.of(new Violation(Refusal.INVALID_VALUE,
@@ -406,7 +408,7 @@ public final class EnrichmentFile {
             }
             if (!(members.get(required) instanceof JsonString)) {
                 return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                        "the " + KEY_PACKAGES + " " + required + " is not a string"));
+                        "the " + KEY_PACKAGES + " " + required + NOT_STRING_DETAIL));
             }
         }
         return Optional.empty();
