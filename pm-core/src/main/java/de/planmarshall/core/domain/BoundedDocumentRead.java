@@ -10,6 +10,7 @@
 package de.planmarshall.core.domain;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -42,8 +43,12 @@ public final class BoundedDocumentRead {
     /** The largest document the readers accept, in bytes (1 MiB). */
     public static final int MAX_BYTES = 1024 * 1024;
 
+    private static final String DOCUMENT = "document";
+
     /**
-     * The outcome of one bounded document read.
+     * The outcome of one bounded document read. The interface is public and its three records are public so a caller
+     * outside {@code core.domain} — the documentation verbs of {@code core.domain.documentation} — can match on the
+     * outcome.
      *
      * @since 0.1
      */
@@ -56,7 +61,7 @@ public final class BoundedDocumentRead {
      * @param text the decoded text
      * @since 0.1
      */
-    record Document(String text) implements Result {
+    public record Document(String text) implements Result {
 
         /** @throws NullPointerException if the text is {@code null} */
         public Document {
@@ -70,7 +75,7 @@ public final class BoundedDocumentRead {
      * @param limitBytes the bound that was exceeded
      * @since 0.1
      */
-    record Oversized(int limitBytes) implements Result {
+    public record Oversized(int limitBytes) implements Result {
     }
 
     /**
@@ -79,12 +84,26 @@ public final class BoundedDocumentRead {
      * @param reason what could not be done; a short statement that never names an absolute path
      * @since 0.1
      */
-    record Unreadable(String reason) implements Result {
+    public record Unreadable(String reason) implements Result {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public Unreadable {
             Objects.requireNonNull(reason, "reason");
         }
+    }
+
+    /**
+     * Opens one document stream; the seam exists so a test can hand in a strict stream without a filesystem race.
+     */
+    @FunctionalInterface
+    interface StreamOpener {
+
+        /**
+         * @param document the confined document to open
+         * @return the stream to read
+         * @throws IOException if the document cannot be opened
+         */
+        InputStream open(Path document) throws IOException;
     }
 
     /**
@@ -97,8 +116,37 @@ public final class BoundedDocumentRead {
      */
     public static Result read(Path root, Path document) {
         Objects.requireNonNull(root, "root");
-        Objects.requireNonNull(document, "document");
-        var confined = confine(root, document);
+        Objects.requireNonNull(document, DOCUMENT);
+        return read(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()), document,
+                Files::newInputStream);
+    }
+
+    /**
+     * Reads one document under the workspace roots within the size bound.
+     *
+     * @param roots    the enrolled root and its live linked worktrees
+     * @param document the document to read
+     * @return the decoded text, {@code oversized} or {@code unreadable}
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Result read(WorkspaceRoots roots, Path document) {
+        Objects.requireNonNull(roots, "roots");
+        Objects.requireNonNull(document, DOCUMENT);
+        return read(roots, document, Files::newInputStream);
+    }
+
+    static Result read(Path root, Path document, StreamOpener opener) {
+        Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(document, DOCUMENT);
+        Objects.requireNonNull(opener, "opener");
+        return read(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()), document, opener);
+    }
+
+    private static Result read(WorkspaceRoots roots, Path document, StreamOpener opener) {
+        Objects.requireNonNull(roots, "roots");
+        Objects.requireNonNull(document, DOCUMENT);
+        Objects.requireNonNull(opener, "opener");
+        var confined = confine(roots, document);
         if (confined.isEmpty()) {
             return new Unreadable("the document is outside the repository root or cannot be confined");
         }
@@ -111,7 +159,7 @@ public final class BoundedDocumentRead {
                 return new Oversized(MAX_BYTES);
             }
             byte[] bytes;
-            try (var stream = Files.newInputStream(file)) {
+            try (var stream = opener.open(file)) {
                 bytes = stream.readNBytes(MAX_BYTES + 1);
             }
             if (bytes.length > MAX_BYTES) {
@@ -123,9 +171,8 @@ public final class BoundedDocumentRead {
         }
     }
 
-    private static Optional<Path> confine(Path root, Path document) {
-        var outcome = PathConfinement.confine(new WorkspaceRoots(root.toAbsolutePath().normalize(), Set.of()),
-                document.toAbsolutePath().normalize().toString());
+    private static Optional<Path> confine(WorkspaceRoots roots, Path document) {
+        var outcome = PathConfinement.confine(roots, document.toAbsolutePath().normalize().toString());
         return outcome instanceof Confined(var path) ? Optional.of(path) : Optional.empty();
     }
 
