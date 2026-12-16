@@ -595,3 +595,19 @@ handshake, where `config_drift` names the catalogue and `adopt` or `keep` applie
 every such catalogue contributes to `config_hash`, and a changed level-file digest invalidates the cache. Matched
 control: a changed harness profile applies to the next worker without drift.
 Source:: design review.
+
+== Documentation Domain Verbs
+
+[#PM-WATCH-EXT-37]
+=== PM-WATCH-EXT-37: The confined job verifies the enrolled digests before it starts argv[0]
+
+Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#documentation-domain-verbs[Domain Extensions § Documentation Domain Verbs]
+Hazard:: The confined job of `asciidoc.validate` that starts `argv[0]` of the enrolment without verifying the enrolled
+interpreter and script SHA-256 digests first would execute whatever the path names now, or would start the script
+through its shebang and let an interpreter the enrolment did not pin run it.
+Guard:: The confined job starts `argv[0]` only after it verified the enrolled interpreter's and script's SHA-256
+digests against the enrolment, and never through the script's shebang (the vector names the interpreter as `argv[0]`
+and the script as `argv[1]`); the vector test `AsciidoctorInvocationTest` covers the data of the argument vector and
+the digest pins, not the process start, because `pm-core` starts no process. The process start is owed to the assembly
+in `plan-marshall/plan-marshall-mcp` (R24).
+Source:: PLAN-AR-16 deliverable 5(b), the runtime half of the deleted PM-WATCH-EXT-37 of PLAN-AR-03.

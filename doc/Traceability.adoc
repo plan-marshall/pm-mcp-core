@@ -4784,6 +4784,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/Asciidoc
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocation.java[AsciidoctorInvocation],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnostics.java[AsciidoctorDiagnostics],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentFinding.java[DocumentFinding],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentVerbOutcome.java[DocumentVerbOutcome]
 

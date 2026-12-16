@@ -115,20 +115,46 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 The `documentation` domain declares three compiled AsciiDoc verbs (`asciidoc.validate`, `asciidoc.verify-links` and
 `asciidoc.format`) and one model review (`Tone and content`). Each verb is a primitive with a closed outcome and
 findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill never carries a script for any of them
-(`PM-SKILL-1`, `PM-EXEC-3`). `asciidoc.verify-links` is a compiled line-based checker in `pm-core` that reports a
-missing cross-reference target or anchor, a `link:`/`image::`/`include::` target missing inside the project root, and
-an undefined attribute without fetching external URLs; a target whose confined resolution lies outside the project
-roots is the warning `asciidoc.target-outside-roots` naming the target as written and is never opened or checked for
-existence, while a missing target inside the roots stays the error `asciidoc.target`; `asciidoc.format` applies the
-closed house-rule list and
-reports every changed line as `format.<rule>`, writing nothing in `check`; `asciidoc.validate` is a confined job of
-the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through the interpreter and never its shebang,
-whose `stderr` diagnostics become findings with rule `asciidoctor`, whose non-zero exit without a parsable line is
-`failed_unparsed` and whose missing enrolment is `capability_missing` with a detail naming `pm-operator project add`
-while the two compiled verbs still run. A verb behind an unavailable host tool reports that and never a synthetic
-pass. The tone and content review is a task of a documentation review role whose findings arrive through the task's
-`submit` link; the compiled verbs never judge tone or content. The implementation, the finding shape and the test
-coverage are stated once in the
+(`PM-SKILL-1`, `PM-EXEC-3`).
+
+`asciidoc.verify-links` is a compiled line-based checker in `pm-core`. It reports a missing cross-reference target
+(`asciidoc.xref`), an anchor no target document defines (`asciidoc.anchor`), a `link:`, `image::` or `include::` target
+missing inside the project root (`asciidoc.target`), and an undefined attribute (`asciidoc.attribute`). A target whose
+confined resolution lies outside the project roots is the warning `asciidoc.target-outside-roots`, naming the target
+as written and never opened or checked for existence, while a missing target inside the roots stays the error
+`asciidoc.target`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
+heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, digits, `_`,
+`-`, space and `.` removed, then space, `.` and `-` translated to the separator `_` and a run squeezed to one, prefixed
+with `_` (`Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` → `_three_layer_analysis`). External `http`,
+`https`, `mailto`, `ftp` and `data` targets are never fetched. The checked document and every anchor target are
+confined through `PathConfinement` and bounded to 1 MiB through `BoundedDocumentRead`; every finding message is
+single-line and bounded by `DiagnosticText`.
+
+`asciidoc.format` applies the closed house-rule list, each rule with its key: no trailing whitespace outside literal or
+listing blocks (`format.trailing-whitespace`), exactly one newline at the end of a file (`format.final-newline`), a
+blank line between a paragraph and a following list, table or delimited block (`format.blank-line`), no tab indentation
+outside literal blocks (`format.tab-indent`), and no CRLF or lone CR line ending (`format.line-ending`, one finding per
+changed file naming the first line). Every changed line is a finding with `<rule>` in `format.<rule>`; the `check` form
+returns the findings without writing and without returning formatted text, and a clean file is returned unchanged. The
+link checker and the formatter share one block tracker whose delimiter starts in column 0, whose indented run of four
+or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and whose three-backtick fence is a listing
+block whose attributes and macros are not checked. Trailing whitespace inside a literal or listing block is kept
+verbatim and reported by no finding.
+
+`asciidoc.validate` is a confined job of the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through
+the interpreter and never its shebang. The enrolment must carry the "absolute path and SHA-256 digest" of both the
+interpreter and the script; a relative executable path is refused as `capability_missing`. The argument vector per file
+is `<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null -- <file>`, the `--` marker pinning a file whose name
+starts with `-` as a positional argument. The `stderr` parser accepts `asciidoctor: WARNING: <file>: line <n>: <message>`
+and `asciidoctor: ERROR: <file>: line <n>: <message>`, and the same forms without `line <n>` yield findings without a
+line; findings name the file parameter rather than a segment guessed from the message, a recognised diagnostic line
+whose body has no `: ` separator becomes a finding with rule `asciidoc.unparsed`, and every message is bounded and
+sanitised through `DiagnosticText`. A non-zero exit without a parsable line is `failed_unparsed`; an exit code other
+than 0 and 1 is `failed_unparsed` even beside parsed lines, naming the exit code; a missing enrolment is
+`capability_missing` with a detail naming `pm-operator project add` while the two compiled verbs still run. A verb
+behind an unavailable host tool reports that and never a synthetic pass. The tone and content review is a task of a
+documentation review role whose findings arrive through the task's `submit` link; the compiled verbs never judge tone or
+content. The implementation, the finding shape and the test coverage are stated once in the
 link:../../../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
 Documentation Domain Verbs] and
 link:../../../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006].
