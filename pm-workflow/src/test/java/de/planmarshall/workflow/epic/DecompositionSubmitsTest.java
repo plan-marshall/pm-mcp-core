@@ -74,7 +74,7 @@ import org.jspecify.annotations.Nullable;
 @DisplayName("Decomposition submits")
 class DecompositionSubmitsTest {
 
-    private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
     private static final String FILE = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String OTHER_FILE = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
     private static final String WORKSTREAM_TITLE = Generators.letterStrings(5, 30).next();
@@ -125,11 +125,20 @@ class DecompositionSubmitsTest {
     }
 
     private EpicQueueRow committed(String planId, Status status, List<String> prerequisites, String... paths) {
+        return committedAt(planId, status, 0, prerequisites, paths);
+    }
+
+    private EpicQueueRow committedAt(String planId, Status status, int position, String... paths) {
+        return committedAt(planId, status, position, List.of(), paths);
+    }
+
+    private EpicQueueRow committedAt(String planId, Status status, int position, List<String> prerequisites,
+            String... paths) {
         return EpicQueueRow.builder()
                 .formatVersion(EpicQueueRow.FORMAT_VERSION)
                 .planId(planId)
                 .ordinal("PLAN-" + planId)
-                .position(0)
+                .position(position)
                 .workstreamId("ws-one")
                 .status(status)
                 .prerequisites(prerequisites)
@@ -348,6 +357,20 @@ class DecompositionSubmitsTest {
                 () -> assertEquals(DecompositionSubmits.INVALID_LINK_ARGS, refused(DecompositionSubmits.reorder(
                                 draft(Run.FIRST), planA, null, context, AT)).code(),
                         "a reorder outside a recut is refused"));
+    }
+
+    @Test
+    @DisplayName("reorder orders committed rows by their positions, not the context order")
+    void reorderSortsCommittedRowsByPosition() {
+        var draft = draft(Run.RECUT);
+        var context = context(draft, committedAt(planA, Status.STAGED, 2, FILE),
+                committedAt(planB, Status.STAGED, 0, OTHER_FILE),
+                committedAt(planC, Status.STAGED, 1, OTHER_FILE));
+
+        var reordered = accepted(DecompositionSubmits.reorder(draft, planB, planA, context, AT));
+
+        assertEquals(List.of(planC, planA, planB), reordered.rows().stream().map(Row::planId).toList(),
+                "reorder sorts committed rows by position");
     }
 
     @Test

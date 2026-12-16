@@ -11,10 +11,15 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -69,7 +74,7 @@ public class EpicSpec {
     @SuppressWarnings("java:S8786") // the heading grammar is anchored and bounded; the fixtures pin its behaviour
     private static final Pattern SECTION_HEADING = Pattern.compile("^ {0,3}##[ \\t]+(.+?)(?:[ \\t]+#+)?[ \\t]*$");
     private static final Pattern SECTION_TERMINATOR = Pattern.compile("^ {0,3}#{1,2}(?:[ \\t].*)?$");
-    private static final Pattern ANY_HEADING = Pattern.compile("^ {0,3}#{1,6}(?:[ \\t].*)?$");
+    private static final Pattern ANY_HEADING = Pattern.compile("^ {0,3}(#{1,6})(?:[ \\t].*)?$");
     private static final Pattern CLAIM_HEADING = Pattern.compile(
             "^ {0,3}#{1,6}[ \\t]+Claim Labels(?:[ \\t]+#+)?[ \\t]*$");
     private static final Pattern CLAIM_HEADING_CASE_INSENSITIVE = Pattern.compile(
@@ -128,12 +133,17 @@ public class EpicSpec {
      */
     public static Map<String, String> read(Path specFile) {
         Objects.requireNonNull(specFile, SPEC_FILE);
-        if (!Files.exists(specFile)) {
+        var content = StoreSnapshot.read(specFile).content();
+        if (content.isEmpty()) {
             return Map.of();
         }
         try {
-            return parse(Files.readString(specFile, StandardCharsets.UTF_8));
-        } catch (IOException e) {
+            var text = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(content.get())).toString();
+            return parse(text);
+        } catch (CharacterCodingException e) {
             throw new UncheckedIOException("Epic specification cannot be read: " + specFile, e);
         }
     }
@@ -247,8 +257,12 @@ public class EpicSpec {
             Files.createDirectories(parent);
             var temporary = Files.createTempFile(parent, specFile.getFileName().toString(), ".tmp");
             try {
-                Files.writeString(temporary, rendered, StandardCharsets.UTF_8);
+                Files.write(temporary, rendered.getBytes(StandardCharsets.UTF_8));
+                try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                    channel.force(true);
+                }
                 Files.move(temporary, specFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                SyncedFiles.forceDirectory(parent);
             } finally {
                 Files.deleteIfExists(temporary);
             }
@@ -357,7 +371,8 @@ public class EpicSpec {
         if (start < 0) {
             return 0;
         }
-        var end = nextHeading(lines, fenced, start + 1);
+        var level = headingLevel(lines[start]);
+        var end = nextHeadingAtOrAbove(lines, fenced, start + 1, level);
         var count = 0;
         for (var index = start + 1; index < end; index++) {
             if (!fenced.get(index) && NUMBERED_ITEM.matcher(lines[index]).matches()) {
@@ -365,6 +380,20 @@ public class EpicSpec {
             }
         }
         return count;
+    }
+
+    private static int headingLevel(String line) {
+        var matcher = ANY_HEADING.matcher(line);
+        return matcher.matches() ? matcher.group(1).length() : 0;
+    }
+
+    private static int nextHeadingAtOrAbove(String[] lines, BitSet fenced, int start, int level) {
+        for (var index = start; index < lines.length; index++) {
+            if (!fenced.get(index) && headingLevel(lines[index]) > 0 && headingLevel(lines[index]) <= level) {
+                return index;
+            }
+        }
+        return lines.length;
     }
 
     private static String[] splitLines(String text) {

@@ -84,7 +84,7 @@ import de.planmarshall.workflow.testing.LockDoubles;
 @DisplayName("Recut evaluation")
 class RecutEvaluationTest {
 
-    private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";

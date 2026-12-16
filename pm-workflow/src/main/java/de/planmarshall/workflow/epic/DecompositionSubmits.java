@@ -11,6 +11,7 @@ package de.planmarshall.workflow.epic;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -585,11 +586,14 @@ public class DecompositionSubmits {
         for (var row : rows) {
             present.add(row.planId());
         }
-        for (var committed : context.committedRows()) {
-            if (committed.status() == EpicQueueRow.Status.STAGED
-                    && !draft.dropped().contains(committed.planId())
-                    && !draft.operatorDropped().contains(committed.planId())
-                    && present.add(committed.planId())) {
+        var committedInPositionOrder = context.committedRows().stream()
+                .filter(committed -> committed.status() == EpicQueueRow.Status.STAGED
+                        && !draft.dropped().contains(committed.planId())
+                        && !draft.operatorDropped().contains(committed.planId()))
+                .sorted(Comparator.comparingInt(EpicQueueRow::position))
+                .toList();
+        for (var committed : committedInPositionOrder) {
+            if (present.add(committed.planId())) {
                 rows.add(rowOf(committed));
             }
         }

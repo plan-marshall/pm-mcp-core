@@ -400,7 +400,7 @@ class EpicHeaderSchemaParityTest {
                 () -> assertEquals(EpicIntentCodec.SOURCE_CLAIM_MEMBERS,
                         SchemaParity.properties(sourceClaimItem),
                         "the source claim item members are the file's in order"),
-                () -> assertEquals(List.of("claim", "landed_in", "reason"),
+                () -> assertEquals(EpicIntentCodec.SOURCE_CLAIM_MEMBERS,
                         SchemaParity.required(sourceClaimItem),
                         "the source claim item requires the file's members"),
                 () -> assertDoesNotThrow(() -> new EpicIntent.SourceClaim("c".repeat(5), "d".repeat(landedFloor),

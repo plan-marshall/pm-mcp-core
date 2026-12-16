@@ -65,6 +65,9 @@ class DecompositionDraftSchemaParityTest {
 
     private static DecompositionDraft draft() {
         var suffix = "%d".formatted(Generators.integers(1_000, 999_999).next());
+        var path = "pm-core/src/main/java/de/planmarshall/core/store/"
+                + CoreGenerators.lowerCaseWords(3, 12).next() + ".java";
+        var claim = CoreGenerators.lowerCaseWords(3, 12).next();
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
                 .run(Run.FIRST)
@@ -75,14 +78,13 @@ class DecompositionDraftSchemaParityTest {
                         .replaces(null)
                         .workstreamId("ws-" + suffix)
                         .prerequisites(List.of())
-                        .declaredSurface(new EpicQueueRow.DeclaredSurface(
-                                List.of("pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java"),
-                                List.of()))
+                        .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(path), List.of()))
                         .specSection("plan-" + suffix)
                         .doneWhen(Generators.letterStrings(10, 60).next())
                         .editedByOperator(true)
                         .build()))
-                .sections(Map.of("plan-" + suffix, "### Claim Labels\n\n- OBSERVED: the row is read"))
+                // The Claim Labels heading and bullet syntax is contract data.
+                .sections(Map.of("plan-" + suffix, "### Claim Labels\n\n- OBSERVED: " + claim))
                 .workstreams(List.of(new Workstream("ws-" + suffix, Generators.letterStrings(5, 30).next(), 1)))
                 .dropped(List.of())
                 .operatorDropped(List.of())

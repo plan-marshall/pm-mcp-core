@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -27,6 +28,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -142,11 +145,15 @@ class EpicSpecTest {
     }
 
     static Stream<Arguments> deliverableCountCases() {
+        var nested = "### Deliverables\n\n1. **The deliverable one.**\n#### Details\n\n"
+                + String.join("\n", IntStream.rangeClosed(2, 7)
+                .mapToObj(index -> index + ". **The deliverable " + index + ".**").toList()) + "\n";
         return Stream.of(
                 Arguments.of("### Claim Labels\n\n- OBSERVED: no list\n", 0,
                         "a section without deliverables counts zero"),
                 Arguments.of(numberedDeliverables(6), 6, "six deliverables are counted"),
-                Arguments.of(numberedDeliverables(7), 7, "seven deliverables are counted"));
+                Arguments.of(numberedDeliverables(7), 7, "seven deliverables are counted"),
+                Arguments.of(nested, 7, "deliverables count through deeper subsections"));
     }
 
     @Test
@@ -174,6 +181,17 @@ class EpicSpecTest {
     @DisplayName("an absent spec file reads as no sections")
     void absentSpecReadsEmpty() {
         assertEquals(Map.of(), EpicSpec.read(base.resolve("absent.md")), "an absent file has no sections");
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a dangling symlink is a read failure, not an absent specification")
+    void danglingSymlinkIsUnreadable() throws Exception {
+        var file = base.resolve("spec.md");
+        Files.createSymbolicLink(file, base.resolve("missing.md"));
+
+        assertThrows(UncheckedIOException.class, () -> EpicSpec.read(file),
+                "a dangling symlink is a read failure");
     }
 
     @Test

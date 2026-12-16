@@ -76,7 +76,7 @@ import org.jspecify.annotations.Nullable;
 @DisplayName("Decomposition checks")
 class DecompositionChecksTest {
 
-    private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the claim is stated";
@@ -159,7 +159,7 @@ class DecompositionChecksTest {
                 .prerequisites(List.of())
                 .declaredSurface(new DeclaredSurface(List.of(path), List.of()))
                 .specSection(planId)
-                .doneWhen("The committed row round-trips through the ledger")
+                .doneWhen(ROW_DONE_WHEN)
                 .stagedAt(AT)
                 .updatedAt(AT)
                 .build();
@@ -208,7 +208,7 @@ class DecompositionChecksTest {
     void surfaceOverlapFails() {
         var draft = draft(intent(planA, NON_GOAL),
                 List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A),
-                        row(planB, "ws-one", List.of(), planB, "The second row check passes", FILE_A)),
+                        row(planB, "ws-one", List.of(), planB, ROW_DONE_WHEN, FILE_A)),
                 Map.of(planA, PARSED, planB, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
@@ -226,7 +226,7 @@ class DecompositionChecksTest {
     void prerequisiteCycleFails() {
         var draft = draft(intent(planA, NON_GOAL),
                 List.of(row(planA, "ws-one", List.of(planB), planA, ROW_DONE_WHEN, FILE_A),
-                        row(planB, "ws-one", List.of(planA), planB, "The second row check passes", FILE_B)),
+                        row(planB, "ws-one", List.of(planA), planB, ROW_DONE_WHEN, FILE_B)),
                 Map.of(planA, PARSED, planB, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
