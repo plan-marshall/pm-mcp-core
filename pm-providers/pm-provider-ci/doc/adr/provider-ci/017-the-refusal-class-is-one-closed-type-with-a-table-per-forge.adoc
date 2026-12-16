@@ -42,10 +42,11 @@ classification is a status-and-text table per forge plus **one** follow-up read 
 * The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
 
 The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the statuses a
-client answers as refusals — less `409` and GitLab's follow-up-only `422` — equal the forge's table statuses. A refusal
-status added to a client without a row (or without the follow-up read GitLab's `422` has) fails that test, and so does a
-row whose status no client answers. A forge message reworded at a covered status is not caught by the walk; it falls to
-`unknown` until its row is corrected.
+client answers as refusals — less `409` (the moved head) and GitLab's `422` (the follow-up read alone) — equal the
+forge's table statuses. A refusal status a client adds without a row fails that test, and so does a row whose status no
+client answers. GitLab's `422` follow-up read is pinned by `GitLabCiProviderTest.merge422CannotBeMergedFromDetailedMergeStatus`
+and `merge422FailedFollowUpReadIsUnknown`, not by the table walk. A forge message reworded at a covered status is not
+caught by the walk; it falls to `unknown` until its row is corrected.
 
 === The Table
 
@@ -80,8 +81,9 @@ train's add. Every other row is an assumption, listed under Consequences.
 the class. GitLab documents the merge call's `409` as `SHA does not match HEAD of source branch`, which is that
 moved-head outcome.
 
-GitLab's `422` carries no row either: every GitLab `422` takes the one follow-up read of the merge request and is
-classified by its detailed merge status, so a conflict is `conflict` only when GitLab says so.
+GitLab's `422` carries no row either: a `422` that does not match the moved-head fast path takes the one follow-up read
+of the merge request and is classified by its detailed merge status, so a conflict is `conflict` only when GitLab says
+so.
 
 The `merge trains are not enabled` row is `queue_required` in the table, and the call gives that member its meaning
 (ADR 019). On the merge call it says the base requires the queue, and the dispatch enqueues. On the enqueue call the
@@ -127,9 +129,10 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 
 == Consequences
 
-* Every refusal status a client answers has a row except GitLab's `422`, which takes the follow-up read with no row. A
-  new status is a change of the table and of the client together, caught by the table-walk test. A reworded message at
-  a covered status is not caught: it falls to `unknown` until the row is corrected.
+* Every refusal status a client answers has a row except GitLab's `422`, which takes the follow-up read with no row
+  unless the moved-head fast path matches. A new status is a change of the table and of the client together, caught by
+  the table-walk test. A reworded message at a covered status is not caught: it falls to `unknown` until the row is
+  corrected.
 * The rows whose text no recorded response shows are assumptions: every GitHub row — `is failing`, `required status
   check`, `is expected`, `review required`, `approving review`, `draft`, `merge queue` and `not allowed` at `405`, and
   `not allowed` at `422` —, GitLab's `405` disabled merge train, its `405` `not allowed to merge`, its `406` `cannot be
