@@ -20,10 +20,13 @@ The specification sections named are the single statement of what each task buil
 Built by PLAN-CL-51 (tasks 1 and 2, in part): the finding record carries `submitted_severity`, `security` and `reading`
 with the schema-parity test re-enabled, `FindingCodec` and `FindingLedger` read and write the versioned
 `findings.jsonl`, and `FindingGrounding` checks a located finding at its `raised_at_head` over its `CommitFileReader`
-port (`FindingTest`, `FindingCodecTest`, `FindingLedgerTest`, `FindingGroundingTest`). Still owed: the adapter of the
-grounding port over `GitOperations.readFile` with `commonDir` and its wiring into the filing path
-(`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the calibration facts and cap of task 3 and the provider
-of task 4 stay unbuilt here.
+port (`FindingTest`, `FindingCodecTest`, `FindingLedgerTest`, `FindingGroundingTest`). Built by PLAN-PV-06 (task 4):
+the provider `github-code-scanning` of `pm-provider-github` with the configuration key
+`integrations.github-code-scanning`, the code scanning reads, `analysis.status` and `analysis.issues`, and the
+dismissal of a `SUPPRESS` finding (`GitHubCodeScanningProviderTest`, `GitHubClientTest`,
+`EffectiveConfigKeysSchemaParityTest`). Still owed: the adapter of the grounding port over `GitOperations.readFile`
+with `commonDir` and its wiring into the filing path (`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the
+calibration facts and cap of task 3 (PLAN-CL-58).
 
 Left out: the finalize pipeline and the barrier (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
 
@@ -37,5 +40,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-120[PM-WATCH-PHASE-120], link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], each with its matched controls.
+* Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], each with its matched controls; `PM-WATCH-PHASE-120` is retired, its guard covered by `GitHubCodeScanningProviderTest`.
 * Tests: `FindingSchemaParityTest` enabled and passing; a recorded code-scanning fixture of two tools, one without an analysis of the head commit, and a refuted alert the pull request raised.

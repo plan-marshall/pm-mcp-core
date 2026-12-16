@@ -1512,6 +1512,36 @@ public final class GitHubClient {
         return Result.ok(answer, pages.complete());
     }
 
+    /**
+     * Dismisses one code scanning alert ({@code PATCH /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}} with
+     * {@code state: dismissed}, the dismissed reason and the comment). The write uses the operator's user access token
+     * and the permission set of {@link GitHubOperation#CODE_SCANNING_DISMISS}.
+     *
+     * @param owner           the repository owner
+     * @param name            the repository name
+     * @param alertNumber     the alert number, at least 1
+     * @param dismissedReason one of GitHub's dismissal reasons ({@code false positive}, {@code won't fix},
+     *                        {@code used in tests}, {@code mitigated})
+     * @param comment         the dismissal comment, at most 280 characters
+     * @return whether GitHub accepted the dismissal; a refused dismissal stays a failed result, never a success
+     */
+    public Result<Boolean> dismissCodeScanningAlert(String owner, String name, int alertNumber,
+            String dismissedReason, String comment) {
+        if (alertNumber < 1) {
+            return Result.of(Result.Outcome.REJECTED, "the alert number is at least 1");
+        }
+        if (dismissedReason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the dismissed reason is never blank");
+        }
+        var body = new LinkedHashMap<String, Object>();
+        body.put(STATE, "dismissed");
+        body.put("dismissed_reason", dismissedReason);
+        body.put("dismissed_comment", comment);
+        Response response = http.send("PATCH", REPOS + owner + "/" + name + CODE_SCANNING + "alerts/" + alertNumber,
+                Json.write(body), null);
+        return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
+    }
+
     private static Result<List<CodeScanningAlert.Analysis>> analysisPage(String page) {
         if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
             return Result.of(Result.Outcome.FAILED, "a code-scanning analysis page is not a JSON array");

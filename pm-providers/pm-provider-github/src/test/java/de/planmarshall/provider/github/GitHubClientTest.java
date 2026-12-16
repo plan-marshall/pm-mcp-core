@@ -644,7 +644,7 @@ class GitHubClientTest {
                     () -> assertEquals("tool-a", availableAlerts(result).getFirst().tool(),
                             "the tool name is read"),
                     () -> assertEquals("java/sql-injection", availableAlerts(result).getFirst().ruleId(),
-                            "the rule id is read"),
+                            "the rule id is read from the alert"),
                     () -> assertEquals("src/main/java/App.java", availableAlerts(result).getFirst().path(),
                             "the most recent path is read"),
                     () -> assertEquals(42, availableAlerts(result).getFirst().line(),

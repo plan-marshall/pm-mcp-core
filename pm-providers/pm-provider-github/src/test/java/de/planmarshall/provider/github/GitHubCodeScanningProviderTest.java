@@ -27,11 +27,16 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -42,18 +47,30 @@ import de.planmarshall.core.analysis.AnalysisOutcome;
 import de.planmarshall.core.analysis.AnalysisResult.CountStatus;
 import de.planmarshall.core.analysis.AnalysisStatus;
 import de.planmarshall.core.analysis.Completeness;
+import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingStatus;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.SuppressReason;
+import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.findings.TransmitReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,15 +100,54 @@ class GitHubCodeScanningProviderTest {
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
     private final Routing routing = new Routing();
+    private final Map<String, MockResponse> patches = new ConcurrentHashMap<>();
+    private final List<RecordedRequest> patchRequests = new CopyOnWriteArrayList<>();
     private String owner;
     private String repositoryName;
+    private String readToken;
+    private String writeToken;
+    private String planId;
     private RepositoryRef repository;
-    private HttpClient http;
+    private HttpClient readHttp;
+    private HttpClient writeHttp;
     private GitHubCodeScanningProvider provider;
     private CiProvider ci;
 
     ModuleDispatcherElement dispatcher() {
-        return routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
+        var routed = routing.dispatcher("/", HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT);
+        return new ModuleDispatcherElement() {
+            @Override
+            public String getBaseUrl() {
+                return "/";
+            }
+
+            @Override
+            public Optional<MockResponse> handleGet(RecordedRequest request) {
+                return routed.handleGet(request);
+            }
+
+            @Override
+            public Optional<MockResponse> handlePost(RecordedRequest request) {
+                return routed.handlePost(request);
+            }
+
+            @Override
+            public Optional<MockResponse> handlePut(RecordedRequest request) {
+                return routed.handlePut(request);
+            }
+
+            @Override
+            public Optional<MockResponse> handlePatch(RecordedRequest request) {
+                patchRequests.add(request);
+                return Optional.ofNullable(patches.remove(request.getTarget()));
+            }
+
+            @Override
+            public Set<HttpMethodMapper> supportedMethods() {
+                return Set.of(HttpMethodMapper.GET, HttpMethodMapper.POST, HttpMethodMapper.PUT,
+                        HttpMethodMapper.PATCH);
+            }
+        };
     }
 
     @BeforeEach
@@ -100,18 +156,25 @@ class GitHubCodeScanningProviderTest {
         var base = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
         owner = CoreGenerators.lowerCaseWords(4, 12).next();
         repositoryName = CoreGenerators.lowerCaseWords(4, 12).next();
+        readToken = "ghs_read_" + CoreGenerators.lowerCaseWords(4, 12).next();
+        writeToken = "ghs_write_" + CoreGenerators.lowerCaseWords(4, 12).next();
+        planId = "plan-" + CoreGenerators.lowerCaseWords(4, 12).next();
         repository = RepositoryRef.builder().forge("github").origin("https://github.example").ownerOrPath(owner)
                 .name(repositoryName).build();
-        http = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of("ghs_code_scanning_token"),
+        readHttp = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of(readToken),
+                InstallationTokens.HEADERS);
+        writeHttp = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of(writeToken),
                 InstallationTokens.HEADERS);
         ci = createMock(CiProvider.class);
         provider = new GitHubCodeScanningProvider(repository, List.of(TOOL_A, TOOL_B),
-                new GitHubClient(http, GitHubClient.GRAPHQL_PATH), ci, CLOCK);
+                new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH),
+                new GitHubClient(writeHttp, GitHubClient.GRAPHQL_PATH), ci, planId, CLOCK);
     }
 
     @AfterEach
     void tearDown() {
-        http.close();
+        readHttp.close();
+        writeHttp.close();
     }
 
     private String alertsTarget() {
@@ -418,6 +481,243 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
                             "not enabled is never a complete empty list"),
                     () -> assertTrue(result.value().isEmpty(), "not enabled files no finding"),
+                    () -> verify(ci));
+        }
+    }
+
+    @Nested
+    @DisplayName("dismissal of a SUPPRESS finding")
+    class Dismissals {
+
+        ModuleDispatcherElement getModuleDispatcher() {
+            return dispatcher();
+        }
+
+        private Finding finding(int alertNumber, SuppressReason suppressReason) {
+            return Finding.builder()
+                    .formatVersion(Finding.FORMAT_VERSION)
+                    .findingId("F-" + alertNumber)
+                    .source(FindingSourceKind.ANALYSIS)
+                    .provider(GitHubCodeScanningProvider.ID)
+                    .providerRef(Finding.ProviderRef.builder().prNumber(PR).issueKey(String.valueOf(alertNumber))
+                            .build())
+                    .ruleId(TOOL_A + "/java/sql-injection")
+                    .severity(Severity.MAJOR)
+                    .blocking(true)
+                    .status(FindingStatus.OPEN)
+                    .resolution(Resolution.SUPPRESSED)
+                    .disposition(Disposition.SUPPRESS)
+                    .suppressReason(suppressReason)
+                    .filePath("src/main/java/App.java")
+                    .line(42)
+                    .summary(Generators.letterStrings(6, 18).next())
+                    .transmitOutcome(TransmitOutcome.PENDING)
+                    .resolveState(ResolveState.NOT_APPLICABLE)
+                    .createdAt(AT)
+                    .build();
+        }
+
+        private String alertTarget(int alertNumber) {
+            return "/repos/" + owner + "/" + repositoryName + "/code-scanning/alerts/" + alertNumber;
+        }
+
+        private void primeDismissal(int alertNumber, int status) {
+            patches.put(alertTarget(alertNumber),
+                    Routing.json(status, "{\"number\":" + alertNumber + ",\"state\":\"dismissed\"}"));
+        }
+
+        private String patchBody() {
+            assertNotNull(patchRequests.getFirst().getBody(), "the dismissal carries a request body");
+            return patchRequests.getFirst().getBody().utf8();
+        }
+
+        @Test
+        @DisplayName("dismisses the pull request alert with the operation permission and the plan id")
+        void claimRefutedDismissesTheAlert() {
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            primeDismissal(101, 200);
+            replay(ci);
+            String reason = Generators.letterStrings(5, 20).next();
+
+            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    reason);
+
+            var request = patchRequests.getFirst();
+            var body = Json.parse(patchBody()).orElseThrow();
+            assertAll("the transmitted dismissal",
+                    () -> assertEquals(TransmitOutcome.SENT, dismissal.outcome(),
+                            "the accepted dismissal is sent"),
+                    () -> assertNull(dismissal.reason(), "a sent dismissal carries no failure reason"),
+                    () -> assertEquals(1, patchRequests.size(), "exactly one dismissal is sent"),
+                    () -> assertEquals("PATCH", request.getMethod(), "the dismissal is a PATCH request"),
+                    () -> assertEquals(alertTarget(101), request.getTarget(),
+                            "the dismissal names the alert path"),
+                    () -> assertEquals("Bearer " + writeToken, request.getHeaders().get("Authorization"),
+                            "the dismissal uses the user access token client"),
+                    () -> assertTrue(requests().stream().allMatch(
+                            read -> ("Bearer " + readToken).equals(read.getHeaders().get("Authorization"))),
+                            "the instances read uses the installation token client"),
+                    () -> assertEquals("dismissed", Json.string(body, "state").orElse(null),
+                            "the body dismisses the alert"),
+                    () -> assertEquals("false positive", Json.string(body, "dismissed_reason").orElse(null),
+                            "claim_refuted is a false positive dismissal"),
+                    () -> assertTrue(Json.string(body, "dismissed_comment").orElse("").contains(planId),
+                            "the dismissal comment names the plan id"),
+                    () -> assertTrue(Json.string(body, "dismissed_comment").orElse("").contains(reason),
+                            "the dismissal comment carries the reason"),
+                    () -> verify(ci));
+        }
+
+        @ParameterizedTest
+        @EnumSource(SuppressReason.class)
+        @DisplayName("sends the stated dismissal per reason or transmits nothing for duplicate")
+        void eachSuppressReasonSendsStatedDismissal(SuppressReason suppressReason) {
+            boolean transmitted = suppressReason != SuppressReason.DUPLICATE;
+            if (transmitted) {
+                onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+                primeDismissal(101, 200);
+            }
+            replay(ci);
+            String value = Generators.letterStrings(5, 20).next();
+
+            var dismissal = provider.transmit(finding(101, suppressReason), Disposition.SUPPRESS, value);
+
+            assertAll("the suppression reason " + suppressReason,
+                    () -> assertEquals(transmitted ? TransmitOutcome.SENT : TransmitOutcome.NOT_SENT,
+                            dismissal.outcome(), "the reason decides whether the dismissal is sent"),
+                    () -> assertEquals(transmitted ? null : TransmitReason.NOTHING_TO_TRANSMIT, dismissal.reason(),
+                            "nothing to transmit is the duplicate's reason"),
+                    () -> assertEquals(transmitted ? 1 : 0, patchRequests.size(),
+                            "a duplicate sends no dismissal request"));
+            if (transmitted) {
+                String expected = suppressReason == SuppressReason.CLAIM_REFUTED ? "false positive" : "won't fix";
+                assertAll("the dismissal reason mapping",
+                        () -> assertEquals(expected,
+                                Json.string(Json.parse(patchBody()).orElseThrow(), "dismissed_reason").orElse(null),
+                                "the GitHub dismissal reason is the mapped value"),
+                        () -> verify(ci));
+            } else {
+                verify(ci);
+            }
+        }
+
+        @Test
+        @DisplayName("refuses an alert whose first instance is on the base branch without a request")
+        void baseBranchAlertIsNotDismissed() {
+            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+            replay(ci);
+
+            var dismissal = provider.transmit(finding(201, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the base-branch alert",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, dismissal.outcome(),
+                            "a base-branch alert is not dismissed"),
+                    () -> assertEquals(TransmitReason.BELONGS_TO_OTHER_PR, dismissal.reason(),
+                            "the refusal reason is belongs to other pull request"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("transmits nothing for FIX and ACCEPT dispositions")
+        void fixAndAcceptTransmitNothing() {
+            replay(ci);
+            var finding = finding(101, SuppressReason.CLAIM_REFUTED);
+
+            var fix = provider.transmit(finding, Disposition.FIX, Generators.letterStrings(5, 20).next());
+            var accept = provider.transmit(finding, Disposition.ACCEPT, Generators.letterStrings(5, 20).next());
+
+            assertAll("the non-suppress dispositions",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, fix.outcome(), "FIX transmits nothing"),
+                    () -> assertEquals(TransmitReason.NOTHING_TO_TRANSMIT, fix.reason(),
+                            "FIX carries the nothing-to-transmit reason"),
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, accept.outcome(), "ACCEPT transmits nothing"),
+                    () -> assertEquals(TransmitReason.NOTHING_TO_TRANSMIT, accept.reason(),
+                            "ACCEPT carries the nothing-to-transmit reason"),
+                    () -> assertTrue(requests().isEmpty(), "no read is sent for FIX or ACCEPT"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal is sent for FIX or ACCEPT"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("reports a refused dismissal as its outcome and never a silent success")
+        void refusedDismissalIsItsOutcome() {
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            patches.put(alertTarget(101), Routing.json(422, "{\"message\":\"Validation Failed\"}"));
+            replay(ci);
+
+            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the refused dismissal",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, dismissal.outcome(),
+                            "a refused dismissal is never a success"),
+                    () -> assertEquals(TransmitReason.PROVIDER_REJECTED, dismissal.reason(),
+                            "a validation refusal is a provider rejection"),
+                    () -> assertEquals(1, patchRequests.size(), "one dismissal attempt was sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("refuses an alert without an address or pull request without a request")
+        void refusesMissingAddress() {
+            replay(ci);
+            var noRef = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder().providerRef(null).build();
+            var noPullRequest = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
+                    .providerRef(Finding.ProviderRef.builder().issueKey("101").build()).build();
+
+            var missing = provider.transmit(noRef, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var unrecorded = provider.transmit(noPullRequest, Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the missing addresses",
+                    () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, missing.outcome(),
+                            "a finding without a provider reference is skipped"),
+                    () -> assertEquals(TransmitReason.NO_PROVIDER_ADDRESS, missing.reason(),
+                            "the missing reference names no provider address"),
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, unrecorded.outcome(),
+                            "a finding without a pull request number is not sent"),
+                    () -> assertEquals(TransmitReason.PR_NUMBER_UNRECORDED, unrecorded.reason(),
+                            "the missing pull request number is the reason"),
+                    () -> assertTrue(requests().isEmpty(), "no instances read request is sent"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("fails closed when the instances read is refused or incomplete")
+        void failedInstancesReadRefusesDismissal() {
+            onJson(instancesTarget(101), 404, "{\"message\":\"Not Found\"}");
+            patches.put(alertTarget(101), Routing.json(200, "{\"number\":101}"));
+            replay(ci);
+
+            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the failed instances read",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, dismissal.outcome(),
+                            "a failed ownership read refuses the dismissal"),
+                    () -> assertEquals(TransmitReason.PROVIDER_UNREACHABLE, dismissal.reason(),
+                            "the not-found read is a provider unreachable outcome"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers the analysis finding source key and delegates respond to transmit")
+        void respondDelegatesAndKeyIsTheAnalysisKey() {
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            primeDismissal(101, 200);
+            replay(ci);
+
+            provider.respond(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the responder contract",
+                    () -> assertEquals(FindingSourceKey.analysis(GitHubCodeScanningProvider.ID), provider.key(),
+                            "the responder key is the analysis finding source key"),
+                    () -> assertEquals(1, patchRequests.size(), "respond delegates to the dismissal"),
                     () -> verify(ci));
         }
     }

@@ -429,13 +429,33 @@ Once CI completed, a missing tool makes the status `undecidable` naming the tool
 the status `findings` with a measured count and a zero count makes it `passed`; an incomplete issue read is
 `undecidable`. The provider never answers `not_run`.
 
+=== The Dismissal
+
+As a `FindingResponder` registered under the same key as its findings (`FindingSourceKey.analysis("github-code-scanning")`),
+the adapter transmits only a finding whose disposition is `SUPPRESS` with a transmittable suppression reason, as a
+GitHub code scanning alert dismissal carrying the plan id and the reason: `claim_refuted` as `false positive`;
+`rule_exception`, `generated_code` and `tool_limitation` as `won't fix`; `duplicate` is not transmitted, and a `FIX` or
+`ACCEPT` disposition transmits nothing. The dismissal is a `PATCH /repos/{owner}/{repo}/code-scanning/alerts/{n}`
+through the writer client authenticated with the operator's user access token and the permission set
+`GitHubOperation.CODE_SCANNING_DISMISS` (`security_events: write`); every read uses the read client's installation token
+and `GitHubOperation.CODE_SCANNING_READ`. A dismissal closes the alert for the whole repository, so before sending,
+the adapter re-reads the alert's instances with the read client and dismisses only an alert whose first instance lies
+on the finding's pull request (`refs/pull/<n>/merge` or `/head`); any other first instance is refused as
+`BELONGS_TO_OTHER_PR` without a request, and a failed, incomplete or not-enabled instances read refuses the dismissal
+too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
+`FindingResponder.respond` delegates to `GitHubCodeScanningProvider.transmit`, which answers the `Dismissal(outcome,
+reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed
+`TransmitReason` otherwise — a refused dismissal is its transmit outcome, never a silent success.
+
 *Decisions.* Module ADRs
 link:../adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[003] (the status rules),
 link:../adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[004] (the
 severity map),
 link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the first-instance
-exclusion and its recorded assumptions) and
-link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[006] (the rule id carrier).
+exclusion and its recorded assumptions),
+link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[006] (the rule id carrier) and
+link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[007]
+(the dismissal rule).
 
 == Extending the Client
 
@@ -483,7 +503,7 @@ link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`
 of two tools over the mock GitHub API: the missing tool's `undecidable` after CI completed and the `running` status
 while CI is in progress or the check read incomplete, the passed and findings controls, the severity map, the
 base-branch exclusion, the ignored unconfigured tool, the second poll without a duplicate, analysis errors, code
-scanning not enabled, and the dismissal scenarios of the next section.
+scanning not enabled, and the dismissal scenarios of `== The GitHub Code Scanning Provider`.
 link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded alerts of two
 tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
 a response without a required member, the distinction of code scanning not enabled from no alerts, and a page cap

@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -26,14 +27,19 @@ import de.planmarshall.core.analysis.AnalysisResult.CountStatus;
 import de.planmarshall.core.analysis.AnalysisStatus;
 import de.planmarshall.core.analysis.CodeAnalysisProvider;
 import de.planmarshall.core.analysis.Completeness;
+import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingResponder;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.SuppressReason;
 import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.findings.TransmitReason;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.RepositoryRef;
@@ -51,36 +57,64 @@ import de.planmarshall.provider.http.Result;
  * enabled, are {@code undecidable} too. The issues are the open alerts of the configured tools on the pull request
  * whose first instance lies on the pull request; an alert whose first instance is on the base branch and an alert of
  * an unconfigured tool are not issues.
+ * <p>
+ * As a {@link FindingResponder} under the same key, the adapter transmits a {@code SUPPRESS} disposition as a GitHub
+ * code scanning alert dismissal carrying the plan id and the reason; a finding the repository already has on its base
+ * branch, a duplicate suppression, and a {@code FIX} or {@code ACCEPT} disposition transmit nothing.
  *
  * @since 0.1
  */
-public final class GitHubCodeScanningProvider implements CodeAnalysisProvider {
+public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, FindingResponder {
 
     /** The provider id: the adapter's id, the findings' provider and its registry key. */
     public static final String ID = "github-code-scanning";
 
     private static final String MARKER_SEPARATOR = ":";
+    private static final int DISMISSAL_COMMENT_MAX_LENGTH = 280;
 
     private final RepositoryRef repository;
     private final List<String> tools;
     private final GitHubClient reader;
+    private final GitHubClient writer;
     private final CiProvider ci;
+    private final String planId;
     private final Clock clock;
+
+    /**
+     * The outcome of one dismissal attempt: the closed transmission outcome and its reason.
+     *
+     * @param outcome the transmission outcome
+     * @param reason  the reason the transmission did not fully succeed; {@code null} when the outcome is
+     *                {@link TransmitOutcome#SENT}
+     */
+    public record Dismissal(TransmitOutcome outcome, @Nullable TransmitReason reason) {
+
+        /**
+         * @throws NullPointerException if the outcome is {@code null}
+         */
+        public Dismissal {
+            Objects.requireNonNull(outcome, "outcome");
+        }
+    }
 
     /**
      * @param repository the repository the adapter reads; its forge is {@code github}
      * @param tools      the configured SARIF tool names, non-empty and each non-blank
      * @param reader     the GitHub client authenticated for {@link GitHubOperation#CODE_SCANNING_READ}
+     * @param writer     the GitHub client authenticated with the user access token for the dismissal
+     *                   ({@link GitHubOperation#CODE_SCANNING_DISMISS})
      * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read
+     * @param planId     the id of the plan the dismissal comment names, non-blank
      * @param clock      the clock of the observation and finding creation instants
      * @throws NullPointerException     if an argument is {@code null}
-     * @throws IllegalArgumentException if the repository is not a GitHub repository or the tool list is empty or
-     *                                  carries a blank name
+     * @throws IllegalArgumentException if the repository is not a GitHub repository, the tool list is empty or
+     *                                  carries a blank name, or the plan id is blank
      */
     public GitHubCodeScanningProvider(RepositoryRef repository, List<String> tools, GitHubClient reader,
-            CiProvider ci, Clock clock) {
+            GitHubClient writer, CiProvider ci, String planId, Clock clock) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.reader = Objects.requireNonNull(reader, "reader");
+        this.writer = Objects.requireNonNull(writer, "writer");
         this.ci = Objects.requireNonNull(ci, "ci");
         this.clock = Objects.requireNonNull(clock, "clock");
         if (!GitHubCiProvider.PROVIDER_ID.equals(repository.forge())) {
@@ -91,6 +125,10 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider {
             throw new IllegalArgumentException("the configured tools are a non-empty list of tool names");
         }
         this.tools = copied;
+        if (Objects.requireNonNull(planId, "planId").isBlank()) {
+            throw new IllegalArgumentException("the plan id is never blank");
+        }
+        this.planId = planId;
     }
 
     @Override
@@ -305,6 +343,101 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider {
 
     static String pullRequestRef(int prNumber) {
         return "refs/pull/" + prNumber + "/merge";
+    }
+
+    @Override
+    public FindingSourceKey key() {
+        return FindingSourceKey.analysis(ID);
+    }
+
+    @Override
+    public void respond(Finding finding, Disposition disposition, String reason) {
+        transmit(finding, disposition, reason);
+    }
+
+    /**
+     * Transmits the disposition of one finding on the provider and answers its transmission outcome. Only a
+     * {@link Disposition#SUPPRESS} with a transmittable {@link SuppressReason} is sent, as a dismissal of the alert
+     * after re-reading its instances: an alert whose first instance does not lie on the finding's pull request, an
+     * incomplete or failed instances read, and a refused dismissal are never a success.
+     *
+     * @param finding     the finding to answer
+     * @param disposition the disposition of triage
+     * @param reason      the reason the dismissal carries
+     * @return the transmission outcome and its reason; the reason is {@code null} for {@link TransmitOutcome#SENT}
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public Dismissal transmit(Finding finding, Disposition disposition, String reason) {
+        Objects.requireNonNull(finding, "finding");
+        Objects.requireNonNull(disposition, "disposition");
+        Objects.requireNonNull(reason, "reason");
+        if (disposition != Disposition.SUPPRESS) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+        }
+        SuppressReason suppressReason = finding.suppressReason();
+        if (suppressReason == null) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+        }
+        Optional<String> dismissedReason = dismissedReason(suppressReason);
+        if (dismissedReason.isEmpty()) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+        }
+        Finding.ProviderRef ref = finding.providerRef();
+        if (ref == null || ref.issueKey() == null || ref.issueKey().isBlank()) {
+            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+        }
+        int alertNumber;
+        try {
+            alertNumber = Integer.parseInt(ref.issueKey());
+        } catch (NumberFormatException _) {
+            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+        }
+        if (alertNumber < 1) {
+            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+        }
+        if (ref.prNumber() == null) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PR_NUMBER_UNRECORDED);
+        }
+        Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> instancesRead = reader
+                .codeScanningAlertInstances(repository.ownerOrPath(), repository.name(), alertNumber);
+        if (!instancesRead.isOk()) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, transmitReason(instancesRead));
+        }
+        if (instancesRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_REJECTED);
+        }
+        var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
+        if (!instances.complete()) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_UNREACHABLE);
+        }
+        if (instances.value().isEmpty() || !onPullRequest(instances.value().getFirst(), ref.prNumber())) {
+            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.BELONGS_TO_OTHER_PR);
+        }
+        Result<Boolean> written = writer.dismissCodeScanningAlert(repository.ownerOrPath(), repository.name(),
+                alertNumber, dismissedReason.get(), dismissalComment(reason));
+        return written.isOk() ? new Dismissal(TransmitOutcome.SENT, null)
+                : new Dismissal(TransmitOutcome.NOT_SENT, transmitReason(written));
+    }
+
+    private static Optional<String> dismissedReason(SuppressReason reason) {
+        return switch (reason) {
+            case CLAIM_REFUTED -> Optional.of("false positive");
+            case RULE_EXCEPTION, GENERATED_CODE, TOOL_LIMITATION -> Optional.of("won't fix");
+            case DUPLICATE -> Optional.empty();
+        };
+    }
+
+    private String dismissalComment(String reason) {
+        String comment = "plan " + planId + ": " + reason;
+        return comment.length() <= DISMISSAL_COMMENT_MAX_LENGTH ? comment
+                : comment.substring(0, DISMISSAL_COMMENT_MAX_LENGTH);
+    }
+
+    private static TransmitReason transmitReason(Result<?> result) {
+        return switch (result.outcome()) {
+            case AUTH_FAILED, PERMISSION_DENIED, REJECTED -> TransmitReason.PROVIDER_REJECTED;
+            default -> TransmitReason.PROVIDER_UNREACHABLE;
+        };
     }
 
     private static AnalysisOutcome outcomeOf(Result<?> result) {
