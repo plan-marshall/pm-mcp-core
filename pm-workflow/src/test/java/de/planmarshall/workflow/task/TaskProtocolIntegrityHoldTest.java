@@ -56,6 +56,7 @@ import de.planmarshall.core.store.WorkflowStatus.Integrity;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.consult.ConsultationService;
 
 /**
  * The integrity hold in the task protocol (State Catalogue § Conditions, {@code integrity_breach}): a scope under the
@@ -143,6 +144,25 @@ class TaskProtocolIntegrityHoldTest {
                 .collect(Collectors.toSet());
 
         assertEquals(calls, inventoried, "the inventory names every public call of a task");
+    }
+
+    /**
+     * The consultation service's public calls, each classified for a held scope (PLAN-CL-17 D7): {@code open} and
+     * {@code answer} refuse `integrity_held`, {@code links} offers nothing, and the server-side {@code lost},
+     * {@code reconcile} and {@code facts} keep settling and reading — a new public call fails this inventory until
+     * its held behaviour is decided.
+     */
+    @Test
+    @DisplayName("every public call of the consultation service is classified for a held scope")
+    void everyConsultationCallIsClassified() {
+        var classified = Set.of("links", "open", "answer", "lost", "reconcile", "facts");
+        var calls = Arrays.stream(ConsultationService.class.getMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .filter(method -> method.getParameterCount() > 0 && method.getDeclaringClass() == ConsultationService.class)
+                .map(Method::getName)
+                .collect(Collectors.toSet());
+
+        assertEquals(classified, calls, "the inventory names every public consultation call");
     }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Set<Scope> held) {

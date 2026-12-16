@@ -84,3 +84,20 @@ status store taken there may take no second lock: the scope lock is taken before
   Format Specification § Canonical Top-Level Fields]: "under `integrity_breach` a view renders `links: []`, no task of the
   scope is offered, and every `pm_do` on the scope is rejected with `integrity_held`"
 * deliverable 5 of `PLAN-CL-14`
+
+== Addendum (PLAN-CL-17, 2026-12-16)
+
+* *An unreadable status is held (D6).* The first decision bullet's fail-open answer for an unreadable status is
+  superseded: `StoredScopeIntegrityHold` answers held for a status the reader refuses and not held only for a missing
+  one, because an unreadable status is exactly the damaged or tampered store the condition exists for — failing open
+  there offered the held scope's tasks, the case the condition was written for (PLAN-CL-14 landing, major F1).
+  `StoredPlanPause` takes the same direction by the operator's decision of 2026-12-16: an unreadable status reads as
+  paused, an absent one as not paused.
+* *The consultation link refuses a held scope (D7).* `ConsultationService` takes the same `ScopeIntegrityHold` port:
+  `open` and `answer` refuse `integrity_held`, `links` offers nothing, changing nothing. The server-side calls keep
+  their course under a hold — `lost` and `reconcile` settle a consultation the server itself closes, and `facts`
+  reads — because they serve no worker and a refused settlement would wedge the asking task `consulting` for the
+  hold's whole length. The task protocol's server-side `report` was already refused `integrity_held` by the
+  inventory of `TaskProtocolIntegrityHoldTest` (landing minors F6 and F11, decided here): every worker-facing call
+  refuses, the server's own settlements do not. The inventory test now also names every public call of the
+  consultation service, so a new call cannot skip the classification.

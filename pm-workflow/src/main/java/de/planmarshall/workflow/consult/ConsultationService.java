@@ -40,6 +40,8 @@ import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
 import de.planmarshall.core.role.RoleClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.task.ScopeIntegrityHold;
+
 /**
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound).
  * <p>
@@ -72,6 +74,12 @@ import org.jspecify.annotations.Nullable;
  * example one whose attempts were spent — is repaired by {@link #reconcile(Instant, java.time.Duration)}, which the
  * server calls on its
  * queue reconciliation tick.
+ * <p>
+ * A scope under an integrity hold is refused here as everywhere else (PLAN-CL-17 D7): {@link #open} and
+ * {@link #answer} refuse {@code integrity_held} through the same {@link ScopeIntegrityHold} port the task protocol
+ * uses, and {@link #links} offers nothing. The server-side settlements {@link #lost} and {@link #reconcile} and the
+ * read {@link #facts} keep their course under a hold — they close and read, they serve no worker — as decided in ADR
+ * workflow-task/006.
  *
  * @since 0.1
  */
@@ -96,6 +104,8 @@ public final class ConsultationService {
 
     private final Supplier<QueueTaskId> consultationIds;
 
+    private final ScopeIntegrityHold integrityHold;
+
     /**
      * Creates the service that draws every consultation id from {@link QueueTaskId#random()}.
      *
@@ -115,8 +125,22 @@ public final class ConsultationService {
      * @param consultationIds the source of the consultation ids
      */
     public ConsultationService(QueueStore queue, Supplier<QueueTaskId> consultationIds) {
+        this(queue, consultationIds, ScopeIntegrityHold.NEVER);
+    }
+
+    /**
+     * Creates the service with an id seam and the integrity-hold port the task protocol uses: a held scope's
+     * {@link #open} and {@link #answer} refuse {@code integrity_held} and {@link #links} offers nothing.
+     *
+     * @param queue           the queue of the project the consultations belong to
+     * @param consultationIds the source of the consultation ids
+     * @param integrityHold   whether the scope of a task is under an integrity hold
+     */
+    public ConsultationService(QueueStore queue, Supplier<QueueTaskId> consultationIds,
+            ScopeIntegrityHold integrityHold) {
         this.queue = Objects.requireNonNull(queue, "queue");
         this.consultationIds = Objects.requireNonNull(consultationIds, "consultationIds");
+        this.integrityHold = Objects.requireNonNull(integrityHold, "integrityHold");
     }
 
     /**
@@ -133,7 +157,7 @@ public final class ConsultationService {
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(declaredRoles, "declaredRoles");
         if (task.kind() != Kind.WORK || task.status() != Status.EXECUTING || hasOpenConsultation(task)
-                || task.consultations().size() >= MAX_CONSULT_LINKS) {
+                || task.consultations().size() >= MAX_CONSULT_LINKS || integrityHold.isHeld(task.scope())) {
             return List.of();
         }
         var delivered = deliveredRoles(task);
@@ -409,6 +433,12 @@ public final class ConsultationService {
                         "the task '%s' is no consultation".formatted(consultationId)));
                 return records;
             }
+            // the answer is the worker's call and refuses a held scope; the server's lost (no generation) settles on
+            if (generationId != null && integrityHold.isHeld(consultation.scope())) {
+                outcome.set(refused(ConsultationRefusal.INTEGRITY_HELD,
+                        "the scope of the consultation '%s' is held".formatted(consultationId)));
+                return records;
+            }
             if (consultation.isClosed()) {
                 outcome.set(refused(ConsultationRefusal.STALE_ENTITY,
                         "the consultation '%s' already closed".formatted(consultationId)));
@@ -492,6 +522,10 @@ public final class ConsultationService {
     }
 
     private Optional<ConsultationOutcome> openRefusal(QueueTaskRecord asker, ConsultationRequest request) {
+        if (integrityHold.isHeld(asker.scope())) {
+            return Optional.of(refused(ConsultationRefusal.INTEGRITY_HELD,
+                    "the scope of the task '%s' is held".formatted(asker.queueTaskId())));
+        }
         if (asker.kind() != Kind.WORK) {
             return Optional.of(refused(ConsultationRefusal.CONSULTATION_DEPTH,
                     "the consultation task '%s' offers no consultation".formatted(asker.queueTaskId())));
