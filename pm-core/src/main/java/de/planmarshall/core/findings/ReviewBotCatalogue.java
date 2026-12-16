@@ -203,9 +203,10 @@ public final class ReviewBotCatalogue {
     public static Catalogue loadFrom(Path base, @Nullable String projectId, Release release,
             @Nullable SecretKey key, @Nullable LockManager locks, CatalogueAudit audit) {
         Objects.requireNonNull(release, "release");
+        var sink = Objects.requireNonNull(audit, "audit");
         return CatalogueLoader.load(CatalogueRequest.builder().base(base).projectId(projectId).descriptor(descriptor())
                 .releaseRecords(release.records()).retired(release.retired()).integrityKey(key).locks(locks)
-                .audit(audit == null ? CatalogueAudit.NONE : audit).build());
+                .audit(sink).build());
     }
 
     /**
