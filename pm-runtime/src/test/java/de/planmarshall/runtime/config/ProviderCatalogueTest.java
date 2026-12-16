@@ -22,19 +22,28 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.catalogue.CatalogueAudit;
+import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
@@ -43,7 +52,8 @@ import de.planmarshall.core.store.StoreRefusal;
  * naming no record are refused, the codec round trip holds, and the schema matches the validator.
  */
 @EnableGeneratorController
-@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
+@SuppressWarnings({"java:S6213", "java:S1130"})
+// the specification calls every catalogue entry a record
 @DisplayName("Provider catalogue")
 class ProviderCatalogueTest {
 
@@ -115,7 +125,7 @@ class ProviderCatalogueTest {
     @Test
     @DisplayName("a providers key naming no record is refused by the codec")
     void aProvidersKeyNamingNoRecordIsRefused(@TempDir Path base) throws Exception {
-        var key = Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+        var key = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
         var document = """
                 {"format_version":1,"revision":1,"max_build_slots":2,"lsp_idle_timeout_seconds":900,
                  "providers":{"%s":{"available":false}}}
@@ -133,10 +143,10 @@ class ProviderCatalogueTest {
     @DisplayName("an integrations key naming no record is refused with its finding")
     void anIntegrationsKeyNamingNoRecordIsRefused(@TempDir Path base) {
         var catalogue = ProviderCatalogue.load(base, null, null, null);
-        var key = Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+        var key = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
 
         var findings = ProviderCatalogue.checkIntegrations(catalogue,
-                de.planmarshall.core.profile.JsonDocument.parse(
+                JsonDocument.parse(
                         "{\"%s\":{\"credential_key\":\"k\"}}".formatted(key).getBytes(StandardCharsets.UTF_8),
                         "integrations"));
 
@@ -149,8 +159,8 @@ class ProviderCatalogueTest {
     @Test
     @DisplayName("the codec round trip keeps the provider records by provider_id")
     void codecRoundTrip(@TempDir Path base) {
-        var defaults = new ProviderDefaults(java.util.Map.of(Provider.GITHUB,
-                ProviderDefault.verified(new VerificationResult(true, java.time.Instant.EPOCH,
+        var defaults = new ProviderDefaults(Map.of(Provider.GITHUB,
+                ProviderDefault.verified(new VerificationResult(true, Instant.EPOCH,
                         List.of(new VerificationResult.Check("origin", true))), ProviderVariant.CLI)
                         .withCredentialKey("github")));
         var file = base.resolve("machine-config.json");
@@ -182,8 +192,8 @@ class ProviderCatalogueTest {
                         "provider_id")), "every effective record carries its provider_id"));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "{\"provider_id\":\"one\",\"implementation\":\"git\",\"cli_variant\":\"git\",\"origins\":[],\"display_name\":\"One\",\"extra\":1}",
             "{\"provider_id\":\"two\",\"implementation\":\"git\",\"cli_variant\":\"bad\",\"origins\":[],\"display_name\":\"Two\"}",
             "{\"provider_id\":\"three\",\"implementation\":\"git\",\"cli_variant\":null,\"origins\":\"x\",\"display_name\":\"Three\"}",
@@ -206,9 +216,9 @@ class ProviderCatalogueTest {
         assertAll("The malformed provider record is refused",
                 () -> assertEquals(1, catalogue.refused().size(), "one finding is reported"),
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.code() == Code.CATALOGUE_RECORD_INVALID
-                                || finding.code() == Code.UNKNOWN_CATALOGUE_RECORD
-                                || finding.code() == Code.UNKNOWN_IMPLEMENTATION),
+                                finding.code() == Code.CATALOGUE_RECORD_INVALID
+                                        || finding.code() == Code.UNKNOWN_CATALOGUE_RECORD
+                                        || finding.code() == Code.UNKNOWN_IMPLEMENTATION),
                         "the finding is a record refusal"),
                 () -> assertEquals(baseline, catalogue.keys(), "the malformed record is absent"));
     }
@@ -229,7 +239,7 @@ class ProviderCatalogueTest {
         var file = base.resolve("machine-config.json");
 
         var read = MachineConfigurationCodec.read(file, document, secret, CatalogueAudit.NONE);
-        var tamperedAudit = new java.util.ArrayList<de.planmarshall.core.catalogue.CatalogueFinding>();
+        var tamperedAudit = new ArrayList<CatalogueFinding>();
 
         assertAll("The signed second provider instance is read",
                 () -> assertTrue(read.providers().of("gitlab-work").isPresent(),
@@ -237,7 +247,7 @@ class ProviderCatalogueTest {
                 () -> assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(file, document, null,
                         tamperedAudit::add), "a missing key refuses the signed layer"),
                 () -> assertTrue(tamperedAudit.stream().anyMatch(finding -> finding.code()
-                        == de.planmarshall.core.catalogue.CatalogueFinding.Code.CATALOGUE_TAMPERED),
+                                == CatalogueFinding.Code.CATALOGUE_TAMPERED),
                         "the refusal reports catalogue_tampered"));
     }
 
@@ -249,9 +259,9 @@ class ProviderCatalogueTest {
                         + "pm-runtime-catalogues/resource-config.json"))));
         var includes = SchemaResource.array(SchemaResource.object(config.get("resources")).get("includes"));
 
-        assertTrue(includes.stream().anyMatch(entry -> java.util.regex.Pattern
-                .compile(String.valueOf(SchemaResource.object(entry).get("pattern")))
-                .matcher("catalogues/providers.json").matches()),
+        assertTrue(includes.stream().anyMatch(entry -> Pattern
+                        .compile(String.valueOf(SchemaResource.object(entry).get("pattern")))
+                        .matcher("catalogues/providers.json").matches()),
                 "providers.json is named in the resource config");
     }
 

@@ -782,11 +782,11 @@ public class MachineConfigurationCodec {
                     .orElseThrow(() -> unreadable("not a documents mode: " + wireName));
         }
 
-        private static ProviderDefaults providers(JsonParser parser, java.nio.file.Path file,
+        private static ProviderDefaults providers(JsonParser parser, Path file,
                 @Nullable SecretKey integrityKey, CatalogueAudit audit) throws IOException {
             requireObject(parser, FIELD_PROVIDERS);
             var base = file.getParent();
-            var catalogue = ProviderCatalogue.load(base == null ? java.nio.file.Path.of(".") : base, null,
+            var catalogue = ProviderCatalogue.load(base == null ? Path.of(".") : base, null,
                     integrityKey, null, audit);
             var defaults = new LinkedHashMap<Provider, ProviderDefault>();
             var seen = new HashSet<String>();
@@ -808,8 +808,8 @@ public class MachineConfigurationCodec {
             requireObject(parser, provider.wireName());
             var seen = new HashSet<String>();
             @Nullable Boolean available = null;
-            java.util.Optional<ProviderVariant> variant = java.util.Optional.empty();
-            java.util.Optional<String> credentialKey = java.util.Optional.empty();
+            Optional<ProviderVariant> variant = Optional.empty();
+            Optional<String> credentialKey = Optional.empty();
             @Nullable VerificationResult verification = null;
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
