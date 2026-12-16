@@ -10,6 +10,8 @@
 package de.planmarshall.runtime.start;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -179,8 +181,8 @@ Map<String, String> facts) {
      *
      * @return the offered act names, in the order the catalogue lists them
      */
-    public java.util.List<String> offeredActs() {
-        var acts = new java.util.ArrayList<String>();
+    public List<String> offeredActs() {
+        var acts = new ArrayList<String>();
         switch (kind) {
             case STALLED -> {
                 acts.add("retry_now");
@@ -220,6 +222,6 @@ Map<String, String> facts) {
         var copy = new LinkedHashMap<String, String>();
         facts.forEach((name, value) -> copy.put(Objects.requireNonNull(name, "facts key"),
                 Objects.requireNonNull(value, "facts value")));
-        return java.util.Collections.unmodifiableMap(copy);
+        return Collections.unmodifiableMap(copy);
     }
 }

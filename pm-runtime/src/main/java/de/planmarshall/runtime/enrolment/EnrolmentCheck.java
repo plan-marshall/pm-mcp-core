@@ -13,6 +13,7 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -216,7 +217,7 @@ public final class EnrolmentCheck {
                 .currentSize(current.size())
                 .recordedDigest(recorded.sha256())
                 .currentDigest(current.sha256())
-                .parts(java.util.List.of())
+                .parts(List.of())
                 .build();
     }
 

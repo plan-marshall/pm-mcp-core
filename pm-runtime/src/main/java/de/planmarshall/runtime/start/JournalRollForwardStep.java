@@ -145,7 +145,7 @@ public final class JournalRollForwardStep implements RecoveryStep {
             for (var verification : ScopeIntegrity.verifyAll(transaction, scope, auditSink)) {
                 if (verification instanceof ScopeIntegrity.Mismatch mismatch
                         && IntegrityBreachRaise.raise(transaction, scope, auditSink, clock, storeCause(mismatch),
-                                clock.instant())) {
+                        clock.instant())) {
                     raised.add(mismatch.store());
                 }
             }

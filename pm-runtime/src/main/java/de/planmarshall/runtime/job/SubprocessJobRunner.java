@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -2157,7 +2158,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** @return the {@code git_metadata_changed} cause of the changed parts, with recorded and current digests */
     private WorkflowStatus.Integrity gitMetadataCause(String projectId, Path projectRoot, Set<String> parts) {
         var recorded = GitMetadataBaselineStore.of(new ProjectStore(base, projectId)).read()
-                .map(baseline -> baseline.parts()).orElseGet(java.util.TreeMap::new);
+                .map(baseline -> baseline.parts()).orElseGet(TreeMap::new);
         var current = gitMetadataGuard.currentDigests(projectRoot);
         var gitParts = new TreeSet<>(parts).stream()
                 .map(part -> new WorkflowStatus.Integrity.GitPart(part, recorded.get(part), current.get(part),

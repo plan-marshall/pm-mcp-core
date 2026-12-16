@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -26,6 +27,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,10 +43,8 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.lock.FileLockManager;
-import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
-import static org.easymock.EasyMock.newCapture;
-import org.easymock.CaptureType;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The runtime's implementation of {@link WorkerEndPort}: the request kind maps onto its {@link EndCause} and its job

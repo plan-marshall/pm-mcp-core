@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -357,7 +358,7 @@ public final class HoldActs {
 
     /** Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction. */
     private void reportReleased(ActRequest request, Hold presented) {
-        var body = new java.util.LinkedHashMap<String, String>();
+        var body = new LinkedHashMap<String, String>();
         body.put("cause", presented.cause().wireName());
         body.put("act", request.act());
         presented.facts().forEach(body::putIfAbsent);

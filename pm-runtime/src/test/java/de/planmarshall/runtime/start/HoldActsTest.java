@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +46,9 @@ import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -84,7 +88,7 @@ class HoldActsTest {
     private final LockManager locks = createMock(LockManager.class);
 
     private HoldActs acts() {
-        return new HoldActs(base, "project-under-test", locks, audit, Clock.fixed(AT, java.time.ZoneOffset.UTC),
+        return new HoldActs(base, "project-under-test", locks, audit, Clock.fixed(AT, ZoneOffset.UTC),
                 currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline);
     }
 
@@ -215,7 +219,7 @@ class HoldActsTest {
         var sink = AuditSinkDoubles.capturing(storeAuditEvents);
         storeLocks = new FileLockManager(sink);
         return new HoldActs(base, "project-under-test", storeLocks, sink,
-                Clock.fixed(AT, java.time.ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
+                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
                 enrol, git);
     }
 
@@ -300,7 +304,7 @@ class HoldActsTest {
                 RELEASED_AT);
     }
 
-    private static java.util.Optional<WorkflowStatus.PendingCondition> conditionOf(JournalScope scope) {
+    private static Optional<WorkflowStatus.PendingCondition> conditionOf(JournalScope scope) {
         return new WorkflowStatusStore(scope).read().flatMap(WorkflowStatus::condition);
     }
 
@@ -487,7 +491,7 @@ class HoldActsTest {
 
     /** Commits a bare status of one plan (no store), for the cancel classification reads. */
     private JournalScope commitPlanStatus(String planId, WorkflowStatus.PendingCondition condition,
-            de.planmarshall.core.store.PlanPauseRecord pause) throws Exception {
+            PlanPauseRecord pause) throws Exception {
         var scope = JournalScope.plan(base, "project-under-test", planId);
         Files.createDirectories(scope.journalFile().getParent());
         var sink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
@@ -578,8 +582,8 @@ class HoldActsTest {
         expect(scopeEnd.endPlan(eq(planEnd(ScopeEnd.Outcome.ABANDONED, "abandon the paused plan"))))
                 .andReturn(ScopeEnd.Result.ended()).once();
         var acts = storeActs(git, enrol);
-        var pause = new de.planmarshall.core.store.PlanPauseRecord(
-                de.planmarshall.core.store.PlanPauseRecord.AFTER_TASK, AT, AT, "cli", null);
+        var pause = new PlanPauseRecord(
+                PlanPauseRecord.AFTER_TASK, AT, AT, "cli", null);
         commitPlanStatus(PLAN, null, pause);
         var hold = Hold.builder()
                 .holdId("condition:plan:workflow-engine:1")
@@ -664,7 +668,7 @@ class HoldActsTest {
         var sink = AuditSinkDoubles.capturing(events);
         LockManager locksMock = createMock(LockManager.class);
         var capturingActs = new HoldActs(base, "project-under-test", locksMock, sink,
-                Clock.fixed(AT, java.time.ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
+                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
                 enrolments, gitBaseline);
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
@@ -687,8 +691,8 @@ class HoldActsTest {
     @DisplayName("a hold released by an act hands one plan.hold_released report to the sink")
     void actReleaseHandsReport() {
         var hold = stalledHold();
-        Capture<de.planmarshall.core.store.ReportKind> kinds = newCapture(CaptureType.ALL);
-        Capture<de.planmarshall.core.store.ReportFrom> froms = newCapture(CaptureType.ALL);
+        Capture<ReportKind> kinds = newCapture(CaptureType.ALL);
+        Capture<ReportFrom> froms = newCapture(CaptureType.ALL);
         Capture<Map<String, String>> subjects = newCapture(CaptureType.ALL);
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(workers.endStalledWorker(GENERATION)).andReturn(true).once();
@@ -702,9 +706,9 @@ class HoldActsTest {
         var outcome = acts().act(request(hold, "recycle_worker", Map.of("generation_id", GENERATION)));
 
         assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the recycled worker released the hold");
-        assertEquals(de.planmarshall.core.store.ReportKind.PLAN_HOLD_RELEASED, kinds.getValue(),
+        assertEquals(ReportKind.PLAN_HOLD_RELEASED, kinds.getValue(),
                 "the report is the hold released");
-        assertEquals(de.planmarshall.core.store.ReportFrom.plan("project-under-test", PLAN), froms.getValue(),
+        assertEquals(ReportFrom.plan("project-under-test", PLAN), froms.getValue(),
                 "the report comes from the project and the plan");
         assertEquals(PLAN, subjects.getValue().get("scope_id"), "the subject names the held plan");
         verify(currentHolds, workers, audit, reports);

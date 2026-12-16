@@ -38,9 +38,8 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
 import de.planmarshall.core.role.RoleClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.task.ScopeIntegrityHold;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound).

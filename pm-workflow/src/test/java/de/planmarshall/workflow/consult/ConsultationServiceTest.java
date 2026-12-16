@@ -33,6 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 
 import org.junit.jupiter.api.BeforeEach;
+
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -658,7 +660,7 @@ class ConsultationServiceTest {
     private ConsultationService heldService(Scope... heldScopes) {
         ScopeIntegrityHold hold = createMock(ScopeIntegrityHold.class);
         var held = Set.of(heldScopes);
-        expect(hold.isHeld(org.easymock.EasyMock.anyObject(Scope.class)))
+        expect(hold.isHeld(EasyMock.anyObject(Scope.class)))
                 .andAnswer(() -> held.contains(getCurrentArguments()[0])).anyTimes();
         replay(hold);
         return new ConsultationService(queue, QueueTaskId::random, hold);
