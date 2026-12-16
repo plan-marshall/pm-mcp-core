@@ -204,7 +204,7 @@ class JournalRollForwardStepTest {
 
     @Test
     @DisplayName("a scope whose stores match raises nothing (matched control)")
-    void matchingStoresRaiseNothing() throws Exception {
+    void matchingStoresRaiseNothing() {
         commitStatusAndStore();
 
         var outcome = run(planA);

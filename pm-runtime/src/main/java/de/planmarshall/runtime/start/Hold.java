@@ -54,6 +54,8 @@ Instant since, List<String> tried, @Nullable Awaited awaited, AuditRecord.Scope 
 String state, List<String> callPath, @Nullable Integer instanceVersion, @Nullable CorrelationIds correlationIds,
 Map<String, String> facts) {
 
+    private static final String GIT_METADATA_KIND = "git_metadata_changed";
+
     /**
      * Why a scope is held, a closed list per kind (the wire name is the cause in a record). The causes of
      * {@code landing_failed} are the union of its two producers: PLAN-CL-84 D4 (an epic landing: {@code ejected},
@@ -78,7 +80,7 @@ Map<String, String> facts) {
         /** {@code integrity_hold}: an enrolment file of the project does not verify. */
         ENROLMENT_TAMPERED(HoldKind.INTEGRITY_HOLD, "enrolment_tampered"),
         /** {@code integrity_hold}: the project's git metadata differs from its baseline. */
-        GIT_METADATA_CHANGED(HoldKind.INTEGRITY_HOLD, "git_metadata_changed"),
+        GIT_METADATA_CHANGED(HoldKind.INTEGRITY_HOLD, GIT_METADATA_KIND),
         /** {@code held}: the task that served the item closed {@code lost}. */
         LOST(HoldKind.HELD, "lost"),
         /** {@code held}: the task that served the item ended {@code infeasible}. */
@@ -128,7 +130,7 @@ Map<String, String> facts) {
             return switch (integrityKind) {
                 case "store_tampered" -> STORE_TAMPERED;
                 case "enrolment_tampered" -> ENROLMENT_TAMPERED;
-                case "git_metadata_changed" -> GIT_METADATA_CHANGED;
+                case GIT_METADATA_KIND -> GIT_METADATA_CHANGED;
                 default -> throw new IllegalArgumentException(
                         "'integrity.kind' has the undeclared value '%s'".formatted(integrityKind));
             };
@@ -197,7 +199,7 @@ Map<String, String> facts) {
             }
             case INTEGRITY_HOLD -> {
                 for (var carried : integrityCauses) {
-                    var act = "git_metadata_changed".equals(carried.kind()) ? "rebaseline" : "accept-edit";
+                    var act = GIT_METADATA_KIND.equals(carried.kind()) ? "rebaseline" : "accept-edit";
                     if (!acts.contains(act)) {
                         acts.add(act);
                     }

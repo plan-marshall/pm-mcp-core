@@ -815,13 +815,14 @@ class HoldActsTest {
     @DisplayName("an act with a blank reason or a bad device is refused before anything runs")
     void actValidationRefuses() {
         var hold = stalledHold();
-        var blankReason = assertThrows(IllegalArgumentException.class,
-                () -> acts().act(new ActRequest(hold, "retry_now", ScopeEnd.Channel.CLI, null, " ",
-                        false, Map.of(), AT)),
+        var target = acts();
+        var blankRequest = new ActRequest(hold, "retry_now", ScopeEnd.Channel.CLI, null, " ",
+                false, Map.of(), AT);
+        var badDeviceRequest = new ActRequest(hold, "retry_now", ScopeEnd.Channel.WEB, "device-42",
+                "the scope is stuck", false, Map.of(), AT);
+        var blankReason = assertThrows(IllegalArgumentException.class, () -> target.act(blankRequest),
                 "a blank reason is refused");
-        var badDevice = assertThrows(IllegalArgumentException.class,
-                () -> acts().act(new ActRequest(hold, "retry_now", ScopeEnd.Channel.WEB, "device-42",
-                        "the scope is stuck", false, Map.of(), AT)),
+        var badDevice = assertThrows(IllegalArgumentException.class, () -> target.act(badDeviceRequest),
                 "a device outside the schema is refused");
 
         assertAll(

@@ -154,42 +154,7 @@ public class IntegrityBreachRaise {
             json.writeStartObject();
             json.writeArrayFieldStart("causes");
             for (var cause : causes) {
-                json.writeStartObject();
-                json.writeStringField("kind", cause.kind());
-                if (cause.store() != null) {
-                    json.writeStringField("store", cause.store());
-                }
-                if (cause.recordedSize() != null) {
-                    json.writeNumberField("recorded_size", cause.recordedSize());
-                }
-                if (cause.currentSize() != null) {
-                    json.writeNumberField("current_size", cause.currentSize());
-                }
-                if (cause.recordedDigest() != null) {
-                    json.writeStringField("recorded_digest", cause.recordedDigest());
-                }
-                if (cause.currentDigest() != null) {
-                    json.writeStringField("current_digest", cause.currentDigest());
-                }
-                if (!cause.parts().isEmpty()) {
-                    json.writeArrayFieldStart("parts");
-                    for (var part : cause.parts()) {
-                        json.writeStartObject();
-                        json.writeStringField("path", part.path());
-                        if (part.recordedDigest() != null) {
-                            json.writeStringField("recorded_digest", part.recordedDigest());
-                        }
-                        if (part.currentDigest() != null) {
-                            json.writeStringField("current_digest", part.currentDigest());
-                        }
-                        if (part.mode() != null) {
-                            json.writeStringField("mode", part.mode());
-                        }
-                        json.writeEndObject();
-                    }
-                    json.writeEndArray();
-                }
-                json.writeEndObject();
+                writeCause(json, cause);
             }
             json.writeEndArray();
             json.writeEndObject();
@@ -197,5 +162,45 @@ public class IntegrityBreachRaise {
             throw new UncheckedIOException("the facts of a breach cannot be written to a string", e);
         }
         return text.toString();
+    }
+
+    private static void writeCause(com.fasterxml.jackson.core.JsonGenerator json, Integrity cause)
+            throws IOException {
+        json.writeStartObject();
+        json.writeStringField("kind", cause.kind());
+        writeOptionalString(json, "store", cause.store());
+        if (cause.recordedSize() != null) {
+            json.writeNumberField("recorded_size", cause.recordedSize());
+        }
+        if (cause.currentSize() != null) {
+            json.writeNumberField("current_size", cause.currentSize());
+        }
+        writeOptionalString(json, "recorded_digest", cause.recordedDigest());
+        writeOptionalString(json, "current_digest", cause.currentDigest());
+        if (!cause.parts().isEmpty()) {
+            json.writeArrayFieldStart("parts");
+            for (var part : cause.parts()) {
+                writePart(json, part);
+            }
+            json.writeEndArray();
+        }
+        json.writeEndObject();
+    }
+
+    private static void writePart(com.fasterxml.jackson.core.JsonGenerator json, Integrity.GitPart part)
+            throws IOException {
+        json.writeStartObject();
+        json.writeStringField("path", part.path());
+        writeOptionalString(json, "recorded_digest", part.recordedDigest());
+        writeOptionalString(json, "current_digest", part.currentDigest());
+        writeOptionalString(json, "mode", part.mode());
+        json.writeEndObject();
+    }
+
+    private static void writeOptionalString(com.fasterxml.jackson.core.JsonGenerator json, String field,
+            @Nullable String value) throws IOException {
+        if (value != null) {
+            json.writeStringField(field, value);
+        }
     }
 }

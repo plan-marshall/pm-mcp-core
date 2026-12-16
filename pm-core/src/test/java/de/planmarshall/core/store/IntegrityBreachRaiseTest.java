@@ -148,8 +148,9 @@ class IntegrityBreachRaiseTest {
         var document = new String(WorkflowStatusCodec.write(raised), UTF_8)
                 .replace("\"kind\":\"store_tampered\",", "");
 
+        var bytes = document.getBytes(UTF_8);
         var thrown = assertThrows(StoreRefusal.class,
-                () -> WorkflowStatusCodec.read(FILE, document.getBytes(UTF_8)),
+                () -> WorkflowStatusCodec.read(FILE, bytes),
                 "a kind-less cause is refused");
 
         assertTrue(thrown.getMessage().contains("integrity"), "the refusal names the integrity member");
@@ -162,8 +163,9 @@ class IntegrityBreachRaiseTest {
         var document = new String(WorkflowStatusCodec.write(raised), UTF_8)
                 .replace("\"path\":\"config\",", "");
 
+        var bytes = document.getBytes(UTF_8);
         var thrown = assertThrows(StoreRefusal.class,
-                () -> WorkflowStatusCodec.read(FILE, document.getBytes(UTF_8)),
+                () -> WorkflowStatusCodec.read(FILE, bytes),
                 "a path-less part is refused");
 
         assertTrue(thrown.getMessage().contains("parts"), "the refusal names the parts member");
@@ -206,8 +208,9 @@ class IntegrityBreachRaiseTest {
         var document = new String(WorkflowStatusCodec.write(raised), UTF_8)
                 .replace("store_tampered", "store_forged");
 
+        var bytes = document.getBytes(UTF_8);
         var thrown = assertThrows(StoreRefusal.class,
-                () -> WorkflowStatusCodec.read(FILE, document.getBytes(UTF_8)),
+                () -> WorkflowStatusCodec.read(FILE, bytes),
                 "an unknown integrity kind is refused");
 
         assertTrue(thrown.getMessage().contains("integrity"), "the refusal names the integrity member");

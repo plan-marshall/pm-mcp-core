@@ -61,6 +61,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.GitMetadataBaseline;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
@@ -2163,7 +2164,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** @return the {@code git_metadata_changed} cause of the changed parts, with recorded and current digests */
     private WorkflowStatus.Integrity gitMetadataCause(String projectId, Path projectRoot, Set<String> parts) {
         var recorded = GitMetadataBaselineStore.of(new ProjectStore(base, projectId)).read()
-                .map(baseline -> baseline.parts()).orElseGet(TreeMap::new);
+                .map(GitMetadataBaseline::parts).orElseGet(TreeMap::new);
         var current = gitMetadataGuard.currentDigests(projectRoot);
         var gitParts = new TreeSet<>(parts).stream()
                 .map(part -> new WorkflowStatus.Integrity.GitPart(part, recorded.get(part), current.get(part),
@@ -2187,7 +2188,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var file = Path.of(part).isAbsolute() ? Path.of(part) : projectRoot.resolve(part);
         try {
             return PosixFilePermissions.toString(Files.getPosixFilePermissions(file));
-        } catch (IOException | UnsupportedOperationException e) {
+        } catch (IOException | UnsupportedOperationException _) {
             return null;
         }
     }

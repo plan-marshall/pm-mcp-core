@@ -83,8 +83,8 @@ class HoldTest {
     @Test
     @DisplayName("a cause of another kind is refused at construction")
     void foreignCauseRefused() {
-        var thrown = assertThrows(IllegalArgumentException.class,
-                () -> base(HoldKind.STALLED, Hold.Cause.NO_CHANGE).build(),
+        var builder = base(HoldKind.STALLED, Hold.Cause.NO_CHANGE);
+        var thrown = assertThrows(IllegalArgumentException.class, builder::build,
                 "an overdue cause on a stalled hold is refused");
 
         assertTrue(thrown.getMessage().contains("no_change"), "the refusal names the refused cause");
@@ -122,11 +122,12 @@ class HoldTest {
                 base(HoldKind.INTEGRITY_HOLD, Hold.Cause.ENROLMENT_TAMPERED)
                         .integrityCauses(List.of(enrolment)).build().cause(),
                 "an enrolment cause names its own cause");
-        assertThrows(IllegalArgumentException.class,
-                () -> base(HoldKind.STALLED, Hold.Cause.NO_PROGRESS).integrityCauses(List.of(store)).build(),
+        var stalledWithCause = base(HoldKind.STALLED, Hold.Cause.NO_PROGRESS)
+                .integrityCauses(List.of(store));
+        var breachWithoutCause = base(HoldKind.INTEGRITY_HOLD, Hold.Cause.STORE_TAMPERED);
+        assertThrows(IllegalArgumentException.class, stalledWithCause::build,
                 "a stalled hold carries no integrity cause");
-        assertThrows(IllegalArgumentException.class,
-                () -> base(HoldKind.INTEGRITY_HOLD, Hold.Cause.STORE_TAMPERED).build(),
+        assertThrows(IllegalArgumentException.class, breachWithoutCause::build,
                 "an integrity hold without a cause is refused");
     }
 

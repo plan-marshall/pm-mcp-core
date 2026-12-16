@@ -167,11 +167,10 @@ class EnrolmentCheckTest {
                     AuditSinkDoubles.capturing(events), causes::add);
             Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, false)));
 
-            assertThrows(StoreRefusal.class, () -> {
-                try (var transaction = locks.openTransaction()) {
-                    raising.verify(transaction, PROJECT);
-                }
-            }, "the tampered file is refused as before");
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the tampered file is refused as before");
+            }
 
             assertAll(
                     () -> assertEquals(1, causes.size(), "exactly one cause reaches the raiser"),

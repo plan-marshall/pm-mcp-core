@@ -82,6 +82,17 @@ public final class HoldActs {
     /** The act name that ends the held scope. */
     public static final String CANCEL = "cancel";
 
+    private static final String CAUSE_ARG = "cause";
+    private static final String ACT_ARG = "act";
+    private static final String SCOPE_ID_ARG = "scope_id";
+    private static final String STATE_ARG = "state";
+    private static final String HOLD_ARG = "hold";
+    private static final String INTEGRITY_BREACH = "integrity_breach";
+    private static final String GIT_METADATA_CHANGED = "git_metadata_changed";
+    private static final String REBASELINE_STALE = "rebaseline_stale";
+    private static final String ACT_NOT_OFFERED = "act_not_offered";
+    private static final String THE_PART = "the part '";
+
     /**
      * The holds the act surface does not derive itself, read fresh for the stale check and for the answer: the
      * stalled detector's hold, a condition hold, a held item and a failed landing, derived by their owners.
@@ -164,7 +175,7 @@ public final class HoldActs {
          */
         public ActRequest {
             Objects.requireNonNull(hold, "hold");
-            Objects.requireNonNull(act, "act");
+            Objects.requireNonNull(act, ACT_ARG);
             Objects.requireNonNull(channel, "channel");
             Objects.requireNonNull(reason, "reason");
             arguments = arguments == null ? Map.of() : Map.copyOf(arguments);
@@ -194,8 +205,8 @@ public final class HoldActs {
 
             /** @throws NullPointerException if a component is {@code null} */
             public StillHeld {
-                Objects.requireNonNull(hold, "hold");
-                Objects.requireNonNull(cause, "cause");
+                Objects.requireNonNull(hold, HOLD_ARG);
+                Objects.requireNonNull(cause, CAUSE_ARG);
             }
         }
 
@@ -340,7 +351,7 @@ public final class HoldActs {
     private Routed cancelAct(ActRequest request, Hold presented) {
         var scope = journalOf(presented.scopeType(), presented.scopeId());
         if (scope == null) {
-            return new Routed(refused("act_not_offered", "a hold outside a plan or an epic offers no cancel"), false);
+            return new Routed(refused(ACT_NOT_OFFERED, "a hold outside a plan or an epic offers no cancel"), false);
         }
         // read under the scope lock with its journal rolled forward: only the last complete transaction names the
         // activity and condition the classification reads, never a half-written state (PLAN-CL-17 review F13)
@@ -376,8 +387,8 @@ public final class HoldActs {
                     .deviceId(request.deviceId())
                     .build());
         }
-        return result instanceof ScopeEnd.Refused refusedEnd
-                ? new Routed(refused("end_refused", refusedEnd.cause().wireName()), false)
+        return result instanceof ScopeEnd.Refused(var cause)
+                ? new Routed(refused("end_refused", cause.wireName()), false)
                 : new Routed(new Outcome.Released(), false);
     }
 
@@ -391,9 +402,7 @@ public final class HoldActs {
             transaction.acquire(scope.lockKey());
             JournalRecovery.recover(transaction, scope, audit);
             return new WorkflowStatusStore(scope).read();
-        } catch (StoreRefusal e) {
-            return Optional.empty();
-        } catch (UncheckedIOException e) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return Optional.empty();
         }
     }
@@ -404,8 +413,8 @@ public final class HoldActs {
      */
     private void reportReleased(ActRequest request, Hold presented) {
         var body = new LinkedHashMap<String, String>();
-        body.put("cause", presented.cause().wireName());
-        body.put("act", request.act());
+        body.put(CAUSE_ARG, presented.cause().wireName());
+        body.put(ACT_ARG, request.act());
         presented.facts().forEach(body::putIfAbsent);
         if (presented.kind() == HoldKind.STALLED) {
             HoldReleaseDedupe.markActReleased(projectId, presented);
@@ -414,7 +423,7 @@ public final class HoldActs {
                 presented.scopeType() == AuditRecord.Scope.EPIC
                         ? ReportFrom.epic(projectId, presented.scopeId())
                         : ReportFrom.plan(projectId, presented.scopeId()),
-                Map.of("scope_id", presented.scopeId(), "state", presented.state()),
+                Map.of(SCOPE_ID_ARG, presented.scopeId(), STATE_ARG, presented.state()),
                 body, null);
     }
 
@@ -424,8 +433,8 @@ public final class HoldActs {
                 var scopeType = presented.scopeType().wireName();
                 var result = stepNow.stepNow(new ScopeStepNow.StepNow(scopeType, presented.scopeId(),
                         request.reason(), request.channel(), request.deviceId()));
-                yield result instanceof ScopeStepNow.Refused refused
-                        ? refused("step_refused", refused.cause().wireName())
+                yield result instanceof ScopeStepNow.Refused(var cause)
+                        ? refused("step_refused", cause.wireName())
                         : new Outcome.Released();
             }
             case RECYCLE_WORKER -> {
@@ -437,7 +446,7 @@ public final class HoldActs {
                         ? new Outcome.Released()
                         : new Outcome.StillHeld(presented, presented.cause());
             }
-            default -> refused("act_not_offered",
+            default -> refused(ACT_NOT_OFFERED,
                     "a hold of kind stalled offers retry_now and recycle_worker, not " + request.act());
         };
     }
@@ -452,7 +461,7 @@ public final class HoldActs {
         return switch (request.act()) {
             case ACCEPT_EDIT -> acceptEdit(request, presented);
             case REBASELINE -> rebaseline(request, presented);
-            default -> new Routed(refused("act_not_offered",
+            default -> new Routed(refused(ACT_NOT_OFFERED,
                     "a hold of kind integrity_hold offers accept-edit, rebaseline and cancel, not "
                             + request.act()), false);
         };
@@ -509,42 +518,53 @@ public final class HoldActs {
             return new Routed(refused("unconfirmed", "rebaseline is confirmed first"), false);
         }
         var cause = presented.integrityCauses().stream()
-                .filter(carried -> "git_metadata_changed".equals(carried.kind()))
+                .filter(carried -> GIT_METADATA_CHANGED.equals(carried.kind()))
                 .findFirst();
         if (cause.isEmpty()) {
             return new Routed(refused("cause_not_carried", "the hold carries no git metadata cause"), false);
         }
         var held = cause.get();
-        var current = gitBaseline.currentDigests();
-        for (var part : held.parts()) {
-            if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
-                return new Routed(refused("rebaseline_stale",
-                        "the part '" + part.path() + "' differs from what was shown"), false);
-            }
-        }
-        // a part that changed only after the cause was shown is not in it, yet rebaselining would silently take it
-        // as the baseline unseen: the whole metadata picture must still match what was shown
-        var baseline = gitBaseline.baselineDigests();
-        var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path).collect(Collectors.toSet());
-        // a withheld baseline carries no part to compare; a genuinely empty baseline still catches appeared parts
-        if (!gitBaseline.withheld()) {
-            for (var entry : baseline.entrySet()) {
-                if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
-                    return new Routed(refused("rebaseline_stale",
-                            "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
-                }
-            }
-            for (var part : current.keySet()) {
-                if (!shown.contains(part) && !baseline.containsKey(part)) {
-                    return new Routed(refused("rebaseline_stale",
-                            "the part '" + part + "' appeared since the hold was shown"), false);
-                }
-            }
+        var stale = staleReason(held, gitBaseline.currentDigests());
+        if (stale.isPresent()) {
+            return new Routed(refused(REBASELINE_STALE, stale.get()), false);
         }
         if (!carries(scopeOf(presented), held)) {
             return new Routed(new Outcome.Released(), false, false);
         }
         gitBaseline.rebaseline();
+        return clearRouted(request, presented, held, rebaselineScopes(presented));
+    }
+
+    /**
+     * @return why the git metadata differs from what the hold showed, empty when it still matches: the presented
+     *         parts, and — for a baseline that is not withheld — every other baseline part that changed and every
+     *         part that appeared unseen
+     */
+    private Optional<String> staleReason(WorkflowStatus.Integrity held, SortedMap<String, String> current) {
+        for (var part : held.parts()) {
+            if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
+                return Optional.of(THE_PART + part.path() + "' differs from what was shown");
+            }
+        }
+        var baseline = gitBaseline.baselineDigests();
+        if (gitBaseline.withheld()) {
+            return Optional.empty();
+        }
+        var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path).collect(Collectors.toSet());
+        for (var entry : baseline.entrySet()) {
+            if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
+                return Optional.of(THE_PART + entry.getKey() + "' changed since the hold was shown");
+            }
+        }
+        for (var part : current.keySet()) {
+            if (!shown.contains(part) && !baseline.containsKey(part)) {
+                return Optional.of(THE_PART + part + "' appeared since the hold was shown");
+            }
+        }
+        return Optional.empty();
+    }
+
+    private List<JournalScope> rebaselineScopes(Hold presented) {
         var scopes = new ArrayList<JournalScope>();
         if (presented.scopeType() == AuditRecord.Scope.EPIC) {
             scopes.add(scopeOf(presented));
@@ -552,7 +572,7 @@ public final class HoldActs {
         for (var planId : planIds()) {
             scopes.add(JournalScope.plan(base, projectId, planId));
         }
-        return clearRouted(request, presented, held, scopes);
+        return scopes;
     }
 
     /**
@@ -586,13 +606,13 @@ public final class HoldActs {
     private void reportOtherReleased(ActRequest request, WorkflowStatus.Integrity cause, JournalScope scope,
             String state) {
         var body = new LinkedHashMap<String, String>();
-        body.put("cause", Hold.Cause.ofIntegrityKind(cause.kind()).wireName());
-        body.put("act", request.act());
+        body.put(CAUSE_ARG, Hold.Cause.ofIntegrityKind(cause.kind()).wireName());
+        body.put(ACT_ARG, request.act());
         var from = scope.type() == JournalScopeType.EPIC
                 ? ReportFrom.epic(projectId, scope.scopeId())
                 : ReportFrom.plan(projectId, scope.scopeId());
         reports.report(ReportKind.PLAN_HOLD_RELEASED, from,
-                Map.of("scope_id", scope.scopeId(), "state", state), body, null);
+                Map.of(SCOPE_ID_ARG, scope.scopeId(), STATE_ARG, state), body, null);
     }
 
     /** What one clearing transaction did: whether it changed the status and released the hold, and the state. */
@@ -617,7 +637,7 @@ public final class HoldActs {
             return Clear.NONE;
         }
         var status = found.get();
-        var condition = status.condition().filter(held -> "integrity_breach".equals(held.kind()));
+        var condition = status.condition().filter(held -> INTEGRITY_BREACH.equals(held.kind()));
         if (condition.isEmpty()) {
             return Clear.NONE;
         }
@@ -702,7 +722,7 @@ public final class HoldActs {
             return false;
         }
         return found.get().condition()
-                .filter(held -> "integrity_breach".equals(held.kind()))
+                .filter(held -> INTEGRITY_BREACH.equals(held.kind()))
                 .map(held -> held.integrities().contains(cause))
                 .orElse(false);
     }
@@ -761,7 +781,7 @@ public final class HoldActs {
         }
         var status = found.get();
         // The condition kind of the integrity breach, the wire name the status store persists.
-        var condition = status.condition().filter(held -> "integrity_breach".equals(held.kind()));
+        var condition = status.condition().filter(held -> INTEGRITY_BREACH.equals(held.kind()));
         if (condition.isEmpty()) {
             return Optional.empty();
         }
