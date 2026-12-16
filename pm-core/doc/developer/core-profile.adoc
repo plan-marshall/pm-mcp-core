@@ -148,6 +148,10 @@ received, a profile offered for a later release. Validation then accepts exactly
 * `headless.update_evidence` refuses a method without a signer and `none` with one;
 * `headless.resumability.resume.argv` holds `{{session_id}}` exactly once, and a resume needs persisted session
   residue;
+* `headless.inline_settings` is `null` or an object (Harness Profiles § Inline Settings); its top-level member names
+  `agent` and `mcp` are the server-rendered parts of the inline configuration document and are refused
+  (`/headless/inline_settings/agent`, `/headless/inline_settings/mcp`; ADR `core-profile/028`). The member is required
+  like the rest of the schema; only `headless.loaded` stays unimplemented in the schema-parity pin;
 * a `tool_result_limit_chars` needs a non-empty `resource_tools`;
 * `headless.context_budget_tokens` is an integer of 10 000 to 2147483647, the schema's minimum and maximum;
 * `headless.long_context_thresholds` is an object whose member names are model ids of at most 128 characters and whose

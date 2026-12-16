@@ -272,16 +272,10 @@ public final class LaunchComposer {
     private static McpComposition composeMcp(LaunchRequest request, RoleClass roleClass, Path workingDirectory,
             String token) {
         if (roleClass == RoleClass.ZERO_TOOL) {
-            return new McpComposition(null, null);
+            return new McpComposition(null, null, null);
         }
-        var binary = request.runtimeHome().toAbsolutePath().normalize().resolve("bin").resolve("pm-mcp");
-        var relay = new LinkedHashMap<String, JsonNode>();
-        relay.put("command", JsonNode.string(binary.toString()));
-        relay.put("args", JsonNode.array(List.of(JsonNode.string("serve"), JsonNode.string("--job"),
-                JsonNode.string("--socket"), JsonNode.string(request.relaySocket().toString()))));
-        relay.put("env", JsonNode.object(Map.of("PM_MCP_JOB_TOKEN", JsonNode.string(token), "PM_MCP_JOB_ID",
-                JsonNode.string(request.generationId()))));
-        var config = JsonNode.object(Map.of("mcpServers", JsonNode.object(Map.of(RELAY, JsonNode.object(relay)))));
+        var relayNode = relayNode(request, token);
+        var config = JsonNode.object(Map.of("mcpServers", JsonNode.object(Map.of(RELAY, relayNode))));
         var json = CanonicalJson.write(config);
         if (request.block().mcpConfig().delivery() == HeadlessBlock.McpDelivery.FILE) {
             var path = workingDirectory.resolve(request.block().mcpConfig().path()).normalize();
@@ -290,9 +284,20 @@ public final class LaunchComposer {
                         + request.block().mcpConfig().path());
             }
             writeFile(path, json + "\n");
-            return new McpComposition(path, null);
+            return new McpComposition(path, null, relayNode);
         }
-        return new McpComposition(null, json);
+        return new McpComposition(null, json, relayNode);
+    }
+
+    private static JsonNode relayNode(LaunchRequest request, String token) {
+        var binary = request.runtimeHome().toAbsolutePath().normalize().resolve("bin").resolve("pm-mcp");
+        var relay = new LinkedHashMap<String, JsonNode>();
+        relay.put("command", JsonNode.string(binary.toString()));
+        relay.put("args", JsonNode.array(List.of(JsonNode.string("serve"), JsonNode.string("--job"),
+                JsonNode.string("--socket"), JsonNode.string(request.relaySocket().toString()))));
+        relay.put("env", JsonNode.object(Map.of("PM_MCP_JOB_TOKEN", JsonNode.string(token), "PM_MCP_JOB_ID",
+                JsonNode.string(request.generationId()))));
+        return JsonNode.object(relay);
     }
 
     // java:S107 does not apply: the parameters are the slots a launch fills, one per input of the composition; a
@@ -313,8 +318,8 @@ public final class LaunchComposer {
         slots.put(MEMBER_TOOLS, tools.isEmpty() ? null : String.join(",", tools));
         slots.put("cwd", workingDirectory.toString());
         slots.put("mcp_config", mcp.slot());
-        slots.put("agent", block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, model, effort,
-                tools) : null);
+        slots.put("agent", block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model, effort,
+                tools, mcp.relay()) : null);
         slots.put("session_id", request.resumeSessionId());
         var filled = fill(rendered, slots);
         if (filled.isEmpty()) {
@@ -332,6 +337,7 @@ public final class LaunchComposer {
                 .workingDirectory(workingDirectory)
                 .tools(tools)
                 .absentSlots(absentSlots(slots))
+                .inlineConfiguration(block.inlineSettings() != null)
                 .build());
         if (violation.isPresent()) {
             throw CompositionException.argumentRejected(violation.get());
@@ -362,7 +368,8 @@ public final class LaunchComposer {
         return request.role().questions().resumeWithinSeconds() > 0 && !request.block().resumeArgv().isEmpty();
     }
 
-    private static String inlineAgent(LaunchRequest request, String model, @Nullable String effort, List<String> tools) {
+    private static String inlineAgent(LaunchRequest request, HeadlessBlock block, String model, @Nullable String effort,
+            List<String> tools, @Nullable JsonNode relay) {
         var agent = new LinkedHashMap<String, JsonNode>();
         agent.put("description", JsonNode.string("PM-MCP worker '%s'".formatted(request.role().artifact().name())));
         agent.put(MEMBER_TOOLS, JsonNode.array(tools.stream().map(JsonNode::string).toList()));
@@ -370,7 +377,50 @@ public final class LaunchComposer {
         if (effort != null) {
             agent.put(MEMBER_EFFORT, JsonNode.string(effort));
         }
-        return CanonicalJson.write(JsonNode.object(Map.of(RELAY, JsonNode.object(agent))));
+        var agents = JsonNode.object(Map.of(RELAY, JsonNode.object(agent)));
+        var settings = block.inlineSettings();
+        if (settings == null) {
+            return CanonicalJson.write(agents);
+        }
+        var provider = model.contains("/") ? model.substring(0, model.indexOf('/')) : model;
+        var document = new LinkedHashMap<String, JsonNode>();
+        document.put("agent", agents);
+        if (relay != null) {
+            document.put("mcp", JsonNode.object(Map.of(RELAY, relay)));
+        }
+        mergeSettings(document, settings, provider);
+        return CanonicalJson.write(JsonNode.object(document));
+    }
+
+    private static void mergeSettings(Map<String, JsonNode> document, JsonNode settings, String provider) {
+        for (var entry : settings.members().entrySet()) {
+            var key = entry.getKey().replace("{{provider}}", provider);
+            if ("agent".equals(key) || "mcp".equals(key)) {
+                throw new CompositionException("inline_settings may not overwrite the server-rendered '%s'".formatted(key));
+            }
+            if (document.containsKey(key)) {
+                throw new CompositionException("inline_settings names the member '%s' twice after resolving".formatted(key));
+            }
+            document.put(key, resolveProvider(entry.getValue(), provider));
+        }
+    }
+
+    private static JsonNode resolveProvider(JsonNode value, String provider) {
+        if (value.isObject()) {
+            var members = new LinkedHashMap<String, JsonNode>();
+            for (var entry : value.members().entrySet()) {
+                var key = entry.getKey().replace("{{provider}}", provider);
+                if (members.containsKey(key)) {
+                    throw new CompositionException("inline_settings names the member '%s' twice after resolving".formatted(key));
+                }
+                members.put(key, resolveProvider(entry.getValue(), provider));
+            }
+            return JsonNode.object(members);
+        }
+        if (value.isArray()) {
+            return JsonNode.array(value.elements().stream().map(element -> resolveProvider(element, provider)).toList());
+        }
+        return value;
     }
 
     private static Map<String, String> composeEnvironment(LaunchRequest request, Path jobPrivate) {
@@ -504,7 +554,7 @@ public final class LaunchComposer {
     public record NarrowedEffort(@Nullable String value, @Nullable String narrowedFrom) {
     }
 
-    private record McpComposition(@Nullable Path file, @Nullable String content) {
+    private record McpComposition(@Nullable Path file, @Nullable String content, @Nullable JsonNode relay) {
 
         private String slot() {
             return content;

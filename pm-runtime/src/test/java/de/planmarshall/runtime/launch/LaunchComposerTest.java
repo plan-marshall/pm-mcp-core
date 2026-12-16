@@ -79,6 +79,109 @@ class LaunchComposerTest {
     }
 
     @Test
+    @DisplayName("the launch merges the resolved inline settings beside the server's agent and MCP parts")
+    void inlineSettingsMergedIntoInlineConfiguration() {
+        var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings("""
+                {"compaction.auto": false, "providers.{{provider}}.settings.headerTimeout": 300}
+                """)));
+        var role = LaunchFixtures.role(RoleClass.WRITER, "acme/model-x", "high", RoleForm.FRESH, skills,
+                List.of(LaunchFixtures.ROLE_SKILL));
+        var request = LaunchRequest.builder()
+                .role(role)
+                .block(block)
+                .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
+                        .executableDigest(), harnessVersion))
+                .generationId(generation)
+                .runtimeHome(root.resolve("runtime"))
+                .jobPrivateDirectory(root.resolve("run/jobs").resolve(generation))
+                .workdirKind(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                .workdir(root.resolve("worktree"))
+                .relaySocket(root.resolve("daemon.sock"))
+                .shimParagraph(LaunchFixtures.SHIM)
+                .skills(skills)
+                .fresh(true)
+                .writesFreeText(false)
+                .stateSkills(List.of())
+                .domainSkills(List.of())
+                .envelope(null)
+                .inBandBoundChars(0)
+                .zeroToolPrompt("")
+                .clock(LaunchFixtures.clock())
+                .build();
+
+        var launch = new LaunchComposer().compose(request);
+        var document = JsonDocument.parse(launch.argv().stream().filter(argument -> argument.startsWith("{"))
+                .filter(argument -> argument.contains("\"agent\""))
+                .findFirst().orElseThrow().getBytes(StandardCharsets.UTF_8), "agent");
+
+        assertAll(
+                () -> assertTrue(document.member("agent").orElseThrow().member("pm-job").isPresent(),
+                        "the server's agent stays in the document"),
+                () -> assertTrue(document.member("mcp").orElseThrow().member("pm-job").isPresent(),
+                        "the server's MCP configuration stays in the document"),
+                () -> assertEquals("false", document.member("compaction.auto").orElseThrow().booleanValue()
+                        .map(String::valueOf).orElseThrow(), "the plain inline setting is merged"),
+                () -> assertTrue(document.member("providers.acme.settings.headerTimeout").isPresent(),
+                        "the provider placeholder resolves to the model's provider"),
+                () -> assertFalse(document.member("providers.{{provider}}.settings.headerTimeout").isPresent(),
+                        "the unresolved placeholder is gone"));
+    }
+
+    @Test
+    @DisplayName("an inline setting that would overwrite the agent or MCP configuration is refused")
+    void inlineSettingsCollisionRefused() {
+        for (var reserved : List.of("agent", "mcp")) {
+            var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings(
+                    "{\"" + reserved + "\": {}}")));
+            var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+            assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                    "the launch refuses inline settings overwriting " + reserved);
+        }
+    }
+
+    @Test
+    @DisplayName("a profile whose inline settings are null launches as before")
+    void nullInlineSettingsLaunchesAsBefore() {
+        var launch = composeWithBlock(HeadlessBlock.of(LaunchFixtures.profile(
+                LaunchFixtures.documentWithInlineSettings("null"))), LaunchFixtures.writer(skills));
+        var agents = JsonDocument.parse(launch.argv().get(launch.argv().indexOf("--agents") + 1)
+                .getBytes(StandardCharsets.UTF_8), "agents");
+
+        assertAll(
+                () -> assertTrue(agents.members().keySet().equals(java.util.Set.of("pm-job")),
+                        "null inline settings render the bare agent map"),
+                () -> assertNotNull(launch.mcpConfig(), "null inline settings keep the MCP configuration"));
+    }
+
+    private WorkerLaunch composeWithBlock(HeadlessBlock block, EffectiveRole role) {
+        var request = LaunchRequest.builder()
+                .role(role)
+                .block(block)
+                .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
+                        .executableDigest(), harnessVersion))
+                .generationId(generation)
+                .runtimeHome(root.resolve("runtime"))
+                .jobPrivateDirectory(root.resolve("run/jobs").resolve(generation))
+                .workdirKind(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                .planId(null)
+                .workdir(root.resolve("worktree"))
+                .relaySocket(root.resolve("daemon.sock"))
+                .shimParagraph(LaunchFixtures.SHIM)
+                .skills(skills)
+                .fresh(true)
+                .writesFreeText(false)
+                .stateSkills(List.of())
+                .domainSkills(List.of())
+                .envelope(null)
+                .inBandBoundChars(0)
+                .zeroToolPrompt("")
+                .clock(LaunchFixtures.clock())
+                .build();
+        return new LaunchComposer().compose(request);
+    }
+
+    @Test
     @DisplayName("a writer launch names the enrolled executable and renders the tier and the narrowed effort")
     void writerVector() {
         var launch = compose(LaunchFixtures.writer(skills), true, false);

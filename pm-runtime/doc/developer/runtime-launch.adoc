@@ -21,7 +21,8 @@ server-owned; no element is read from a file a model can write.
 The launch contract of one harness profile, projected out of its `headless` block: the executable, the argument-vector
 template with its typed slots, the per-class templates, the agent mode, the MCP delivery, the launch environment, the
 model tiers and efforts, the supported version range, the update evidence, the resource tools, the per-worker data
-home, the session residue, the resumability and the writable sub-paths.
+home, the session residue, the resumability, the writable and readable sub-paths and the harness-native
+`headless.inline_settings` object (`null` when the harness has no such document).
 
 `LaunchComposer`::
 Composes a `WorkerLaunch` from a `LaunchRequest`. It renders a tier of the default assignment into the model the
@@ -29,7 +30,10 @@ harness maps it to (`HeadlessBlock.tierModel`), narrows an effort the harness do
 lower value, fixes the working directory (the plan worktree, the project checkout, or the empty `cwd/` of a
 `zero_tool` worker), fills only the slots the template declares, withholds the ephemeral flag for a role that may
 resume, writes the prompt file and the result schema into the job-private directory, mints the job token and composes
-the `worker` block.
+the `worker` block. When the profile's `headless.inline_settings` is an object, it merges those harness-native settings
+into the inline configuration document rendered into `{{agent}}`, beside the server's agent definition and the job
+relay's MCP configuration, replacing `{{provider}}` in keys with the provider of the worker's model and refusing a key
+`agent` or `mcp` (ADR `runtime-launch/016`); a `null` member keeps the bare agent map the launch rendered before.
 
 `PromptComposer`::
 Renders the launch prompt in the specification's order: the shim paragraph, the core conduct skill, the task-protocol

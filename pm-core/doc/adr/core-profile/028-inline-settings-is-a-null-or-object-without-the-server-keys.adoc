@@ -1,0 +1,41 @@
+= ADR 028: Inline Settings Is a Null-or-Object Profile Member Without the Server-Owned Keys
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The harness profile schema declares `headless.inline_settings` as `["object", "null"]` and requires the member. The
+launch renders the agent definition and the job relay's MCP configuration into the inline configuration document, so
+those two top-level members are the server's and the profile must not overwrite them.
+
+== Decision
+
+`ProfileValidator` validates `headless.inline_settings` as JSON `null` or an object, accepts any other JSON member names
+and values inside it, and refuses the top-level member names `agent` and `mcp` with a refusal at
+`/headless/inline_settings/agent` or `/mcp`. The member is now required like the rest of the schema; `HarnessProfileSchemaParityTest`
+keeps only `headless.loaded` in its unimplemented set.
+
+== Alternatives Considered
+
+Accepting the reserved names at validation and refusing only at launch was rejected: a profile that cannot launch
+should be refused as a whole with its pointer when it is loaded, and the launch keeps the same refusal as defence in
+depth. Restricting the object's keys to a closed set was rejected because the keys belong to the harness, whose schema
+this repository does not own.
+
+== Consequences
+
+A profile with `inline_settings` loads as a validated tree; the launch resolves `{{provider}}` and merges it; a colliding
+member is refused at both layers. The checked OpenCode 2.x values and the measured `resumability` values remain owed to
+`pm-api` and the measurement (`PM-WATCH-CLIENT-17`).
+
+== Source
+
+`PLAN-CL-72` deliverable 4; `doc/specification/harness-profiles/01-profile-schema.adoc` § Inline Settings;
+`pm-core/src/main/java/de/planmarshall/core/profile/ProfileValidator.java`.

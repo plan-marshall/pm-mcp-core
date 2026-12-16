@@ -494,7 +494,8 @@ class WorkerVectorCheck {
             case SLOT_SESSION_ID -> SESSION_ID.matcher(value.value()).matches();
             case SLOT_TOOLS -> toolSet(value.value(), input.tools());
             case SLOT_MCP_CONFIG -> relayObject(value.value(), MCP_SERVERS);
-            case SLOT_AGENT -> relayObject(value.value(), RELAY);
+            case SLOT_AGENT -> input.inlineConfiguration() ? inlineConfigurationObject(value.value())
+                    : relayObject(value.value(), RELAY);
             default -> false;
         };
     }
@@ -551,6 +552,26 @@ class WorkerVectorCheck {
                 && relay.member(RELAY).orElseThrow().isObject();
     }
 
+    /**
+     * @param value the rendered inline configuration document, which holds the server's agent map and, where the
+     *              class has a connection, the MCP configuration beside the merged inline settings
+     * @return whether the value is a JSON object whose agent map has the composed relay shape and whose MCP member,
+     *         where present, is an object
+     */
+    private static boolean inlineConfigurationObject(String value) {
+        var parsed = parse(value);
+        if (parsed.isEmpty() || !parsed.get().isObject()) {
+            return false;
+        }
+        var agents = parsed.get().member("agent").orElse(null);
+        if (agents == null || !agents.isObject() || !agents.members().keySet().equals(Set.of(RELAY))
+                || !agents.member(RELAY).orElseThrow().isObject()) {
+            return false;
+        }
+        var mcp = parsed.get().member("mcp").orElse(null);
+        return mcp == null || mcp.isObject();
+    }
+
     private static Optional<JsonNode> parse(String value) {
         try {
             return Optional.of(JsonDocument.parse(value.getBytes(StandardCharsets.UTF_8), "composed slot"));
@@ -596,12 +617,14 @@ class WorkerVectorCheck {
      * @param workingDirectory    the working directory the composer fixed
      * @param tools               the tool set the composer resolved for the role, resource tools included
      * @param absentSlots         the slots the composition left empty, which removes their element and its flag
+     * @param inlineConfiguration whether the agent slot carries the merged inline configuration document rather than
+     *                            the bare agent map
      * @since 0.1
      */
     @Builder
     record Input(List<String> template, List<String> vector, Path executablePath, String model,
     List<String> acceptedEfforts, Path jobPrivateDirectory, Path workingDirectory, List<String> tools,
-    Set<String> absentSlots) {
+    Set<String> absentSlots, boolean inlineConfiguration) {
 
         /** Copies the collections. */
         Input {

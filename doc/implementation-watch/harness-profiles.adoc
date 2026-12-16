@@ -118,7 +118,7 @@ nothing, and a harness release renames a key. The launch still succeeds, so a ch
 worker runs with the harness's defaults: code mode hides the server's tool calls from the output stream, a compaction
 the server cannot see changes the worker's context, a result is cut at the default limit below the declared one, and a
 hung model request outlasts the silence limit by the default timeouts and their retries.
-Guard:: The verification checks the effect of every key of `inline_settings` and of every harness switch of `headless.env` that sets such a mechanism (`claude` `DISABLE_COMPACT`), never its acceptance: a call of a server
+Guard:: The member is built: `ProfileValidator` validates `headless.inline_settings` as `null` or an object and refuses the server-owned `agent` and `mcp` keys, and `LaunchComposer` merges the object into the inline configuration document beside the server's agent and MCP configuration, resolving `{{provider}}` from the worker's model; tests cover each path (`ProfileValidatorTest`, `LaunchComposerTest`, ADRs `core-profile/028` and `runtime-launch/016`). The checked OpenCode 2.x values and the stage `settings` measurement remain owed to `pm-api` and `plan-marshall-mcp` / `question-loop-follow-up`. The verification checks the effect of every key of `inline_settings` and of every harness switch of `headless.env` that sets such a mechanism (`claude` `DISABLE_COMPACT`), never its acceptance: a call of a server
 tool appears as a `tool_use` line of its own under the tool's direct name; a task that fills the context past the
 harness's compaction point shows no compaction and ends by the context limit or by recycling; a result just below the
 declared limit with more lines than the default line limit arrives whole; a stub provider that never sends headers ends
@@ -130,7 +130,7 @@ documents of
 link:../../pm-core/src/test/resources/de/planmarshall/core/profile/recorded/README.adoc[`recorded/`].
 Source:: Article analysis `opencode-2-1` of plan-marshall-documentation (OpenCode 2.x defaults read from its source at
 `7b1e54a`: code mode on, compaction keeping the last 15,000 tokens, 50 KiB and 2,000 lines, 300 s and 900 s with three
-retries after a timeout).
+retries after a timeout); PLAN-CL-72 delivered 4 built the member's validation and merge.
 
 [#PM-WATCH-CLIENT-19]
 === PM-WATCH-CLIENT-19: A check of what a worker loaded passes only on a line it could read

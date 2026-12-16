@@ -94,6 +94,7 @@ final class ProfileFixtures {
         headless.put("mcp_config", mcpConfig());
         headless.put("classes", classes());
         headless.put("env", new LinkedHashMap<String, Object>());
+        headless.put("inline_settings", null);
         headless.put("capabilities", new ArrayList<>(List.of("project_settings_control", "extension_isolation",
                 "result_schema")));
         headless.put("output", output());

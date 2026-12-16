@@ -64,6 +64,31 @@ class ProfileValidatorTest {
     }
 
     @Test
+    @DisplayName("inline settings load as null or as an object, and a server-owned key is refused")
+    void inlineSettingsValidated() {
+        var settings = new LinkedHashMap<String, Object>();
+        settings.put("compaction", mapOf("auto", false));
+        settings.put("providers.{{provider}}", mapOf("settings", mapOf("headerTimeout", 300)));
+        var object = ProfileFixtures.valid().set("/headless/inline_settings", settings);
+        var notAnObject = ProfileFixtures.valid().set("/headless/inline_settings", List.of("auto"));
+        var collidesAgent = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("agent", mapOf()));
+        var collidesMcp = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("mcp", mapOf()));
+
+        assertAll(
+                () -> assertDoesNotThrow(() -> ProfileValidator.validate(object.bytes(), DOCUMENT, ProfileRules.none()),
+                        "an inline settings object validates"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> ProfileValidator.validate(notAnObject.bytes(), DOCUMENT, ProfileRules.none()),
+                        "an inline settings array is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> ProfileValidator.validate(collidesAgent.bytes(), DOCUMENT, ProfileRules.none()),
+                        "the server's agent key is refused"),
+                () -> assertThrows(ProfileRefusal.class,
+                        () -> ProfileValidator.validate(collidesMcp.bytes(), DOCUMENT, ProfileRules.none()),
+                        "the server's mcp key is refused"));
+    }
+
+    @Test
     @DisplayName("a malformed escape in a locator pointer is admitted by the bare slash check")
     void malformedEscapeInLocatorPointersIsAdmitted() {
         var malformed = "/a~2b";
@@ -262,6 +287,12 @@ class ProfileValidatorTest {
                             "/headless/long_context_thresholds", "a thresholds member that is no object"),
                     Arguments.of(ProfileFixtures.valid().remove("/headless/executable"),
                             "/headless/executable", "a missing member"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", List.of("auto")),
+                            "/headless/inline_settings", "an inline settings member that is no object"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", map("agent", map())),
+                            "/headless/inline_settings/agent", "an inline settings key overwriting the agent"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", map("mcp", map())),
+                            "/headless/inline_settings/mcp", "an inline settings key overwriting the MCP config"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/install_locations/0", "relative/bin"),
                             "/headless/install_locations/0", "install_locations"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/install_hint", "Not A Key"),

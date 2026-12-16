@@ -63,6 +63,8 @@ import de.planmarshall.core.role.RoleClass;
  * @param usagePointers      the JSON pointer of each usage column; a column absent is not reported
  * @param events             the mapping of an output line onto the activity kinds; {@code null} for a harness without
  *                           an event stream
+ * @param inlineSettings     the harness-native settings merged into the inline configuration document; {@code null}
+ *                           for a harness without such a document
  * @since 0.1
  */
 @Builder
@@ -72,7 +74,8 @@ Map<String, String> modelTiers, Map<String, List<String>> modelEfforts, List<Str
 @Nullable DataHome dataHome, SessionResidue sessionResidue, List<String> resumeArgv, Set<String> capabilities,
 UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String> versionProbeArgv,
 @Nullable String versionPattern, List<String> writablePaths, List<String> readablePaths,
-Map<String, String> usagePointers, @Nullable ActivityEventMapping events) {
+Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
+@Nullable JsonNode inlineSettings) {
 
     /** Copies the collections. */
     public HeadlessBlock {
@@ -137,7 +140,8 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events) {
                 strings(headless.member("writable_paths").orElse(JsonNode.nullValue())),
                 strings(headless.member("readable_paths").orElse(JsonNode.nullValue())),
                 usagePointers(headless.member("usage").orElse(JsonNode.nullValue())),
-                ActivityEventMapping.of(headless.member("events").orElse(JsonNode.nullValue())).orElse(null));
+                ActivityEventMapping.of(headless.member("events").orElse(JsonNode.nullValue())).orElse(null),
+                inlineSettings(headless.member("inline_settings").orElse(JsonNode.nullValue())));
     }
 
     /**
@@ -315,6 +319,10 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events) {
             element.text().ifPresent(values::add);
         }
         return values;
+    }
+
+    private static @Nullable JsonNode inlineSettings(JsonNode settings) {
+        return settings.isNull() ? null : settings;
     }
 
     private static UpdateEvidence updateEvidence(JsonNode evidence) {
