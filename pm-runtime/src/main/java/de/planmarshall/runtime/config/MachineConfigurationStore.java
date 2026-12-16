@@ -99,7 +99,7 @@ public final class MachineConfigurationStore {
         this.storeFile = Objects.requireNonNull(storeFile, "storeFile");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.integrityKey = integrityKey;
-        this.audit = audit == null ? CatalogueAudit.NONE : audit;
+        this.audit = Objects.requireNonNull(audit, "audit");
         var key = storeFile.lockKey();
         if (key.level() != LockLevel.MACHINE_STORE || !"machine-config".equals(key.id())) {
             throw new IllegalArgumentException("The machine configuration is guarded by its own lock: "

@@ -152,7 +152,7 @@ public class MachineConfigurationCodec {
     public static Document read(Path file, byte[] document, @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
-        var sink = audit == null ? CatalogueAudit.NONE : audit;
+        var sink = Objects.requireNonNull(audit, "audit");
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, Replacement.NONE, key, sink);
         pass.run(document);
@@ -191,7 +191,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, new Replacement(providers, null, null, null, revision), key,
-                audit == null ? CatalogueAudit.NONE : audit);
+                audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -228,7 +228,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, new Replacement(null, mode, null, null, revision), key,
-                audit == null ? CatalogueAudit.NONE : audit);
+                audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -264,7 +264,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(durations, FIELD_CLEANUP);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, new Replacement(null, null, durations, null, revision), key,
-                audit == null ? CatalogueAudit.NONE : audit);
+                audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -301,7 +301,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, new Replacement(null, null, null, defaults, revision), key,
-                audit == null ? CatalogueAudit.NONE : audit);
+                audit);
         pass.run(document);
         return pass.rewritten;
     }
