@@ -12,7 +12,6 @@ package de.planmarshall.runtime.config;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -367,7 +366,7 @@ public final class MachineSettingsStates {
     private Recheck reverify(Predicate<ProviderDefault> selected, ConsentGate gate, ConsentGate.Answer answer,
             Consent.Channel channel, @Nullable String deviceId, long revision) {
         var current = configuration.requireRevision(revision);
-        var results = new EnumMap<Provider, ProviderDefault>(Provider.class);
+        var results = new java.util.LinkedHashMap<Provider, ProviderDefault>();
         var verifications = new ArrayList<ProviderVerification.Verification>();
         current.providers().providers().forEach((provider, default_) -> {
             if (!selected.test(default_)) {

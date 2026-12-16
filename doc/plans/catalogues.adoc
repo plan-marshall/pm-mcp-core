@@ -1,0 +1,46 @@
+= Catalogues as data: the one mechanism and the shipped records
+:nofooter:
+
+link:README.adoc[Work packages of `pm-mcp-core`] » `catalogues`
+
+[horizontal]
+Roadmap item:: _Catalogues as data_ (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap], Milestone 6)
+Where:: pm-core (`core.catalogue`, `core.findings`, `core.config`, `core.store`, `core.profile`); pm-runtime (`runtime.config`)
+Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
+
+== Tasks
+
+The specification sections named are the single statement of what each task builds.
+
+. *The one catalogue mechanism*: link:../specification/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data];
+link:../specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files];
+`locks/catalogues.lock`, the catalogue digests in `config_hash` and `catalogues[]` of the published view.
+. *The review-bot records and their reader*: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-review-bots[Domain
+Extensions § Review Bots]; link:../specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store
+Schemas § Review-Bot Registry Record].
+. *The providers become records*: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-providers[Domain
+Extensions § Providers]; link:../specification/store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas §
+Machine Provider Defaults].
+. *The shipped harness profiles are found through the index*: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-levels[Domain
+Extensions § Levels and Level Files].
+. *The `upstream_mcp` leftovers leave the project's operator file*: link:../specification/store-schemas/08-project-configuration-local.adoc#local-config[Store
+Schemas § Local Configuration].
+
+Left out (owed outside, in link:owed-outside.adoc[`owed-outside`]): the serving of `catalogues[]` in `pm://project/config`
+and the Local API routes of the catalogue acts (`plan-marshall-mcp`); the `pm-operator catalogue` verbs and the web
+app's catalogue settings (`pm-mcp-clients`); the `pm-e2e` native-binary catalogue test (`plan-marshall-mcp`); the
+machine profile-set reader (`pm-mcp-clients`). The domain descriptors, build systems and language servers as records
+are `pm-mcp-core-architecture`'s; the forge hosts as provider origins are `pm-mcp-core-providers`'s.
+
+== Trace
+
+* Requirements: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+* Specification: the sections the tasks name
+* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-44[PM-WATCH-EXT-44], `-46`, `-48`;
+  the sealed-file and review-bot-bounds guards are covered by `CatalogueLoaderTest` and `ReviewBotCatalogueTest`
+
+== Done When
+
+* Tests: `CatalogueLoaderTest`, `CatalogueNativeImageTest`, `ReviewBotCatalogueTest`, `ProviderCatalogueTest`,
+  `ShippedProfilesTest`, `UpstreamMcpRemovalTest`, `RemovedSchemaMembersTest`, `ConfigFileKindPinTest`.
+* `verify -Ppre-commit`, `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green.

@@ -71,7 +71,8 @@ class ProviderVerificationRecordsTest {
     @Test
     @DisplayName("the verification builder builds the verification the constructor builds")
     void verificationBuilderEqualsConstructor() {
-        var provider = Generators.enumValues(Provider.class).next();
+        var provider = new Provider(Generators.letterStrings(2, 8).next(), Generators.letterStrings(2, 8).next(),
+                null, List.of(), Generators.letterStrings(2, 8).next(), true);
         var ran = Generators.booleans().next();
         var lines = List.of(new ProviderVerification.CheckLine(Generators.letterStrings(1, 20).next(),
                 Generators.booleans().next(), ProviderVerification.MESSAGE_KEY_PREFIX

@@ -123,14 +123,13 @@ class ConfigFileReaderTest {
                 "{\"format_version\":1,\"branch_prefix\":\"trunk/\",\"review\":{\"optional_bots\":[\"coderabbit\"],"
                         + "\"currency\":\"exact_sha\"},\"issues\":{\"write_back\":true}}");
         var local = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
-                "{\"format_version\":1,\"revision\":0,\"upstream_mcp\":{\"servers\":{\"srv\":{\"url\":"
-                        + "\"https://example.test\",\"tools\":[\"tool_a\"],\"connect_timeout_seconds\":5}}}}");
+                "{\"format_version\":1,\"revision\":0,\"integrations\":{\"github\":{\"variant\":\"native\"}}}");
 
         assertEquals(ConfigFileReader.Status.VALID, project.status(), "The valid project file should be accepted");
         assertEquals("trunk/", project.values().get("project.branch_prefix").text().orElseThrow(),
                 "The scalar value should be read by its effective key");
-        assertEquals(5, local.values().get("local-config.upstream_mcp.servers.srv.connect_timeout_seconds")
-                .integerValue().orElseThrow(), "The wildcard key should be read by its concrete form");
+        assertEquals("native", local.values().get("local-config.integrations.github.variant").text().orElseThrow(),
+                "The wildcard key should be read by its concrete form");
         assertFalse(project.values().containsKey("project.format_version"),
                 "The metadata member should not be a configuration value");
     }

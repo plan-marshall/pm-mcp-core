@@ -1,0 +1,46 @@
+{
+  "format_version": 1,
+  "records": [
+    {
+      "provider_id": "git",
+      "implementation": "git",
+      "cli_variant": "git",
+      "origins": [],
+      "display_name": "Git",
+      "enabled": true
+    },
+    {
+      "provider_id": "github",
+      "implementation": "github",
+      "cli_variant": "gh",
+      "origins": ["github.com"],
+      "display_name": "GitHub",
+      "enabled": true
+    },
+    {
+      "provider_id": "gitlab",
+      "implementation": "gitlab",
+      "cli_variant": "glab",
+      "origins": ["gitlab.com"],
+      "display_name": "GitLab",
+      "enabled": true
+    },
+    {
+      "provider_id": "forgejo",
+      "implementation": "forgejo",
+      "cli_variant": null,
+      "origins": ["codeberg.org"],
+      "display_name": "Forgejo",
+      "enabled": true
+    },
+    {
+      "provider_id": "sonar",
+      "implementation": "sonar",
+      "cli_variant": null,
+      "origins": [],
+      "display_name": "SonarQube",
+      "enabled": true
+    }
+  ],
+  "retired": []
+}
