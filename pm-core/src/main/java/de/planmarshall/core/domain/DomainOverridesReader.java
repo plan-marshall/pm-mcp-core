@@ -125,8 +125,26 @@ public final class DomainOverridesReader {
         }
     }
 
+    /** Opens one document stream; the seam lets a test hand in a strict stream to the path-level read. */
+    @FunctionalInterface
+    interface StreamOpener {
+
+        /**
+         * @param document the override document to open
+         * @return the stream to read
+         * @throws IOException if the document cannot be opened
+         */
+        InputStream open(Path document) throws IOException;
+    }
+
     private static byte[] read(Path document) {
-        try (InputStream stream = Files.newInputStream(document)) {
+        return read(document, Files::newInputStream);
+    }
+
+    static byte[] read(Path document, StreamOpener opener) {
+        Objects.requireNonNull(document, "document");
+        Objects.requireNonNull(opener, "opener");
+        try (InputStream stream = opener.open(document)) {
             return readBounded(stream);
         } catch (IOException e) {
             throw DomainOverrides.Refusal.unreadable(RELATIVE_PATH, NOT_READABLE.formatted(e.getMessage()));

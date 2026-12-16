@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What an Axis-C resolver reads of a workspace (Domain Extensions § Sealed Java Interfaces for Axes A–D; § Edge
@@ -31,33 +32,28 @@ import lombok.Builder;
  * {@code jobFacts} maps a module id to that module's discovery job facts, keyed by the recorded key
  * {@code <build system>.<template>} (for example {@code maven.modules}); {@link #discoveryOutput(String, String)}
  * reads that one qualified key, so a Maven output is never read as Gradle's. A builder that omits {@code jobFacts} or
- * {@code edgeResolverJobs} answers empty collections, never a {@code NullPointerException}. {@code edgeResolverJobs}
- * carries one recorded output per enrolled {@code edge_resolver} script, in the order the caller recorded them.
+ * {@code edgeResolverJobs} answers empty collections, never a {@code NullPointerException}; the canonical constructor
+ * accepts a {@code null} {@code jobFacts} or {@code edgeResolverJobs} the same way and stores empty collections.
+ * {@code edgeResolverJobs} carries one recorded output per enrolled {@code edge_resolver} script, in the order the
+ * caller recorded them.
  *
  * @param repositoryRoot   the absolute root of the workspace the resolvers read
  * @param modules          the discovered facts of the workspace's modules, in discovery order
- * @param jobFacts         per-module discovery job facts: module id to (job-fact key to parsed output)
- * @param edgeResolverJobs the recorded outputs of the enrolled {@code edge_resolver} project scripts
+ * @param jobFacts         per-module discovery job facts: module id to (job-fact key to parsed output); may be
+ *                         {@code null}, which is accepted as empty
+ * @param edgeResolverJobs the recorded outputs of the enrolled {@code edge_resolver} project scripts; may be
+ *                         {@code null}, which is accepted as empty
  * @since 0.1
  */
 @Builder
 public record WorkspaceDiscoveryContext(Path repositoryRoot, List<DiscoveredModuleFacts> modules,
-Map<String, Map<String, DiscoveryJobOutput>> jobFacts, List<EdgeResolverJobOutput> edgeResolverJobs) {
+@Nullable Map<String, Map<String, DiscoveryJobOutput>> jobFacts,
+@Nullable List<EdgeResolverJobOutput> edgeResolverJobs) {
 
     /**
-     * A context without discovery job facts and without recorded edge-resolver outputs.
-     *
-     * @param repositoryRoot the absolute root of the workspace the resolvers read
-     * @param modules        the discovered facts of the workspace's modules
-     * @throws NullPointerException if the root or the modules are {@code null}
-     */
-    public WorkspaceDiscoveryContext(Path repositoryRoot, List<DiscoveredModuleFacts> modules) {
-        this(repositoryRoot, modules, Map.of(), List.of());
-    }
-
-    /**
-     * @throws NullPointerException if the root, the modules, the job facts, a job-fact key, an output or the
-     *                              edge-resolver outputs are {@code null}
+     * @throws NullPointerException if the root, the modules, a job-fact key, an output or an edge-resolver output is
+     *                              {@code null}; a {@code null} {@code jobFacts} or {@code edgeResolverJobs} is
+     *                              accepted and stored as the empty collection
      */
     public WorkspaceDiscoveryContext {
         Objects.requireNonNull(repositoryRoot, "repositoryRoot");

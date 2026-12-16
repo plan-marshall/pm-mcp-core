@@ -5,13 +5,32 @@ A paragraph with text.
 * first item
 * second item
 
-[source,ruby]
+.List title
+* titled list item
+
+.Table title
+|===
+|A |B
+|===
+
+.Steps
 ----
 def tabbed
 	puts "literal tab kept"
 end
 ----
 
-|===
-|A |B
-|===
+====
+A compound block paragraph.
+====
+
+* a wrapped list item that continues
+on the following line
+* the next item
+
+[source,ruby]
+----
+def tabbed
+	puts "literal tab kept"
+end
+----

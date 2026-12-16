@@ -10,11 +10,17 @@
 package de.planmarshall.core.domain;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -26,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.domain.BoundedDocumentRead.Document;
 import de.planmarshall.core.domain.BoundedDocumentRead.Oversized;
 import de.planmarshall.core.domain.BoundedDocumentRead.Unreadable;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link BoundedDocumentRead} is the one confined, size-bounded document read of the cross-reference resolvers: it
@@ -43,8 +50,8 @@ class BoundedDocumentReadTest {
         @Test
         @DisplayName("reads a document within the limit")
         void readsWithinLimit(@TempDir Path root) throws Exception {
-            var file = root.resolve("guide.md");
-            var text = "# Guide\n";
+            var file = root.resolve(CoreGenerators.lowerCaseWords(1, 3).next() + ".md");
+            var text = "# " + CoreGenerators.lowerCaseWords(1, 3).next() + "\n";
             Files.writeString(file, text, UTF_8);
 
             var outcome = BoundedDocumentRead.read(root, file);
@@ -67,6 +74,27 @@ class BoundedDocumentReadTest {
             assertAll("The oversized document",
                     () -> assertEquals(BoundedDocumentRead.MAX_BYTES, oversized.limitBytes(),
                             "The refusal names the limit"));
+        }
+
+        @Test
+        @DisplayName("refuses a stream longer than the size the path reported")
+        void streamLongerThanReportedSizeIsOversized(@TempDir Path root) throws Exception {
+            var file = root.resolve(CoreGenerators.lowerCaseWords(1, 3).next() + ".md");
+            Files.writeString(file, CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
+            InputStream stream = createMock(InputStream.class);
+            expect(stream.readNBytes(BoundedDocumentRead.MAX_BYTES + 1))
+                    .andReturn(new byte[BoundedDocumentRead.MAX_BYTES + 1]);
+            stream.close();
+            expectLastCall();
+            replay(stream);
+
+            var outcome = BoundedDocumentRead.read(root, file, path -> stream);
+
+            var oversized = assertInstanceOf(Oversized.class, outcome, "The longer stream is refused as oversized");
+            assertAll("The oversized stream",
+                    () -> assertEquals(BoundedDocumentRead.MAX_BYTES, oversized.limitBytes(),
+                            "The refusal names the read limit"));
+            verify(stream);
         }
     }
 
