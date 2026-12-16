@@ -183,6 +183,13 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The detail of a plan's end that names its outcome by its wire name. */
     public static final String DETAIL_OUTCOME = "outcome";
 
+    /**
+     * The detail of a plan's end that names the operator's choice about an open pull request by its wire name, so
+     * the choice a later reader owes an act on is recorded in the audit log and not only in the returned
+     * confirmation (PLAN-CL-17 D8).
+     */
+    public static final String DETAIL_PULL_REQUEST = "pull_request";
+
     /** The detail of an operator act on a plan that names the plan by its id. */
     public static final String DETAIL_PLAN_ID = "plan_id";
 
@@ -659,15 +666,17 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @param reason        why the plan ends
      * @param channel       the channel of the act: {@code cli}, {@code web} or {@code server}
      * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channels
+     * @param pullRequest   the operator's choice about an open pull request, by its wire name
      * @param transactionId the id of this one record, issued by the transaction that writes the outcome
      * @return the record of the end
      * @throws NullPointerException if a required argument is {@code null}
      */
     public static AuditEvent planEnded(String planId, String outcome, String reason, String channel,
-            @Nullable String deviceId, String transactionId) {
+            @Nullable String deviceId, String pullRequest, String transactionId) {
         var details = planActivityDetails(planId, channel, deviceId, transactionId);
         details.put(DETAIL_OUTCOME, Objects.requireNonNull(outcome, DETAIL_OUTCOME));
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_PULL_REQUEST, Objects.requireNonNull(pullRequest, "pullRequest"));
         return new AuditEvent(PLAN_ENDED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
 

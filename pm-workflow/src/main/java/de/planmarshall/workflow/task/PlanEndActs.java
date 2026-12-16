@@ -60,8 +60,9 @@ import org.jspecify.annotations.Nullable;
  * {@link ReportSink}.
  * <p>
  * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
- * calls no provider operation, so the operator's choice about an open pull request is recorded and acting on it is the
- * assembly's. The branch is kept either way.
+ * calls no provider operation, so the operator's choice about an open pull request is recorded in the audit record
+ * {@code planEnded} (the detail {@code pull_request}) — where a later reader finds it after a crash, not only in the
+ * returned confirmation — and acting on it is the assembly's. The branch is kept either way.
  *
  * @since 0.1
  */
@@ -230,7 +231,7 @@ public final class PlanEndActs implements ScopeEnd {
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, endedStatus(status, confirmation.outcome(), at));
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
-                    channel.wireName(), deviceId, transaction.recordId().value()));
+                    channel.wireName(), deviceId, pullRequest.wireName(), transaction.recordId().value()));
             transaction.commit();
             afterCommit.afterCommit();
             archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
