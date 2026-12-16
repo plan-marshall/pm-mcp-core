@@ -23,7 +23,7 @@ Configuration is split by owner class (link:../domain-extensions/06-configuratio
 |`.marshall/config/project.json`
 |team
 |project-setup links (validated), committed edits
-|Repository and collaboration policy: base branch, branch prefix, the `merge_method` and `ci_provider` overrides, integrations (Sonar coordinates), the review bots it selects from the effective review-bot catalogue (`review.required_bots`, `review.optional_bots`), review currency, the operator paths whose changes the operator merges (`review.operator_paths`), and whether a source issue is written back to (`issues.write_back`).
+|Repository and collaboration policy: base branch, branch prefix, the `merge_method` and `ci_provider` overrides, integrations (Sonar coordinates; the GitHub code scanning tools whose alerts count), the review bots it selects from the effective review-bot catalogue (`review.required_bots`, `review.optional_bots`), review currency, the operator paths whose changes the operator merges (`review.operator_paths`), and whether a source issue is written back to (`issues.write_back`).
 
 |`.marshall/config/workflow.json`
 |team

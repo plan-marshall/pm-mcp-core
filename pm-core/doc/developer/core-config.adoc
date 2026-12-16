@@ -203,7 +203,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-EXT-6[PM-EXT-6]_
 
 `EffectiveConfigKeys` is the compiled table of the keys the effective configuration resolves
 (link:{spec}/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Effective Configuration
-and Sources]). It holds 100 keys: 16 of `project.json`, 20 of `workflow.json` and 64 of `local-config.json`. Each is an
+and Sources]). It holds 102 keys: 18 of `project.json`, 20 of `workflow.json` and 64 of `local-config.json`. Each is an
 `EffectiveConfigKey` — the key, its `ConfigValueDomain` and whether the configuration compiles a default for it.
 
 *The grammar.* An effective key is `stem "." segment {"." segment}`. The stems are `project`, `workflow` and
@@ -238,6 +238,17 @@ neither has a key whose value is derived.
 . Run `EffectiveConfigKeysSchemaParityTest`. It walks the schemas, derives every key, domain and default flag, and fails
   on a key, an enumeration value, a bound or a `default` keyword the table disagrees with — and on a description that
   states a default the test does not classify.
+
+== The GitHub Code Scanning Integration Key
+
+`project.integrations.github-code-scanning` is the team's declaration of the GitHub code scanning tools whose alerts
+count for the project (link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase
+Workflows § Code Scanning Alerts as a Code Analysis Provider]). The schema of `project.json` admits the key with one
+required member, `tools`: a non-empty list of SARIF tool names, 1 to 64 names of 1 to 128 characters each, and no other
+member. `EffectiveConfigKeys` carries the object key and its list-of-text member, neither with a compiled default: an
+absent key means the provider is not configured for the project, and a configured one always names at least one tool.
+The credential and the variant are the `github` integration's; the key names no credential
+(link:../../doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]).
 
 == The Compiled Default Table
 
