@@ -64,7 +64,8 @@ class GitHubOperationTest {
             case MERGE_QUEUE_ENQUEUE -> Map.of("contents", "write", "pull_requests", "write");
             case MERGE_QUEUE_READ -> Map.of("contents", "read", "pull_requests", "read");
             case MERGE -> Map.of("contents", "write");
-            case PULL_REQUEST_READ -> Map.of("pull_requests", "read", "contents", "read", "metadata", "read");
+            case PULL_REQUEST_READ -> Map.of("pull_requests", "read", "contents", "read", "metadata", "read",
+                    "checks", "read", "statuses", "read");
             case CHECKS_READ -> Map.of("checks", "read", "statuses", "read");
             case PULL_REQUEST_WRITE -> Map.of("pull_requests", "write");
             case PULL_REQUEST_CLOSE -> Map.of("pull_requests", "write");
