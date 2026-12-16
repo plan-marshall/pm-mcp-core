@@ -19,9 +19,8 @@ import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 
 /**
- * The one source of the reports to the operator that exists at this head (PM-WF-21): an adapter over
- * {@link StalledScopeDetector.OperatorPort} that writes one {@code plan.hold_released} report for every hold that ended
- * by itself.
+ * The source of the {@code plan.hold_released} reports for holds that ended by themselves (PM-WF-21): an adapter
+ * over {@link StalledScopeDetector.OperatorPort} that writes one report for every hold the detector releases.
  * <p>
  * The release of a hold by an act is PLAN-CL-17's report; this adapter covers the release the detector announces, which
  * is the stall that clears because the scope transitioned or made task progress. The opening announcement is passed to

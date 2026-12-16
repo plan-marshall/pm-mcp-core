@@ -682,9 +682,10 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /**
      * The record of one act taken on a hold (PM-WF-23; State Catalogue § Holds and Their Acts): an {@code operator}
-     * record with outcome {@code succeeded} and the details every operator act carries — the scope, the channel and,
-     * on the {@code web} channel, the paired device — beside the hold, its kind and cause, the act and the
-     * operator's reason.
+     * record whose outcome is {@code succeeded}, or {@code failed} for an act its seam refused (a spent re-offer
+     * budget, a store that still does not verify), with the details every operator act carries — the scope, the
+     * channel and, on the {@code web} channel, the paired device — beside the hold, its kind and cause, the act and
+     * the operator's reason.
      *
      * @param scopeType     the type of the scope, {@code plan} or {@code epic}
      * @param scopeId       the id of the plan or epic
@@ -699,7 +700,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      *                      act its seam refused (a spent re-offer budget, a store that still does not verify)
      * @param transactionId the id of this one record
      * @return the record of the act
-     * @throws NullPointerException if a required argument is {@code null}
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if the outcome is neither {@code succeeded} nor {@code failed}
      */
     public static AuditEvent holdActed(String scopeType, String scopeId, String holdId, String kind, String cause,
             String act, String channel, @Nullable String deviceId, String reason, String outcome,

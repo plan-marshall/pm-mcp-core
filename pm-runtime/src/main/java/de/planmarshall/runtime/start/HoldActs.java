@@ -236,7 +236,8 @@ public final class HoldActs {
      * @param stepNow       the port that steps a scope now
      * @param workers       the port that ends the worker of a stalled task
      * @param scopeEnd      the port that ends a plan or an epic (the cancel every hold offers)
-     * @param reports       where the report of a released hold is handed over, after the act's transaction
+     * @param reports       where the report of a hold released by an act is handed over, after the act's transaction
+     *                      (the self-clear report stays with the detector path's port)
      * @param enrolments    the re-baseline of the project's enrolment file
      * @param gitBaseline   the git-metadata baseline of the project
      * @throws NullPointerException if an argument is {@code null}
@@ -395,15 +396,10 @@ public final class HoldActs {
     }
 
     /**
-     * Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction. A
-     * {@code stalled} hold's release is owned by the detector path instead: the act's transition is announced by the
-     * detector on its next read and `HoldReleasedReport` writes the one report, so this surface reporting it too
-     * would hand the report twice for one episode.
+     * Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction — for
+     * every kind, a stalled hold included (PLAN-CL-17 D4).
      */
     private void reportReleased(ActRequest request, Hold presented) {
-        if (presented.kind() == HoldKind.STALLED) {
-            return;
-        }
         var body = new LinkedHashMap<String, String>();
         body.put("cause", presented.cause().wireName());
         body.put("act", request.act());
@@ -473,14 +469,22 @@ public final class HoldActs {
         }
         var held = cause.get();
         if ("enrolment_tampered".equals(held.kind())) {
+            if (!carries(scopeOf(presented), held)) {
+                return new Routed(new Outcome.Released(), false, false);
+            }
             enrolments.rebaseline();
             return clearRouted(request, presented, held, List.of(scopeOf(presented)));
         }
         var scope = scopeOf(presented);
         Outcome outcome;
         boolean audited;
+        boolean acted;
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(scope.lockKey());
+            JournalRecovery.recover(transaction, scope, audit);
+            if (!carriesLocked(scope, held)) {
+                return new Routed(new Outcome.Released(), false, false);
+            }
             ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
             if (!(ScopeIntegrity.verify(transaction, scope, held.store(), audit)
                     instanceof ScopeIntegrity.Verified)) {
@@ -489,8 +493,9 @@ public final class HoldActs {
             var cleared = clearCause(transaction, scope, held, request.at(), owedAudit(request, presented));
             outcome = new Outcome.Released();
             audited = cleared;
+            acted = cleared;
         }
-        return new Routed(outcome, audited);
+        return new Routed(outcome, audited, acted);
     }
 
     private Routed rebaseline(ActRequest request, Hold presented) {
@@ -514,21 +519,21 @@ public final class HoldActs {
         // a part that changed only after the cause was shown is not in it, yet rebaselining would silently take it
         // as the baseline unseen: the whole metadata picture must still match what was shown
         var baseline = gitBaseline.baselineDigests();
-        if (!baseline.containsKey(de.planmarshall.runtime.job.GitMetadataDigest.UNREADABLE)) {
-            var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path)
-                    .collect(Collectors.toSet());
-            for (var entry : baseline.entrySet()) {
-                if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
-                    return new Routed(refused("rebaseline_stale",
-                            "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
-                }
+        var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path).collect(Collectors.toSet());
+        for (var entry : baseline.entrySet()) {
+            if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
+                return new Routed(refused("rebaseline_stale",
+                        "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
             }
-            for (var part : current.keySet()) {
-                if (!shown.contains(part) && !baseline.containsKey(part)) {
-                    return new Routed(refused("rebaseline_stale",
-                            "the part '" + part + "' appeared since the hold was shown"), false);
-                }
+        }
+        for (var part : current.keySet()) {
+            if (!shown.contains(part) && !baseline.containsKey(part)) {
+                return new Routed(refused("rebaseline_stale",
+                        "the part '" + part + "' appeared since the hold was shown"), false);
             }
+        }
+        if (!carries(scopeOf(presented), held)) {
+            return new Routed(new Outcome.Released(), false, false);
         }
         gitBaseline.rebaseline();
         var scopes = new ArrayList<JournalScope>();
@@ -639,6 +644,30 @@ public final class HoldActs {
         } catch (IOException e) {
             throw new UncheckedIOException("The plans of the project " + projectId + " cannot be listed", e);
         }
+    }
+
+    /**
+     * @return whether the stored breach of the scope still carries the cause exactly as presented — checked under
+     *         the scope lock before any side effect, so a stale or concurrent duplicate act changes nothing
+     */
+    private boolean carries(JournalScope scope, WorkflowStatus.Integrity cause) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            JournalRecovery.recover(transaction, scope, audit);
+            return carriesLocked(scope, cause);
+        }
+    }
+
+    /** Like {@link #carries} for a caller that already holds the scope lock and rolled its journal forward. */
+    private static boolean carriesLocked(JournalScope scope, WorkflowStatus.Integrity cause) {
+        var found = new WorkflowStatusStore(scope).read();
+        if (found.isEmpty()) {
+            return false;
+        }
+        return found.get().condition()
+                .filter(held -> "integrity_breach".equals(held.kind()))
+                .map(held -> held.integrities().contains(cause))
+                .orElse(false);
     }
 
     /** @return the journal scope of the presented hold */

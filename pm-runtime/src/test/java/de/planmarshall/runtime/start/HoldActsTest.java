@@ -125,7 +125,8 @@ class HoldActsTest {
                 .andReturn(Optional.empty()).once();
         audit.append(EasyMock.anyObject());
         EasyMock.expectLastCall().once();
-        // a stalled hold's release report is owned by the detector path, never written a second time here
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var outcome = acts().act(request(hold, "retry_now", Map.of()));
@@ -162,13 +163,18 @@ class HoldActsTest {
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, "workflow-engine"))
                 .andReturn(Optional.of(hold)).once();
         expect(workers.endStalledWorker(GENERATION)).andReturn(false).once();
-        audit.append(EasyMock.anyObject());
+        Capture<AuditEvent> events = newCapture(CaptureType.ALL);
+        audit.append(EasyMock.capture(events));
         EasyMock.expectLastCall().once();
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var outcome = acts().act(request(hold, "recycle_worker", Map.of("generation_id", GENERATION)));
 
-        assertInstanceOf(HoldActs.Outcome.StillHeld.class, outcome, "the budget refusal leaves the hold standing");
+        assertAll(
+                () -> assertInstanceOf(HoldActs.Outcome.StillHeld.class, outcome,
+                        "the budget refusal leaves the hold standing"),
+                () -> assertEquals(AuditEvent.OUTCOME_FAILED, events.getValue().outcome(),
+                        "the refused act is audited as failed"));
         verify(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
     }
 
@@ -566,7 +572,8 @@ class HoldActsTest {
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
-        // a stalled hold's release report is owned by the detector path, never written by the act surface
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         replay(git, enrol, scopeEnd, currentHolds, reports);
 
         var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "stop this plan", false,
@@ -766,6 +773,55 @@ class HoldActsTest {
         assertAll(
                 () -> assertFalse(blankReason.getMessage().isBlank(), "the refusal names the missing reason"),
                 () -> assertFalse(badDevice.getMessage().isBlank(), "the refusal names the bad device"));
+    }
+
+    @Test
+    @DisplayName("a stale integrity act after a cause cleared changes nothing")
+    void staleIntegrityActChangesNothing() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered), enrolmentCause()), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol);
+
+        var first = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+        var eventsAfterFirst = storeAuditEvents.getValues().size();
+        var waitsAfterFirst = new MetricsStore(scope).snapshot().waitRows().size();
+        var second = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        assertAll(
+                () -> assertInstanceOf(HoldActs.Outcome.StillHeld.class, first,
+                        "the first act leaves the other cause standing"),
+                () -> assertEquals(waitsAfterFirst, new MetricsStore(scope).snapshot().waitRows().size(),
+                        "the stale act writes no second wait row"),
+                () -> assertEquals(eventsAfterFirst, storeAuditEvents.getValues().size(),
+                        "the stale act writes no second audit record"),
+                () -> assertInstanceOf(HoldActs.Outcome.Released.class, second,
+                        "the stale act is answered released"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("a rebaseline with an appeared part not shown is refused stale")
+    void rebaselineAppearedPartRefused() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(git.currentDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64),
+                "hooks/pre-commit", "2".repeat(64)))).once();
+        expect(git.baselineDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64)))).once();
+        var acts = storeActs(git, enrol);
+        commitBreachedPlan(PLAN, List.of(gitCause()), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "rebaseline", Map.of(), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the appeared part is refused");
+        assertEquals("rebaseline_stale", refused.refusal(), "the appeared part makes the act stale");
+        verify(git, enrol);
     }
 
     @Test

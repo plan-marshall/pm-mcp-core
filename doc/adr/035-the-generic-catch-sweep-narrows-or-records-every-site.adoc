@@ -73,6 +73,9 @@ build-failing gate, so review and this ADR's record are the gate (operator-deleg
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1916` | (c) | The last-resort settlement write attaches its fault as suppressed and logs an ERROR, leaving the record to recovery (context: Job Runtime § Outcome Derivation, Write order at job end). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2088` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2096` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2146` | (c) | A fault reading the git-metadata baseline or listing the project's plans for the `git_metadata_changed` raise is logged and must not abort the settlement or the refusal (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2157` | (c) | A fault raising `git_metadata_changed` on one plan is logged and must not stop the other plans' raise or abort the settlement (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/enrolment/EnrolmentCheck.java:213` | (c) | A fault of the assembly's `enrolment_tampered` raiser is attached to the refusal as suppressed and must not replace the refusal or lose its audit record (PLAN-CL-17 D5). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2310` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
 | `pm-runtime/.../runtime/verify/StageRunner.java:258` | (c) | Last-resort cleanup recorded in this ADR class (c): pending jobs see any failure of the stage body before it is rethrown (context: Harness Profiles § Profile Verification, How It Runs). |
 | `pm-runtime/.../runtime/verify/StageRunner.java:439` | (c) | Last-resort cleanup recorded in this ADR class (c): close failures are collected and rethrown after every job closes (context: Harness Profiles § Profile Verification, How It Runs). |
@@ -110,7 +113,7 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 == Consequences
 
 * The only remaining generic catches in `src/main` of `pm-core`, `pm-workflow`, `pm-runtime` and
-  `pm-providers` are the twenty-three sites of the table, each carrying a `@SuppressWarnings` with its
+  `pm-providers` are the sites of the table, each carrying a `@SuppressWarnings` with its
   reason and, for class (c), the context section or ADR; the specification itself names none of them.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
   malformed `PATH` entry reached before a match, so an unparseable entry refuses the listing (fail closed)

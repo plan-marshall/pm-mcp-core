@@ -297,12 +297,13 @@ link:../adr/runtime-start/018-the-hold-record-carries-position-awaited-and-corre
 
 === The Released Hold's Report
 
-A hold that ends by itself announces `plan.hold_released` on the port, and `HoldReleasedReport` is the one source of the
-reports to the operator that exists at this head (link:{docs}/Requirements.adoc#PM-WF-21[PM-WF-21]): the adapter wraps
+A hold that ends by itself announces `plan.hold_released` on the port, and `HoldReleasedReport` is the source of the
+self-clear reports to the operator (link:{docs}/Requirements.adoc#PM-WF-21[PM-WF-21]); an act that releases a hold
+writes its report through `ReportSink` itself (see <<_holds_and_their_acts>>). The adapter wraps
 the `OperatorPort` the assembly wires, passes the opening announcement to it, and hands one report of the kind
-`plan.hold_released` to the `ReportSink` for every released hold — from the project and the plan, or from the project and
-the epic for an epic scope, with the kind's subject key and the report journal's `created_at`. One adapter belongs to one
-project, because the port names the hold and its report and never the project.
+`plan.hold_released` to the `ReportSink` for every self-cleared hold — from the project and the plan, or from the project
+and the epic for an epic scope, with the kind's subject key and the report journal's `created_at`. One adapter belongs to
+one project, because the port names the hold and its report and never the project.
 
 The report is not the transition's: the detector derives the release on read and writes no store, so the report rides the
 report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. A stopped writer leaves the
@@ -358,11 +359,10 @@ the hold presented is answered `released` and never run. The acts:
   `cancelled` otherwise — this surface keeps no outcome table of its own), an epic through the epic half, its
   integrity hold naming the direct entry into `epic.aborted` (`TerminalReason.ABORTED`).
 
-A hold that ends hands the report `plan.hold_released` once. A `stalled` hold's release is owned by the detector
-path: the scope's transition clears the stall on the next read and the widened port plus `HoldReleasedReport`
-(above) writes the one report, whether the transition came of itself or from `retry_now`/`recycle_worker`; the act
-surface therefore writes no second report for a stalled hold. A hold of any other kind has no detector path: an act
-that releases it writes the report through `ReportSink` after the act's transaction committed. `Hold.offeredActs()`
+A hold that ends hands the report `plan.hold_released` once: a hold that clears by itself (a stall resolved, a
+provider back) ends its record without an act and reports through the detector's widened port and
+`HoldReleasedReport` (above); a hold released by an act — a stalled hold included — writes its one report through
+`ReportSink` after the act's transaction committed (PLAN-CL-17 D4). `Hold.offeredActs()`
 lists the act names of a hold — for `stalled` its two acts, for `integrity_hold` `accept-edit`/`rebaseline` per
 cause, for `overdue` `observe_now`/`cancel_run`, for `held` `retry` beside the item's own acts (the clients'), for
 `landing_failed` `retry` and where relevant `give_up`, and for every hold of a plan or epic `cancel`. The acts whose

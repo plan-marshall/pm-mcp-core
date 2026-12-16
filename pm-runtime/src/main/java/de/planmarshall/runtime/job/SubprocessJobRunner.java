@@ -2128,7 +2128,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     // java:S1181 does not apply: the raise writes the caller's stores after the settlement is durable, and a fault
     // of one plan's store must not abort the settlement or the refusal; the failure is logged.
-    @SuppressWarnings("java:S1181") // last-resort handler as in reportChange; the raise is owed again at the next detection
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the raise is owed again at the next detection
     void raiseGitMetadataChanged(String projectId, Path projectRoot, Set<String> parts) {
         if (parts.isEmpty()) {
             return;

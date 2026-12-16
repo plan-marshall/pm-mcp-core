@@ -203,9 +203,13 @@ public final class EnrolmentCheck {
      * that throws is added to the refusal as suppressed, so the {@code enrolment_tampered} refusal still stands and
      * its audit event is not lost.
      */
+    // java:S1181 does not apply: the raiser is the assembly's seam; a failing raise must not replace the refusal
+    // or lose its audit record (ADR 035 class (c), PLAN-CL-17 D5).
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); refusal audit is context only
     private StoreRefusal refusedWithRaise(StoreRefusal refusal, WorkflowStatus.Integrity cause) {
         try {
             tamperRaise.accept(cause);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             refusal.addSuppressed(e);
         }

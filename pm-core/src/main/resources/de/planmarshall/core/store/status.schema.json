@@ -484,7 +484,8 @@
           "description": "integrity_breach only (required then, non-empty): every cause the breach carries; the scope is paused without link until the operator accepts each edit (accept-edit re-baselines its file and the engine re-verifies) or rebaselines the git metadata, or cancels the scope (the integrity abort: a plan ends aborted, an epic cancelled). An act clears only its own cause.",
           "items": {
             "type": "object",
-            "required": ["kind"],
+            "required": ["kind", "store", "recorded_size", "current_size", "recorded_digest", "current_digest",
+                         "parts"],
             "additionalProperties": false,
             "properties": {
               "kind": { "type": "string", "enum": ["store_tampered", "enrolment_tampered", "git_metadata_changed"] },

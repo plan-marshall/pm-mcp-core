@@ -280,6 +280,25 @@ class SubprocessJobRunnerTest {
     }
 
     @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a hook part shows its mode resolved against the project root")
+    void hookPartCarriesItsMode() throws Exception {
+        var planId = "plan-hook-mode";
+        commitPlanStatus(planId);
+        var hooks = Files.createDirectories(fixture.root.resolve(".git/hooks"));
+        var hook = hooks.resolve("pre-commit");
+        Files.writeString(hook, "#!/bin/sh\n");
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-xr-x"));
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/hooks/pre-commit"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertEquals("rwxr-xr-x", condition.integrities().getFirst().parts().getFirst().mode(),
+                "the hook mode is read at the project-root-resolved path");
+    }
+
+    @Test
     @DisplayName("no changed part raises nothing (matched control)")
     void noGitChangeRaisesNothing() throws Exception {
         var planId = "plan-under-raise";
