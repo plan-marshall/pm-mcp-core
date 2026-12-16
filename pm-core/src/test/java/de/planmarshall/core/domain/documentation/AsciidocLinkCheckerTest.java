@@ -197,7 +197,7 @@ class AsciidocLinkCheckerTest {
                     () -> assertEquals("asciidoc.anchor", finding(findings, 1).rule(),
                             "A missing anchor in an existing document is reported"),
                     () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
-                            "A target escaping the project root uses the outside-roots rule"),
+                            "An escaping target uses the outside-roots rule"),
                     () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
                             "A target outside the roots is a warning"));
         }
