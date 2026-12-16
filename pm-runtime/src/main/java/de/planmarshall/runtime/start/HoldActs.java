@@ -520,16 +520,19 @@ public final class HoldActs {
         // as the baseline unseen: the whole metadata picture must still match what was shown
         var baseline = gitBaseline.baselineDigests();
         var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path).collect(Collectors.toSet());
-        for (var entry : baseline.entrySet()) {
-            if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
-                return new Routed(refused("rebaseline_stale",
-                        "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
+        // a withheld or absent baseline carries no part to compare: only the presented parts are checked then
+        if (!baseline.isEmpty()) {
+            for (var entry : baseline.entrySet()) {
+                if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
+                    return new Routed(refused("rebaseline_stale",
+                            "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
+                }
             }
-        }
-        for (var part : current.keySet()) {
-            if (!shown.contains(part) && !baseline.containsKey(part)) {
-                return new Routed(refused("rebaseline_stale",
-                        "the part '" + part + "' appeared since the hold was shown"), false);
+            for (var part : current.keySet()) {
+                if (!shown.contains(part) && !baseline.containsKey(part)) {
+                    return new Routed(refused("rebaseline_stale",
+                            "the part '" + part + "' appeared since the hold was shown"), false);
+                }
             }
         }
         if (!carries(scopeOf(presented), held)) {
@@ -546,22 +549,60 @@ public final class HoldActs {
         return clearRouted(request, presented, held, scopes);
     }
 
-    /** Clears one cause on each given scope, each in its own transaction under its lock; owes the act's audit once. */
+    /**
+     * Clears one cause on each given scope, each in its own transaction under its lock; owes the act's audit once
+     * for the presented scope and hands the one {@code plan.hold_released} report for every OTHER plan whose last
+     * cause the act cleared (the presented hold's report is written by the act itself after the transaction).
+     */
     private Routed clearRouted(ActRequest request, Hold presented, WorkflowStatus.Integrity cause,
             List<JournalScope> scopes) {
         var audited = false;
         var acted = false;
+        var presentedScope = scopeOf(presented);
         for (var scope : scopes) {
-            var owe = !audited && scope.equals(scopeOf(presented));
+            var owe = !audited && scope.equals(presentedScope);
+            var releases = releasesToEmpty(scope, cause);
+            boolean cleared;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
-                var cleared = clearCause(transaction, scope, cause, request.at(),
+                cleared = clearCause(transaction, scope, cause, request.at(),
                         owe ? owedAudit(request, presented) : null);
-                acted |= cleared;
-                audited |= cleared && owe;
+            }
+            acted |= cleared;
+            audited |= cleared && owe;
+            if (cleared && releases && !scope.equals(presentedScope)) {
+                reportOtherReleased(request, cause, scope);
             }
         }
         return new Routed(new Outcome.Released(), audited, acted);
+    }
+
+    /** @return whether clearing the cause would leave the scope's breach with no cause */
+    private boolean releasesToEmpty(JournalScope scope, WorkflowStatus.Integrity cause) {
+        var found = new WorkflowStatusStore(scope).read();
+        if (found.isEmpty()) {
+            return false;
+        }
+        return found.get().condition()
+                .filter(held -> "integrity_breach".equals(held.kind()))
+                .map(held -> held.integrities().stream()
+                        .filter(carried -> !(carried.kind().equals(cause.kind())
+                                && Objects.equals(carried.store(), cause.store())))
+                        .findAny().isEmpty())
+                .orElse(false);
+    }
+
+    /** Hands {@code plan.hold_released} for another plan whose hold the act released (e.g. a git rebaseline). */
+    private void reportOtherReleased(ActRequest request, WorkflowStatus.Integrity cause, JournalScope scope) {
+        var state = new WorkflowStatusStore(scope).read().map(WorkflowStatus::state).orElse("");
+        var body = new LinkedHashMap<String, String>();
+        body.put("cause", Hold.Cause.ofIntegrityKind(cause.kind()).wireName());
+        body.put("act", request.act());
+        var from = scope.type() == JournalScopeType.EPIC
+                ? ReportFrom.epic(projectId, scope.scopeId())
+                : ReportFrom.plan(projectId, scope.scopeId());
+        reports.report(ReportKind.PLAN_HOLD_RELEASED, from,
+                Map.of("scope_id", scope.scopeId(), "state", state), body, null);
     }
 
     /**

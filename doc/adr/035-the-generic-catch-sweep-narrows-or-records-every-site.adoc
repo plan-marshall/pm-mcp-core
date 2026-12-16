@@ -66,17 +66,17 @@ build-failing gate, so review and this ADR's record are the gate (operator-deleg
 | `pm-runtime/.../runtime/worker/SystemProcessExecutables.java:165` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/job/KillBinding.java:72` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
 | `pm-runtime/.../runtime/job/JobSettlement.java:229` | (c) | Last-resort settlement handler recorded in this ADR class (c), not named by the specification: a later step's fault is returned as a `Failed` outcome and must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end is context only). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1561` | (c) | A signalling-protocol fault destroys the process by handle and is logged (context: Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1631` | (c) | An audit-sink fault is logged and must not stop the descendant sweep or settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1881` | (c) | A settlement failure is followed by the fallback settlement and rethrown (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1890` | (c) | A fallback-settlement failure is followed by the last-resort record and rethrown (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1916` | (c) | The last-resort settlement write attaches its fault as suppressed and logs an ERROR, leaving the record to recovery (context: Job Runtime § Outcome Derivation, Write order at job end). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2088` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2096` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1575` | (c) | A signalling-protocol fault destroys the process by handle and is logged (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1645` | (c) | An audit-sink fault is logged and must not stop the descendant sweep or settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1895` | (c) | A settlement failure is followed by the fallback settlement and rethrown (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1904` | (c) | A fallback-settlement failure is followed by the last-resort record and rethrown (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1930` | (c) | The last-resort settlement write attaches its fault as suppressed and logs an ERROR, leaving the record to recovery (context: Job Runtime § Outcome Derivation, Write order at job end). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2105` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2113` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2146` | (c) | A fault reading the git-metadata baseline or listing the project's plans for the `git_metadata_changed` raise is logged and must not abort the settlement or the refusal (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2157` | (c) | A fault raising `git_metadata_changed` on one plan is logged and must not stop the other plans' raise or abort the settlement (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
 | `pm-runtime/.../runtime/enrolment/EnrolmentCheck.java:213` | (c) | A fault of the assembly's `enrolment_tampered` raiser is attached to the refusal as suppressed and must not replace the refusal or lose its audit record (PLAN-CL-17 D5). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2310` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2404` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
 | `pm-runtime/.../runtime/verify/StageRunner.java:258` | (c) | Last-resort cleanup recorded in this ADR class (c): pending jobs see any failure of the stage body before it is rethrown (context: Harness Profiles § Profile Verification, How It Runs). |
 | `pm-runtime/.../runtime/verify/StageRunner.java:439` | (c) | Last-resort cleanup recorded in this ADR class (c): close failures are collected and rethrown after every job closes (context: Harness Profiles § Profile Verification, How It Runs). |
 | `pm-runtime/.../runtime/verify/StageRunner.java:519` | (c) | Last-resort handler recorded in this ADR class (c): a cancel failure is suppressed onto the primary failure (context: Harness Profiles § Profile Verification, How It Runs). |
@@ -112,9 +112,9 @@ table: it catches `InvalidPathException` and fails the resolution closed for a m
 
 == Consequences
 
-* The only remaining generic catches in `src/main` of `pm-core`, `pm-workflow`, `pm-runtime` and
-  `pm-providers` are the sites of the table, each carrying a `@SuppressWarnings` with its
-  reason and, for class (c), the context section or ADR; the specification itself names none of them.
+* The generic catches this sweep classified in `pm-workflow` and `pm-runtime` are the sites of the table, each
+  carrying a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the specification
+  itself names none of them.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
   malformed `PATH` entry reached before a match, so an unparseable entry refuses the listing (fail closed)
   rather than skipping to a later entry; any other runtime fault of the path conversion propagates. A
