@@ -24,9 +24,10 @@ keeps the bare agent map when `inline_settings` is `null`, so a profile without 
 an object, the composer builds the inline configuration document with the server's `agent` map and, for a class with a
 connection, its `mcp` relay configuration, then merges the settings at top level. A member name `{{provider}}` is replaced
 recursively in keys by the provider of the worker's model (the substring before its first `/`; the whole model when it
-names no provider). A settings member named `agent` or `mcp` is refused, and two keys that resolve to one member are
-refused. The profile validator refuses `agent` and `mcp` keys in `inline_settings` at profile load, and the vector check
-accepts the fuller document shape when the profile carries settings.
+names no provider). A settings member named `agent` or `mcp` is refused, a non-null settings object on a harness whose `agent_mode` is not
+`inline` is refused at profile validation and at composition rather than silently ignored, and two keys that resolve to
+one member are refused. The profile validator refuses `agent` and `mcp` keys in `inline_settings` at profile load, and
+the vector check accepts the fuller document shape when the profile carries settings.
 
 == Alternatives Considered
 

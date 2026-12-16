@@ -643,13 +643,19 @@ public class ProfileValidator {
                     NAME_SUPPORTED_VERSIONS, 256);
             SupportedVersions.parse(supported, document, pointer + "/supported_versions");
             updateEvidence(required(headless, pointer, NAME_UPDATE_EVIDENCE), pointer + PTR_UPDATE_EVIDENCE);
-            enumValue(required(headless, pointer, NAME_AGENT_MODE), pointer + "/agent_mode", NAME_AGENT_MODE,
-                    Set.of("inline", "flags"));
+            var agentMode = enumValue(required(headless, pointer, NAME_AGENT_MODE), pointer + "/agent_mode",
+                    NAME_AGENT_MODE, Set.of("inline", "flags"));
             launchArguments(required(headless, pointer, "argv"), pointer + PTR_ARGV, "argv", SLOTS);
             var mcpConfig = required(headless, pointer, NAME_MCP_CONFIG);
             var exclusive = mcpConfig(mcpConfig, pointer + "/mcp_config");
-            optional(headless, NAME_INLINE_SETTINGS)
-                    .ifPresent(settings -> inlineSettings(settings, pointer + "/" + NAME_INLINE_SETTINGS));
+            @Nullable JsonNode inlineSettings = optional(headless, NAME_INLINE_SETTINGS).orElse(null);
+            if (inlineSettings != null && !inlineSettings.isNull()) {
+                if (!"inline".equals(agentMode)) {
+                    throw invalid(pointer + "/" + NAME_INLINE_SETTINGS,
+                            "inline_settings requires agent_mode 'inline'");
+                }
+                inlineSettings(inlineSettings, pointer + "/" + NAME_INLINE_SETTINGS);
+            }
             classes(required(headless, pointer, NAME_CLASSES), pointer + "/classes", exclusive, headless, pointer);
             environment(required(headless, pointer, "env"), pointer + "/env");
             capabilities(required(headless, pointer, NAME_CAPABILITIES), pointer + "/capabilities");

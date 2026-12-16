@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * The resume gate (Model Work § Continuing after a Question, Resume refused): whether a suspended task's stored harness
  * session may be resumed by a new generation, or which {@link FallbackReason} refuses it.
  * <p>
- * The gate is pure: the runtime hands in the stored facts of the suspension and the current facts of the role, the
+ * The gate is pure: the caller hands in the stored facts of the suspension and the current facts of the role, the
  * harness and the plan's worktree as values, and the gate answers the first refusal in one closed order:
  * <ol>
  * <li>{@code session_missing} — no stored session id was recorded (or it is blank);</li>
@@ -63,7 +63,7 @@ public final class ResumeGate {
     @Nullable String suspendedDigest, @Nullable String suspendedHead, @Nullable String harnessVersion) {
 
         /**
-         * Projects the stored continuation of a suspended task and the harness version the runtime read from the
+         * Projects the stored continuation of a suspended task and the harness version the caller read from the
          * suspended generation's job record.
          *
          * @param continuation   the queue task record's continuation
@@ -79,7 +79,7 @@ public final class ResumeGate {
     }
 
     /**
-     * The current facts of the role, the harness and the worktree the runtime hands in for the resume.
+     * The current facts of the role, the harness and the worktree the caller hands in for the resume.
      *
      * @param configurationDigest the role's current configuration digest
      * @param harnessVersion      the currently enrolled harness version

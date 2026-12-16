@@ -21,9 +21,10 @@ answer of a question.
 `SubprocessJobRunner.pauseBudget(JobId)` records the instant a hold begins and `resumeBudget(JobId)` adds the paused
 interval to the excluded budget time; the running job's deadline is `spawned_at + budget + excluded_time` and is recomputed
 on every wait loop iteration. `SupervisorCalls` pauses the job's budget when a generation enters `HOLDING` and resumes it
-when the hold closes through the answer delivery, the hold's own close or a task closed while held. Repeated pause or
-resume calls are idempotent, so a retried notification never double-counts. The production `WorkerStarter` adapter
-forwards both calls to the runner.
+when the answer is acknowledged (the worker's next call after the answer is delivered), the hold's own close or a task
+closed while held; the pause is kept across the delivery-to-acknowledgement window, matching the specification's pause
+from the ask to the answer acknowledgement. Repeated pause or resume calls are idempotent, so a retried notification
+never double-counts. The production `WorkerStarter` adapter forwards both calls to the runner.
 
 == Alternatives Considered
 
@@ -33,8 +34,9 @@ hold would be killed by the budget the specification excludes it from.
 
 == Consequences
 
-A worker that holds its task for a question keeps the budget it had when the hold began, and the answer resumes it with
-the remaining time. A test can drive the exclusion deterministically through `RunningJob.budgetDeadline` without sleeping.
+A worker that holds its task for a question keeps the budget it had when the hold began, and the answer's
+acknowledgement resumes it with the remaining time. A test can drive the exclusion deterministically through
+`RunningJob.budgetDeadline` without sleeping.
 
 == Source
 

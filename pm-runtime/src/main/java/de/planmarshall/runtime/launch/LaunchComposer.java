@@ -77,6 +77,9 @@ public final class LaunchComposer {
         var block = request.block();
         var roleClass = role.roleClass();
         requireClass(block, roleClass);
+        if (block.agentMode() != HeadlessBlock.AgentMode.INLINE && block.inlineSettings() != null) {
+            throw new CompositionException("inline_settings requires agent_mode 'inline'");
+        }
         var now = request.clock().instant();
         var jobPrivate = request.jobPrivateDirectory().toAbsolutePath().normalize();
         createDirectories(jobPrivate);

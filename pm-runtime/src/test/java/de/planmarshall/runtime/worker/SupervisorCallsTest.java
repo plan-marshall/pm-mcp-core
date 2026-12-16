@@ -440,13 +440,17 @@ class SupervisorCallsTest {
         var generation = holdingGeneration();
 
         calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        var beforeAcknowledgement = List.copyOf(fixture.resumedBudgets);
+        calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
 
         assertAll(
                 () -> assertEquals(WorkerLifecycle.EXECUTING,
                         supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
                         "the answer ends the hold and resumes the execution"),
+                () -> assertTrue(beforeAcknowledgement.isEmpty(),
+                        "the budget stays paused until the answer is acknowledged"),
                 () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
-                        "the answer resumes the job budget clock"));
+                        "the acknowledgement resumes the job budget clock"));
     }
 
     @Test

@@ -33,7 +33,9 @@ resume, writes the prompt file and the result schema into the job-private direct
 the `worker` block. When the profile's `headless.inline_settings` is an object, it merges those harness-native settings
 into the inline configuration document rendered into `{{agent}}`, beside the server's agent definition and the job
 relay's MCP configuration, replacing `{{provider}}` in keys with the provider of the worker's model and refusing a key
-`agent` or `mcp` (ADR `runtime-launch/016`); a `null` member keeps the bare agent map the launch rendered before.
+`agent` or `mcp` (ADR `runtime-launch/016`); a `null` member keeps the bare agent map the launch rendered before, and
+a non-null object on a harness whose `agent_mode` is not `inline` is refused by the composer (as it is by profile
+validation) instead of being dropped.
 
 `PromptComposer`::
 Renders the launch prompt in the specification's order: the shim paragraph, the core conduct skill, the task-protocol

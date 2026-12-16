@@ -70,10 +70,14 @@ class ProfileValidatorTest {
         settings.put("compaction", mapOf("auto", false));
         settings.put("providers.{{provider}}", mapOf("settings", mapOf("headerTimeout", 300)));
         var nullSettings = ProfileFixtures.valid().set("/headless/inline_settings", null);
-        var object = ProfileFixtures.valid().set("/headless/inline_settings", settings);
-        var notAnObject = ProfileFixtures.valid().set("/headless/inline_settings", List.of("auto"));
-        var collidesAgent = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("agent", mapOf()));
-        var collidesMcp = ProfileFixtures.valid().set("/headless/inline_settings", mapOf("mcp", mapOf()));
+        var object = ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                .set("/headless/inline_settings", settings);
+        var notAnObject = ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                .set("/headless/inline_settings", List.of("auto"));
+        var collidesAgent = ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                .set("/headless/inline_settings", mapOf("agent", mapOf()));
+        var collidesMcp = ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                .set("/headless/inline_settings", mapOf("mcp", mapOf()));
 
         assertAll(
                 () -> assertDoesNotThrow(() -> ProfileValidator.validate(nullSettings.bytes(), DOCUMENT,
@@ -290,12 +294,19 @@ class ProfileValidatorTest {
                             "/headless/long_context_thresholds", "a thresholds member that is no object"),
                     Arguments.of(ProfileFixtures.valid().remove("/headless/executable"),
                             "/headless/executable", "a missing member"),
-                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", List.of("auto")),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                                    .set("/headless/inline_settings", List.of("auto")),
                             "/headless/inline_settings", "an inline settings member that is no object"),
-                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", map("agent", map())),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                                    .set("/headless/inline_settings", map("agent", map())),
                             "/headless/inline_settings/agent", "an inline settings key overwriting the agent"),
-                    Arguments.of(ProfileFixtures.valid().set("/headless/inline_settings", map("mcp", map())),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/agent_mode", "inline")
+                                    .set("/headless/inline_settings", map("mcp", map())),
                             "/headless/inline_settings/mcp", "an inline settings key overwriting the MCP config"),
+                    Arguments.of(ProfileFixtures.valid()
+                                    .set("/headless/agent_mode", "flags")
+                                    .set("/headless/inline_settings", map("auto", false)),
+                            "/headless/inline_settings", "inline settings without inline agent mode"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/install_locations/0", "relative/bin"),
                             "/headless/install_locations/0", "install_locations"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/install_hint", "Not A Key"),

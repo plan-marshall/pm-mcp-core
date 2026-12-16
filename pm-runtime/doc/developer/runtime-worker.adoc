@@ -294,10 +294,11 @@ ending (Model Work § Continuing after a Question). The runtime carries the supe
 * *The budget* — a hold adds nothing to the recycling's token budget: that budget is the context of the generation's
   latest turn (`WorkerRecycling` reads `generation.contextTokens()`), never an elapsed time, and a hold produces no turn.
   The worker's wall-clock job budget excludes the hold time: `SupervisorCalls` calls
-  `WorkerStarter.pauseBudget` when the generation enters `HOLDING` and `resumeBudget` when the hold ends by the answer,
-  `holdClosed` or a task closed while held; `SubprocessJobRunner` records the excluded intervals per running job and
-  computes the deadline as `spawned_at + budget + excluded_time` (ADR `runtime-worker/039`). The hold time therefore
-  lies outside the worker budget and the budget runs again with the answer.
+  `WorkerStarter.pauseBudget` when the generation enters `HOLDING` and `resumeBudget` when the hold ends by an answer
+  acknowledgement (the worker's next call after the answer is delivered), `holdClosed` or a task closed while held;
+  `SubprocessJobRunner` records the excluded intervals per running job and computes the deadline as `spawned_at +
+  budget + excluded_time` (ADR `runtime-worker/039`). The hold time therefore lies outside the worker budget and the
+  budget runs again with the acknowledgement.
 * *What the runtime does not decide* — whether the task is suspended or falls back is the adapter's decision over
   `TaskProtocol`, which holds both, using `QuestionContinuation.afterBudget`. The resume gate's refusals are decided in
   `workflow.question.ResumeGate`; the adapter that hands the stored suspension facts and the current role, harness and
@@ -824,9 +825,8 @@ git-metadata check; the pass begins it at the task's hand-over through `WorkerSu
 transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
 `QuestionContinuation` allows the resume and `fallback` otherwise; the gate for the resumed suspension and the restart
-sweep are built in `workflow.question` and `TaskProtocol`, and the assembly hands the runtime's values in), the
-`WorkerProtocol` adapter's pause and resume of the job budget, and the `WorkerTaskActivity` the `WorkerRecycling`
-constructor takes. No class of this package writes the `events` stage into the verification record and the harness
+sweep are built in `workflow.question` and `TaskProtocol`, and the assembly hands the runtime's values in), and
+the `WorkerTaskActivity` the `WorkerRecycling` constructor takes. No class of this package writes the `events` stage into the verification record and the harness
 enrolment, and no plan cleanup calls `ActivityJournal.archiveInto` or `delete`.
 
 Gaps of the package itself:

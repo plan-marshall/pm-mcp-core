@@ -19,9 +19,9 @@ those two top-level members are the server's and the profile must not overwrite 
 
 `ProfileValidator` validates `headless.inline_settings` as JSON `null` or an object, accepts any other JSON member names
 and values inside it, and refuses the top-level member names `agent` and `mcp` with a refusal at
-`/headless/inline_settings/agent` or `/mcp`. The member is validated whenever present; like `headless.readable_paths` it stays
-optional until the five shipped documents of `pm-api` carry it, pinned by `HarnessProfileSchemaParityTest`, and only
-`headless.loaded` stays in the unimplemented set.
+`/headless/inline_settings/agent` or `/mcp`, and a non-null object requires `headless.agent_mode` `inline`. The member is
+validated whenever present; like `headless.readable_paths` it stays optional until the five shipped documents of `pm-api`
+carry it, pinned by `HarnessProfileSchemaParityTest`, and only `headless.loaded` stays in the unimplemented set.
 
 == Alternatives Considered
 

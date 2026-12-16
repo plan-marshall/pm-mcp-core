@@ -26,7 +26,8 @@ public sealed interface WaitAnswer permits WaitAnswer.Offered, WaitAnswer.Answer
     /**
      * A task leased to the caller's generation.
      *
-     * @param task the offered task
+     * @param task    the offered task
+     * @param answers the answer items a fallen-back predecessor left for this task, rendered as {@code facts.answers}
      * @since 0.1
      */
     record Offered(QueueTaskRecord task, Answers answers) implements WaitAnswer {

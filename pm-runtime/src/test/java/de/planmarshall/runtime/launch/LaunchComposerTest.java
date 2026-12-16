@@ -141,6 +141,18 @@ class LaunchComposerTest {
     }
 
     @Test
+    @DisplayName("inline settings with flags-mode agent rendering are refused rather than dropped")
+    void inlineSettingsRequireInlineAgentMode() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace("\"agent_mode\": \"inline\"", "\"agent_mode\": \"flags\"");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the launch refuses inline settings on a flags harness");
+    }
+
+    @Test
     @DisplayName("a profile whose inline settings are null launches as before")
     void nullInlineSettingsLaunchesAsBefore() {
         var launch = composeWithBlock(HeadlessBlock.of(LaunchFixtures.profile(
