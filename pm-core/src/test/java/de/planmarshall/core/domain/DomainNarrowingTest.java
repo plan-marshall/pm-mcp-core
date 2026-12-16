@@ -314,16 +314,41 @@ class DomainNarrowingTest {
         @Test
         @DisplayName("keeps a domain with evidence outside the deliverables when the detection is not over-provisioned")
         void keepsDomainWithEvidenceOutsideDeliverables() {
-            var detector = detector(twoDomains());
+            var detector = detector(withFloor());
             var detected = detector.detect(List.of("src/plan/one.adoc", "src/plan/two.adoc"), List.of());
             var narrowed = DomainNarrowing.narrow(detected, detector, List.of("src/main/java/Gate.py"));
 
             assertAll("The non-over-provisioned detection",
                     () -> assertFalse(detected.overProvisioned(), "The detection is not over-provisioned"),
-                    () -> assertEquals(List.of(DOCUMENTATION), detected.domains(),
-                            "The detection offers the evidenced domain"),
-                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
-                            "The evidenced domain survives unmatched deliverables"));
+                    () -> assertEquals(List.of(DOCUMENTATION, MARSHALL_PLUGIN), detected.domains(),
+                            "The detection offers the evidenced domain and the floor"),
+                    () -> assertEquals(List.of(DOCUMENTATION, MARSHALL_PLUGIN), narrowed.domains(),
+                            "The evidenced domain survives unmatched deliverables"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The evidenced domain carries its matched evidence row"),
+                    () -> assertFalse(narrowed.floorOnly(), "An evidenced domain is no floor-only set"));
+        }
+
+        @Test
+        @DisplayName("does not keep a disabled domain the deliverable paths match")
+        void disabledDomainIsNotKeptOnDeliverableEvidence() {
+            var overrides = new DomainOverrides(DomainOverrides.FORMAT_VERSION,
+                    Map.of(DOCUMENTATION, DomainOverrides.Override.builder()
+                            .enabled(false)
+                            .disabledProfiles(Set.of())
+                            .build()));
+            var plainDetector = detector(twoDomains());
+            var detected = plainDetector.detect(List.of(), List.of());
+            var restrictedDetector = new DomainDetector(twoDomains(), overrides);
+
+            var narrowed = DomainNarrowing.narrow(detected, restrictedDetector, List.of("doc/guide.adoc"));
+
+            assertAll("The disabled domain",
+                    () -> assertEquals(List.of(PYTHON), narrowed.domains(),
+                            "The disabled domain is not kept by a deliverable path match"),
+                    () -> assertTrue(narrowed.matchesOf(DOCUMENTATION).isEmpty(),
+                            "The disabled domain leaves no row behind"));
         }
 
         @Test

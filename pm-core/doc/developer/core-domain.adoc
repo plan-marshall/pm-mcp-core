@@ -201,8 +201,9 @@ The values of the two axes are records of this package:
   workspace: the root, the discovered facts of its modules, the per-module parsed discovery job facts (module id to
   `<build system>.<template>` or bare template name to `DiscoveryJobOutput`) and the recorded outputs of the enrolled
   `edge_resolver` project-script jobs; it never carries the `core.discovery` snapshot, which imports this package and
-  would make the reverse import a cycle. The two-argument constructor answers a context without job facts or script
-  outputs; ADR core-architecture/003 records the widened body and the purity decision.
+  would make the reverse import a cycle. A builder that omits `jobFacts` or `edgeResolverJobs` answers empty
+  collections, and the canonical constructor accepts them as `null` the same way; both components carry `@Nullable`
+  under `@NullMarked`. ADR core-architecture/003 records the widened body and the purity decision.
 * `ResolverException` and `AttributorException` are the specification's checked producer failures; the merges fold them
   into a report and let the siblings contribute.
 

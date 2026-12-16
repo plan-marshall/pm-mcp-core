@@ -66,7 +66,7 @@ public final class DomainNarrowing {
             var evidenceRows = evidence.matchesOf(domainId);
             if (evidenceRows.isEmpty() && (matchesDeliverables(detector, domainId, paths)
                     || (!detected.overProvisioned() && hasEvidence(detected, domainId)))) {
-                rows.addAll(deliverableEvidence(detector, domainId, paths));
+                rows.addAll(deliverableEvidence(detector, detected, domainId, paths));
             } else {
                 rows.addAll(evidenceRows);
             }
@@ -96,30 +96,11 @@ public final class DomainNarrowing {
 
     private static boolean matchesDeliverables(DomainDetector detector, String domainId,
             Collection<String> deliverablePaths) {
-        return deliverableMatchCount(detector, domainId, deliverablePaths) > 0;
+        return detector.globMatches(domainId, deliverablePaths) > 0;
     }
 
-    private static int deliverableMatchCount(DomainDetector detector, String domainId,
-            Collection<String> deliverablePaths) {
-        var axis = detector.catalogue().domain(domainId);
-        if (axis.isEmpty()) {
-            return 0;
-        }
-        var globs = detector.overrides().detectionGlobs(domainId, axis.get().providesFileGlobs());
-        var matched = 0;
-        for (var path : deliverablePaths) {
-            for (var glob : globs) {
-                if (GlobPattern.detection(glob, path)) {
-                    matched++;
-                    break;
-                }
-            }
-        }
-        return matched;
-    }
-
-    private static List<DomainMatch> deliverableEvidence(DomainDetector detector, String domainId,
-            Collection<String> deliverablePaths) {
+    private static List<DomainMatch> deliverableEvidence(DomainDetector detector, DomainDetection detected,
+            String domainId, Collection<String> deliverablePaths) {
         var axis = detector.catalogue().domain(domainId);
         if (axis.isEmpty()) {
             return List.of();
@@ -130,8 +111,14 @@ public final class DomainNarrowing {
         }
         var globs = detector.overrides().detectionGlobs(domainId, axis.get().providesFileGlobs());
         if (!globs.isEmpty()) {
-            rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB,
-                    deliverableMatchCount(detector, domainId, deliverablePaths)));
+            var matches = detector.globMatches(domainId, deliverablePaths);
+            if (matches == 0 && !detected.overProvisioned() && hasEvidence(detected, domainId)) {
+                matches = (int) detected.matchesOf(domainId).stream()
+                        .filter(DomainMatch::matched)
+                        .mapToLong(DomainMatch::matches)
+                        .sum();
+            }
+            rows.add(new DomainMatch(domainId, DomainMatch.Source.GLOB, matches));
         }
         return rows;
     }
