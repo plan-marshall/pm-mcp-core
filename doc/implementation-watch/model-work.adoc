@@ -1021,17 +1021,6 @@ the input alone fits closes the task `input_too_large` before any request. Match
 queued and sent whole.
 Source:: `lightpanda-agent-bill`: characters ÷ 4 undercounted real web pages by 1.4 to 2.2×.
 
-[#PM-WATCH-DISP-86]
-=== PM-WATCH-DISP-86: Drafting again never undoes the operator's edits and drops
-
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed] (_Drafting again keeps the operator's work_),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
-Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as a first draft, so _draft again_ overwrites an operator-edited row with the model's version and re-stages a dropped plan under the same id; the operator agrees to a draft that no longer holds what they shaped.
-Guard:: Scenario test over a draft in `decomposition.review`: the operator edits one row's `done_when` and drops another
-plan, then draws _draft again_ with an instruction naming neither; the new task's `stage` of the edited row is refused
-`operator_edited`, its `stage` of the dropped plan id is refused `operator_dropped`, and the draft after the task holds the edited row byte-identical and not the dropped plan. Matched control: the same with an instruction that names the edited row accepts the task's change of that row.
-Source:: `vibe-coding-companion-blurt`.
-
 [#PM-WATCH-DISP-87]
 === PM-WATCH-DISP-87: A verdict-less refusal names no rerun actor and leaves no figures to show
 

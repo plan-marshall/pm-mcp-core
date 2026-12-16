@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -272,7 +273,7 @@ class DomainNarrowingTest {
         void keepsDomainWithDeliverableEvidenceBelowTopScore() {
             var detector = detector(twoDomains());
             var detected = detector.detect(List.of(), List.of());
-            var deliverablePaths = new java.util.ArrayList<String>();
+            var deliverablePaths = new ArrayList<String>();
             for (int index = 0; index < 10; index++) {
                 deliverablePaths.add("src/main/java/A" + index + ".py");
             }
@@ -297,7 +298,7 @@ class DomainNarrowingTest {
         void removesBelowTopDomainWithoutDeliverableEvidence() {
             var detector = detector(twoDomains());
             var detected = detector.detect(List.of(), List.of());
-            var deliverablePaths = new java.util.ArrayList<String>();
+            var deliverablePaths = new ArrayList<String>();
             for (int index = 0; index < 10; index++) {
                 deliverablePaths.add("src/main/java/A" + index + ".py");
             }

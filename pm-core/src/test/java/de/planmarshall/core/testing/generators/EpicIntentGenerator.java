@@ -14,10 +14,11 @@ import de.cuioss.test.generator.TypedGenerator;
 import java.util.List;
 
 import de.planmarshall.core.store.EpicIntent;
+import de.planmarshall.core.store.EpicIntent.SourceClaim;
 
 /**
  * Generates a valid {@link EpicIntent} inside the bounds of the {@code epic-intent} schema file: a generated
- * destination, three done-when checks, one non-goal and no open question.
+ * destination, three done-when checks, one non-goal, no open question and one dropped source claim.
  *
  * @since 0.1
  */
@@ -28,7 +29,9 @@ public final class EpicIntentGenerator implements TypedGenerator<EpicIntent> {
         return new EpicIntent(Generators.letterStrings(10, 300).next(),
                 List.of(Generators.letterStrings(10, 300).next(), Generators.letterStrings(10, 300).next(),
                         Generators.letterStrings(10, 300).next()),
-                List.of(Generators.letterStrings(10, 300).next()), List.of());
+                List.of(Generators.letterStrings(10, 300).next()), List.of(),
+                List.of(new SourceClaim(Generators.letterStrings(5, 500).next(), "dropped",
+                        Generators.letterStrings(10, 100).next())));
     }
 
     @Override

@@ -3,12 +3,26 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/epic-intent-v1.json",
   "title": "EpicIntent",
   "type": "object",
-  "required": ["destination", "done_when", "non_goals", "not_yet_specified"],
+  "required": ["destination", "done_when", "non_goals", "not_yet_specified", "source_claims"],
   "additionalProperties": false,
   "properties": {
     "destination": { "type": "string", "minLength": 10, "maxLength": 300, "description": "One sentence: where the epic ends." },
     "done_when": { "type": "array", "minItems": 3, "maxItems": 6, "items": { "type": "string", "minLength": 10, "maxLength": 300 }, "description": "Checks the operator can run; the completion review judges each against evidence." },
     "non_goals": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 5, "maxLength": 500 }, "description": "Inherited by every plan of the epic as required source claims." },
-    "not_yet_specified": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 10, "maxLength": 500 }, "description": "Questions that can be stated but are not yet answered." }
+    "not_yet_specified": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 10, "maxLength": 500 }, "description": "Questions that can be stated but are not yet answered." },
+    "source_claims": {
+      "type": "array", "maxItems": 60,
+      "items": {
+        "type": "object",
+        "required": ["claim", "landed_in", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "claim": { "type": "string", "minLength": 5, "maxLength": 500 },
+          "landed_in": { "type": "string", "minLength": 1, "maxLength": 500, "description": "A plan id of a row, one of the epic's non_goals, or dropped." },
+          "reason": { "type": ["string", "null"], "maxLength": 500, "description": "Required when landed_in is dropped." }
+        }
+      },
+      "description": "Every load-bearing claim of the epic's sources and where it landed."
+    }
   }
 }

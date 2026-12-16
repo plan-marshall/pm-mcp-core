@@ -11,12 +11,12 @@ package de.planmarshall.core.domain.documentation;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -154,7 +154,7 @@ class AsciidoctorDiagnosticsTest {
 
         @Test
         @DisplayName("reports capability_missing while verify-links and format still report on the same file")
-        void missingEnrolmentLeavesCompiledVerbsReporting(@TempDir Path projectRoot) throws IOException {
+        void missingEnrolmentLeavesCompiledVerbsReporting(@TempDir Path projectRoot) throws Exception {
             var document = projectRoot.resolve("same-file.adoc");
             Files.writeString(document, "= Same File\n\nSee xref:missing.adoc[lost].  \n");
             var withoutTools = CoreGenerators.projectEnrolments().next().toBuilder().hostTools(List.of()).build();
@@ -170,9 +170,9 @@ class AsciidoctorDiagnosticsTest {
                             "The validate verb ends capability_missing"),
                     () -> assertTrue(((CapabilityMissing) validate).detail().contains("pm-operator project add"),
                             "The detail names the enrolment command"),
-                    () -> assertTrue(!linkFindings.findings().isEmpty(),
+                    () -> assertFalse(linkFindings.findings().isEmpty(),
                             "The link checker still reports on the file"),
-                    () -> assertTrue(!formatFindings.findings().isEmpty(),
+                    () -> assertFalse(formatFindings.findings().isEmpty(),
                             "The formatter still reports on the file"));
         }
     }
