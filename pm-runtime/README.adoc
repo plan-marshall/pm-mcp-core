@@ -15,7 +15,6 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `de.planmarshall.runtime`: the daemon's logic that needs no framework: the runtime start sequence, the credential stores with the operator's recorded choice among them (no automatic choice, no fallback), the certificate of the web listener, the language server client, the ingestion validator, and the registries the authentication of `pm-mcpd` resolves tokens through.
 * `audit`: the anchoring and the verification of the audit trail: what makes the hash chain of `logs/audit.jsonl`, which `AuditLog` of `pm-core` writes, checkable for tampering.
 * `config`: the machine configuration and what the machine alone decides of its defaults: the `providers` of `machine-config.json` that the provider step of the machine's onboarding writes, and the machine's own check of a landing variant.
-* `corpus`: the fetch of the corpus sources over `cui-http` (PM-WORK-6, PM-EXEC-5): the Git LFS object download and the Hugging Face dataset read over HTTPS, each implementing a `pm-core` source contract.
 * `credentials`: the credential stores of the runtime: exactly one `SecretStore` per machine, the one the operator recorded in `credentials.store` of `machine-config.json`, read and written by `CredentialStoreChoice`.
 * `credentials.dbus`: a minimal D-Bus client for the Linux Secret Service backend.
 * `endpoint`: the endpoint harness: the one request of a task on a model this machine serves over loopback HTTP, the answer and its usage, the owner check of the listening socket, the weights identity of the models and the verification stages of an endpoint.
@@ -76,7 +75,6 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
 
 * link:doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]
 * link:doc/developer/runtime-config.adoc[Machine Configuration Provider Defaults (`runtime.config`)]
-* link:doc/developer/runtime-corpus.adoc[Git LFS Download of the Corpus Sources (`runtime.corpus`)]
 * link:doc/developer/runtime-credentials.adoc[Credential Stores (`runtime.credentials`, `runtime.credentials.dbus`)]
 * link:doc/developer/runtime-endpoint.adoc[Endpoint Harness (`runtime.endpoint`)]
 * link:doc/developer/runtime-enrolment.adoc[Integrity Key, Check and Operator Writes (`runtime.enrolment`)]

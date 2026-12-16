@@ -75,8 +75,6 @@
 |PM_RUNTIME-123 |Audit head not written, the record stays appended: %s
 |PM_RUNTIME-124 |Audit log rotation not carried out, the log goes on: %s
 |PM_RUNTIME-125 |Audit log rotation pending after its checkpoint, the record is not appended: %s
-|PM_RUNTIME-126 |LFS object '%s' of '%s' not downloaded: %s
-|PM_RUNTIME-127 |HTTPS source '%s' not fetched: %s
 |PM_RUNTIME-128 |Recorded credential store '%s' unavailable, no other store serves: %s
 |PM_RUNTIME-129 |Credential store move from '%s' to '%s' failed before the switch, %s: %s
 |PM_RUNTIME-130 |Job '%s' outlived the grace period after SIGTERM, process group %s sent SIGKILL (cause '%s')

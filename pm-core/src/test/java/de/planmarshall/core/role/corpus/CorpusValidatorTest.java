@@ -16,12 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.net.URI;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,27 +32,19 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.corpus.CorpusViolation.Rule;
-import de.planmarshall.core.role.corpus.ImportedItem.Grading;
-import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
-import de.planmarshall.core.role.corpus.ImportedItem.Review;
-import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
-import de.planmarshall.core.role.corpus.ImportedItem.Target;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
-import de.planmarshall.core.role.corpus.SourceManifest.FetchKind;
-import de.planmarshall.core.role.corpus.SourceManifest.SourceFile;
-import de.planmarshall.core.role.corpus.SourceOverlay.Row;
 
 /**
  * The corpus validator (PM-WORK-6) over a corpus the test writes into a temporary directory, never copied from the
- * product's content: a valid corpus with two items, a context file and one source reports nothing, and each rule has
- * a fixture that breaks it alone and reports exactly its violation.
+ * product's content: a valid corpus with two items and a context file reports nothing, and each rule of the items has a
+ * fixture that breaks it alone and reports exactly its violation. The rules of the public sources are the source
+ * validator's, which only the local verification runs.
  */
 // The contract of this class is the item schema, the item fields, the fixture corpus it writes and the violation
 // details.
@@ -66,9 +56,6 @@ class CorpusValidatorTest {
     private static final String NESTED_SOURCES_ITEM = "screening/sources/q-1";
     private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
     private static final String SOURCE_FILE = "data/test.csv";
-    private static final byte[] CSV = "question_id,question\nq-1,Is the sky blue?\n".getBytes(UTF_8);
-    private static final String MANIFEST = "sources/alpha/manifest.json";
-    private static final String OVERLAY = "sources/alpha/overlay.json";
 
     /** An item id one code point over the schema's bound of 256: {@code "screening/"} and 243 letters, then the slug. */
     private static final String ID_OVER_BOUND = "screening/" + "a".repeat(243) + "/q-1";
@@ -136,21 +123,13 @@ class CorpusValidatorTest {
         }
 
         void generated(Map<String, Object> item) throws IOException {
-            var file = cache.resolve(CorpusImport.ITEMS).resolve(item.get("id") + ".json");
+            var file = cache.resolve(CorpusValidator.ITEMS).resolve(item.get("id") + ".json");
             Files.createDirectories(file.getParent());
             Files.writeString(file, json(item));
         }
 
         void delete(String relative) throws IOException {
             Files.delete(corpus.resolve(relative));
-        }
-
-        void manifest(SourceManifest manifest) throws IOException {
-            write(MANIFEST, SourceManifestCodec.write(manifest));
-        }
-
-        void overlay(SourceOverlay overlay) throws IOException {
-            write(OVERLAY, SourceOverlayCodec.write(overlay));
         }
     }
 
@@ -167,13 +146,10 @@ class CorpusValidatorTest {
         fixture.write("context/rules.md", "# Rules\n\nAnswer with yes or no.\n");
         fixture.item(closedItem());
         fixture.item(rubricItem());
-        fixture.manifest(manifest("alpha", SOURCE_FILE));
-        fixture.overlay(overlay("alpha", SOURCE_FILE));
-        fixture.write(CorpusValidator.ATTRIBUTION, "# Attribution\n\n## alpha\n\nMIT, the example authors.\n");
     }
 
     private List<CorpusViolation> validate() {
-        return new CorpusValidator(fixture.corpus()).validate(fixture.cache());
+        return new CorpusValidator(fixture.corpus()).validate(fixture.cache().resolve(CorpusValidator.ITEMS));
     }
 
     static Map<String, Object> closedItem() {
@@ -226,14 +202,14 @@ class CorpusValidatorTest {
         item.put("provenance", map("kind", "written", "created", "2026-10-14", "history",
                 List.of("2026-10-14: written for the corpus.")));
         item.put("review", map("status", "confirmed", "by", "operator", "date", "2026-10-14"));
-        item.put("canary", ItemGenerator.CANARY);
+        item.put("canary", CorpusFields.CANARY);
         return item;
     }
 
     /** @return the members of an item in the order of the item format: the properties of the imported item schema */
     private static List<String> itemMembers() {
         var schema = (JsonObject) JsonValue.parse(
-                CorpusSchemaResourcesTest.resource("imported-item.schema.json").getBytes(UTF_8));
+                resource("imported-item.schema.json"));
         return List.copyOf(((JsonObject) schema.get("properties").orElseThrow()).members().keySet());
     }
 
@@ -257,7 +233,7 @@ class CorpusValidatorTest {
     void reorderKeepsUnlistedMembers() {
         var item = new LinkedHashMap<String, Object>();
         item.put("unlisted", "kept");
-        item.put("canary", ItemGenerator.CANARY);
+        item.put("canary", CorpusFields.CANARY);
         item.put("id", ITEM_A);
 
         var ordered = reorder(item);
@@ -304,70 +280,12 @@ class CorpusValidatorTest {
         };
     }
 
-    private static SourceManifest manifest(String name, String file) {
-        return new SourceManifest(name, URI.create("https://github.com/example/alpha"), COMMIT, "MIT", FetchKind.GIT,
-                List.of(new SourceFile(file, Sha256.hex(CSV), false)));
-    }
-
-    private static SourceOverlay overlay(String source, String file) {
-        var row = new Row("q-1", "q-1", "screening/alpha", "screening", "sky question", List.of("imported"), null,
-                "{question}", "", List.of("yes", "no"), null,
-                new Target("yes", "the sky is blue", List.of(), List.of(), false),
-                new Grading(GradingMethod.EXACT_CHOICE, null, null), new Review(ReviewStatus.DRAFT, null, null, null),
-                null);
-        return new SourceOverlay(source, file, "question_id", LocalDate.of(2026, 10, 14), List.of(row));
-    }
-
-    /** @return the overlay of {@code alpha} with the row member, written {@code null}, replaced by a JSON value */
-    private static String overlayWith(String member, String value) {
-        var text = new String(SourceOverlayCodec.write(overlay("alpha", SOURCE_FILE)), UTF_8);
-        var written = "\"" + member + "\" : null";
-        assertTrue(text.contains(written), "the written overlay carries the member as null");
-        return text.replace(written, "\"" + member + "\" : " + value);
-    }
-
-    /**
-     * @return a manifest of {@code alpha} that names {@link #SOURCE_FILE} twice: its schema admits it (the keyword
-     *         subset has no {@code uniqueItems}), its codec refuses it
-     */
-    private static String pathTwice() {
-        var twoFiles = new SourceManifest("alpha", URI.create("https://github.com/example/alpha"), COMMIT, "MIT",
-                FetchKind.GIT, List.of(new SourceFile(SOURCE_FILE, Sha256.hex(CSV), false),
-                        new SourceFile("data/other.csv", Sha256.hex(CSV), false)));
-        return new String(SourceManifestCodec.write(twoFiles), UTF_8).replace("data/other.csv", SOURCE_FILE);
-    }
-
-    /**
-     * @return an overlay of {@code alpha} whose two rows generate the item id {@code screening/alpha/q-1}: its schema
-     *         admits it, its codec refuses it
-     */
-    private static String itemTwice() {
-        var row = overlay("alpha", SOURCE_FILE).rows().getFirst();
-        var second = new Row("q-2", "q-2", row.topic(), row.role(), row.title(), row.tags(), row.group(),
-                row.question(), row.facts(), row.choices(), row.answerSchema(), row.target(), row.grading(),
-                row.review(), row.contamination());
-        var twoRows = new SourceOverlay("alpha", SOURCE_FILE, "question_id", LocalDate.of(2026, 10, 14),
-                List.of(row, second));
-        return new String(SourceOverlayCodec.write(twoRows), UTF_8).replace("\"id\" : \"q-2\"", "\"id\" : \"q-1\"");
-    }
-
-    @Test
-    @DisplayName("the codec-refusal fixtures pass their schemas, so the codec refusal is what reports them")
-    void codecRefusalFixturesPassTheirSchemas() throws Exception {
-        var manifestErrors = SchemaSubset.validate(JsonValue.parse(pathTwice().getBytes(UTF_8)),
-                JsonValue.parse(resource("source-manifest.schema.json")));
-        var overlayErrors = SchemaSubset.validate(JsonValue.parse(itemTwice().getBytes(UTF_8)),
-                JsonValue.parse(resource("source-overlay.schema.json")));
-
-        assertAll(
-                () -> assertEquals(List.of(), manifestErrors, "the manifest fixture passes its schema"),
-                () -> assertEquals(List.of(), overlayErrors, "the overlay fixture passes its schema"));
-    }
-
-    private static byte[] resource(String name) throws IOException {
+    private static byte[] resource(String name) {
         try (var in = CorpusValidator.class.getResourceAsStream(name)) {
             assertNotNull(in, "the schema resource is on the class path");
             return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -392,15 +310,9 @@ class CorpusValidatorTest {
         }
 
         @Test
-        @DisplayName("an item an import generated below the cache root is accepted")
+        @DisplayName("an item in the imported format below the further items directory is accepted")
         void generatedItemAccepted() throws Exception {
-            var overlay = CorpusSchemaResourcesTest.overlay("question_id", "q-1", "q-2");
-            var generated = ItemGenerator.generate(CorpusSchemaResourcesTest.manifest(), overlay,
-                    overlay.rows().getFirst(), new SourceRow(3, Map.of("question", "Is the sky blue?", "subject",
-                            "weather", "option_a", "yes", "option_b", "no")));
-            var file = fixture.cache().resolve(CorpusImport.ITEMS).resolve(generated.id() + ".json");
-            Files.createDirectories(file.getParent());
-            Files.write(file, ImportedItemCodec.write(generated));
+            fixture.generated(importedItem("screening/imported/q-1"));
 
             var violations = validate();
 
@@ -455,14 +367,12 @@ class CorpusValidatorTest {
         }
 
         @Test
-        @DisplayName("a group and a contamination note on an item, a generated item and an overlay row are accepted")
+        @DisplayName("a group and a contamination note on an item and a generated item are accepted")
         void groupAndContaminationAccepted() throws Exception {
             fixture.item(reorder(with(with(closedItem(), "group", "topic pair"), "contamination",
                     "shares its sky with review/topic/item-b")));
             fixture.generated(reorder(with(with(importedItem("screening/imported/q-1"), "group", "alpha/q-1"),
                     "contamination", "shares its row with screening/imported/q-2")));
-            fixture.write(OVERLAY, overlayWith("group", "\"alpha/q-1\"").replace("\"contamination\" : null",
-                    "\"contamination\" : \"shares its row with screening/alpha/q-2\""));
 
             var violations = validate();
 
@@ -531,59 +441,13 @@ class CorpusValidatorTest {
                 Arguments.of("a generated item has an empty contamination note", "screening/imported/q-1",
                         Rule.IMPORTED_ITEM, (Mutation) f -> f.generated(reorder(with(
                                 importedItem("screening/imported/q-1"), "contamination", "")))),
-                Arguments.of("an overlay row has a group that is no string", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, overlayWith("group", "7"))),
-                Arguments.of("an overlay row has an empty group", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, overlayWith("group", "\"\""))),
-                Arguments.of("an overlay row has a contamination note that is no string", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, overlayWith("contamination", "[ \"a\" ]"))),
-                Arguments.of("an overlay row has a contamination note of a line feed only", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, overlayWith("contamination", "\"\\n\""))),
                 Arguments.of("an imported item is stored below the corpus", ITEM_A, Rule.THIRD_PARTY_TEXT,
                         (Mutation) f -> f.item(with(importedItem(ITEM_A), "topic", "screening/topic"))),
-                Arguments.of("a source file is stored below the corpus", "context/rows.csv", Rule.THIRD_PARTY_TEXT,
-                        (Mutation) f -> f.write("context/rows.csv", CSV)),
                 Arguments.of("a generated item is outside the imported format", "screening/imported/q-1",
                         Rule.IMPORTED_ITEM,
                         (Mutation) f -> f.generated(with(importedItem("screening/imported/q-1"), "tags", List.of()))),
-                Arguments.of("the manifest is missing", MANIFEST, Rule.MANIFEST, (Mutation) f -> f.delete(MANIFEST)),
-                Arguments.of("the manifest has an undeclared member", MANIFEST, Rule.MANIFEST,
-                        (Mutation) f -> f.write(MANIFEST, new String(SourceManifestCodec.write(manifest("alpha",
-                                SOURCE_FILE)), UTF_8).replace("\"licence\"", "\"homepage\" : \"x\", \"licence\""))),
-                Arguments.of("the manifest names a commit over its bound", MANIFEST, Rule.MANIFEST,
-                        (Mutation) f -> f.write(MANIFEST, new String(SourceManifestCodec.write(manifest("alpha",
-                                SOURCE_FILE)), UTF_8).replace("\"" + COMMIT + "\"", "\"" + "g".repeat(41) + "\""))),
-                Arguments.of("the overlay names a creation date over its bound", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, new String(SourceOverlayCodec.write(overlay("alpha",
-                                SOURCE_FILE)), UTF_8).replace("\"2026-10-14\"", "\"2026-10-141\""))),
-                Arguments.of("an overlay row names a slug over its bound of 250", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, new String(SourceOverlayCodec.write(overlay("alpha",
-                                SOURCE_FILE)), UTF_8).replace("\"id\" : \"q-1\"",
-                                "\"id\" : \"" + "q".repeat(251) + "\""))),
-                Arguments.of("an overlay row composes an item id over its bound of 256", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.write(OVERLAY, new String(SourceOverlayCodec.write(overlay("alpha",
-                                SOURCE_FILE)), UTF_8).replace("\"topic\" : \"screening/alpha\"",
-                                "\"topic\" : \"" + "a".repeat(253) + "\""))),
                 Arguments.of("a generated item has an id over its bound", ID_OVER_BOUND, Rule.IMPORTED_ITEM,
-                        (Mutation) f -> f.generated(with(importedItem(ID_OVER_BOUND), "title", "a short title"))),
-                Arguments.of("the manifest names another source", MANIFEST, Rule.MANIFEST,
-                        (Mutation) f -> f.manifest(manifest("beta", SOURCE_FILE))),
-                Arguments.of("the manifest is no JSON", MANIFEST, Rule.MANIFEST, (Mutation) f -> f.write(MANIFEST, "[")),
-                Arguments.of("the manifest passes its schema but its codec refuses a path twice", MANIFEST,
-                        Rule.MANIFEST, (Mutation) f -> f.write(MANIFEST, pathTwice())),
-                Arguments.of("the overlay passes its schema but its codec refuses one item id twice", OVERLAY,
-                        Rule.OVERLAY, (Mutation) f -> f.write(OVERLAY, itemTwice())),
-                Arguments.of("the overlay is missing", OVERLAY, Rule.OVERLAY, (Mutation) f -> f.delete(OVERLAY)),
-                Arguments.of("the overlay names another source", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.overlay(overlay("beta", SOURCE_FILE))),
-                Arguments.of("the overlay reads a file the manifest does not name", OVERLAY, Rule.OVERLAY,
-                        (Mutation) f -> f.overlay(overlay("alpha", "data/other.csv"))),
-                Arguments.of("ATTRIBUTION.md is missing", CorpusValidator.ATTRIBUTION, Rule.ATTRIBUTION,
-                        (Mutation) f -> f.delete(CorpusValidator.ATTRIBUTION)),
-                Arguments.of("ATTRIBUTION.md lacks the section of the source", CorpusValidator.ATTRIBUTION,
-                        Rule.ATTRIBUTION, (Mutation) f -> f.write(CorpusValidator.ATTRIBUTION, "# Attribution\n")),
-                Arguments.of("ATTRIBUTION.md has the section twice", CorpusValidator.ATTRIBUTION, Rule.ATTRIBUTION,
-                        (Mutation) f -> f.write(CorpusValidator.ATTRIBUTION, "## alpha\n\none\n\n## alpha\n\ntwo\n")));
+                        (Mutation) f -> f.generated(with(importedItem(ID_OVER_BOUND), "title", "a short title"))));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -615,95 +479,35 @@ class CorpusValidatorTest {
     }
 
     /**
-     * The {@code sources} entry and the generated {@code items} are read by the rules of {@link CorpusImport}: an
-     * entry of the wrong type, or a directory that cannot be listed, is reported, never read as a corpus without
-     * sources or without generated items.
+     * A further items directory of the wrong type, or one that cannot be listed, is reported, never read as no items.
      */
     @Nested
-    @DisplayName("a sources or items entry that cannot be read as a directory")
+    @DisplayName("an items entry that cannot be read as a directory")
     class WrongType {
-
-        private Path sources;
-
-        @BeforeEach
-        void removeSources() throws IOException {
-            sources = fixture.corpus().resolve(CorpusImport.SOURCES);
-            try (Stream<Path> walk = Files.walk(sources)) {
-                for (var entry : walk.sorted(Comparator.reverseOrder()).toList()) {
-                    Files.delete(entry);
-                }
-            }
-        }
-
-        @Test
-        @DisplayName("an absent sources entry is a corpus without sources, no violation")
-        void absentSources() {
-            var violations = validate();
-
-            assertEquals(List.of(), violations, "the corpus reports no violation");
-        }
-
-        @Test
-        @DisplayName("a sources entry that is a file is reported, as the import refuses it")
-        void sourcesIsFile() throws Exception {
-            Files.writeString(sources, "no directory");
-
-            var violations = validate();
-
-            assertSingle(violations, CorpusImport.SOURCES, Rule.UNREADABLE);
-        }
-
-        @Test
-        @DisplayName("a sources entry that is a dangling link is reported, as the import refuses it")
-        void sourcesIsDanglingLink() throws Exception {
-            Files.createSymbolicLink(sources, base.resolve("nowhere"));
-
-            var violations = validate();
-
-            assertSingle(violations, CorpusImport.SOURCES, Rule.UNREADABLE);
-        }
-
-        @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
-        @DisplayName("a sources directory that cannot be listed is reported, as the import refuses it")
-        void unlistableSources() throws Exception {
-            Files.createDirectories(sources.resolve("alpha"));
-            var permissions = Files.getPosixFilePermissions(sources);
-            Files.setPosixFilePermissions(sources, PosixFilePermissions.fromString("-wx------"));
-            try {
-                var violations = validate();
-
-                assertTrue(violations.stream().anyMatch(violation -> violation.rule() == Rule.UNREADABLE
-                                && CorpusImport.SOURCES.equals(violation.subject())),
-                        "the unlistable sources are reported as unreadable");
-            } finally {
-                Files.setPosixFilePermissions(sources, permissions);
-            }
-        }
 
         @Test
         @DisplayName("generated items that are a file are reported, not read as no generated items")
         void itemsIsFile() throws Exception {
             Files.createDirectories(fixture.cache());
-            Files.writeString(fixture.cache().resolve(CorpusImport.ITEMS), "no directory");
+            Files.writeString(fixture.cache().resolve(CorpusValidator.ITEMS), "no directory");
 
             var violations = validate();
 
-            assertSingle(violations, CorpusImport.ITEMS, Rule.UNREADABLE);
+            assertSingle(violations, CorpusValidator.ITEMS, Rule.UNREADABLE);
         }
 
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a directory below the generated items that cannot be listed is reported under the subject items")
         void unlistableItemsDirectory() throws Exception {
-            var topic = fixture.cache().resolve(CorpusImport.ITEMS).resolve("screening");
+            var topic = fixture.cache().resolve(CorpusValidator.ITEMS).resolve("screening");
             Files.createDirectories(topic.resolve("imported"));
             var permissions = Files.getPosixFilePermissions(topic);
             Files.setPosixFilePermissions(topic, PosixFilePermissions.fromString("-wx------"));
             try {
                 var violations = validate();
 
-                assertSingle(violations, CorpusImport.ITEMS, Rule.UNREADABLE);
+                assertSingle(violations, CorpusValidator.ITEMS, Rule.UNREADABLE);
             } finally {
                 Files.setPosixFilePermissions(topic, permissions);
             }
@@ -725,41 +529,6 @@ class CorpusValidatorTest {
                 .map(MatchResult::group).toList();
 
         assertEquals(List.of("Stage ١", "V7"), found, "the transient pattern finds both spans");
-    }
-
-    @Nested
-    @ExtendWith(NonLatinDigits.class)
-    @DisplayName("under a default locale with non-Latin digits")
-    class NonLatin {
-
-        @Test
-        @DisplayName("the count of an attribution section is written in ASCII digits")
-        void attributionCount() throws Exception {
-            fixture.write(CorpusValidator.ATTRIBUTION, "## alpha\n\none\n\n## alpha\n\ntwo\n");
-
-            var violations = validate();
-
-            assertEquals(List.of("the section '## alpha' appears 2 times, not once"),
-                    violations.stream().map(CorpusViolation::detail).toList(),
-                    "the section count is written in ASCII digits");
-        }
-    }
-
-    @Test
-    @DisplayName("the schema reports a value over its bound as the length, and never reaches its pattern")
-    void schemaChecksTheLengthBeforeThePattern() throws Exception {
-        fixture.write(MANIFEST, new String(SourceManifestCodec.write(manifest("alpha", SOURCE_FILE)), UTF_8)
-                .replace("\"" + COMMIT + "\"", "\"" + "g".repeat(41) + "\""));
-        fixture.write(OVERLAY, new String(SourceOverlayCodec.write(overlay("alpha", SOURCE_FILE)), UTF_8)
-                .replace("\"2026-10-14\"", "\"2026-10-141\""));
-
-        var violations = validate();
-
-        assertAll(
-                () -> assertEquals(2, violations.size(), "each over-bound value reports one violation"),
-                () -> assertEquals(List.of("$.commit: longer than 40", "$.created: longer than 10"),
-                        violations.stream().map(CorpusViolation::detail).toList(),
-                        "each violation reports the length, not the pattern"));
     }
 
     @Test

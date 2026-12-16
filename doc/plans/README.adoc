@@ -28,9 +28,9 @@ The register of everything this repository owes to, or waits for from, another r
 |
 |
 
-|link:corpus-import-out-of-the-release.adoc[`corpus-import-out-of-the-release`]
+|`corpus-import-out-of-the-release`
 |No shipped module imports or fetches a public dataset of the verification corpus: the import and its three fetch implementations move to the local verification, the corpus destinations leave the outbound-call guard, and the qualification record loses `missed_sources`
-|`open`
+|`done`
 |nothing
 |Milestone 4 (correction of code already built)
 

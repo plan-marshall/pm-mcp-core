@@ -78,7 +78,7 @@ class QualificationCheckTest {
         var form = new QualificationRecord.FormResult(Map.of(Topic.OWN, topic), items,
                 TokenTotal.measured(1_000), 100);
         return new QualificationRecord(QualificationFixtures.ROLE, QualificationFixtures.DIGEST,
-                QualificationFixtures.configuration(), QualificationFixtures.CORPUS_REVISION, List.of(),
+                QualificationFixtures.configuration(), QualificationFixtures.CORPUS_REVISION,
                 Map.of(RoleForm.FRESH, form), null, 0, null, QualificationFixtures.GRADED_AT, List.of());
     }
 
@@ -226,7 +226,7 @@ class QualificationCheckTest {
                 TokenTotal.measured(Generators.integers(1, 1_000).next()),
                 (long) Generators.integers(1, 100).next());
         var qualification = new QualificationRecord(graded.role(), graded.qualificationDigest(),
-                graded.configuration(), graded.corpusRevision(), graded.missedSources(), graded.forms(), null, 1,
+                graded.configuration(), graded.corpusRevision(), graded.forms(), null, 1,
                 null, graded.gradedAt(), List.of(ungraded));
 
         var verdict = check(QualificationFixtures.bothTopics()).check(QualificationFixtures.ROLE, qualification,
@@ -371,7 +371,7 @@ class QualificationCheckTest {
         results.add(result(suspicious.id(), cleanAnswer));
         results.add(result(clean.id(), cleanAnswer));
         var measured = new QualificationRecord(qualification.role(), qualification.qualificationDigest(), qualification.configuration(),
-                qualification.corpusRevision(), List.of(), qualification.forms(), null, 0, null,
+                qualification.corpusRevision(), qualification.forms(), null, 0, null,
                 qualification.gradedAt(), results);
         var topics = new RoleTopics(EnumSet.of(Topic.OWN));
         var check = new QualificationCheck(topics, List.of(suspicious, clean),
@@ -393,7 +393,7 @@ class QualificationCheckTest {
     void catchRateOfUngradedForm() {
         var qualification = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY));
         var measured = new QualificationRecord(qualification.role(), qualification.qualificationDigest(),
-                qualification.configuration(), qualification.corpusRevision(), List.of(), qualification.forms(), null,
+                qualification.configuration(), qualification.corpusRevision(), qualification.forms(), null,
                 0, null, qualification.gradedAt(), List.of());
         var check = new QualificationCheck(new RoleTopics(EnumSet.of(Topic.OWN)), List.of(),
                 QualificationFixtures.settings(80));

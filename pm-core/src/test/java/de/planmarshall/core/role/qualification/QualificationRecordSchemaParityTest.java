@@ -53,7 +53,7 @@ class QualificationRecordSchemaParityTest {
         var base = sample();
         return QualificationRecord.builder().role(base.role())
                 .qualificationDigest(base.qualificationDigest()).configuration(base.configuration())
-                .corpusRevision(base.corpusRevision()).missedSources(base.missedSources()).forms(base.forms())
+                .corpusRevision(base.corpusRevision()).forms(base.forms())
                 .warmFreshGap(base.warmFreshGap()).ungraded(base.ungraded())
                 .judgeCheck(QualificationRecord.JudgeCheckResult.PASSED).gradedAt(base.gradedAt())
                 .items(base.items()).build();
@@ -147,7 +147,6 @@ class QualificationRecordSchemaParityTest {
         var digest = base.qualificationDigest();
         var configuration = base.configuration();
         var corpusRevision = base.corpusRevision();
-        var missedSources = base.missedSources();
         var forms = base.forms();
         var warmFreshGap = base.warmFreshGap();
         var gradedAt = base.gradedAt();
@@ -158,7 +157,7 @@ class QualificationRecordSchemaParityTest {
                         "the ungraded minimum should be zero"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new QualificationRecord(role, digest, configuration,
-                                corpusRevision, missedSources, forms, warmFreshGap,
+                                corpusRevision, forms, warmFreshGap,
                                 -1, null, gradedAt, items),
                         "the record should refuse a negative count"));
     }

@@ -23,7 +23,6 @@ import java.util.Optional;
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.Checkout;
 import de.planmarshall.core.role.qualification.ClosingReason;
@@ -51,7 +50,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The grading run of one role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources).
  * <p>
- * A run starts only on the operator's consent, and never on a failed corpus import. It validates the judge as an
+ * A run starts only on the operator's consent and reads the corpus's own items the plan holds, never a public dataset
+ * (PM-WORK-6). It validates the judge as an
  * instrument first — running the check when no current record is bound to the judge's qualification digest and the
  * corpus revision, and recording its result in the record — and refuses {@code scorer_not_independent} when the judge
  * runs the graded model or a declared sibling. While the corpus holds a {@code judge/} item the check gates the
@@ -121,10 +121,6 @@ public final class RoleGrader {
         }
         var role = plan.role();
         var name = role.artifact().name();
-        if (plan.importResult().verdict() == ImportResult.Verdict.FAILED) {
-            return refused(GradingOutcome.Refused.CORPUS_IMPORT_FAILED,
-                    "the import failed" + missed(plan));
-        }
         if (!plan.judge().independentOf(role)) {
             return refused(GradingOutcome.Refused.SCORER_NOT_INDEPENDENT,
                     "the judge runs the graded model or its sibling");
@@ -168,7 +164,7 @@ public final class RoleGrader {
         }
         var entry = QualificationRecord.builder().role(name).qualificationDigest(role.qualificationDigest())
                 .configuration(GradedConfiguration.of(role)).corpusRevision(plan.corpusRevision())
-                .missedSources(missedSources(plan)).forms(forms).warmFreshGap(warmFreshGap(forms).orElse(null))
+                .forms(forms).warmFreshGap(warmFreshGap(forms).orElse(null))
                 .judgeCheck(judgeCheckResult)
                 .ungraded(ungraded(results)).gradedAt(clock.instant()).items(results).build();
         records.write(entry);
@@ -479,15 +475,6 @@ public final class RoleGrader {
                 .reference(reference)
                 .answer(answer)
                 .build();
-    }
-
-    private static List<String> missedSources(GradingPlan plan) {
-        return plan.importResult().missed().stream().map(ImportResult.MissedSource::name).toList();
-    }
-
-    private static String missed(GradingPlan plan) {
-        var missed = missedSources(plan);
-        return missed.isEmpty() ? "" : ": " + String.join(", ", missed);
     }
 
     private static GradingOutcome.Refused refused(String reason, String detail) {

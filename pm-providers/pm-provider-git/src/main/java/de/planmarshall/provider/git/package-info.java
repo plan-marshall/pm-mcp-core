@@ -26,8 +26,8 @@
  * pinned commit by its id within the foundation's transport timeout from a remote the given
  * {@link de.cuioss.git.document.core.RemotePolicy} admits, without credential, and {@code readFile} reads the raw blob
  * of a path at that commit, a file kept in Git LFS as its pointer.
- * {@link de.planmarshall.provider.git.JGitSourceRepository} implements the git part of the fetch of {@code pm-core}
- * over the foundation's cache operations.
+ * The fetch of the public corpus sources itself is not here: it lives in the module {@code pm-corpus-sources}, which
+ * only the local verification runs and no shipped module depends on.
  */
 @NullMarked
 package de.planmarshall.provider.git;

@@ -42,7 +42,7 @@ class QualificationRecordBuilderContractTest {
         var canonical = QualificationFixtures.qualification(Map.of(Topic.OWN, new BigDecimal("90")));
         var built = QualificationRecord.builder().role(canonical.role())
                 .qualificationDigest(canonical.qualificationDigest()).configuration(canonical.configuration())
-                .corpusRevision(canonical.corpusRevision()).missedSources(canonical.missedSources())
+                .corpusRevision(canonical.corpusRevision())
                 .forms(canonical.forms()).warmFreshGap(canonical.warmFreshGap()).ungraded(canonical.ungraded())
                 .judgeCheck(canonical.judgeCheck())
                 .gradedAt(canonical.gradedAt()).items(canonical.items()).build();
@@ -52,16 +52,14 @@ class QualificationRecordBuilderContractTest {
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new QualificationRecord(null, canonical.qualificationDigest(),
-                                    canonical.configuration(), canonical.corpusRevision(),
-                                    canonical.missedSources(), canonical.forms(), canonical.warmFreshGap(),
+                                    canonical.configuration(), canonical.corpusRevision(), canonical.forms(), canonical.warmFreshGap(),
                                     canonical.ungraded(), canonical.judgeCheck(), canonical.gradedAt(),
                                     canonical.items()),
                             "the constructor refuses a null role");
                     var incomplete = QualificationRecord.builder()
                             .qualificationDigest(canonical.qualificationDigest())
                             .configuration(canonical.configuration())
-                            .corpusRevision(canonical.corpusRevision())
-                            .missedSources(canonical.missedSources()).forms(canonical.forms())
+                            .corpusRevision(canonical.corpusRevision()).forms(canonical.forms())
                             .warmFreshGap(canonical.warmFreshGap()).ungraded(canonical.ungraded())
                             .judgeCheck(canonical.judgeCheck())
                             .gradedAt(canonical.gradedAt()).items(canonical.items());
