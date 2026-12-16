@@ -40,7 +40,7 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  */
 @Builder
 public record FileNeighbours(String path, ModuleDescriptor owningModule, @Nullable String pairedFile,
-        QueryResult<List<AdjacentModule>> adjacentModules) {
+QueryResult<List<AdjacentModule>> adjacentModules) {
 
     /**
      * @throws NullPointerException if a required member is {@code null}
@@ -134,13 +134,13 @@ public record FileNeighbours(String path, ModuleDescriptor owningModule, @Nullab
                 yield new QueryResult.Answered<>(List.copyOf(mapped), provenance);
             }
             case QueryResult.Indeterminate<?>(var reason, var provenance, var reports) ->
-                    new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
+                new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
             case QueryResult.NotFound<?>(var subject, var provenance) ->
-                    new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance);
+                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance);
             case QueryResult.Unattributed<?>(var unattributedPath, var provenance) ->
-                    new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance);
+                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance);
             case QueryResult.Refused<?>(var code, var reason, var provenance) ->
-                    new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
+                new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
         };
     }
 

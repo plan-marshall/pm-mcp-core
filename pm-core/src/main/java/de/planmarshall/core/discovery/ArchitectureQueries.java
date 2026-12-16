@@ -73,10 +73,10 @@ public final class ArchitectureQueries {
      */
     @Builder
     public record Inputs(Path projectRoot, List<DiscoveredModuleFacts> modules,
-            DerivationMerge.DerivationMergeResult derivation, OwningModule owningModule,
-            BuildMapReader.Reading buildMapReading, FileInventorySource fileInventorySource,
-            DomainCatalog domainCatalog, JsonValue snapshotValue, EnrolmentCheck enrolment,
-            @Nullable Set<String> widenedDomains, @Nullable Map<String, List<String>> validatingVerbs) {
+    DerivationMerge.DerivationMergeResult derivation, OwningModule owningModule,
+    BuildMapReader.Reading buildMapReading, FileInventorySource fileInventorySource,
+    DomainCatalog domainCatalog, JsonValue snapshotValue, EnrolmentCheck enrolment,
+    @Nullable Set<String> widenedDomains, @Nullable Map<String, List<String>> validatingVerbs) {
 
         /**
          * @throws NullPointerException if a required input is {@code null}
@@ -112,7 +112,7 @@ public final class ArchitectureQueries {
      */
     @Builder
     public record Overview(List<ModuleSummary> modules, List<String> activeDomains,
-            List<DerivationMerge.ResolverStatusReport> resolverStatusReports, EnrichmentSummary enrichment) {
+    List<DerivationMerge.ResolverStatusReport> resolverStatusReports, EnrichmentSummary enrichment) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -185,8 +185,8 @@ public final class ArchitectureQueries {
      */
     @Builder
     public record ModuleAnswer(DiscoveredModuleFacts facts, Map<String, List<String>> profiles,
-            List<String> skillUris, @Nullable JsonValue enrichment,
-            EnrichmentFile.@Nullable Refusal enrichmentRefusal) {
+    List<String> skillUris, @Nullable JsonValue enrichment,
+    EnrichmentFile.@Nullable Refusal enrichmentRefusal) {
 
         /**
          * @throws NullPointerException if the facts, profiles or skill URIs are {@code null}
@@ -481,7 +481,7 @@ public final class ArchitectureQueries {
                     .verification(plan)
                     .build(), provenance);
             case DeriveVerification.Outcome.Refused(var refusal) ->
-                    new QueryResult.Refused<>(refusal.code().wire(), refusal.diagnostic(), provenance);
+                new QueryResult.Refused<>(refusal.code().wire(), refusal.diagnostic(), provenance);
         };
     }
 

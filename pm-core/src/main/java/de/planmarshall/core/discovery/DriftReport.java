@@ -21,7 +21,6 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonBoolean;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
-import de.planmarshall.core.role.corpus.JsonValue.JsonNull;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
 
@@ -174,7 +173,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
     }
 
     private record SnapshotModule(String descriptorHash, Map<String, JsonValue> moduleMembers,
-            Map<String, JsonValue> facts) {
+    Map<String, JsonValue> facts) {
 
         TreeSet<String> buildSystems() {
             var systems = new TreeSet<String>();

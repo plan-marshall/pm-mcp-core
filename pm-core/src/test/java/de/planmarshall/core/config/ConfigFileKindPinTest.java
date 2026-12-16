@@ -47,11 +47,12 @@ class ConfigFileKindPinTest {
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, and for {@code finding-record.schema.json} in place under version 1.
+     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for the architecture enrichment
+     * schema {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
      */
-    private static final String PIN = "3c2e060f3e19ec62d0c13bc9aa815134978eefd25815309a86ef456cdab95f3c";
+    private static final String PIN = "d9612ccc102b027f11e947a07fd2b68f1214fd99ee077411eaf53395bfa4bd81";
 
-    private static final int COUNT = 73;
+    private static final int COUNT = 74;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);

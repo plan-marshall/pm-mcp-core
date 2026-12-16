@@ -90,7 +90,7 @@ class EnrichmentFileTest {
                     () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
                             "The document level is closed"),
                     () -> assertEquals(List.of("format_version"), SchemaResource.array(schema.get("required"))
-                            .stream().filter("format_version"::equals).map(String::valueOf).toList(),
+                                    .stream().filter("format_version"::equals).map(String::valueOf).toList(),
                             "format_version is required"),
                     () -> assertEquals(Boolean.FALSE, item.get("additionalProperties"),
                             "A key_packages entry is closed"));
@@ -116,7 +116,7 @@ class EnrichmentFileTest {
 
         @Test
         @DisplayName("returns the enrichment on a valid file and tells absent from refused")
-        void returnsPresentAndAbsent(@TempDir Path root) throws IOException {
+        void returnsPresentAndAbsent(@TempDir Path root) throws Exception {
             var validModule = module();
             var absentModule = module();
             var invalidModule = module();
@@ -151,42 +151,42 @@ class EnrichmentFileTest {
 
         @Test
         @DisplayName("refuses an undeclared member")
-        void refusesAnUndeclaredMember(@TempDir Path root) throws IOException {
+        void refusesAnUndeclaredMember(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}",
                     EnrichmentFile.Refusal.UNDECLARED_MEMBER);
         }
 
         @Test
         @DisplayName("refuses a missing format_version")
-        void refusesAMissingFormatVersion(@TempDir Path root) throws IOException {
+        void refusesAMissingFormatVersion(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{\"responsibility\": \"x\"}",
                     EnrichmentFile.Refusal.MISSING_FORMAT_VERSION);
         }
 
         @Test
         @DisplayName("refuses an unknown format_version")
-        void refusesAnUnknownFormatVersion(@TempDir Path root) throws IOException {
+        void refusesAnUnknownFormatVersion(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{\"format_version\": 2, \"responsibility\": \"x\"}",
                     EnrichmentFile.Refusal.UNKNOWN_FORMAT_VERSION);
         }
 
         @Test
         @DisplayName("refuses a wrong member type")
-        void refusesAWrongMemberType(@TempDir Path root) throws IOException {
+        void refusesAWrongMemberType(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": 42}",
                     EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 
         @Test
         @DisplayName("refuses a missing required member")
-        void refusesAMissingRequiredMember(@TempDir Path root) throws IOException {
+        void refusesAMissingRequiredMember(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{\"format_version\": 1}",
                     EnrichmentFile.Refusal.MISSING_MEMBER);
         }
 
         @Test
         @DisplayName("refuses a value outside the closed enumeration")
-        void refusesAnInvalidEnumValue(@TempDir Path root) throws IOException {
+        void refusesAnInvalidEnumValue(@TempDir Path root) throws Exception {
             assertRefusal(root, module(),
                     "{\"format_version\": 1, \"responsibility\": \"x\", \"purpose\": \"unknown\"}",
                     EnrichmentFile.Refusal.INVALID_VALUE);
@@ -194,13 +194,13 @@ class EnrichmentFileTest {
 
         @Test
         @DisplayName("refuses an empty document")
-        void refusesAnEmptyDocument(@TempDir Path root) throws IOException {
+        void refusesAnEmptyDocument(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "", EnrichmentFile.Refusal.EMPTY_DOCUMENT);
         }
 
         @Test
         @DisplayName("refuses an oversized document")
-        void refusesAnOversizedDocument(@TempDir Path root) throws IOException {
+        void refusesAnOversizedDocument(@TempDir Path root) throws Exception {
             var oversized = "{\"format_version\": 1, \"responsibility\": \"" + "a".repeat((int) EnrichmentFile.MAX_BYTES)
                     + "\"}";
             assertRefusal(root, module(), oversized, EnrichmentFile.Refusal.OVERSIZED_DOCUMENT);
@@ -208,13 +208,13 @@ class EnrichmentFileTest {
 
         @Test
         @DisplayName("refuses a malformed document")
-        void refusesAMalformedDocument(@TempDir Path root) throws IOException {
+        void refusesAMalformedDocument(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "{", EnrichmentFile.Refusal.MALFORMED_DOCUMENT);
         }
 
         @Test
         @DisplayName("refuses a file that is not regular")
-        void refusesANonRegularFile(@TempDir Path root) throws IOException {
+        void refusesANonRegularFile(@TempDir Path root) throws Exception {
             var module = module();
             var file = root.resolve(EnrichmentFile.relativePath(module));
             Files.createDirectories(file);
@@ -235,7 +235,7 @@ class EnrichmentFileTest {
 
         @Test
         @DisplayName("no class other than EnrichmentFile names the project-architecture tree")
-        void noOtherReaderExists() throws IOException {
+        void noOtherReaderExists() throws Exception {
             var sources = Path.of("src", "main", "java");
             var readers = new ArrayList<Path>();
             try (var files = Files.walk(sources)) {
@@ -246,7 +246,7 @@ class EnrichmentFileTest {
                     }
                 }
             }
-            var only = readers.stream().map(Path::toString).filter(name -> !name.equals("EnrichmentFile.java"))
+            var only = readers.stream().map(Path::toString).filter(name -> !"EnrichmentFile.java".equals(name))
                     .toList();
 
             if (!only.isEmpty()) {

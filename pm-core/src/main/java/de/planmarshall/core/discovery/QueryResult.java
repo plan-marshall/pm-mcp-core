@@ -80,7 +80,7 @@ public sealed interface QueryResult<T>
      * @since 0.1
      */
     record Indeterminate<T>(String reason, List<Provenance> provenance,
-            List<DerivationMerge.ResolverStatusReport> resolverReports) implements QueryResult<T> {
+    List<DerivationMerge.ResolverStatusReport> resolverReports) implements QueryResult<T> {
 
         /**
          * @throws NullPointerException if the reason, the provenance list or the resolver reports are {@code null}

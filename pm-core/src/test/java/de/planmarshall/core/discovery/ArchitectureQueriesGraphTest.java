@@ -31,7 +31,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.PathAttributionMerge;
-import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
 import de.planmarshall.core.domain.NonRunReason;

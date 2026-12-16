@@ -35,7 +35,7 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  */
 @Builder
 public record ImpactClosure(List<String> modules, List<String> reverseDependents,
-        List<String> repositoryWideTestModules, List<String> closure, VerificationPlan verification) {
+List<String> repositoryWideTestModules, List<String> closure, VerificationPlan verification) {
 
     private static final List<String> WHOLE_TREE_TEST_SUFFIXES = List.of("ArchTest.java", "ArchitectureTest.java",
             "NamingTest.java", "WholeTreeTest.java", "RepositoryTest.java");
