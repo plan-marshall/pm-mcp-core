@@ -534,30 +534,36 @@ public final class AsciidocLinkChecker {
             var toggled = blocks.toggled(raw);
             if (toggled || blocks.inside()) {
                 pendingExplicitId = false;
-                continue;
-            }
-            if (stripped.startsWith("//")) {
-                continue;
-            }
-            var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
-            explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
-            addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
-            var heading = HEADING.matcher(stripped);
-            if (heading.matches()) {
-                var title = heading.group(1).strip();
-                anchors.add(title);
-                anchors.add(title.toLowerCase(Locale.ROOT));
-                if (!explicitBlockId && !pendingExplicitId) {
-                    anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
-                }
-                pendingExplicitId = false;
-            } else if (!stripped.isEmpty() && !isBlockMetadata(stripped)) {
-                pendingExplicitId = false;
-            } else if (isBlockMetadata(stripped)) {
-                pendingExplicitId = pendingExplicitId || explicitBlockId;
+            } else if (!stripped.startsWith("//")) {
+                pendingExplicitId = scanAnchorLine(raw, stripped, anchors, usedIds, nextSuffixes,
+                        pendingExplicitId);
             }
         }
         return Set.copyOf(anchors);
+    }
+
+    private static boolean scanAnchorLine(String raw, String stripped, Set<String> anchors, Set<String> usedIds,
+            Map<String, Integer> nextSuffixes, boolean pendingExplicitId) {
+        var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
+        explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
+        addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
+        var heading = HEADING.matcher(stripped);
+        if (heading.matches()) {
+            var title = heading.group(1).strip();
+            anchors.add(title);
+            anchors.add(title.toLowerCase(Locale.ROOT));
+            if (!explicitBlockId && !pendingExplicitId) {
+                anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
+            }
+            return false;
+        }
+        if (stripped.isEmpty()) {
+            return pendingExplicitId;
+        }
+        if (isBlockMetadata(stripped)) {
+            return pendingExplicitId || explicitBlockId;
+        }
+        return false;
     }
 
     private static boolean isBlockMetadata(String stripped) {
