@@ -20,7 +20,9 @@ import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 
 /**
  * The source of the {@code plan.hold_released} reports for holds that ended by themselves (PM-WF-21): an adapter
- * over {@link StalledScopeDetector.OperatorPort} that writes one report for every hold the detector releases.
+ * over {@link StalledScopeDetector.OperatorPort} that writes one report for every hold the detector releases. A
+ * hold the act surface already reported through {@code ReportSink} is recorded in {@link HoldReleaseDedupe}; the
+ * adapter consumes that record and writes no second report (PLAN-CL-17 D4).
  * <p>
  * The release of a hold by an act is PLAN-CL-17's report; this adapter covers the release the detector announces, which
  * is the stall that clears because the scope transitioned or made task progress. The opening announcement is passed to
@@ -58,6 +60,10 @@ public final class HoldReleasedReport implements OperatorPort {
     public void holdReleased(Hold hold, String report) {
         Objects.requireNonNull(hold, "hold");
         if (!StalledScopeDetector.HOLD_RELEASED.equals(report)) {
+            return;
+        }
+        if (HoldReleaseDedupe.consumeActReleased(projectId, hold)) {
+            // the act surface already wrote the one plan.hold_released for this hold (PLAN-CL-17 D4)
             return;
         }
         reports.report(ReportKind.PLAN_HOLD_RELEASED, from(hold),

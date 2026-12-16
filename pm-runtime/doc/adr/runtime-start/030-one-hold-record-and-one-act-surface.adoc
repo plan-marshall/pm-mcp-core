@@ -61,6 +61,8 @@ task Holds and their acts.
 * The report is as the Decision states it: a hold cleared by itself is announced by the detector path
   (`OperatorPort` widened to `Hold` + `HoldReleasedReport`); an act that releases a hold — a stalled hold included —
   writes its one `plan.hold_released` through `ReportSink` after the act's transaction (PLAN-CL-17 D4).
+  `HoldReleaseDedupe` keeps the two writers to one report per hold: the act surface marks a stalled hold it already
+  reported, and `HoldReleasedReport` consumes the mark and writes no second report.
 * `accept-edit` and `rebaseline` are both confirmed first (an unconfirmed act is refused `unconfirmed` before
   anything is shown or re-baselined); `rebaseline_stale` compares the presented parts AND the rest of the stored
   baseline (a part that changed unshown, or appeared, makes the act stale).

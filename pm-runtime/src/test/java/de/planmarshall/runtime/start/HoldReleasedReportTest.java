@@ -165,6 +165,18 @@ class HoldReleasedReportTest {
     }
 
     @Test
+    @DisplayName("a hold the act surface already reported writes no second report")
+    void actReportedHoldWritesNoSecondReport() {
+        var hold = hold(AuditRecord.Scope.PLAN);
+        HoldReleaseDedupe.markActReleased(project, hold);
+
+        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+
+        assertTrue(journal.fold().reports().isEmpty(),
+                "the hold the act surface reported gets no second report");
+    }
+
+    @Test
     @DisplayName("a release that announces another report writes none")
     void anotherReportWritesNone() {
         adapter.holdReleased(hold(AuditRecord.Scope.PLAN), "plan.started");
