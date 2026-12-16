@@ -117,7 +117,10 @@ The `documentation` domain declares three compiled AsciiDoc verbs (`asciidoc.val
 findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill never carries a script for any of them
 (`PM-SKILL-1`, `PM-EXEC-3`). `asciidoc.verify-links` is a compiled line-based checker in `pm-core` that reports a
 missing cross-reference target or anchor, a `link:`/`image::`/`include::` target missing inside the project root, and
-an undefined attribute without fetching external URLs; `asciidoc.format` applies the closed house-rule list and
+an undefined attribute without fetching external URLs; a target whose confined resolution lies outside the project
+roots is the warning `asciidoc.target-outside-roots` naming the target as written and is never opened or checked for
+existence, while a missing target inside the roots stays the error `asciidoc.target`; `asciidoc.format` applies the
+closed house-rule list and
 reports every changed line as `format.<rule>`, writing nothing in `check`; `asciidoc.validate` is a confined job of
 the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through the interpreter and never its shebang,
 whose `stderr` diagnostics become findings with rule `asciidoctor`, whose non-zero exit without a parsable line is

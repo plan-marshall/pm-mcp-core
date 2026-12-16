@@ -9,8 +9,6 @@
  */
 package de.planmarshall.core.domain.documentation;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -29,9 +27,13 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.domain.BoundedDocumentRead;
+import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 import de.planmarshall.core.store.ConfinementOutcome.Confined;
+import de.planmarshall.core.store.ConfinementOutcome.Reason;
+import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.WorkspaceRoots;
 
@@ -39,13 +41,16 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * The compiled, line-based {@code asciidoc.verify-links} checker (Domain Extensions § Documentation Domain Verbs): it
  * reports an {@code xref:} or {@code <<id>>} target whose document does not exist or whose anchor is not defined there,
  * a {@code link:}, {@code image::} or {@code include::} target that does not exist inside the project root, and an
- * attribute reference the document neither defines nor receives as a built-in attribute. External {@code http} and
- * {@code https} targets are never fetched.
+ * attribute reference the document neither defines nor receives as a built-in attribute. External {@code http},
+ * {@code https} and {@code data} targets are never fetched or opened.
  * <p>
  * Defined attributes are expanded in target paths and an image target honours the document's {@code imagesdir}; a bare
  * local {@code xref:} id is an anchor reference, and an include directive is checked even inside a listing block as
- * Asciidoctor processes includes before block parsing. Every target path is confined through the existing
- * {@link PathConfinement}, never through a path check of this class. The checker starts no process and changes no file.
+ * Asciidoctor processes includes before block parsing. The checked document and every anchor target are read through
+ * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
+ * whose confined resolution is refused is reported as the warning {@code asciidoc.target-outside-roots} and never
+ * opened or checked for existence. Every finding message passes {@link DiagnosticText}, so it is single-line and
+ * bounded. The checker starts no process and changes no file.
  *
  * @since 0.1
  */
@@ -55,26 +60,33 @@ public final class AsciidocLinkChecker {
     static final String RULE_XREF = "asciidoc.xref";
     static final String RULE_ANCHOR = "asciidoc.anchor";
     static final String RULE_TARGET = "asciidoc.target";
+    static final String RULE_TARGET_OUTSIDE_ROOTS = "asciidoc.target-outside-roots";
     static final String RULE_ATTRIBUTE = "asciidoc.attribute";
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
 
-    private static final Pattern XREF = Pattern.compile("xref:([^\\[\\n]+?)\\[[^\\]]*\\]");
-    private static final Pattern ANGLE = Pattern.compile("<<([^,>]+?)(?:,([^>]*))?>>");
-    private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\[\\n]+?)\\[[^\\]]*\\]");
-    private static final Pattern IMAGE = Pattern.compile("image::?([^\\[\\n]+?)\\[[^\\]]*\\]");
-    private static final Pattern INCLUDE = Pattern.compile("(?<!\\\\)include::([^\\[\\n]+?)\\[[^\\]]*\\]");
+    private static final Pattern XREF = Pattern
+            .compile("(?<![\\w\\\\])xref:([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+    private static final Pattern ANGLE = Pattern.compile("<<([^,<>\\n]++)(?:,([^<>\\n]*+))?>>");
+    private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+    private static final Pattern IMAGE = Pattern
+            .compile("(?<!\\w)image::?([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
+    private static final Pattern INCLUDE = Pattern
+            .compile("(?<!\\\\)include::([^\\s\\[\\]\\n][^\\[\\]\\n]*+)\\[[^\\[\\]]*+\\]");
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
     private static final Pattern EXPLICIT_ANCHOR_MACRO = Pattern.compile("anchor:([^\\[\\s]+)\\[");
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
-    private static final Pattern NON_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-\\s]");
+    private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-. ]");
 
     /**
-     * The intrinsic attributes Asciidoctor defines (Asciidoctor Document Attributes Reference); the compiled checker
-     * adds no Asciidoctor dependency and starts no process, so the list is maintained here.
+     * The intrinsic attributes Asciidoctor documents (Asciidoctor Document Attributes Reference); the compiled checker
+     * adds no Asciidoctor dependency and starts no process, so the list is maintained here. The attributes {@code copy},
+     * {@code reg}, {@code trade}, {@code mdash}, {@code ndash}, {@code ellipsis} and {@code cpp-version} are not
+     * intrinsic document attributes and are absent; {@code blank}, {@code deg}, {@code pp} and {@code cxx} are present
+     * as the reference documents them (ADR core-domain/006).
      */
     private static final Set<String> BUILT_IN_ATTRIBUTES = Set.of(
             "docname", "docfile", "docdir", "docdate", "doctime", "docdatetime", "docauthor", "author", "authors",
@@ -82,12 +94,12 @@ public final class AsciidocLinkChecker {
             "docfilesuffix", "outfilesuffix", "filetype", "email", "lang", "backend", "doctype", "safe-mode-name",
             "asciidoctor-version", "asciidoctor", "sectnums", "toc", "toclevels", "nofooter", "sectids",
             "source-highlighter", "compat-mode", "attribute-missing", "attribute-undefined", "empty", "sp", "nbsp",
-            "zwsp", "wj", "apos", "quot", "lsquo", "rsquo", "ldquo", "rdquo", "ellipsis", "mdash", "ndash", "copy",
-            "reg", "trade", "plus", "brvbar", "vbar", "amp", "lt", "gt", "startsb", "endsb", "caret", "asterisk",
-            "tilde", "backslash", "backtick", "two-colons", "two-semicolons", "cpp", "cpp-version");
+            "zwsp", "wj", "apos", "quot", "lsquo", "rsquo", "ldquo", "rdquo", "blank", "deg", "plus", "brvbar",
+            "vbar", "amp", "lt", "gt", "startsb", "endsb", "caret", "asterisk", "tilde", "backslash", "backtick",
+            "two-colons", "two-semicolons", "cxx", "pp");
 
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
-            "//");
+            "//", "data:");
 
     @Builder
     private record Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
@@ -106,6 +118,20 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
+    private record Resolution(Optional<Path> path, boolean outsideRoots) {
+
+        private static Resolution confined(Path path) {
+            return new Resolution(Optional.of(path), false);
+        }
+
+        private static Resolution unresolved(boolean outsideRoots) {
+            return new Resolution(Optional.empty(), outsideRoots);
+        }
+    }
+
+    private record AnchorLookup(Set<String> anchors, String failure) {
+    }
+
     /**
      * Checks one AsciiDoc document.
      *
@@ -119,20 +145,24 @@ public final class AsciidocLinkChecker {
         var root = roots.enrolledRoot().toAbsolutePath().normalize();
         var source = document.toAbsolutePath().normalize();
         var file = displayPath(root, source);
-        String text;
-        try {
-            text = Files.readString(source, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+        var read = BoundedDocumentRead.read(roots, source);
+        if (read instanceof BoundedDocumentRead.Oversized) {
             return new Findings(List.of(new DocumentFinding(file, null, Severity.ERROR, RULE_UNREADABLE,
-                    "cannot read the document: " + e.getMessage())));
+                    DiagnosticText.sanitize("the document exceeds the " + BoundedDocumentRead.MAX_BYTES
+                            + "-byte read limit"))));
         }
+        if (read instanceof BoundedDocumentRead.Unreadable(var reason)) {
+            return new Findings(List.of(new DocumentFinding(file, null, Severity.ERROR, RULE_UNREADABLE,
+                    DiagnosticText.sanitize("cannot read the document: " + reason))));
+        }
+        var text = ((BoundedDocumentRead.Document) read).text();
         var scan = new Scan(roots, source, file, new AnchorCache(), new LinkedHashMap<>(), new ArrayList<>());
         var lines = text.split("\\R", -1);
         var blocks = new BlockTracker();
         for (int index = 0; index < lines.length; index++) {
             var raw = lines[index];
             var stripped = raw.strip();
-            var toggled = blocks.toggled(stripped);
+            var toggled = blocks.toggled(raw);
             var commentLine = stripped.startsWith("//");
             var attribute = !blocks.inside() && !toggled && !commentLine ? parseAttribute(stripped)
                     : Optional.<AttributeEntry>empty();
@@ -212,30 +242,26 @@ public final class AsciidocLinkChecker {
     private static void checkTargetReference(Scan scan, int line, String token) {
         var hash = token.indexOf('#');
         if (hash < 0 && !token.contains(".") && !token.contains("/")) {
-            checkSameDocumentAnchor(scan, line, token);
+            checkAnchorDefined(scan, line, scan.document(), "this document", token);
             return;
         }
         var targetDocument = hash < 0 ? token : token.substring(0, hash).strip();
         var anchor = hash < 0 ? "" : token.substring(hash + 1).strip();
         if (targetDocument.isEmpty()) {
-            if (!scan.anchors().of(scan, scan.document()).contains(anchor)) {
-                scan.findings().add(new DocumentFinding(scan.file(), line, Severity.ERROR, RULE_ANCHOR,
-                        ANCHOR_PREFIX + anchor + "' is not defined in this document"));
-            }
+            checkAnchorDefined(scan, line, scan.document(), "this document", anchor);
             return;
         }
         if (targetDocument.contains("{")) {
             return;
         }
         var resolved = resolve(scan, targetDocument);
-        if (resolved.isEmpty() || !Files.isRegularFile(resolved.get())) {
-            scan.findings().add(new DocumentFinding(scan.file(), line, Severity.ERROR, RULE_XREF,
-                    "xref target document '" + token + "' does not exist"));
+        if (resolved.path().isEmpty() || !Files.isRegularFile(resolved.path().get())) {
+            addFinding(scan, line, Severity.ERROR, RULE_XREF,
+                    "xref target document '" + token + "' does not exist");
             return;
         }
-        if (!anchor.isEmpty() && !scan.anchors().of(scan, resolved.get()).contains(anchor)) {
-            scan.findings().add(new DocumentFinding(scan.file(), line, Severity.ERROR, RULE_ANCHOR,
-                    ANCHOR_PREFIX + anchor + "' is not defined in '" + targetDocument + "'"));
+        if (!anchor.isEmpty()) {
+            checkAnchorDefined(scan, line, resolved.path().get(), "'" + targetDocument + "'", anchor);
         }
     }
 
@@ -258,10 +284,17 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkSameDocumentAnchor(Scan scan, int line, String anchor) {
-        if (!scan.anchors().of(scan, scan.document()).contains(anchor)) {
-            scan.findings().add(new DocumentFinding(scan.file(), line, Severity.ERROR, RULE_ANCHOR,
-                    ANCHOR_PREFIX + anchor + "' is not defined in this document"));
+        checkAnchorDefined(scan, line, scan.document(), "this document", anchor);
+    }
+
+    private static void checkAnchorDefined(Scan scan, int line, Path target, String display, String anchor) {
+        var lookup = scan.anchors().of(scan, target);
+        if (lookup.anchors().contains(anchor)) {
+            return;
         }
+        var detail = lookup.failure().isEmpty() ? "" : " (" + lookup.failure() + " anchor target)";
+        addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
+                ANCHOR_PREFIX + anchor + "' is not defined in " + display + detail);
     }
 
     private static void checkTargetMacros(Scan scan, int line, String raw) {
@@ -279,14 +312,19 @@ public final class AsciidocLinkChecker {
             if (token.isEmpty() || isExternal(token) || token.startsWith("#") || token.contains("{")) {
                 continue;
             }
-            var path = stripTargetSuffix(token);
+            var target = stripTargetSuffix(token);
             if ("image".equals(kind)) {
-                path = withImagesDirectory(scan.defined(), path);
+                target = withImagesDirectory(scan.defined(), target);
             }
-            var resolved = resolve(scan, path);
-            if (resolved.isEmpty() || !Files.exists(resolved.get())) {
-                scan.findings().add(new DocumentFinding(scan.file(), line, Severity.ERROR, RULE_TARGET,
-                        kind + " target '" + token + "' does not exist inside the project root"));
+            var resolved = resolve(scan, target);
+            if (resolved.outsideRoots()) {
+                addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
+                        kind + " target '" + token + "' is outside the project roots");
+                continue;
+            }
+            if (resolved.path().isEmpty() || !Files.exists(resolved.path().get())) {
+                addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                        kind + " target '" + token + "' does not exist inside the project root");
             }
         }
     }
@@ -329,9 +367,13 @@ public final class AsciidocLinkChecker {
             if (scan.defined().containsKey(name) || BUILT_IN_ATTRIBUTES.contains(name) || !seen.add(name)) {
                 continue;
             }
-            scan.findings().add(new DocumentFinding(scan.file(), line, Severity.WARNING, RULE_ATTRIBUTE,
-                    "attribute reference '" + name + "' is neither defined nor a built-in attribute"));
+            addFinding(scan, line, Severity.WARNING, RULE_ATTRIBUTE,
+                    "attribute reference '" + name + "' is neither defined nor a built-in attribute");
         }
+    }
+
+    private static void addFinding(Scan scan, int line, Severity severity, String rule, String message) {
+        scan.findings().add(new DocumentFinding(scan.file(), line, severity, rule, DiagnosticText.sanitize(message)));
     }
 
     private static String displayPath(Path root, Path document) {
@@ -339,13 +381,17 @@ public final class AsciidocLinkChecker {
                 : document.toString();
     }
 
-    private static Optional<Path> resolve(Scan scan, String target) {
+    private static Resolution resolve(Scan scan, String target) {
         try {
             var candidate = scan.document().getParent().resolve(target);
             var outcome = PathConfinement.confine(scan.roots(), candidate.toString());
-            return outcome instanceof Confined(var path) ? Optional.of(path) : Optional.empty();
+            if (outcome instanceof Confined(var path)) {
+                return Resolution.confined(path);
+            }
+            var outside = outcome instanceof Rejected rejected && rejected.reason() == Reason.OUTSIDE_WORKSPACE;
+            return Resolution.unresolved(outside);
         } catch (InvalidPathException _) {
-            return Optional.empty();
+            return Resolution.unresolved(false);
         }
     }
 
@@ -370,22 +416,21 @@ public final class AsciidocLinkChecker {
     /** Reads and caches the anchors one document defines. */
     private static final class AnchorCache {
 
-        private final Map<Path, Set<String>> anchors = new HashMap<>();
+        private final Map<Path, AnchorLookup> anchors = new HashMap<>();
 
-        private Set<String> of(Scan scan, Path target) {
+        private AnchorLookup of(Scan scan, Path target) {
             return anchors.computeIfAbsent(target, ignored -> read(scan, target));
         }
 
-        private Set<String> read(Scan scan, Path target) {
-            var confined = resolve(scan, target.toString());
-            if (confined.isEmpty()) {
-                return Set.of();
+        private AnchorLookup read(Scan scan, Path target) {
+            var read = BoundedDocumentRead.read(scan.roots(), target);
+            if (read instanceof BoundedDocumentRead.Document(var text)) {
+                return new AnchorLookup(extractAnchors(text), "");
             }
-            try {
-                return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8));
-            } catch (IOException _) {
-                return Set.of();
+            if (read instanceof BoundedDocumentRead.Oversized) {
+                return new AnchorLookup(Set.of(), "oversized");
             }
+            return new AnchorLookup(Set.of(), "unreadable");
         }
     }
 
@@ -394,7 +439,7 @@ public final class AsciidocLinkChecker {
         var blocks = new BlockTracker();
         for (var raw : text.split("\\R", -1)) {
             var stripped = raw.strip();
-            var toggled = blocks.toggled(stripped);
+            var toggled = blocks.toggled(raw);
             if (!toggled && !blocks.inside() && !stripped.startsWith("//")) {
                 addMatches(anchors, EXPLICIT_HASH.matcher(raw));
                 addMatches(anchors, EXPLICIT_BLOCK.matcher(raw));
@@ -420,59 +465,18 @@ public final class AsciidocLinkChecker {
         }
     }
 
+    /**
+     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
+     * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
+     * {@code -} translated to the separator {@code _}, a run squeezed to one, and the result prefixed with {@code _}.
+     *
+     * @param title the heading title without its markers
+     * @return the Asciidoctor section id
+     */
     static String sectionId(String title) {
         var cleaned = HTML_TAG.matcher(title.strip()).replaceAll("").toLowerCase(Locale.ROOT);
-        cleaned = NON_SECTION_ID.matcher(cleaned).replaceAll("").strip();
-        return "_" + cleaned.replaceAll("\\s+", "_");
-    }
-
-    /** Tracks a literal, listing, passthrough or comment block whose lines are not scanned as macros. */
-    private static final class BlockTracker {
-
-        private char marker;
-        private int length;
-        private boolean open;
-
-        private boolean inside() {
-            return open;
-        }
-
-        private boolean commentBlock() {
-            return open && marker == '/';
-        }
-
-        private boolean toggled(String stripped) {
-            if (open) {
-                if (!stripped.isEmpty() && stripped.charAt(0) == marker
-                        && runLength(stripped, marker) == stripped.length() && stripped.length() == length) {
-                    open = false;
-                    marker = 0;
-                    length = 0;
-                    return true;
-                }
-                return false;
-            }
-            if (stripped.isEmpty()) {
-                return false;
-            }
-            var candidate = stripped.charAt(0);
-            var run = runLength(stripped, candidate);
-            if (run != stripped.length() || run < 4
-                    || candidate != '-' && candidate != '.' && candidate != '+' && candidate != '/') {
-                return false;
-            }
-            marker = candidate;
-            length = run;
-            open = true;
-            return true;
-        }
-
-        private static int runLength(String text, char character) {
-            var run = 0;
-            while (run < text.length() && text.charAt(run) == character) {
-                run++;
-            }
-            return run;
-        }
+        cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
+        var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
+        return id.startsWith("_") ? id : "_" + id;
     }
 }

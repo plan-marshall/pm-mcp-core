@@ -284,7 +284,7 @@ final class CrossRefDocuments {
 
         private final Path root;
         private final List<DiscoveredModuleFacts> modules;
-        private final Map<Path, Optional<Set<String>>> anchors = new HashMap<>();
+        private final Map<Path, AnchorRead> anchors = new HashMap<>();
         private final Map<EdgeKey, TreeSet<String>> edges = new TreeMap<>();
         private final List<String> notes;
         private final Set<String> droppedAnchorTargets = new HashSet<>();
@@ -355,12 +355,13 @@ final class CrossRefDocuments {
                 return true;
             }
             var targetAnchors = anchorsOf(target);
-            if (targetAnchors.isEmpty()) {
-                dropped(locator, reference.token(), "unreadable anchor target");
+            if (targetAnchors.anchors().isEmpty()) {
+                var failure = targetAnchors.failure().isEmpty() ? "unreadable" : targetAnchors.failure();
+                dropped(locator, reference.token(), failure + " anchor target");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
             }
-            if (!targetAnchors.get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+            if (!targetAnchors.anchors().get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
                 dropped(locator, reference.token(), "anchor does not resolve");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
@@ -372,15 +373,21 @@ final class CrossRefDocuments {
             notes.add(DiagnosticText.sanitize(locator + DROPPED_REFERENCE + token + " (" + reason + ")"));
         }
 
-        private Optional<Set<String>> anchorsOf(Path file) {
+        private AnchorRead anchorsOf(Path file) {
             return anchors.computeIfAbsent(file, key -> {
                 var read = BoundedDocumentRead.read(root, key);
                 if (read instanceof BoundedDocumentRead.Document(var text)) {
-                    return Optional.of(extractAnchors(text, key.getFileName().toString()));
+                    return new AnchorRead(Optional.of(extractAnchors(text, key.getFileName().toString())), "");
                 }
-                return Optional.empty();
+                if (read instanceof BoundedDocumentRead.Oversized) {
+                    return new AnchorRead(Optional.empty(), "oversized");
+                }
+                return new AnchorRead(Optional.empty(), "unreadable");
             });
         }
+    }
+
+    private record AnchorRead(Optional<Set<String>> anchors, String failure) {
     }
 
     private static void addEdge(Map<EdgeKey, TreeSet<String>> edges, String from, String to,

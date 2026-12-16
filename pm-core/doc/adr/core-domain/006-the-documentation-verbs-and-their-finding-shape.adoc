@@ -32,8 +32,11 @@ A finding is the closed five-member record `DocumentFinding(file, line, severity
 `Integer` (absent where the finding concerns no single line, such as an `asciidoctor` diagnostic without `line <n>`),
 and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`ERROR` whose wire names are `warning`
 and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
-`asciidoc.target`, `asciidoc.attribute` and `asciidoc.unreadable` for the link checker, `format.<rule>` for the
-formatter, and `asciidoctor` for the diagnostics parser.
+`asciidoc.target`, `asciidoc.target-outside-roots`, `asciidoc.attribute` and `asciidoc.unreadable` for the link
+checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
+`link:`, `image::` or `include::` target whose confined resolution lies outside the project roots is the warning
+`asciidoc.target-outside-roots`, naming the target as written and never opened or checked for existence, while a
+missing target inside the roots stays the error `asciidoc.target` (PLAN-AR-16).
 
 A verb outcome is the closed sealed interface `DocumentVerbOutcome` with three records: `Findings(findings)` for a
 completed check (an empty list is a measured clean result), `FailedUnparsed(detail)` for a non-zero exit without a

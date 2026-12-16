@@ -634,6 +634,32 @@ class CrossRefResolversTest {
         }
 
         @Test
+        @DisplayName("reports an oversized anchor target as oversized, not as unreadable")
+        void oversizedAnchorTargetIsOversized(@TempDir Path root) throws Exception {
+            // Fixture document and module ids are the cross-reference contract; the oversized bytes are the size contract.
+            var docs = module("documentation", "doc", Set.of("documentation"), List.of());
+            var bundle = module("plugin-b", "marketplace/bundles/plugin-b", Set.of("marshall-plugin"), List.of());
+            write(root, "doc/source.md", """
+                    # Source
+
+                    [guide](../marketplace/bundles/plugin-b/docs/guide.md#guide)
+                    """);
+            Files.createDirectories(root.resolve("marketplace/bundles/plugin-b/docs"));
+            Files.write(root.resolve("marketplace/bundles/plugin-b/docs/guide.md"),
+                    new byte[BoundedDocumentRead.MAX_BYTES + 1]);
+            var context = context(root, List.of(docs, bundle));
+
+            var result = new DocumentationCrossRefResolver().deriveEdges(context);
+
+            assertAll("The oversized anchor target",
+                    () -> assertTrue(result.edges().isEmpty(), "The oversized target yields no edge"),
+                    () -> assertTrue(result.notes().stream().anyMatch(note -> note.contains("oversized anchor target")),
+                            "The note reports the target oversized"),
+                    () -> assertTrue(result.notes().stream().noneMatch(note -> note.contains("unreadable anchor target")),
+                            "The oversized read is not reported as unreadable"));
+        }
+
+        @Test
         @DisplayName("bounds a ten-thousand-character link token in its note")
         void boundsHugeLinkToken(@TempDir Path root) throws Exception {
             var docs = module("documentation", "doc", Set.of("documentation"), List.of());

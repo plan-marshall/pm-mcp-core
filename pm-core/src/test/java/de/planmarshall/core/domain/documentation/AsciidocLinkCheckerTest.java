@@ -9,23 +9,32 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.domain.BoundedDocumentRead;
+import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 import de.planmarshall.core.store.WorkspaceRoots;
@@ -187,8 +196,10 @@ class AsciidocLinkCheckerTest {
             assertAll("The missing anchor and escaping target",
                     () -> assertEquals("asciidoc.anchor", finding(findings, 1).rule(),
                             "A missing anchor in an existing document is reported"),
-                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
-                            "A target escaping the project root is reported"));
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "A target escaping the project root uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
+                            "A target outside the roots is a warning"));
         }
 
         @Test
@@ -226,6 +237,236 @@ class AsciidocLinkCheckerTest {
                     () -> assertEquals(6, findings.size(), "Only the six real defects are reported"),
                     () -> assertTrue(findings.stream().noneMatch(finding -> finding.message().contains("never-fetched")),
                             "An external URL is never opened or reported"));
+        }
+
+        @Test
+        @DisplayName("contains no network class as the URIBuilder-free seam for external targets")
+        void sourceHasNoNetworkClass() throws Exception {
+            var source = checkerSource();
+
+            assertAll("The network-free source scan",
+                    () -> assertFalse(source.contains("java.net."), "No java.net class is imported"),
+                    () -> assertFalse(source.contains("HttpClient"), "No HttpClient is present"),
+                    () -> assertFalse(source.contains("URLConnection"), "No URL connection is present"),
+                    () -> assertFalse(source.contains("Socket"), "No socket class is present"));
+        }
+
+        private static String checkerSource() throws IOException {
+            var relative = Path.of("src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java");
+            var directory = Path.of("").toAbsolutePath();
+            while (directory != null) {
+                if (Files.isRegularFile(directory.resolve(relative))) {
+                    return Files.readString(directory.resolve(relative), UTF_8);
+                }
+                var moduleRelative = directory.resolve("pm-core").resolve(relative);
+                if (Files.isRegularFile(moduleRelative)) {
+                    return Files.readString(moduleRelative, UTF_8);
+                }
+                directory = directory.getParent();
+            }
+            throw new IllegalStateException("the checker source is not reachable from the test working directory");
+        }
+    }
+
+    @Nested
+    @DisplayName("hardening of the link checker")
+    class Hardening {
+
+        @Test
+        @DisplayName("refuses an oversized document with one unreadable finding naming the limit")
+        void oversizedDocumentIsUnreadable(@TempDir Path root) throws Exception {
+            var document = root.resolve("huge.adoc");
+            Files.write(document, new byte[BoundedDocumentRead.MAX_BYTES + 1]);
+
+            var findings = findings(root, "huge.adoc");
+
+            assertAll("The oversized document",
+                    () -> assertEquals(1, findings.size(), "One unreadable finding is reported"),
+                    () -> assertEquals("asciidoc.unreadable", findings.getFirst().rule(),
+                            "The rule names the unreadable class"),
+                    () -> assertTrue(findings.getFirst().message().contains(
+                                    String.valueOf(BoundedDocumentRead.MAX_BYTES)),
+                            "The message names the read limit"),
+                    () -> assertEquals("huge.adoc", findings.getFirst().file(),
+                            "The finding names the document"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a symlinked checked document outside the roots")
+        void symlinkedDocumentOutsideRootsIsRefused(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var outside = base.resolve("outside.adoc");
+            Files.writeString(outside, "= Outside\n", UTF_8);
+            Files.createSymbolicLink(root.resolve("linked.adoc"), outside);
+
+            var findings = findings(root, "linked.adoc");
+
+            assertAll("The symlinked document",
+                    () -> assertEquals(1, findings.size(), "One unreadable finding is reported"),
+                    () -> assertEquals("asciidoc.unreadable", findings.getFirst().rule(),
+                            "A confined document outside the roots is unreadable"),
+                    () -> assertFalse(findings.getFirst().message().contains(base.toString()),
+                            "The message carries no absolute path"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports a symlink inside the root that points outside as outside the roots")
+        void symlinkTargetInsideRootPointingOutside(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var outside = base.resolve("outside.txt");
+            Files.writeString(outside, CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
+            Files.createSymbolicLink(root.resolve("escape.txt"), outside);
+            Files.writeString(root.resolve("source.adoc"), "See link:escape.txt[escape].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The escaping symlink target",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "The symlink outside the roots uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "The outside-roots target is a warning"));
+        }
+
+        @Test
+        @DisplayName("derives the Asciidoctor section id with dots and hyphens translated")
+        void sectionIdsFollowAsciidoctor(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"),
+                    "= Target\n\n== Pre-1.0 Notes\n\n== Three-Layer Analysis\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_pre_1_0_notes[pre]
+                    xref:target.adoc#_three_layer_analysis[three]
+                    xref:target.adoc#_three-layer_analysis[old]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The Asciidoctor section ids",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The Asciidoctor id of Pre-1.0 Notes resolves"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 2),
+                            "The Asciidoctor id of Three-Layer Analysis resolves"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "The old hyphen-kept id is no longer accepted"));
+        }
+
+        @Test
+        @DisplayName("bounds and sanitises every finding message without an absolute path")
+        void findingMessagesAreBoundedAndSanitized(@TempDir Path root) throws Exception {
+            var huge = "a".repeat(10_000);
+            var control = "bad\u0001\u202Ename";
+            Files.writeString(root.resolve("source.adoc"),
+                    "See link:" + huge + "[huge].\nSee link:" + control + "[control].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The finding messages",
+                    () -> assertFalse(findings.isEmpty(), "Both bad targets yield findings"),
+                    () -> assertTrue(findings.stream().allMatch(finding -> finding.message().length()
+                                    <= DiagnosticText.MAX_LENGTH),
+                            "Every finding message is bounded"),
+                    () -> assertTrue(findings.stream().allMatch(finding -> finding.message().lines().count() == 1),
+                            "Every finding message is one line"),
+                    () -> assertTrue(findings.stream().allMatch(finding -> finding.message().chars().noneMatch(
+                                    character -> character < 0x20 || character == 0x202E)),
+                            "Control and bidirectional characters are removed"),
+                    () -> assertFalse(findings.get(1).message().contains(root.toString()),
+                            "No finding message carries the absolute path"));
+        }
+
+        @Test
+        @DisplayName("treats a data image as external and adds the intrinsic attributes")
+        void dataImageAndIntrinsicAttributes(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    image::data:image/png;base64,AAAA[inline]
+                    The {blank} {deg} {pp} {cxx} attributes are intrinsic.
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertTrue(findings.isEmpty(), "Data images and the intrinsic attributes yield no finding");
+        }
+
+        @Test
+        @DisplayName("reports a removed non-intrinsic attribute reference as undefined")
+        void removedAttributeIsUndefined(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "The {copy} attribute is not intrinsic.\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertEquals("asciidoc.attribute", finding(findings, 1).rule(),
+                    "A removed non-intrinsic attribute is undefined");
+        }
+
+        @Test
+        @DisplayName("checks a macro after an indented delimiter because a literal paragraph flips nothing")
+        void indentedDelimiterIsNoBlock(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    = Source
+
+                    A literal paragraph follows:
+                      ----
+                    See xref:missing.adoc[missing].
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertEquals("asciidoc.xref", finding(findings, 5).rule(),
+                    "The macro after the indented delimiters is still checked");
+        }
+
+        @Test
+        @DisplayName("bounds macro backtracking and rejects mid-word and space targets")
+        void macroPatternsFinishAndRespectBoundaries(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("boundary.adoc"), """
+                    see image: foo[x]
+                    wordxref:a[b]
+                    an escaped \\xref:a[b]
+                    """);
+            var boundaryFindings = findings(root, "boundary.adoc");
+            assertTrue(boundaryFindings.isEmpty(), "No boundary-shaped text is a macro");
+
+            var longLine = "xref:a[".repeat(100_000) + "\n" + "<<".repeat(100_000) + "\n";
+            Files.writeString(root.resolve("long.adoc"), longLine, UTF_8);
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                var outcome = AsciidocLinkChecker.check(roots(root), root.resolve("long.adoc"));
+                assertInstanceOf(Findings.class, outcome, "The long line finishes within the bound");
+            }, "The macro patterns finish within the stated bound");
+        }
+
+        @Test
+        @DisplayName("reports each outside-roots kind as warning and a missing inside target as error")
+        void outsideRootsKindAndMissingInsideTarget(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(base.resolve("outside.txt"), CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
+            Files.writeString(root.resolve("source.adoc"), """
+                    See link:../outside.txt[link].
+                    See image::../outside.png[image].
+                    include::../outside.adoc[]
+                    See link:missing-inside.txt[missing].
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The outside-roots and missing targets",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "An outside link target is the outside-roots rule"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "An outside image target is the outside-roots rule"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 3).rule(),
+                            "An outside include target is the outside-roots rule"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 4).rule(),
+                            "A missing inside target stays the target rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "An outside-roots target is a warning"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 4).severity(),
+                            "A missing inside target is an error"));
         }
     }
 }
