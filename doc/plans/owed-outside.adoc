@@ -35,6 +35,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-e2e`)
 |none
 
+|The local-config integrations membership check
+|PLAN-CL-93 (deliverable 3, review finding)
+|Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
+|`plan-marshall-mcp` (the local-config read path)
+|none
+
 |The assembly halves of the entry points
 |`owner-register.md` E1 (Op2)
 |The assembly halves of PLAN-106's D1 to D4: the entry points `submit:refine`, the light `submit:outline`, the re-planning, and the phase-owned parts. The library half is on `main` with no production caller.
