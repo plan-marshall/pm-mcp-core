@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -959,16 +960,16 @@ class GitHubCodeScanningProviderTest {
                     .ownerOrPath(owner).name(repositoryName).build();
             var client = new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH);
 
-            var wrongForge = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            var wrongForge = assertThrows(IllegalArgumentException.class,
                     () -> new GitHubCodeScanningProvider(otherForge, List.of(TOOL_A), client, client, ci, planId,
                             CLOCK), "a non-GitHub repository is refused");
-            var noTools = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            var noTools = assertThrows(IllegalArgumentException.class,
                     () -> new GitHubCodeScanningProvider(repository, List.of(), client, client, ci, planId, CLOCK),
                     "an empty tool list is refused");
-            var blankTool = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            var blankTool = assertThrows(IllegalArgumentException.class,
                     () -> new GitHubCodeScanningProvider(repository, List.of(" "), client, client, ci, planId,
                             CLOCK), "a blank tool name is refused");
-            var blankPlan = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+            var blankPlan = assertThrows(IllegalArgumentException.class,
                     () -> new GitHubCodeScanningProvider(repository, List.of(TOOL_A), client, client, ci, " ",
                             CLOCK), "a blank plan id is refused");
 
