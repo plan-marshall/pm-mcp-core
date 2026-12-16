@@ -468,7 +468,7 @@ class OutboundCallsArchTest {
 
             assertAll(
                     () -> assertEquals(DESTINATION_CLASSES.size() + EXEMPTIONS.size()
-                                    - PENDING_CORPUS_REMOVAL.size(), listed.size(),
+                            - PENDING_CORPUS_REMOVAL.size(), listed.size(),
                             "every listed class is looked for"),
                     () -> assertEquals(List.of(), unnamed, "the specification names every listed class"));
         }
