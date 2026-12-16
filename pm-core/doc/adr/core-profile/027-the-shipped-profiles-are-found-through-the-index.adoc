@@ -1,0 +1,37 @@
+= ADR 027: The shipped harness profiles are found through the profiles index
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § Levels and Level Files states that a native image exposes no directory listing, so every shipped
+catalogue is found through its file name or an index file, never by listing a resource directory. `ShippedProfiles`
+listed `classpath:/profiles/` through `getResources`, `Files.list` and a walk over the JAR entries.
+
+== Decision
+
+`ShippedProfiles.read` reads `META-INF/pm-api/profiles.index`, one harness id per line (a blank line and a `#` line
+are ignored), and reads `profiles/<harness_id>.json` by name. An index line naming no resource refuses the read, and a
+profile resource the index omits is never read. The directory listing code is removed.
+
+== Alternatives Considered
+
+Keeping the directory listing for file classpaths and using the index only for JARs was not taken: the two paths
+would drift and the reference reader in `pm-api` already uses the index.
+
+== Consequences
+
+A new shipped profile is a document plus its line in `profiles.index`. The reader works from a JAR classpath entry
+without a directory entry, which the test proves.
+
+== Source
+
+PLAN-CL-93 deliverable 4; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-levels[Domain
+Extensions § Levels and Level Files].

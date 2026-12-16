@@ -1,0 +1,42 @@
+= ADR 003: The effective catalogue digest enters config_hash, not the worker-launch catalogues
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16.
+
+== Context
+
+Domain Extensions § Loading and Running Plans requires the digest of every effective catalogue a plan acts on to
+enter the project's `config_hash`, so a change reaches a running plan only as `config_drift` at its next phase
+handshake. The harness profiles, the role sets and the model catalogue keep their own rule: a change applies to the
+next worker and qualification is the guard.
+
+== Decision
+
+`CatalogueLoader.digest` computes the canonical SHA-256 over the effective enabled records keyed by their key.
+`ConfigHash.compute` takes a map of catalogue name to digest and serializes it as the `catalogues` member of the
+canonical root, next to `entries`, `units`, `derived`, `files` and `compiled_defaults`. The harness profiles, the role
+sets and the model catalogue are not in that map. `EffectiveConfiguration` carries `catalogues`, the published view
+with each catalogue's digest, records, provenance and refused entries.
+
+== Alternatives Considered
+
+Hashing the raw level files was not taken: a canonical digest over the effective records ignores reordered inputs and
+covers the release records in place. Including the worker-launch catalogues was not taken: their rule is the next
+worker, not drift.
+
+== Consequences
+
+A changed catalogue record changes `config_hash`; a changed profile or role set does not. The lock `locks/catalogues.lock`
+(`LockKey.catalogues`) serializes the writers of every catalogue level file and its sidecars.
+
+== Source
+
+PLAN-CL-93 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc[Domain Extensions §
+Loading and Running Plans]; link:../../../../doc/specification/store-schemas/07-project-configuration.adoc[Store Schemas
+§ Project Configuration].

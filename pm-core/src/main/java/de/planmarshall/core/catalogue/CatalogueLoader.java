@@ -1,0 +1,380 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.catalogue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.catalogue.CatalogueDescriptor.MergeMode;
+import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.store.EnrolmentSidecar;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The one catalogue loader of the engine (Domain Extensions § One Mechanism): reads the release records and the machine
+ * and project level files, verifies the HMAC sidecar of a sealed level file, merges level by level, validates every
+ * effective record, and returns the effective {@link Catalogue} with its digest and its refused entries.
+ * <p>
+ * A level record that is invalid, names an unknown implementation or is an incomplete entry of an unknown key is refused
+ * with its finding and the record of the level below stays in force. A retired key is ignored with its finding. A file
+ * whose HMAC sidecar does not verify is refused whole as {@code catalogue_tampered} and reported to the audit sink.
+ * <p>
+ * The release is read in place and is never copied into a level; a level holds only its deltas.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+@SuppressWarnings({"java:S6213", "java:S1192", "java:S3776", "java:S3358", "java:S1066", "java:S7467"})
+// the specification calls every catalogue entry a record; the merge and validation order is the contract, read top to
+// bottom
+public final class CatalogueLoader {
+
+    /** The format version of a level file (R13: it stays 1 before 1.0). */
+    public static final int FORMAT_VERSION = 1;
+
+    /** The directory of the catalogue level files below the base and below a project store. */
+    public static final String CATALOGUE_DIRECTORY = "catalogues";
+
+    private static final String HMAC_ALGORITHM = "HmacSHA256";
+    private static final String HMAC_SUFFIX = ".hmac";
+    private static final java.util.regex.Pattern PROJECT_ID = java.util.regex.Pattern
+            .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+    private static final String FORMAT_VERSION_FIELD = "format_version";
+    private static final String REVISION_FIELD = "revision";
+    private static final String RECORDS_FIELD = "records";
+    private static final String ENABLED_MEMBER = "enabled";
+    private static final Set<String> LEVEL_FILE_MEMBERS = Set.of(FORMAT_VERSION_FIELD, REVISION_FIELD, RECORDS_FIELD);
+
+    @Builder
+    private record Working(Map<String, JsonNode> members, Map<String, CatalogueLevel> memberLevels,
+    Set<CatalogueLevel> changedLevels, boolean enabled) {
+    }
+
+    /**
+     * Loads one effective catalogue.
+     *
+     * @param request the load request
+     * @return the effective catalogue
+     */
+    public static Catalogue load(CatalogueRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.locks() != null) {
+            try (var transaction = request.locks().openTransaction()) {
+                transaction.acquire(LockKey.catalogues(request.base()));
+                return loadLocked(request);
+            }
+        }
+        return loadLocked(request);
+    }
+
+    private static Catalogue loadLocked(CatalogueRequest request) {
+        var descriptor = request.descriptor();
+        var effective = new TreeMap<String, Working>();
+        var refused = new ArrayList<CatalogueFinding>();
+        var releaseFile = "classpath:/catalogues/" + descriptor.catalogue() + ".json";
+        readRelease(request, releaseFile, effective, refused);
+        var machineFile = request.base().resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
+        readLevel(request, CatalogueLevel.MACHINE, "catalogues/" + descriptor.catalogue() + ".json", machineFile,
+                effective, refused);
+        if (request.projectId() != null) {
+            if (!PROJECT_ID.matcher(request.projectId()).matches()) {
+                throw new IllegalArgumentException("Not a project id: " + request.projectId());
+            }
+            var projectFile = request.base().resolve("projects").resolve(request.projectId())
+                    .resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
+            readLevel(request, CatalogueLevel.PROJECT,
+                    "projects/" + request.projectId() + "/catalogues/" + descriptor.catalogue() + ".json",
+                    projectFile, effective, refused);
+        }
+        var records = new ArrayList<EffectiveRecord>();
+        for (var entry : effective.entrySet()) {
+            var working = entry.getValue();
+            if (!working.enabled()) {
+                continue;
+            }
+            records.add(EffectiveRecord.builder().key(entry.getKey()).enabled(true).members(working.members())
+                    .memberLevels(working.memberLevels()).changedLevels(working.changedLevels()).build());
+        }
+        return Catalogue.builder().name(descriptor.catalogue()).digest(digest(records)).records(records)
+                .refused(refused).build();
+    }
+
+    private static void readRelease(CatalogueRequest request, String file, Map<String, Working> effective,
+            List<CatalogueFinding> refused) {
+        if (!request.releaseRecords().isEmpty() && !request.descriptor().levels().contains(CatalogueLevel.RELEASE)) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, request.descriptor(), CatalogueLevel.RELEASE, file, null,
+                    "the catalogue has no release level"));
+            return;
+        }
+        var index = 0;
+        for (var record : request.releaseRecords()) {
+            var pointer = "/" + RECORDS_FIELD + "/" + index++;
+            applyRecord(request, CatalogueLevel.RELEASE, file, pointer, record, effective, refused);
+        }
+    }
+
+    private static void readLevel(CatalogueRequest request, CatalogueLevel level, String fileName, Path file,
+            Map<String, Working> effective, List<CatalogueFinding> refused) {
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        var descriptor = request.descriptor();
+        if (!descriptor.levels().contains(level)) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
+                    "the catalogue has no " + level.wireName() + " level"));
+            return;
+        }
+        byte[] bytes;
+        try {
+            if (Files.size(file) > JsonDocument.MAX_BYTES) {
+                refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
+                        "the level file is larger than the reader bound"));
+                return;
+            }
+            bytes = Files.readAllBytes(file);
+        } catch (IOException e) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
+                    "the level file cannot be read: " + e.getMessage()));
+            return;
+        }
+        var sidecarPresent = Files.isRegularFile(sidecar(file));
+        var verified = sidecarPresent && validSidecar(file, bytes, request.integrityKey());
+        if (sidecarPresent && !verified) {
+            var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
+                    "the HMAC sidecar does not verify");
+            refused.add(tampered);
+            request.audit().security(tampered);
+            return;
+        }
+        JsonNode root;
+        try {
+            root = JsonDocument.parse(bytes, fileName);
+        } catch (ProfileRefusal refusal) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, refusal.pointer(),
+                    refusal.detail()));
+            return;
+        }
+        if (containsSealed(root, descriptor.sealedMembers()) && !verified) {
+            var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
+                    "the HMAC sidecar is absent");
+            refused.add(tampered);
+            request.audit().security(tampered);
+            return;
+        }
+        if (!validLevelShape(root, descriptor, level, fileName, refused)) {
+            return;
+        }
+        var records = root.member(RECORDS_FIELD).orElseThrow().elements();
+        for (var index = 0; index < records.size(); index++) {
+            applyRecord(request, level, fileName, "/" + RECORDS_FIELD + "/" + index, records.get(index), effective,
+                    refused);
+        }
+    }
+
+    private static boolean validLevelShape(JsonNode root, CatalogueDescriptor descriptor, CatalogueLevel level,
+            String fileName, List<CatalogueFinding> refused) {
+        if (!root.isObject() || !LEVEL_FILE_MEMBERS.containsAll(root.members().keySet())) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "",
+                    "the level file is not an object of format_version, revision and records"));
+            return false;
+        }
+        var version = root.member(FORMAT_VERSION_FIELD).map(JsonNode::integerValue)
+                .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
+        if (version.isEmpty() || version.get() != FORMAT_VERSION) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "/" + FORMAT_VERSION_FIELD,
+                    "the level file must carry format_version " + FORMAT_VERSION));
+            return false;
+        }
+        var revision = root.member(REVISION_FIELD).map(JsonNode::integerValue)
+                .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
+        if (revision.isEmpty() || revision.get() < 0) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "/" + REVISION_FIELD,
+                    "the level file needs a non-negative revision"));
+            return false;
+        }
+        var records = root.member(RECORDS_FIELD);
+        if (records.isEmpty() || !records.get().isArray()) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "/" + RECORDS_FIELD,
+                    "the level file needs a records array"));
+            return false;
+        }
+        return true;
+    }
+
+    private static void applyRecord(CatalogueRequest request, CatalogueLevel level, String fileName, String pointer,
+            JsonNode record, Map<String, Working> effective, List<CatalogueFinding> refused) {
+        var descriptor = request.descriptor();
+        if (!record.isObject()) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, pointer,
+                    "a record must be an object"));
+            return;
+        }
+        var key = record.member(descriptor.keyMember()).flatMap(JsonNode::text);
+        if (key.isEmpty() || key.get().isBlank()) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName,
+                    pointer + "/" + descriptor.keyMember(), "a record needs the key member " + descriptor.keyMember()));
+            return;
+        }
+        if (request.retired().contains(key.get())) {
+            refused.add(finding(Code.RETIRED_CATALOGUE_RECORD, descriptor, level, fileName, pointer,
+                    "the key " + key.get() + " is retired"));
+            return;
+        }
+        var lower = effective.get(key.get());
+        var candidate = new LinkedHashMap<String, JsonNode>();
+        var levels = new LinkedHashMap<String, CatalogueLevel>();
+        var changed = new LinkedHashSet<CatalogueLevel>();
+        var replace = descriptor.mergeMode() == MergeMode.REPLACE || lower == null;
+        if (replace) {
+            record.members().forEach((name, value) -> {
+                candidate.put(name, value);
+                levels.put(name, level);
+            });
+            if (lower != null) {
+                changed.addAll(lower.changedLevels());
+            }
+            changed.add(level);
+        } else {
+            candidate.putAll(lower.members());
+            levels.putAll(lower.memberLevels());
+            changed.addAll(lower.changedLevels());
+            record.members().forEach((name, value) -> {
+                candidate.put(name, value);
+                levels.put(name, level);
+            });
+            changed.add(level);
+        }
+        if (descriptor.implementationMember() != null) {
+            var implementation = candidate.get(descriptor.implementationMember());
+            if (implementation != null && (implementation.text().isEmpty()
+                    || !descriptor.implementations().contains(implementation.text().get()))) {
+                refused.add(finding(Code.UNKNOWN_IMPLEMENTATION, descriptor, level, fileName,
+                        pointer + "/" + descriptor.implementationMember(),
+                        "the implementation names no registered id"));
+                return;
+            }
+        }
+        var violation = descriptor.validator().validate(JsonNode.object(candidate));
+        if (violation.isPresent()) {
+            var code = level == CatalogueLevel.RELEASE ? Code.CATALOGUE_RECORD_INVALID
+                    : lower == null ? Code.UNKNOWN_CATALOGUE_RECORD : Code.CATALOGUE_RECORD_INVALID;
+            refused.add(finding(code, descriptor, level, fileName, pointer + violation.get().pointer(),
+                    violation.get().detail()));
+            return;
+        }
+        var enabled = lower != null && lower.enabled();
+        var enabledMember = candidate.get(ENABLED_MEMBER);
+        if (enabledMember != null) {
+            if (!enabledMember.isBoolean()) {
+                var code = level == CatalogueLevel.RELEASE ? Code.CATALOGUE_RECORD_INVALID
+                        : lower == null ? Code.UNKNOWN_CATALOGUE_RECORD : Code.CATALOGUE_RECORD_INVALID;
+                refused.add(finding(code, descriptor, level, fileName, pointer + "/" + ENABLED_MEMBER,
+                        "enabled must be a boolean"));
+                return;
+            }
+            enabled = enabledMember.booleanValue().orElse(true);
+        } else if (lower == null) {
+            enabled = true;
+        }
+        effective.put(key.get(), new Working(candidate, levels, changed, enabled));
+    }
+
+    private static boolean containsSealed(JsonNode root, Set<String> sealedMembers) {
+        if (sealedMembers.isEmpty() || !root.isObject()) {
+            return false;
+        }
+        var records = root.member(RECORDS_FIELD);
+        if (records.isEmpty() || !records.get().isArray()) {
+            return false;
+        }
+        for (var record : records.get().elements()) {
+            if (record.isObject() && record.members().keySet().stream().anyMatch(sealedMembers::contains)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Path sidecar(Path file) {
+        return file.resolveSibling(file.getFileName() + HMAC_SUFFIX);
+    }
+
+    private static boolean validSidecar(Path file, byte[] document, @Nullable SecretKey key) {
+        var sidecarFile = sidecar(file);
+        if (key == null || !Files.isRegularFile(sidecarFile)) {
+            return false;
+        }
+        try {
+            if (Files.size(sidecarFile) > JsonDocument.MAX_BYTES) {
+                return false;
+            }
+            var sidecar = EnrolmentSidecar.read(sidecarFile, Files.readAllBytes(sidecarFile));
+            if (!sidecar.matches(document)) {
+                return false;
+            }
+            var mac = Mac.getInstance(HMAC_ALGORITHM);
+            mac.init(key);
+            var computed = HexFormat.of().formatHex(mac.doFinal(document));
+            return MessageDigest.isEqual(computed.getBytes(StandardCharsets.US_ASCII),
+                    sidecar.hmac().getBytes(StandardCharsets.US_ASCII));
+        } catch (StoreRefusal | IOException e) {
+            return false;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("The JDK provides no " + HMAC_ALGORITHM, e);
+        }
+    }
+
+    private static CatalogueFinding finding(Code code, CatalogueDescriptor descriptor, CatalogueLevel level, String file,
+            @Nullable String pointer, String detail) {
+        return CatalogueFinding.builder().code(code).catalogue(descriptor.catalogue()).level(level).file(file)
+                .pointer(pointer).reason(detail).build();
+    }
+
+    /**
+     * Computes the canonical digest of the effective records: the SHA-256 over the canonical JSON of the records keyed
+     * by their key.
+     *
+     * @param records the effective records
+     * @return the digest, 64 lowercase hexadecimal digits
+     */
+    public static String digest(List<EffectiveRecord> records) {
+        var keyed = new TreeMap<String, JsonNode>();
+        for (var record : records) {
+            if (record.enabled()) {
+                keyed.put(record.key(), JsonNode.object(record.members()));
+            }
+        }
+        var hash = CanonicalJson.digest(JsonNode.object(keyed));
+        return hash.substring(hash.indexOf(':') + 1);
+    }
+}
