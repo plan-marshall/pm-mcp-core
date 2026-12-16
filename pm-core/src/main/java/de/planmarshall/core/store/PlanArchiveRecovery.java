@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,9 +34,10 @@ import de.planmarshall.core.service.LockManager;
  * Candidates come from positive evidence only (the sweep rule of the per-project recovery): a directory of
  * {@code plans/} whose name is an identifier and not the pending entry's form. The status decides whether the plan is
  * ended; a directory without one is answered {@code not_live} and left, and is still reported as a double presence when
- * an archive entry of its id exists beside it. Each candidate is decided under the plan lock: a plan present under both
- * directories and an ended plan whose journal is still open are faults and are never arbitrated; an ended plan is
- * moved; a plan that is not ended stays where it is.
+ * an archive entry of its id exists beside it. A {@code plans/} directory that cannot be listed is a fault of the pass,
+ * never an empty plan list: the pass archives nothing and reports the fault naming the directory. Each candidate is
+ * decided under the plan lock: a plan present under both directories and an ended plan whose journal is still open are
+ * faults and are never arbitrated; an ended plan is moved; a plan that is not ended stays where it is.
  *
  * @since 0.1
  */
@@ -89,20 +91,19 @@ public class PlanArchiveRecovery {
     }
 
     /**
-     * Archives every ended plan still under {@code plans/} of the store and reports a double presence and a retained
-     * journal as a fault.
+     * Archives every ended plan still under {@code plans/} of the store and reports a double presence, a retained
+     * journal and an unsearchable {@code plans/} directory as a fault.
      *
      * @param lockManager the lock manager the per-plan transactions are opened on
      * @param store       the project store
      * @return what the pass did
-     * @throws UncheckedIOException if the plan directories cannot be listed
      */
     public static Outcome recover(LockManager lockManager, ProjectStore store) {
         Objects.requireNonNull(lockManager, "lockManager");
         Objects.requireNonNull(store, "store");
         var archived = new ArrayList<String>();
         var faults = new ArrayList<String>();
-        for (var planId : livePlanIds(store)) {
+        for (var planId : livePlanIds(store, faults)) {
             try {
                 switch (archiveOne(lockManager, store, planId)) {
                     case PlanArchive.Archived _ -> archived.add(planId);
@@ -119,20 +120,24 @@ public class PlanArchiveRecovery {
 
     /**
      * The directories of {@code plans/} that are plans by their layout: an identifier for a name that is not the
-     * pending entry's form. The status is not the evidence of this pass: a directory without one is a candidate the
-     * writer answers {@code not_live} for, and it is still reported when an archive entry of the id exists beside it.
+     * pending entry's form. A directory that does not exist holds no candidate; one that exists and cannot be listed
+     * is a fault naming the directory, so the pass archives nothing rather than concluding that no plan is there.
+     *
+     * @param store  the project store
+     * @param faults where the fault of an unsearchable {@code plans/} directory is recorded
+     * @return the candidate ids, empty when none exists or the directory cannot be listed
      */
-    private static List<String> livePlanIds(ProjectStore store) {
+    private static List<String> livePlanIds(ProjectStore store, List<String> faults) {
         var plans = store.directory(ProjectStore.Directory.PLANS);
-        if (!Files.isDirectory(plans)) {
-            return List.of();
-        }
         try (Stream<Path> entries = Files.list(plans)) {
             return entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString())
                     .filter(LockKey::isIdentifier).filter(name -> EntryId.parse(name).isEmpty())
                     .sorted(Comparator.naturalOrder()).toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Plan directories cannot be listed: " + plans, e);
+        } catch (NoSuchFileException _) {
+            return List.of();
+        } catch (IOException | UncheckedIOException e) {
+            faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));
+            return List.of();
         }
     }
 

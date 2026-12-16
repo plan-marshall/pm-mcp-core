@@ -890,7 +890,7 @@ link:../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#
 
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
-move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
+move a crash cut off that reports a retained journal and an unsearchable `plans/` directory as faults, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
 the merge path and the epic archive are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation],
@@ -904,7 +904,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanArchiveRecove
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Core Store Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Core Store Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_plan_archive_step[Runtime Start Developer Guide § The Plan-Archive Step],
-link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098]
+link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task

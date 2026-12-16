@@ -22,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
@@ -141,6 +142,38 @@ class PlanArchiveRecoveryTest {
                 () -> assertTrue(Files.exists(archive(planId).resolve("mcp/status.json")),
                         "the archive must hold the healed plan"),
                 () -> assertFalse(Files.exists(plans().resolve(planId)), "the live directory must be gone"));
+    }
+
+    @Test
+    @DisplayName("a plans directory that cannot be listed is a fault with nothing archived")
+    void unsearchablePlansDirectoryIsAFault() throws Exception {
+        Files.createDirectories(plans());
+        Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("---------"));
+        PlanArchiveRecovery.Outcome outcome;
+        try {
+            outcome = PlanArchiveRecovery.recover(locks, store);
+        } finally {
+            Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("rwx------"));
+        }
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "an unsearchable plans directory must be a fault, never no plans");
+        assertAll("the unsearchable plans directory",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertFalse(faulted.faults().isEmpty(), "the fault must be reported"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
+    @DisplayName("matched control: an empty readable plans directory archives nothing and reports no fault")
+    void emptyPlansDirectoryArchivesNothing() throws Exception {
+        Files.createDirectories(plans());
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        assertEquals(new PlanArchiveRecovery.Done(List.of()), outcome,
+                "an empty readable plans directory reports nothing to archive");
     }
 
     @Test
