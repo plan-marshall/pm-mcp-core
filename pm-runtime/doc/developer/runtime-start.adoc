@@ -186,7 +186,8 @@ which does the work under the plan lock
 * The step builds the project store of the recovered project from its base directory and the project id and hands the
   pass to the core recovery. Its report is `archived [<id>, …]`, or `no ended plan under plans/` when nothing was
   left.
-* A fault — a double presence, a retained journal or an unreadable status — fails the step with every fault named, and
+* A fault — a double presence, a retained journal, an unreadable status or an unsearchable `plans/` directory — fails
+  the step with every fault named, and
   the plans the pass archived beside them, so the recovery of the project stops and the operator sees the ids
   (`PlanArchiveRecoveryStepTest.shouldReportDoublePresence`).
 * A running plan is left where it is, and a directory that is no plan is not a candidate at all
@@ -533,7 +534,8 @@ A record without a release is therefore possible and harmless in each window; a 
 not.
 
 *What stays outside.* The worker part of the jobs step (fencing a generation, revoking its token, releasing its task
-lease, removing its job-private directory) is its named seam (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
+lease) is its named seam (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]); the
+job-private directory of an ended job, a worker's included, is removed by the jobs step itself.
 Task leases are never orphaned; the restart releases them. The other evidence kinds of an orphaned lease stay unapplied,
 so any other lease of a dead holder is still orphaned and kept. The release runs in the per-project recovery alone, once
 per runtime instance and project; the periodic sweep runs its own steps (`SweepStep.Name` has one member,
@@ -620,7 +622,8 @@ through the `OperatorChannelCheck` port the assembly implements, appends the `op
 announces the matching event (`runtime.draining`, `runtime.drain_withdrawn`, `runtime.stopping`) once. A withdrawal
 whose participant failed to readmit is no refusal: the runtime returns to `running` and both the audit record
 `runtime_stop_withdrawn` and the event `runtime.drain_withdrawn` name the failed participants under
-`RuntimeControl.FAILED_PARTICIPANTS` (the event's details through `EventAnnouncer.announce(EventName, Map)`). An
+`RuntimeControl.FAILED_PARTICIPANTS` (the event's details through the single abstract
+`EventAnnouncer.announce(EventName, Map)`; the one-argument call forwards with an empty map). An
 unprivileged caller receives `not_privileged`, nothing is appended, no event is announced and no state changes.
 `RuntimeResponsiveness`:: `statusOf(RuntimeSelfWatch)` builds the runtime's own status answer: `not responding` with
 the late heartbeat and the age of its last stamp or touch when one is late, `running` with fresh heartbeats.

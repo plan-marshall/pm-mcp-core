@@ -103,19 +103,21 @@ public final class RuntimeControl {
     public interface EventAnnouncer {
 
         /**
-         * @param event the event to announce
-         */
-        void announce(EventName event);
-
-        /**
-         * Announces an event with its details, such as the failed participants of a withdrawal; an implementation that
-         * carries no details keeps the event alone.
+         * Announces an event with its details, such as the failed participants of a withdrawal; this is the one
+         * abstract method, so every implementation carries the details of an event.
          *
          * @param event   the event to announce
          * @param details the details of the event, by name
          */
-        default void announce(EventName event, Map<String, Object> details) {
-            announce(event);
+        void announce(EventName event, Map<String, Object> details);
+
+        /**
+         * Announces an event without details.
+         *
+         * @param event the event to announce
+         */
+        default void announce(EventName event) {
+            announce(event, Map.of());
         }
     }
 

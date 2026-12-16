@@ -28,7 +28,7 @@ the entry's journal and job store are addressed by their specified locations.
 
 * *A factory builds the entry recovery over `ProjectRecovery`.* `ProjectRecovery.withOnboardingEntries(base,
   lockManager, auditSink, signalling, bootTime, slots, clock, executor)` recovers the entries listed by
-  `OnboardingEntries.of(base)` (the directories of `onboardings/` whose name is an identifier, `locks/` excluded) with
+  `OnboardingEntries.of(base)` (the directories of `onboardings/` whose name is an `EntryId`, `locks/` excluded) with
   only the two steps an entry has the data for: `JOBS_AND_WORKERS` over `JobRecordStore.ofEntry` and
   `JOURNAL_ROLL_FORWARD` over the entry home. The other `RecoveryStep.Name`s are not part of that recovery. The
   factory, its population scan and its executor are the assembly's to wire at startup, as the project recovery is.

@@ -68,9 +68,9 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * The settlement ({@link JobSettlement}) records the fate first and then releases the slot the caller's {@link Slots}
  * names for the job. The signal recorded is {@value #RUNTIME_RESTART} for a job nothing was sent to, or the last
  * signal the termination sent; an in-process operation records none. The worker part of the step (the fence of a
- * worker's generation, the revocation of its token, the release of its task lease and the removal of its job-private
- * directory) belongs to the launch of workers and is a seam: a worker's record is settled like every other, and the
- * report names the seam. The job-private directory {@code run/jobs/<job_id>/} of every job whose record has
+ * worker's generation, the revocation of its token and the release of its task lease) belongs to the launch of
+ * workers and is a seam: a worker's record is settled like every other, and the report names the seam. The
+ * job-private directory {@code run/jobs/<job_id>/} of every job whose record has
  * {@code status: ended} is removed here, whatever its fate and its kind, those settled here included, so an ended
  * probe, a {@code speech} job and a worker leave no directory for the periodic sweep (the {@code speech} kind is not
  * in {@link JobId.Kind} at the head; the removal reads the record's status, not its kind, so it covers the kind when

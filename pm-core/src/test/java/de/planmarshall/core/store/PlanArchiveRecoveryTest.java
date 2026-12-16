@@ -29,6 +29,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.LockManager;
@@ -145,6 +147,7 @@ class PlanArchiveRecoveryTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a plans directory that cannot be listed is a fault with nothing archived")
     void unsearchablePlansDirectoryIsAFault() throws Exception {
         Files.createDirectories(plans());

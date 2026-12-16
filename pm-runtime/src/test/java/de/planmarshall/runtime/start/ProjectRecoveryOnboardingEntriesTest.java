@@ -34,6 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
@@ -220,6 +222,41 @@ class ProjectRecoveryOnboardingEntriesTest {
                         "the machine job must not be settled by an entry's recovery"),
                 () -> assertTrue(Files.isDirectory(jobPrivate),
                         "the running job's directory must be kept"));
+    }
+
+    @Test
+    @DisplayName("a directory whose name is no entry id is not an onboarding entry")
+    void nonEntryIdDirectoryIsSkipped() throws Exception {
+        var entryId = entryId();
+        mkdirs("onboardings/" + entryId);
+        mkdirs("onboardings/project-" + hex(8));
+
+        var ids = OnboardingEntries.of(base).entryIds();
+
+        assertEquals(List.of(entryId), ids, "only an EntryId directory is an onboarding entry");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a symbolic link in place of a job-private directory keeps its target")
+    void symlinkedJobPrivateDirectoryIsKept() throws Exception {
+        var entryId = entryId();
+        var job = writeQueuedProbe(entryId);
+        var target = base.resolve("kept-target");
+        var marker = target.resolve("login");
+        Files.createDirectories(target);
+        Files.writeString(marker, Generators.letterStrings(4, 16).next());
+        var jobPrivate = base.resolve("run/jobs").resolve(job.jobId().value());
+        Files.createDirectories(jobPrivate.getParent());
+        Files.createSymbolicLink(jobPrivate, target);
+
+        var recovery = recovery();
+        recovery.startBackgroundPass();
+        recovery.awaitRecovered(entryId);
+
+        assertAll("the symlinked job-private directory",
+                () -> assertTrue(Files.isSymbolicLink(jobPrivate), "the symbolic link is kept"),
+                () -> assertTrue(Files.exists(marker), "the link's target directory is untouched"));
     }
 
     @Test

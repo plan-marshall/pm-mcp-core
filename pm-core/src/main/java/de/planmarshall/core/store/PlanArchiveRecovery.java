@@ -69,10 +69,11 @@ public class PlanArchiveRecovery {
     /**
      * The pass archived what it could and found at least one plan it must not decide: a plan present under both
      * directories, an ended plan whose transaction journal is still open, or a plan whose status or store could not be
-     * read. Nothing was arbitrated.
+     * read, or a {@code plans/} directory that could not be listed. Nothing was arbitrated.
      *
      * @param archived the ids of the plans moved to the archive
-     * @param faults   one sentence per plan that was left as it is, naming its id and the reason
+     * @param faults   one sentence per plan that was left as it is, naming its id and the reason, or one sentence for
+     *                 an unsearchable {@code plans/} directory
      * @since 0.1
      */
     public record Faulted(List<String> archived, List<String> faults) implements Outcome {
