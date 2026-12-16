@@ -13,8 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.documentation.AsciidoctorInvocation.Missing;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.CapabilityMissing;
@@ -26,8 +28,12 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * The parser of {@code asciidoctor}'s {@code stderr} for {@code asciidoc.validate} (Domain Extensions § Documentation
  * Domain Verbs): the lines {@code asciidoctor: WARNING: <file>: line <n>: <message>} and
  * {@code asciidoctor: ERROR: <file>: line <n>: <message>} become findings with rule {@code asciidoctor}, and the same
- * forms without {@code line <n>} become findings without a line. A non-zero exit without a parsable line is
- * {@link FailedUnparsed}, never a pass; a missing enrolment is {@link CapabilityMissing}.
+ * forms without {@code line <n>} become findings without a line. A recognised diagnostic line whose body carries no
+ * {@code : } separator becomes a finding with rule {@code asciidoc.unparsed} instead of being dropped. A non-zero
+ * exit without a parsable line is {@link FailedUnparsed}, never a pass, and an exit code other than 0 and 1 is
+ * {@link FailedUnparsed} even beside parsed lines, because it names a kill or timeout. The finding's file is the file
+ * parameter, never a segment guessed from the message; every message passes {@link DiagnosticText}, so it is
+ * single-line and bounded. A missing enrolment is {@link CapabilityMissing}.
  * <p>
  * The parser starts no process: the caller runs the argument vector of {@link AsciidoctorInvocation} and hands the
  * captured {@code stderr} and exit code here.
@@ -40,8 +46,11 @@ public final class AsciidoctorDiagnostics {
     /** The stable rule key of every diagnostic finding of {@code asciidoctor}. */
     static final String RULE = "asciidoctor";
 
+    /** The rule key of a recognised diagnostic line whose body could not be parsed. */
+    static final String RULE_UNPARSED = "asciidoc.unparsed";
+
     private static final String PREFIX = "asciidoctor: ";
-    private static final String LINE_MARKER = "line ";
+    private static final Pattern LOCATED = Pattern.compile("^.+: line (\\d+): (.*)$");
 
     /**
      * Validates one file from the enrolment: when {@code asciidoctor} or its Ruby interpreter is not enrolled the
@@ -67,22 +76,25 @@ public final class AsciidoctorDiagnostics {
      *
      * @param stderr   the captured standard error of {@code asciidoctor}
      * @param exitCode the tool's exit code
-     * @return the findings, or {@code failed_unparsed} for a non-zero exit without a parsable line
-     * @throws NullPointerException if the stderr is {@code null}
+     * @param file     the document the findings name
+     * @return the findings, or {@code failed_unparsed} for a non-zero exit without a parsable line or for an abnormal
+     *         exit code
+     * @throws NullPointerException if the stderr or the file is {@code null}
      */
-    public static DocumentVerbOutcome parse(String stderr, int exitCode) {
-        return parse(stderr, exitCode, "");
-    }
-
-    private static DocumentVerbOutcome parse(String stderr, int exitCode, String fallbackFile) {
+    public static DocumentVerbOutcome parse(String stderr, int exitCode, String file) {
         Objects.requireNonNull(stderr, "stderr");
+        Objects.requireNonNull(file, "file");
         var findings = new ArrayList<DocumentFinding>();
         for (var raw : stderr.split("\\R", -1)) {
             var line = raw.stripTrailing();
             if (line.isBlank()) {
                 continue;
             }
-            parseLine(line, fallbackFile).ifPresent(findings::add);
+            parseLine(line, file).ifPresent(findings::add);
+        }
+        if (exitCode != 0 && exitCode != 1) {
+            return new FailedUnparsed(
+                    "asciidoctor exited with " + exitCode + " without completing the validation");
         }
         if (findings.isEmpty() && exitCode != 0) {
             return new FailedUnparsed(
@@ -91,7 +103,7 @@ public final class AsciidoctorDiagnostics {
         return new Findings(List.copyOf(findings));
     }
 
-    private static Optional<DocumentFinding> parseLine(String line, String fallbackFile) {
+    private static Optional<DocumentFinding> parseLine(String line, String file) {
         if (!line.startsWith(PREFIX)) {
             return Optional.empty();
         }
@@ -105,39 +117,30 @@ public final class AsciidoctorDiagnostics {
             return Optional.empty();
         }
         var body = rest.substring(severityEnd + 2);
-        var fileEnd = body.indexOf(": ");
-        if (fileEnd <= 0) {
-            return Optional.empty();
+        if (body.indexOf(": ") < 0) {
+            return Optional.of(unparsed(file, severity.get(), body));
         }
-        var file = body.substring(0, fileEnd);
-        var remainder = body.substring(fileEnd + 2);
-        if (remainder.startsWith(LINE_MARKER)) {
-            var located = withLine(file, remainder, severity.get());
-            if (located.isPresent()) {
-                return located;
+        var located = LOCATED.matcher(body);
+        if (located.matches()) {
+            try {
+                var number = Integer.parseInt(located.group(1));
+                if (number >= 1) {
+                    return Optional.of(new DocumentFinding(file, number, severity.get(), RULE,
+                            DiagnosticText.sanitize(located.group(2))));
+                }
+            } catch (NumberFormatException _) {
+                // A line number outside the integer range is an unparsable diagnostic body.
             }
+            return Optional.of(unparsed(file, severity.get(), body));
         }
-        if (file.indexOf(' ') >= 0) {
-            return Optional.of(new DocumentFinding(fallbackFile, null, severity.get(), RULE, body));
-        }
-        return Optional.of(new DocumentFinding(file, null, severity.get(), RULE, remainder));
+        var prefix = file + ": ";
+        var message = body.startsWith(prefix) ? body.substring(prefix.length()) : body;
+        return Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
+                DiagnosticText.sanitize(message)));
     }
 
-    private static Optional<DocumentFinding> withLine(String file, String remainder, Severity severity) {
-        var rest = remainder.substring(LINE_MARKER.length());
-        var separator = rest.indexOf(": ");
-        if (separator <= 0) {
-            return Optional.empty();
-        }
-        try {
-            var number = Integer.parseInt(rest.substring(0, separator));
-            if (number < 1) {
-                return Optional.empty();
-            }
-            return Optional.of(new DocumentFinding(file, number, severity, RULE, rest.substring(separator + 2)));
-        } catch (NumberFormatException _) {
-            return Optional.empty();
-        }
+    private static DocumentFinding unparsed(String file, Severity severity, String message) {
+        return new DocumentFinding(file, null, severity, RULE_UNPARSED, DiagnosticText.sanitize(message));
     }
 
     private static Optional<Severity> severityWord(String word) {

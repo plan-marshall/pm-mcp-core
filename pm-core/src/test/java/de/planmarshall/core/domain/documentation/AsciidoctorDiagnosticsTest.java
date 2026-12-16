@@ -67,7 +67,7 @@ class AsciidoctorDiagnosticsTest {
     }
 
     private static DocumentFinding singleFinding(String stderr, int exitCode) {
-        var outcome = AsciidoctorDiagnostics.parse(stderr, exitCode);
+        var outcome = AsciidoctorDiagnostics.parse(stderr, exitCode, "doc/guide.adoc");
         var findings = assertInstanceOf(Findings.class, outcome, "The stderr yields findings");
         return findings.findings().getFirst();
     }
@@ -129,6 +129,57 @@ class AsciidoctorDiagnosticsTest {
                     () -> assertEquals("message: line x", finding.message(), "The complete message is preserved"),
                     () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"));
         }
+
+        @Test
+        @DisplayName("keeps an unparsable body as an asciidoc.unparsed finding beside a parsed line")
+        void unparsableLineIsKeptBesideParsedOne() {
+            var outcome = AsciidoctorDiagnostics.parse("asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n"
+                    + "asciidoctor: WARNING: unterminated block\n", 0, "doc/guide.adoc");
+
+            var findings = assertInstanceOf(Findings.class, outcome, "Both lines yield findings")
+                    .findings();
+            assertAll("The unparsable diagnostic line",
+                    () -> assertEquals(2, findings.size(), "The parsed and unparsable lines both survive"),
+                    () -> assertEquals("asciidoctor", findings.get(0).rule(), "The parsed line keeps its rule"),
+                    () -> assertEquals("asciidoc.unparsed", findings.get(1).rule(),
+                            "The unparsable line carries the unparsed rule"),
+                    () -> assertEquals(Severity.WARNING, findings.get(1).severity(),
+                            "The unparsed finding keeps its severity"),
+                    () -> assertEquals("doc/guide.adoc", findings.get(1).file(),
+                            "The unparsed finding names the file parameter"),
+                    () -> assertEquals("unterminated block", findings.get(1).message(),
+                            "The unparsable body is the finding message"));
+        }
+
+        @Test
+        @DisplayName("attributes a colon-bearing message to the file parameter, not to its first segment")
+        void colonBearingMessageUsesFileParameter() {
+            var outcome = AsciidoctorDiagnostics.parse("asciidoctor: ERROR: failed: details\n", 0, "guide.adoc");
+
+            var finding = assertInstanceOf(Findings.class, outcome, "The diagnostic yields a finding")
+                    .findings().getFirst();
+            assertAll("The colon-bearing message",
+                    () -> assertEquals("guide.adoc", finding.file(), "The file parameter is the finding file"),
+                    () -> assertNull(finding.line(), "The unlocated finding carries no line"),
+                    () -> assertEquals("failed: details", finding.message(), "The whole body stays the message"),
+                    () -> assertEquals("asciidoctor", finding.rule(), "The rule is asciidoctor"));
+        }
+
+        @Test
+        @DisplayName("bounds and sanitises a long diagnostic message")
+        void longDiagnosticMessageIsBoundedAndSanitised() {
+            var outcome = AsciidoctorDiagnostics.parse("asciidoctor: WARNING: doc/guide.adoc: line 3: "
+                    + "a".repeat(1_000) + "\u0001\u202Etail\n", 0, "doc/guide.adoc");
+
+            var finding = assertInstanceOf(Findings.class, outcome, "The diagnostic yields a finding")
+                    .findings().getFirst();
+            assertAll("The bounded and sanitised message",
+                    () -> assertTrue(finding.message().length() <= 200, "The message stays within the bound"),
+                    () -> assertEquals(1L, finding.message().lines().count(), "The message stays one line"),
+                    () -> assertTrue(finding.message().chars().noneMatch(character -> character < 0x20
+                                    || character == 0x202E),
+                            "Control and bidirectional characters are removed"));
+        }
     }
 
     @Nested
@@ -138,9 +189,34 @@ class AsciidoctorDiagnosticsTest {
         @Test
         @DisplayName("reports a non-zero exit without a parsable line as failed_unparsed")
         void nonZeroExitWithoutParsableLine() {
-            var outcome = AsciidoctorDiagnostics.parse("something went wrong\n", 1);
+            var outcome = AsciidoctorDiagnostics.parse("something went wrong\n", 1, "guide.adoc");
 
             assertInstanceOf(FailedUnparsed.class, outcome, "An unparsable failure is never a pass");
+        }
+
+        @Test
+        @DisplayName("reports an abnormal exit code with a parsed line as failed_unparsed")
+        void abnormalExitCodeWithParsedLineIsFailedUnparsed() {
+            var outcome = AsciidoctorDiagnostics.parse(
+                    "asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n", 137, "doc/guide.adoc");
+
+            var failed = assertInstanceOf(FailedUnparsed.class, outcome,
+                    "A killed or timed-out run is never findings");
+            assertTrue(failed.detail().contains("137"), "The detail names the abnormal exit code");
+        }
+
+        @Test
+        @DisplayName("reports parsed findings with exit code 1 as findings")
+        void exitOneWithParsedFindingsIsFindings() {
+            var outcome = AsciidoctorDiagnostics.parse(
+                    "asciidoctor: WARNING: doc/guide.adoc: line 7: unterminated block\n", 1, "doc/guide.adoc");
+
+            var findings = assertInstanceOf(Findings.class, outcome,
+                    "Exit code 1 with a parsable finding stays findings");
+            assertAll("The exit-one findings",
+                    () -> assertEquals(1, findings.findings().size(), "The parsed finding is kept"),
+                    () -> assertEquals("asciidoctor", findings.findings().getFirst().rule(),
+                            "The finding keeps its rule"));
         }
 
         @Test
