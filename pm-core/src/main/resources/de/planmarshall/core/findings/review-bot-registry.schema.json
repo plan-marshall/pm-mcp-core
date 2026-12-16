@@ -3,16 +3,21 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/review-bot-registry.json",
   "title": "ReviewBotRegistryRecord",
   "type": "object",
-  "required": ["bot_kind", "author_login", "trigger_token", "publish_shapes", "participation_evidence", "participation_requires_update", "reviewed_sha_carrier", "rate_limit_class"],
+  "required": ["bot_kind", "implementation", "author_login", "trigger_token", "publish_shapes", "participation_evidence", "participation_requires_update", "reviewed_sha_carrier", "rate_limit_class"],
   "additionalProperties": false,
   "properties": {
     "bot_kind": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "implementation": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$", "description": "The compiled review-bot recogniser; every record names pr-comment-bot." },
+    "enabled": { "type": "boolean", "default": true, "description": "The reserved switch of the record contract; false switches the record off at its level and every level above until a higher level sets it true." },
     "author_login": { "type": "string", "description": "Identity used for author binding." },
-    "trigger_token": { "type": "string", "description": "The single trigger the server posts; never chosen per call." },
+    "trigger_token": { "type": "string", "pattern": "^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$", "maxLength": 64, "description": "The single trigger the server posts; never chosen per call." },
     "trigger_verbs": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "incremental": { "type": "string" }, "full": { "type": "string" } }
+      "properties": {
+        "incremental": { "type": "string", "pattern": "^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$", "maxLength": 64 },
+        "full": { "type": "string", "pattern": "^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$", "maxLength": 64 }
+      }
     },
     "trigger_events": { "type": "array", "items": { "type": "string" }, "description": "Pull-request events the bot subscribes to." },
     "trigger_semantics": { "type": "string", "enum": ["comment_trigger", "auto_on_push"], "default": "comment_trigger", "description": "comment_trigger: the server posts trigger_token as the operator via the App (the user access token of a GitHub App credential, never the App's bot identity). auto_on_push: the bot reviews every push on its own (used for a bot that acts on no trigger comment); the server never posts a trigger for it, and trigger-based remedies escalate." },
@@ -38,12 +43,12 @@
     "refusal_wrapper_markers": { "type": "array", "items": { "type": "string" } },
     "rate_limit_eta_patterns": { "type": "array", "items": { "type": "string" } },
     "no_new_commits_patterns": { "type": "array", "items": { "type": "string" }, "description": "Anchored patterns of the bot's 'Review skipped: No new commits' notice." },
-    "no_new_commits_class": { "type": ["string", "null"], "enum": ["refused", "declined", null], "description": "Classification of that notice for a bot without trigger_verbs.full; a bot with a full verb always resolves refused with mode no_unreviewed_commit." },
     "rate_limit_class": { "type": "string", "enum": ["awaitable_window", "hard_quota", "unknown"] },
-    "rate_interval_seconds": { "type": ["integer", "null"], "minimum": 1, "description": "Window length after a claim when the bot publishes no parseable ETA; null applies the compiled rate-window floor (timeouts.adoc, Review-Bot Rate Windows)." },
-    "attempt_ceiling": { "type": "integer", "minimum": 1, "default": 6, "description": "Maximum triggers per (repository, pr_number, bot_kind); compiled default 6 (timeouts.adoc, Review-Bot Rate Windows)." },
+    "rate_interval_seconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 86400, "description": "Window length after a claim when the bot publishes no parseable ETA; null applies the compiled rate-window floor (timeouts.adoc, Review-Bot Rate Windows)." },
+    "attempt_ceiling": { "type": "integer", "minimum": 1, "maximum": 12, "default": 6, "description": "Maximum triggers per (repository, pr_number, bot_kind); compiled default 6 (timeouts.adoc, Review-Bot Rate Windows)." },
     "actionable_content_markers": { "type": "array", "items": { "type": "string" } },
     "contentless_review_markers": { "type": "array", "items": { "type": "string" } },
+    "footer_patterns": { "type": "array", "items": { "type": "string" }, "description": "Disclosure footers removed from the bot's text before the signal test." },
     "ignore_patterns": { "type": "array", "items": { "type": "string" } },
     "severity_map": { "type": "object", "additionalProperties": { "type": "string" } },
     "config_verdicts": {

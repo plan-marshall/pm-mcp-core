@@ -88,6 +88,11 @@ with a disposition and a reason.
 
 |link:{src}/FindingRegistry.java[`FindingRegistry`]
 |The sources and responders of one runtime by key.
+
+|link:{src}/ReviewBotCatalogue.java[`ReviewBotCatalogue`], link:{src}/UnregisteredKindException.java[`UnregisteredKindException`]
+|The one shared reader of the effective review-bot catalogue `review-bots` through `core.catalogue`: the shipped
+records `classpath:/catalogues/review-bots.json`, the descriptor and the validator of
+`review-bot-registry.schema.json`; an unregistered token fails loud as `unregistered_kind`.
 |===
 
 [#scope-and-key]
