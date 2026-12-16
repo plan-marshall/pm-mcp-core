@@ -163,7 +163,20 @@ public final class ProviderCatalogue {
      */
     public static Catalogue load(Path base, @Nullable String projectId, @Nullable SecretKey key,
             @Nullable LockManager locks) {
-        return loadFrom(base, projectId, parseRelease(shippedResource()), key, locks, CatalogueAudit.NONE);
+        return load(base, projectId, key, locks, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param base      the base directory of the runtime
+     * @param projectId the project whose level is read, or {@code null}
+     * @param key       the integrity key, or {@code null}
+     * @param locks     the lock manager, or {@code null} when the caller holds the lock
+     * @param audit     the sink of a tampered-file security record
+     * @return the effective provider catalogue
+     */
+    public static Catalogue load(Path base, @Nullable String projectId, @Nullable SecretKey key,
+            @Nullable LockManager locks, CatalogueAudit audit) {
+        return loadFrom(base, projectId, parseRelease(shippedResource()), key, locks, audit);
     }
 
     /**
@@ -267,9 +280,13 @@ public final class ProviderCatalogue {
         if (origins.isEmpty() || !origins.get().isArray()) {
             return Optional.of(CatalogueValidator.Violation.at("/origins", "an array is required"));
         }
+        var seenOrigins = new java.util.HashSet<String>();
         for (var origin : origins.get().elements()) {
             if (origin.text().filter(value -> ORIGIN.matcher(value).matches()).isEmpty()) {
                 return Optional.of(CatalogueValidator.Violation.at("/origins", "not an origin host"));
+            }
+            if (!seenOrigins.add(origin.text().orElseThrow())) {
+                return Optional.of(CatalogueValidator.Violation.at("/origins", "an origin host is repeated"));
             }
         }
         var displayName = record.member("display_name").flatMap(JsonNode::text);

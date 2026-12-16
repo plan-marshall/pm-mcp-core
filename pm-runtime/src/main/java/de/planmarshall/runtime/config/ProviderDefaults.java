@@ -50,7 +50,8 @@ public record ProviderDefaults(Map<Provider, ProviderDefault> providers) {
      * @return the default of the provider, or empty when the machine does not serve it
      */
     public Optional<ProviderDefault> of(Provider provider) {
-        return Optional.ofNullable(providers.get(provider));
+        Objects.requireNonNull(provider, "provider");
+        return of(provider.providerId());
     }
 
     /**

@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.store.StoreRefusal;
 
@@ -203,6 +204,34 @@ class ProviderCatalogueTest {
     }
 
     @Test
+    @DisplayName("the codec reads a signed second provider instance with the integrity key")
+    void codecReadsSignedSecondInstance(@TempDir Path base) throws Exception {
+        var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+        writeMachineLevel(base, secret, """
+                {"format_version":1,"revision":1,"records":[
+                  {"provider_id":"gitlab-work","implementation":"gitlab","cli_variant":"glab",
+                   "origins":["gitlab.example.com"],"display_name":"GitLab Work"}
+                ]}""");
+        var document = """
+                {"format_version":1,"revision":1,"max_build_slots":2,"lsp_idle_timeout_seconds":900,
+                 "providers":{"gitlab-work":{"available":false,"variant":"native"}}}
+                """.getBytes(StandardCharsets.UTF_8);
+        var file = base.resolve("machine-config.json");
+
+        var read = MachineConfigurationCodec.read(file, document, secret, CatalogueAudit.NONE);
+        var tamperedAudit = new java.util.ArrayList<de.planmarshall.core.catalogue.CatalogueFinding>();
+
+        assertAll("The signed second provider instance is read",
+                () -> assertTrue(read.providers().of("gitlab-work").isPresent(),
+                        "the second provider instance is present"),
+                () -> assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(file, document, null,
+                        tamperedAudit::add), "a missing key refuses the signed layer"),
+                () -> assertTrue(tamperedAudit.stream().anyMatch(finding -> finding.code()
+                        == de.planmarshall.core.catalogue.CatalogueFinding.Code.CATALOGUE_TAMPERED),
+                        "the refusal reports catalogue_tampered"));
+    }
+
+    @Test
     @DisplayName("the shipped provider catalogue is registered for the native image")
     void nativeImageRegistration() throws Exception {
         var config = SchemaResource.object(SchemaResource.parse(
@@ -210,8 +239,10 @@ class ProviderCatalogueTest {
                         + "pm-runtime-catalogues/resource-config.json"))));
         var includes = SchemaResource.array(SchemaResource.object(config.get("resources")).get("includes"));
 
-        assertTrue(includes.stream().anyMatch(entry -> String.valueOf(SchemaResource.object(entry).get("pattern"))
-                .contains("catalogues/providers.json")), "providers.json is named in the resource config");
+        assertTrue(includes.stream().anyMatch(entry -> java.util.regex.Pattern
+                .compile(String.valueOf(SchemaResource.object(entry).get("pattern")))
+                .matcher("catalogues/providers.json").matches()),
+                "providers.json is named in the resource config");
     }
 
     private static void writeMachineLevel(Path base, SecretKey key, String content) throws Exception {

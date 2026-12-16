@@ -13,9 +13,11 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.Function;
+import javax.crypto.SecretKey;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
@@ -51,6 +53,8 @@ public final class MachineConfigurationStore {
 
     private final AtomicStoreFile storeFile;
     private final LockManager lockManager;
+    private final @Nullable SecretKey integrityKey;
+    private final CatalogueAudit audit;
 
     /**
      * What a read of the document found.
@@ -78,8 +82,24 @@ public final class MachineConfigurationStore {
      *                                  file is not {@value #FILE_NAME} below the base of that lock
      */
     public MachineConfigurationStore(AtomicStoreFile storeFile, LockManager lockManager) {
+        this(storeFile, lockManager, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param storeFile    the {@code machine-config.json} file with the key of the machine configuration lock
+     * @param lockManager  the lock manager of the runtime
+     * @param integrityKey the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit        the sink of a tampered provider catalogue
+     * @throws IllegalArgumentException if the key of the store file is not the machine configuration lock, its lock file
+     *                                  lies too near the root to have a base above its lock directory, or the store
+     *                                  file is not {@value #FILE_NAME} below the base of that lock
+     */
+    public MachineConfigurationStore(AtomicStoreFile storeFile, LockManager lockManager,
+            @Nullable SecretKey integrityKey, CatalogueAudit audit) {
         this.storeFile = Objects.requireNonNull(storeFile, "storeFile");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.integrityKey = integrityKey;
+        this.audit = audit == null ? CatalogueAudit.NONE : audit;
         var key = storeFile.lockKey();
         if (key.level() != LockLevel.MACHINE_STORE || !"machine-config".equals(key.id())) {
             throw new IllegalArgumentException("The machine configuration is guarded by its own lock: "
@@ -116,7 +136,7 @@ public final class MachineConfigurationStore {
      */
     public Snapshot read() {
         return StoreSnapshot.read(storeFile.store()).content()
-                .map(document -> MachineConfigurationCodec.read(storeFile.store(), document))
+                .map(document -> MachineConfigurationCodec.read(storeFile.store(), document, integrityKey, audit))
                 .map(read -> new Snapshot(read.providers(),
                         read.documentsMode() == null ? DocumentsMode.DEFAULT : read.documentsMode(),
                         read.cleanup() == null ? CleanupDurations.defaults() : read.cleanup(),
@@ -159,7 +179,8 @@ public final class MachineConfigurationStore {
                 ? ProviderDefaults.none()
                 : current.providers(), bytes -> bytes == null
                 ? MachineConfigurationCodec.create(providers)
-                : MachineConfigurationCodec.write(storeFile.store(), bytes, providers, revision + 1));
+                : MachineConfigurationCodec.write(storeFile.store(), bytes, providers, revision + 1, integrityKey,
+                        audit));
     }
 
     /**
@@ -182,7 +203,7 @@ public final class MachineConfigurationStore {
                 bytes -> bytes == null
                         ? MachineConfigurationCodec.createDocumentsMode(mode)
                         : MachineConfigurationCodec.writeDocumentsMode(storeFile.store(), bytes, mode,
-                        revision + 1));
+                        revision + 1, integrityKey, audit));
     }
 
     /**
@@ -204,7 +225,7 @@ public final class MachineConfigurationStore {
                 bytes -> bytes == null
                         ? MachineConfigurationCodec.createCleanup(durations)
                         : MachineConfigurationCodec.writeCleanup(storeFile.store(), bytes, durations,
-                        revision + 1));
+                        revision + 1, integrityKey, audit));
     }
 
     /**
@@ -226,7 +247,7 @@ public final class MachineConfigurationStore {
                 bytes -> bytes == null
                         ? MachineConfigurationCodec.createPlanDefaults(defaults)
                         : MachineConfigurationCodec.writePlanDefaults(storeFile.store(), bytes, defaults,
-                        revision + 1));
+                        revision + 1, integrityKey, audit));
     }
 
     /**
@@ -243,8 +264,8 @@ public final class MachineConfigurationStore {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var document = storeFile.read(transaction);
-            var current = document.map(bytes -> MachineConfigurationCodec.read(storeFile.store(), bytes))
-                    .orElse(null);
+            var current = document.map(bytes -> MachineConfigurationCodec.read(storeFile.store(), bytes,
+                    integrityKey, audit)).orElse(null);
             var currentRevision = current == null ? NO_DOCUMENT : current.revision();
             if (currentRevision != revision) {
                 throw new SettingsConflict(storeFile.store(), revision, currentRevision, currentValue.apply(current));

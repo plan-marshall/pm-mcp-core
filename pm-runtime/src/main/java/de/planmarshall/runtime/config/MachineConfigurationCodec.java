@@ -34,10 +34,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import javax.crypto.SecretKey;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 
@@ -136,10 +138,23 @@ public class MachineConfigurationCodec {
      * @throws StoreRefusal if the document declares another format version or is unreadable
      */
     public static Document read(Path file, byte[] document) {
+        return read(file, document, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file     the document's file, named by a refusal
+     * @param document the document, UTF-8 encoded
+     * @param key      the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit    the sink of a tampered provider catalogue
+     * @return the provider defaults, the settings this codec owns and the revision
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static Document read(Path file, byte[] document, @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
+        var sink = audit == null ? CatalogueAudit.NONE : audit;
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, Replacement.NONE);
+        var pass = new Pass(file, Replacement.NONE, key, sink);
         pass.run(document);
         return new Document(pass.providers, pass.documentsMode, pass.cleanup, pass.planDefaults,
                 pass.readRevision);
@@ -156,11 +171,27 @@ public class MachineConfigurationCodec {
      * @throws StoreRefusal if the document declares another format version or is unreadable
      */
     public static byte[] write(Path file, byte[] document, ProviderDefaults providers, long revision) {
+        return write(file, document, providers, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file      the document's file, named by a refusal
+     * @param document  the document, UTF-8 encoded
+     * @param providers the provider defaults to write
+     * @param revision  the revision to write
+     * @param key       the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit     the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] write(Path file, byte[] document, ProviderDefaults providers, long revision,
+            @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(providers, null, null, null, revision));
+        var pass = new Pass(file, new Replacement(providers, null, null, null, revision), key,
+                audit == null ? CatalogueAudit.NONE : audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -177,11 +208,27 @@ public class MachineConfigurationCodec {
      * @throws StoreRefusal if the document declares another format version or is unreadable
      */
     public static byte[] writeDocumentsMode(Path file, byte[] document, DocumentsMode mode, long revision) {
+        return writeDocumentsMode(file, document, mode, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file     the document's file, named by a refusal
+     * @param document the document, UTF-8 encoded
+     * @param mode     the mode to record
+     * @param revision the revision to write
+     * @param key      the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit    the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeDocumentsMode(Path file, byte[] document, DocumentsMode mode, long revision,
+            @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, mode, null, null, revision));
+        var pass = new Pass(file, new Replacement(null, mode, null, null, revision), key,
+                audit == null ? CatalogueAudit.NONE : audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -197,11 +244,27 @@ public class MachineConfigurationCodec {
      * @throws StoreRefusal if the document declares another format version or is unreadable
      */
     public static byte[] writeCleanup(Path file, byte[] document, CleanupDurations durations, long revision) {
+        return writeCleanup(file, document, durations, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file      the document's file, named by a refusal
+     * @param document  the document, UTF-8 encoded
+     * @param durations the durations to record
+     * @param revision  the revision to write
+     * @param key       the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit     the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeCleanup(Path file, byte[] document, CleanupDurations durations, long revision,
+            @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(durations, FIELD_CLEANUP);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, durations, null, revision));
+        var pass = new Pass(file, new Replacement(null, null, durations, null, revision), key,
+                audit == null ? CatalogueAudit.NONE : audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -218,11 +281,27 @@ public class MachineConfigurationCodec {
      * @throws StoreRefusal if the document declares another format version or is unreadable
      */
     public static byte[] writePlanDefaults(Path file, byte[] document, PlanDefaults defaults, long revision) {
+        return writePlanDefaults(file, document, defaults, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file     the document's file, named by a refusal
+     * @param document the document, UTF-8 encoded
+     * @param defaults the plan defaults to record
+     * @param revision the revision to write
+     * @param key      the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit    the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writePlanDefaults(Path file, byte[] document, PlanDefaults defaults, long revision,
+            @Nullable SecretKey key, CatalogueAudit audit) {
         Objects.requireNonNull(file, ARG_FILE);
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, null, defaults, revision));
+        var pass = new Pass(file, new Replacement(null, null, null, defaults, revision), key,
+                audit == null ? CatalogueAudit.NONE : audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -396,6 +475,8 @@ public class MachineConfigurationCodec {
         private final @Nullable CleanupDurations replacementCleanup;
         private final @Nullable PlanDefaults replacementPlanDefaults;
         private final long writeRevision;
+        private final @Nullable SecretKey integrityKey;
+        private final CatalogueAudit audit;
         private ProviderDefaults providers = ProviderDefaults.none();
         private @Nullable DocumentsMode documentsMode;
         private @Nullable CleanupDurations cleanup;
@@ -403,13 +484,15 @@ public class MachineConfigurationCodec {
         private long readRevision;
         private byte @Nullable [] rewritten = null;
 
-        Pass(Path file, Replacement replacement) {
+        Pass(Path file, Replacement replacement, @Nullable SecretKey integrityKey, CatalogueAudit audit) {
             this.file = file;
             this.replacement = replacement.providers();
             this.replacementMode = replacement.mode();
             this.replacementCleanup = replacement.cleanup();
             this.replacementPlanDefaults = replacement.planDefaults();
             this.writeRevision = replacement.revision();
+            this.integrityKey = integrityKey;
+            this.audit = audit;
         }
 
         private boolean writing() {
@@ -508,7 +591,7 @@ public class MachineConfigurationCodec {
         }
 
         private void copyProviders(JsonParser parser, JsonGenerator generator) throws IOException {
-            var read = providers(parser, file);
+            var read = providers(parser, file, integrityKey, audit);
             providers = read;
             if (replacement != null) {
                 writeProviders(generator, replacement);
@@ -699,10 +782,12 @@ public class MachineConfigurationCodec {
                     .orElseThrow(() -> unreadable("not a documents mode: " + wireName));
         }
 
-        private static ProviderDefaults providers(JsonParser parser, java.nio.file.Path file) throws IOException {
+        private static ProviderDefaults providers(JsonParser parser, java.nio.file.Path file,
+                @Nullable SecretKey integrityKey, CatalogueAudit audit) throws IOException {
             requireObject(parser, FIELD_PROVIDERS);
             var base = file.getParent();
-            var catalogue = ProviderCatalogue.load(base == null ? java.nio.file.Path.of(".") : base, null, null, null);
+            var catalogue = ProviderCatalogue.load(base == null ? java.nio.file.Path.of(".") : base, null,
+                    integrityKey, null, audit);
             var defaults = new LinkedHashMap<Provider, ProviderDefault>();
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {

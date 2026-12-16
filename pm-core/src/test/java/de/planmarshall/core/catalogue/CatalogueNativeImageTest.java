@@ -47,7 +47,8 @@ class CatalogueNativeImageTest {
         var included = includes();
         var missing = new ArrayList<String>();
         for (var resource : resources) {
-            if (included.stream().noneMatch(pattern -> pattern.contains(resource))) {
+            if (included.stream().noneMatch(pattern -> java.util.regex.Pattern.compile(pattern).matcher(resource)
+                    .matches())) {
                 missing.add(resource);
             }
         }
