@@ -299,9 +299,9 @@ public final class ArchitectureQueries {
             switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId())) {
                 case EnrichmentFile.Reading.Present _ -> enrichment[0]++;
                 case EnrichmentFile.Reading.Absent _ -> enrichment[1]++;
-                case EnrichmentFile.Reading.Refused refusal -> {
+                case EnrichmentFile.Reading.Refused(var refusal) -> {
                     enrichment[2]++;
-                    refusedFiles.add(refusal.refusal().file());
+                    refusedFiles.add(refusal.file());
                 }
             }
         }
@@ -346,11 +346,11 @@ public final class ArchitectureQueries {
         JsonValue enrichment = null;
         EnrichmentFile.Refusal enrichmentRefusal = null;
         switch (EnrichmentFile.read(inputs.projectRoot(), moduleId)) {
-            case EnrichmentFile.Reading.Present present -> enrichment = present.enrichment();
+            case EnrichmentFile.Reading.Present(_, var document) -> enrichment = document;
             case EnrichmentFile.Reading.Absent _ -> {
                 // an absent file is no refusal and carries no enrichment
             }
-            case EnrichmentFile.Reading.Refused refusal -> enrichmentRefusal = refusal.refusal();
+            case EnrichmentFile.Reading.Refused(var refusal) -> enrichmentRefusal = refusal;
         }
         var answer = ModuleAnswer.builder()
                 .facts(module)
