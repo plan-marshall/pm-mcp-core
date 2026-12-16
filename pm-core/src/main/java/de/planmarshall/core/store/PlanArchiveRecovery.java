@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -154,7 +155,7 @@ public class PlanArchiveRecovery {
                 faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));
             }
             return List.of();
-        } catch (IOException | UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             faults.add("plans: the plan directories cannot be listed (%s)".formatted(e.getMessage()));
             return List.of();
         }
