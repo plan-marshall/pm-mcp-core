@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -292,6 +293,94 @@ class DeriveVerificationTest {
         void reportsAnUnownedPath() {
             assertTrue(owningModule().owner("outside/file.java").isEmpty(),
                     "A path outside every source has no owner");
+        }
+
+        @Test
+        @DisplayName("refuses a repository-escaping path (the fixture paths are the specified examples)")
+        void refusesARepositoryEscapingPath() {
+            var auth = "auth-" + APP;
+            var billing = "billing-" + APP;
+            var owner = OwningModule.of(Map.of("services/auth", auth, "services/billing", billing), claims());
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertAll("A path that leaves the repository is owned by no module",
+                    () -> assertTrue(owner.owner("services/auth/../billing/src/main/java/X.java").isEmpty(),
+                            "A .. segment is owned by no module"),
+                    () -> assertTrue(rootOwner.owner("../x").isEmpty(),
+                            "A leading parent segment is owned by no root"),
+                    () -> assertTrue(rootOwner.owner("/x").isEmpty(),
+                            "An absolute path is owned by no root"),
+                    () -> assertTrue(rootOwner.owner("C:/x").isEmpty(),
+                            "A drive-letter path is owned by no root"),
+                    () -> assertEquals(Optional.of(auth), owner.owner("services/auth/src/main/java/X.java"),
+                            "The Maven module path matched control is owned"),
+                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("services/auth/src/main/java/X.java"),
+                            "The root-module path matched control is owned"));
+        }
+
+        @Test
+        @DisplayName("keeps the interior // and the case variant as distinct spellings")
+        void keepsUnnormalisedSpellings() {
+            var auth = "auth-" + APP;
+            var owner = OwningModule.of(Map.of("services/auth", auth), claims());
+
+            assertAll("Unnormalised spellings are kept, not collapsed or case-folded",
+                    () -> assertTrue(owner.owner("services//auth/X.java").isEmpty(),
+                            "An interior double slash stays distinct from the root"),
+                    () -> assertTrue(owner.owner("Services/auth/X.java").isEmpty(),
+                            "A case variant of the root stays distinct"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of a path that leaves the repository")
+    class RepositoryPaths {
+
+        @Test
+        @DisplayName("returns every escaping path as unverified, never as passed or failed")
+        void returnsEscapingPathsUnverified() {
+            var escaped = List.of("services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x");
+
+            var plan = derive(escaped);
+
+            assertAll("Escaping paths derive no command",
+                    () -> assertTrue(plan.commands().isEmpty(), "No command is derived for an escaping path"),
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "No build verb is derived"),
+                    () -> assertTrue(plan.unverified().containsAll(List.of(
+                                    "services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x")),
+                            "Every escaping path is reported unverified"));
+        }
+
+        @Test
+        @DisplayName("holds one unverified entry for ./x and x")
+        void holdsOneUnverifiedEntryForNormalizedSpellings() {
+            var plan = derive(List.of("./x", "x"));
+
+            assertEquals(List.of("x"), plan.unverified(),
+                    "Normalized spellings yield one unverified entry");
+        }
+    }
+
+    @Nested
+    @DisplayName("of invalid inputs")
+    class InvalidInputs {
+
+        @Test
+        @DisplayName("raises NullPointerException for a null path element and IllegalArgumentException for a blank verb")
+        void raisesForInvalidInputs() {
+            var paths = new ArrayList<String>();
+            paths.add(null);
+            var verbs = new LinkedHashMap<String, List<String>>();
+            verbs.put(MAVEN, List.of(" "));
+
+            assertAll("Invalid inputs raise their documented exceptions",
+                    () -> assertThrows(NullPointerException.class,
+                            () -> DeriveVerification.derive(reading(), owningModule(), paths, Set.of(),
+                                    validatingVerbs()),
+                            "A null path element raises NullPointerException"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DeriveVerification.derive(reading(), owningModule(), List.of(), Set.of(), verbs),
+                            "A blank domain verb raises IllegalArgumentException"));
         }
     }
 

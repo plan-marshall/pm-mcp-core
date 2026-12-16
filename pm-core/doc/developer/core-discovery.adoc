@@ -326,6 +326,14 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
   of `core.domain` restates its comparison.
 * `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
   job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
+* A path that leaves the repository (a `..` segment or an absolute spelling, a leading `/` or a drive letter) is owned
+  by no module, attributed to no claim and returned unverified by `derive-verification`, never as passed and never
+  verified on a module guessed from the spelling; `PathAttributionMerge.isRepositoryRelative` is the one policy for the
+  claim side, the lookup and the owning module, and `..` is never collapsed. The lookup normalizes only the spelling
+  `PathAttributionMerge.normalizeSpelling` normalizes: an interior `//` and a case variant of a module root are kept as
+  distinct spellings and match no root. The `unverified` list holds the normalized spelling, so `./x` and `x` yield one
+  entry; a `null` path element raises `NullPointerException` and a blank domain key or validating verb raises
+  `IllegalArgumentException`.
 
 == Extending the Crawl
 

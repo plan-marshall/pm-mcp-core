@@ -331,6 +331,28 @@ class PathAttributionMergeTest {
         }
 
         @Test
+        @DisplayName("refuses a repository-escaping path (.marshall fixture contract) and keeps the matched control")
+        void refusesARepositoryEscapingPath() throws Exception {
+            var module = word();
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(".marshall", module)))));
+
+            assertAll("A path that leaves the repository is attributed to no claim",
+                    () -> assertTrue(table.attributePath(".marshall/../outside/X.java").isEmpty(),
+                            "A path with a .. segment is refused"),
+                    () -> assertTrue(table.attributePath("../x").isEmpty(),
+                            "A leading parent segment is refused"),
+                    () -> assertTrue(table.attributePath("/x").isEmpty(),
+                            "An absolute leading slash is refused"),
+                    () -> assertTrue(table.attributePath("C:/x").isEmpty(),
+                            "A drive-letter spelling is refused"),
+                    () -> assertTrue(table.attributePath("C:\\x").isEmpty(),
+                            "A backslash drive-letter spelling is refused"),
+                    () -> assertEquals(module, table.attributePath(".marshall/X.java").orElseThrow().targetModule(),
+                            "The matched control still resolves the path"));
+        }
+
+        @Test
         @DisplayName("picks the longest matching prefix and normalizes the looked-up path")
         void picksTheLongestPrefix() throws Exception {
             var outer = word();

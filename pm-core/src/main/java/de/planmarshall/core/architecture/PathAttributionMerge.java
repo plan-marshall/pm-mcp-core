@@ -10,6 +10,7 @@
 package de.planmarshall.core.architecture;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -193,13 +194,18 @@ public final class PathAttributionMerge {
         /**
          * Resolves one file path to its owning claim by the segment-boundary longest-prefix rule: a path matches a claim
          * when it equals the prefix or continues it after a {@code /}, so {@code .marshalls/x} never resolves through
-         * {@code .marshall}.
+         * {@code .marshall}. A path with a {@code ..} segment or an absolute spelling (a leading {@code /} or a drive
+         * letter) is attributed to no claim, the same policy the claim admission and the owning-module lookup apply
+         * through {@link PathAttributionMerge#isRepositoryRelative(String)}; {@code ..} is never collapsed.
          *
          * @param rawFilePath the file path as the caller spells it
-         * @return the longest matching claim; empty when no claim bounds the path
+         * @return the longest matching claim; empty when no claim bounds the path or the path is refused
          */
         public Optional<ActivePathClaim> attributePath(String rawFilePath) {
             var normalized = normalizeSpelling(rawFilePath);
+            if (!isRepositoryRelative(normalized)) {
+                return Optional.empty();
+            }
             for (var claim : claimsByDescendingLength) {
                 if (bounds(claim.normalizedPrefix(), normalized)) {
                     return Optional.of(claim);
@@ -220,6 +226,22 @@ public final class PathAttributionMerge {
      */
     public static boolean bounds(String normalizedPrefix, String normalizedPath) {
         return normalizedPath.equals(normalizedPrefix) || normalizedPath.startsWith(normalizedPrefix + "/");
+    }
+
+    /**
+     * The one repository-path policy shared by the claim admission, the attribution lookup and the owning-module lookup
+     * of {@code core.discovery}: a spelling-normalized path is repository-relative when it is not absolute (no leading
+     * {@code /} and no drive letter) and carries no {@code ..} segment. The test is on the segments of the spelling; a
+     * {@code ..} is never collapsed, so a path that can leave the repository is refused and never attributed.
+     *
+     * @param normalizedPath a path in the form {@link #normalizeSpelling(String)} returns
+     * @return whether the path is repository-relative and may be attributed or owned
+     */
+    public static boolean isRepositoryRelative(String normalizedPath) {
+        Objects.requireNonNull(normalizedPath, "normalizedPath");
+        var absolute = normalizedPath.startsWith("/") || DRIVE_LETTER.matcher(normalizedPath).matches();
+        var escaping = Arrays.asList(normalizedPath.split("/")).contains("..");
+        return !absolute && !escaping;
     }
 
     /**
@@ -257,9 +279,7 @@ public final class PathAttributionMerge {
      */
     static Optional<String> normalizePrefix(String raw) {
         var prefix = normalizeSpelling(raw);
-        var absolute = prefix.startsWith("/") || DRIVE_LETTER.matcher(prefix).matches();
-        var escaping = List.of(prefix.split("/")).contains("..");
-        if (prefix.isBlank() || ROOT_LEVEL_PREFIXES.contains(prefix) || absolute || escaping) {
+        if (prefix.isBlank() || ROOT_LEVEL_PREFIXES.contains(prefix) || !isRepositoryRelative(prefix)) {
             return Optional.empty();
         }
         return Optional.of(prefix);

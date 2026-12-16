@@ -35,6 +35,22 @@ the owner of a path by the segment-boundary test `PathAttributionMerge.bounds`, 
 module of the project (path `.`) carries the empty prefix and therefore bounds every path; a claim the merge dropped owns
 nothing.
 
+**A path that leaves the repository is owned by no module.** `PathAttributionMerge.isRepositoryRelative` is the one
+policy shared by the claim admission (`normalizePrefix`), the attribution lookup (`attributePath`) and the owning-module
+lookup (`OwningModule.owner`): a path with a `..` segment or an absolute spelling (a leading `/` or a drive letter) is
+attributed to no claim and owned by no module, and `..` is never collapsed. A refused path is returned by
+`derive-verification` in its `unverified` list, never as passed and never verified on a module guessed from the spelling
+(PLAN-AR-08 deliverable 5(a), (d)).
+
+**The spelling the normalizer does not touch is kept.** `normalizeSpelling` folds backslashes, trims and removes
+leading `./` runs and trailing slashes only. An interior `//` and a case variant of a module root are kept as distinct
+spellings: the lookup does not collapse `//` and does not fold case, so neither matches the root (PLAN-AR-08
+deliverable 5(b)).
+
+**The derived plan's spelling and inputs are pinned.** The `unverified` list holds the normalized spelling of each
+path, so `./x` and `x` yield one entry; a `null` path element raises `NullPointerException` and a blank domain key or
+validating verb raises `IllegalArgumentException` (PLAN-AR-08 deliverable 5(c)).
+
 **The derived verification is a returned value.** `DeriveVerification.derive` takes the build reader's `Reading`, the
 `OwningModule`, the list of paths, the build-map domains whose discovery job could not run and the validating verbs per
 domain, and answers a `VerificationPlan` or the reader's refusal. The plan carries
@@ -70,7 +86,11 @@ A later change to the precedence edits `RoutePrecedenceRule` alone and both read
 input of `OwningModule`, so a plan that changes the merge changes the owning module without touching this class. The
 `none`-path and widening rules live in `DeriveVerification` alone; the phases that call it (PLAN-CL-44) and the assembly
 that wires it (`plan-marshall-mcp`, R24) add no rule of their own. A domain verb is a whole-tree validation, and that
-scoping is stated here because the specification names the verbs but not their scope.
+scoping is stated here because the specification names the verbs but not their scope. The repository-path policy is
+stated once in `PathAttributionMerge.isRepositoryRelative`; a second spelling test in a caller would be a copy that can
+drift from the claim side. The `unverified` list normalizes its spellings because the lookup does, so one path spelled
+twice never reads as two unverified paths. A path the policy refuses never reaches the build-map claim lookup, so a glob
+that a `..` path would lexically match cannot verify it.
 
 == Source
 

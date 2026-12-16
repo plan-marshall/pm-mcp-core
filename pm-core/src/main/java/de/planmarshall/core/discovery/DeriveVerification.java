@@ -40,7 +40,9 @@ import de.planmarshall.core.domain.CanonicalBuildVerb;
  * <p>
  * An absent or invalid build map refuses: the caller passes the reader's {@link BuildMapReader.Reading} and receives the
  * reader's own {@link BuildMapRefusal} rather than an empty verification set. The command list is over the union of the
- * paths (a path that occurs twice derives one command) and an empty list is no error.
+ * paths (a path that occurs twice derives one command) and an empty list is no error. The {@code unverified} list holds
+ * the normalized spelling of each path that derives no verification, so {@code ./x} and {@code x} yield one entry; a
+ * path that leaves the repository (a {@code ..} segment or an absolute spelling) is returned there, never verified.
  *
  * @since 0.1
  */
@@ -104,6 +106,9 @@ public final class DeriveVerification {
      * @param widenedDomains  the build-map domains whose discovery job could not run
      * @param validatingVerbs the validating verbs per build-map domain, empty for a domain without one
      * @return the plan, or the build-map refusal
+     * @throws NullPointerException     if the reading, the owning module, the paths, the widened domains, the
+     *                                  validating-verb map, a path element, a domain key or a verb is {@code null}
+     * @throws IllegalArgumentException if a domain key of the validating-verb map or one of its verbs is blank
      */
     public static Outcome derive(BuildMapReader.Reading reading, OwningModule owningModule, List<String> paths,
             Set<String> widenedDomains, Map<String, List<String>> validatingVerbs) {
@@ -112,11 +117,30 @@ public final class DeriveVerification {
         Objects.requireNonNull(paths, "paths");
         Objects.requireNonNull(widenedDomains, "widenedDomains");
         Objects.requireNonNull(validatingVerbs, "validatingVerbs");
+        validate(paths, validatingVerbs);
         return switch (reading) {
             case BuildMapReader.Reading.Read(var map) -> new Outcome.Derived(
                     planOf(map, owningModule, paths, widenedDomains, validatingVerbs));
             case BuildMapReader.Reading.Refused(var refusal) -> new Outcome.Refused(refusal);
         };
+    }
+
+    private static void validate(List<String> paths, Map<String, List<String>> validatingVerbs) {
+        for (var path : paths) {
+            Objects.requireNonNull(path, "path");
+        }
+        for (var entry : validatingVerbs.entrySet()) {
+            var domain = Objects.requireNonNull(entry.getKey(), "domain");
+            if (domain.isBlank()) {
+                throw new IllegalArgumentException("A validating-verb domain key is blank");
+            }
+            var verbs = Objects.requireNonNull(entry.getValue(), "validating verbs of " + domain);
+            for (var verb : verbs) {
+                if (Objects.requireNonNull(verb, "verb of " + domain).isBlank()) {
+                    throw new IllegalArgumentException("A validating verb of '" + domain + "' is blank");
+                }
+            }
+        }
     }
 
     private static VerificationPlan planOf(BuildMap map, OwningModule owningModule, List<String> paths,
@@ -135,9 +159,13 @@ public final class DeriveVerification {
             Set<VerificationPlan.Command> commands, Set<String> unverified) {
         // The claim and the owner are looked up in the one spelling the library normalizes, so ./x and x derive alike.
         var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
+        if (!PathAttributionMerge.isRepositoryRelative(normalized)) {
+            unverified.add(normalized);
+            return;
+        }
         var claim = precedence.classify(normalized);
         if (claim.isEmpty()) {
-            unverified.add(path);
+            unverified.add(normalized);
             return;
         }
         var domain = claim.get().domain();
@@ -156,7 +184,7 @@ public final class DeriveVerification {
                 commands.add(buildCommand(domain, scope, module, CanonicalBuildVerb.MODULE_TESTS));
             }
             case VERIFY -> commands.add(buildCommand(domain, scope, module, CanonicalBuildVerb.VERIFY));
-            case NONE -> routeToDomainVerbs(path, domain, validatingVerbs, commands, unverified);
+            case NONE -> routeToDomainVerbs(normalized, domain, validatingVerbs, commands, unverified);
         }
     }
 
