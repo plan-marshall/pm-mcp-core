@@ -29,10 +29,11 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 
 /**
  * {@link AsciidocFormatter} applies the closed list of house rules of {@code asciidoc.format} (Domain Extensions §
- * Documentation Domain Verbs): no trailing whitespace, exactly one newline at the end of a file, a blank line between a
- * paragraph and a following list, table or delimited block, and no tab indentation outside literal blocks. Every
- * changed line is a finding with rule {@code format.<rule>}; the clean file is unchanged and the {@code check} form
- * writes nothing and returns the findings.
+ * Documentation Domain Verbs): no trailing whitespace outside literal or listing blocks, exactly one newline at the
+ * end of a file, a blank line between a paragraph and a following list, table or delimited block, no tab indentation
+ * outside literal blocks, and no CRLF or lone CR line ending. Every changed content line is a finding with rule
+ * {@code format.<rule>} while a CRLF or lone CR file carries one {@code format.line-ending} finding naming the first
+ * line; the clean file is unchanged and the {@code check} form writes nothing and returns the findings.
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/format} are written for the test: their names and the
  * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
@@ -59,7 +60,7 @@ class AsciidocFormatterTest {
     }
 
     @Nested
-    @DisplayName("the four closed rules")
+    @DisplayName("the closed house rules")
     class Rules {
 
         @Test
@@ -107,11 +108,118 @@ class AsciidocFormatterTest {
                             "The trailing whitespace before CRLF is reported"),
                     () -> assertTrue(findingsWithRule(crlf.findings(), "format.final-newline").isEmpty(),
                             "A single CRLF final newline needs no finding"),
+                    () -> assertEquals(1, findingsWithRule(crlf.findings(), "format.line-ending").size(),
+                            "The CRLF input reports the line-ending rule"),
                     () -> assertEquals(1, findingsWithRule(newlineOnly.findings(), "format.final-newline").size(),
                             "A newline-only file reports the final newline rule"),
                     () -> assertEquals("\n", newlineOnly.text(), "A newline-only file ends with one newline"),
                     () -> assertEquals("\n", whitespaceOnly.text(),
                             "A whitespace-only file ends with one newline"));
+        }
+
+        @Test
+        @DisplayName("reports CRLF and lone CR line endings and agrees with the check form")
+        void crlfAndLoneCrAreReported() {
+            var crlf = AsciidocFormatter.format("a\r\nb\r\n", "crlf.adoc");
+            var loneCr = AsciidocFormatter.format("a\nb\rc\n", "cr.adoc");
+            var crlfCheck = assertInstanceOf(Findings.class,
+                    AsciidocFormatter.check("a\r\nb\r\n", "crlf.adoc"), "The check form returns findings");
+            var crlfFindings = findingsWithRule(crlf.findings(), "format.line-ending");
+            var loneCrFindings = findingsWithRule(loneCr.findings(), "format.line-ending");
+
+            assertAll("The line-ending findings",
+                    () -> assertEquals(1, crlfFindings.size(), "One CRLF finding per changed file"),
+                    () -> assertEquals(1, crlfFindings.getFirst().line(), "The CRLF first line is named"),
+                    () -> assertEquals(1, loneCrFindings.size(), "One lone CR finding per changed file"),
+                    () -> assertEquals(2, loneCrFindings.getFirst().line(), "The lone CR first line is named"),
+                    () -> assertEquals(crlf.findings(), crlfCheck.findings(),
+                            "The format and check forms report the same findings"));
+        }
+
+        @Test
+        @DisplayName("strips trailing whitespace inside comment and passthrough blocks")
+        void trailingWhitespaceInCommentAndPassthroughBlocksIsStripped() {
+            var source = "////\ncomment  \n////\n++++\npass  \n++++\n";
+            var result = AsciidocFormatter.format(source, "comments.adoc");
+            var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
+
+            assertAll("The comment and passthrough content",
+                    () -> assertEquals("////\ncomment\n////\n++++\npass\n++++\n", result.text(),
+                            "Trailing whitespace is stripped in comment and passthrough"),
+                    () -> assertEquals(2, trailing.size(), "Both changed lines are reported"),
+                    () -> assertEquals(List.of(2, 5), trailing.stream().map(DocumentFinding::line).toList(),
+                            "The findings name the changed lines"));
+        }
+
+        @Test
+        @DisplayName("does not insert a blank before a nested compound closer")
+        void nestedCompoundClosersAreProtected() {
+            var source = "====\n****\ntext\n****\n====\n";
+            var result = AsciidocFormatter.format(source, "nested.adoc");
+
+            assertAll("The nested compound block",
+                    () -> assertTrue(result.findings().isEmpty(), "The nested close needs no blank line"),
+                    () -> assertEquals(source, result.text(), "The nested block is unchanged"));
+        }
+
+        @Test
+        @DisplayName("inserts a blank line before a backtick listing fence after a paragraph")
+        void blankLineBeforeBacktickFence() {
+            var source = "paragraph\n```\ncode\n```\n";
+            var result = AsciidocFormatter.format(source, "fence-blank.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The fence blank line",
+                    () -> assertEquals(1, blanks.size(), "The fence boundary is reported"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the fence line"),
+                    () -> assertEquals("paragraph\n\n```\ncode\n```\n", result.text(),
+                            "The blank line is inserted before the fence"));
+        }
+
+        @Test
+        @DisplayName("keeps listing content out of the outer list context")
+        void listingContentDoesNotLeakListContext() {
+            var source = "```\n* x\n```\ntext\n* next\n";
+            var result = AsciidocFormatter.format(source, "fence.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The listing content and outer list context",
+                    () -> assertEquals(1, blanks.size(),
+                            "The paragraph before the next item gets its blank line"),
+                    () -> assertEquals(5, blanks.getFirst().line(),
+                            "The blank-line finding names the next list item"),
+                    () -> assertTrue(result.text().contains("text\n\n* next"),
+                            "The blank line is inserted before the next item"));
+        }
+
+        @Test
+        @DisplayName("ignores compound delimiters inside a literal block")
+        void literalBlockContentDoesNotToggleCompoundState() {
+            var source = "----\n====\n----\nparagraph\n====\ntext\n====\n";
+            var result = AsciidocFormatter.format(source, "compound.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The literal content and compound state",
+                    () -> assertEquals(1, blanks.size(),
+                            "Only the opener after the paragraph gets a blank line"),
+                    () -> assertEquals(5, blanks.getFirst().line(),
+                            "The blank-line finding names the compound opener"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n===="),
+                            "The blank line is inserted before the compound opener"));
+        }
+
+        @Test
+        @DisplayName("keeps trailing whitespace inside literal and listing blocks and strips the control")
+        void trailingWhitespaceInsideBlocksIsKept() {
+            var source = "----\ncontext line  \n----\n....\nlisting line  \n....\nplain line  \n";
+            var result = AsciidocFormatter.format(source, "literal.adoc");
+            var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
+
+            assertAll("The verbatim trailing whitespace",
+                    () -> assertEquals("----\ncontext line  \n----\n....\nlisting line  \n....\nplain line\n",
+                            result.text(), "The block content keeps its trailing whitespace"),
+                    () -> assertEquals(1, trailing.size(), "Only the outside line is reported"),
+                    () -> assertEquals(7, trailing.getFirst().line(), "The changed outside line is named"));
         }
 
         @Test

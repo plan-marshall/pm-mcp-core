@@ -18,6 +18,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * Identifier ranges: INFO 001-099, WARN 100-199, ERROR 200-299. A new message takes the next free identifier of
  * its level.
+ * Identifiers WARN 102 and ERROR 200, whose records of the corpus import moved with the import to the module
+ * {@code pm-corpus-sources}, are not reused.
  *
  * @since 0.1
  */
@@ -81,43 +83,11 @@ public final class CoreLogMessages {
                 .template("Incomplete staged write of the enrolment of project '%s' discarded, "
                         + "the enrolment is as it was before the write: %s")
                 .build();
-
-        /**
-         * Logged when the import of the corpus sources misses a source: a fetch step did not answer
-         * ({@code unreachable}), the pinned commit, a file or an LFS object is absent ({@code pin_missing}), or the
-         * manifest, the overlay or the source file does not yield the selected items ({@code malformed}); names the
-         * source and the reason with its detail, never a credential. None of the source's items is written and the
-         * other sources are imported; a source missed as {@code unreachable} or {@code pin_missing} makes the import's
-         * verdict {@code PARTIAL}, one missed as {@code malformed} makes it {@code FAILED}, so no role is qualified on
-         * it. A hash mismatch, which also misses the source and fails the import, is logged as {@code PM_CORE-200}
-         * instead.
-         * <p>
-         * The component is {@code CorpusImport}.
-         */
-        public static final LogRecord CORPUS_SOURCE_MISSED = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(102)
-                .template("Corpus source '%s' missed, its items are left out: %s")
-                .build();
     }
 
     /** ERROR level messages. */
     @UtilityClass
     public static final class ERROR {
-
-        /**
-         * Logged when a file of a corpus source, its LFS pointer oid or the LFS object delivered for it does not have
-         * the SHA-256 its manifest pins; names the source, the file, the expected hash and what was found. The source
-         * is missed ({@code hash_mismatch}): none of its items is written, and the import's verdict is
-         * {@code FAILED}, so no role is qualified on it.
-         * <p>
-         * The component is {@code CorpusImport}.
-         */
-        public static final LogRecord CORPUS_SOURCE_HASH_MISMATCH = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(200)
-                .template("Corpus source '%s' fails its hash: file '%s' expected %s, found %s")
-                .build();
 
         /**
          * Logged when a canonical template does not render for a harness profile (Harness Profiles § Rendering

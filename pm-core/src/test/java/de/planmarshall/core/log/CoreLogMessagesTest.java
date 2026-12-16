@@ -47,7 +47,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class CoreLogMessagesTest {
 
     /** The prefixes of the log-message holders of the repository; a new holder adds its prefix here. */
-    private static final List<String> KNOWN_PREFIXES = List.of("PM_CORE", "PM_RUNTIME", "PM_WORKFLOW");
+    private static final List<String> KNOWN_PREFIXES = List.of("PM_CORE", "PM_RUNTIME", "PM_WORKFLOW", "PM_CORPUS_SOURCES");
 
     private static final Pattern PREFIX_DECLARATION =
             Pattern.compile("public static final String PREFIX = \"([^\"]+)\";");
@@ -123,10 +123,6 @@ class CoreLogMessagesTest {
                 Arguments.of(CoreLogMessages.WARN.ENROLMENT_PAIR_DISCARDED, "PM_CORE-101",
                         "Incomplete staged write of the enrolment of project '%s' discarded, "
                                 + "the enrolment is as it was before the write: %s"),
-                Arguments.of(CoreLogMessages.WARN.CORPUS_SOURCE_MISSED, "PM_CORE-102",
-                        "Corpus source '%s' missed, its items are left out: %s"),
-                Arguments.of(CoreLogMessages.ERROR.CORPUS_SOURCE_HASH_MISMATCH, "PM_CORE-200",
-                        "Corpus source '%s' fails its hash: file '%s' expected %s, found %s"),
                 Arguments.of(CoreLogMessages.ERROR.TEMPLATE_DEFECT, "PM_CORE-201",
                         "Template '%s' refused at '%s': %s"));
     }

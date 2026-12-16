@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,11 +24,13 @@ import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
 /**
  * The argument vector of {@code asciidoc.validate} per file, started through the enrolled Ruby interpreter and never
  * through the script's shebang (Domain Extensions § Documentation Domain Verbs): {@code <ruby> <asciidoctor> -v
- * --failure-level=WARN -o /dev/null <file>}.
+ * --failure-level=WARN -o /dev/null -- <file>}.
  * <p>
  * This module starts no process: {@link #prepare(ProjectEnrolment, String)} builds the vector and carries the enrolled
- * interpreter and script with their absolute paths and SHA-256 digests; an enrolment without the {@code asciidoctor}
- * host tool or its Ruby interpreter answers {@link Missing} with a detail naming the operator enrolment command.
+ * interpreter and script with their absolute paths and SHA-256 digests; a relative path of either enrolled tool is
+ * refused, and an enrolment without the {@code asciidoctor} host tool or its Ruby interpreter answers {@link Missing}
+ * with a detail naming the operator enrolment command. The {@code --} marker pins the file as a positional argument, so
+ * a file whose name starts with {@code -} is never parsed as an option.
  *
  * @since 0.1
  */
@@ -56,9 +60,32 @@ public sealed interface AsciidoctorInvocation permits AsciidoctorInvocation.Read
             return new Missing(new CapabilityMissing(
                     "asciidoctor or its Ruby interpreter is not enrolled; " + ENROLMENT_HINT));
         }
+        var relative = relativeTool(interpreter.get(), script.get());
+        if (!relative.isEmpty()) {
+            return new Missing(new CapabilityMissing(
+                    "the enrolled " + relative.get() + " executable path is not absolute; " + ENROLMENT_HINT));
+        }
         var argv = List.of(interpreter.get().executablePath(), script.get().executablePath(), "-v",
-                "--failure-level=WARN", "-o", "/dev/null", file);
+                "--failure-level=WARN", "-o", "/dev/null", "--", file);
         return new Ready(argv, interpreter.get(), script.get());
+    }
+
+    private static Optional<String> relativeTool(HostTool interpreter, HostTool script) {
+        if (!isAbsolute(interpreter.executablePath())) {
+            return Optional.of("Ruby interpreter");
+        }
+        if (!isAbsolute(script.executablePath())) {
+            return Optional.of("asciidoctor");
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isAbsolute(String executablePath) {
+        try {
+            return Path.of(executablePath).isAbsolute();
+        } catch (InvalidPathException _) {
+            return false;
+        }
     }
 
     /**
@@ -91,13 +118,5 @@ public sealed interface AsciidoctorInvocation permits AsciidoctorInvocation.Read
         public Missing {
             Objects.requireNonNull(outcome, "outcome");
         }
-    }
-
-    /**
-     * @param enrolment the project's enrolment
-     * @return the enrolled Ruby interpreter and script together when both are enrolled
-     */
-    static Optional<Ready> ready(ProjectEnrolment enrolment, String file) {
-        return prepare(enrolment, file) instanceof Ready ready ? Optional.of(ready) : Optional.empty();
     }
 }
