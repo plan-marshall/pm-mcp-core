@@ -201,11 +201,17 @@ public final class AsciidocFormatter {
             var currentText = current.text();
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
-            if (!toggled && !blocks.inside()) {
+            var eligible = !toggled && !blocks.inside();
+            if (eligible) {
                 compound.toggled(currentText);
             }
-            var continuation = isContinuation(listContext, currentText);
-            listContext = nextListContext(listContext, currentText);
+            var continuation = false;
+            if (eligible) {
+                continuation = isContinuation(listContext, currentText);
+                listContext = nextListContext(listContext, currentText);
+            } else {
+                listContext = false;
+            }
             if (needsBlankLine(toggled, blocks, compound, content, index, continuation, currentText)) {
                 var next = content.get(index + 1);
                 expanded.add(new Line("", next.line()));

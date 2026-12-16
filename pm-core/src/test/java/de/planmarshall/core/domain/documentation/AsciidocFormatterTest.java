@@ -137,6 +137,22 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("keeps listing content out of the outer list context")
+        void listingContentDoesNotLeakListContext() {
+            var source = "```\n* x\n```\ntext\n* next\n";
+            var result = AsciidocFormatter.format(source, "fence.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The listing content and outer list context",
+                    () -> assertEquals(1, blanks.size(),
+                            "The paragraph before the next item gets its blank line"),
+                    () -> assertEquals(5, blanks.getFirst().line(),
+                            "The blank-line finding names the next list item"),
+                    () -> assertTrue(result.text().contains("text\n\n* next"),
+                            "The blank line is inserted before the next item"));
+        }
+
+        @Test
         @DisplayName("ignores compound delimiters inside a literal block")
         void literalBlockContentDoesNotToggleCompoundState() {
             var source = "----\n====\n----\nparagraph\n====\ntext\n====\n";

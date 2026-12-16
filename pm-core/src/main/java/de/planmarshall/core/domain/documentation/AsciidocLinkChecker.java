@@ -50,9 +50,11 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
  * is skipped whole. The checked document and every anchor target are read through
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
- * whose confined resolution is refused is reported as the warning {@code asciidoc.target-outside-roots} and never
- * opened or checked for existence. Every finding message passes {@link DiagnosticText}, so it is single-line and
- * bounded. The checker starts no process and changes no file.
+ * refused because it lies outside the roots or through a failed canonicalization (for example a denied probe) is
+ * reported as the warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the
+ * refusal, while an unparseable path or a {@code ..} after a missing component stays the target error. Every finding
+ * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process and changes
+ * no file.
  *
  * @since 0.1
  */
@@ -68,14 +70,7 @@ public final class AsciidocLinkChecker {
     private static final String ANCHOR_PREFIX = "anchor '";
     private static final String THIS_DOCUMENT = "this document";
 
-    private static final Pattern XREF = Pattern
-            .compile("(?<![\\w\\\\])xref:([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern ANGLE = Pattern.compile("<<([^,<>\\n]++)(?:,([^<>\\n]*+))?>>");
-    private static final Pattern LINK = Pattern.compile("(?<!\\w)link:([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
-    private static final Pattern IMAGE = Pattern
-            .compile("(?<!\\w)image::?([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
-    private static final Pattern INCLUDE = Pattern
-            .compile("(?<!\\\\)include::([^\\s\\[\\]][^\\[\\]\\n]*+)\\[[^\\]]*+\\]");
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
@@ -234,11 +229,8 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkXrefs(Scan scan, int line, String raw) {
-        if (raw.indexOf('[') < 0 || raw.indexOf(']') < 0) {
-            return;
-        }
-        for (Matcher match = XREF.matcher(raw); match.find(); ) {
-            var token = expandAttributes(scan.defined(), match.group(1).strip());
+        for (var rawTarget : macroTargets(raw, "xref")) {
+            var token = expandAttributes(scan.defined(), rawTarget.strip());
             if (!token.isEmpty() && !isExternal(token)) {
                 checkTargetReference(scan, line, token);
             }
@@ -304,24 +296,89 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkTargetMacros(Scan scan, int line, String raw) {
-        checkTargets(scan, line, raw, LINK, "link");
-        checkTargets(scan, line, raw, IMAGE, "image");
+        checkTargets(scan, line, raw, "link");
+        checkTargets(scan, line, raw, "image");
     }
 
     private static void checkInclude(Scan scan, int line, String raw) {
-        checkTargets(scan, line, raw, INCLUDE, "include");
+        checkTargets(scan, line, raw, "include");
     }
 
-    private static void checkTargets(Scan scan, int line, String raw, Pattern pattern, String kind) {
-        if (raw.indexOf('[') < 0 || raw.indexOf(']') < 0) {
-            return;
-        }
-        for (Matcher match = pattern.matcher(raw); match.find(); ) {
-            var token = expandAttributes(scan.defined(), match.group(1).strip());
+    private static void checkTargets(Scan scan, int line, String raw, String kind) {
+        for (var rawTarget : macroTargets(raw, kind)) {
+            var token = expandAttributes(scan.defined(), rawTarget.strip());
             if (isCheckableTarget(token)) {
                 reportTarget(scan, line, kind, token);
             }
         }
+    }
+
+    private static List<String> macroTargets(String raw, String kind) {
+        var lastClose = raw.lastIndexOf(']');
+        if (lastClose < 0) {
+            return List.of();
+        }
+        var prefix = switch (kind) {
+            case "xref" -> "xref:";
+            case "link" -> "link:";
+            case "image" -> "image:";
+            default -> "include::";
+        };
+        var targets = new ArrayList<String>();
+        var index = 0;
+        while (index < lastClose) {
+            var at = raw.indexOf(prefix, index);
+            if (at < 0 || at >= lastClose) {
+                break;
+            }
+            index = at + 1;
+            if (!macroBoundary(raw, at, kind)) {
+                continue;
+            }
+            var targetStart = at + prefix.length();
+            if ("image".equals(kind) && targetStart < lastClose && raw.charAt(targetStart) == ':') {
+                targetStart++;
+            }
+            if (targetStart >= lastClose || !isTargetStart(raw.charAt(targetStart))) {
+                continue;
+            }
+            var open = raw.indexOf('[', targetStart);
+            if (open < 0 || open >= lastClose) {
+                break;
+            }
+            var closeBeforeOpen = raw.indexOf(']', targetStart);
+            if (closeBeforeOpen >= 0 && closeBeforeOpen < open) {
+                index = closeBeforeOpen + 1;
+                continue;
+            }
+            var close = raw.indexOf(']', open + 1);
+            if (close < 0) {
+                break;
+            }
+            targets.add(raw.substring(targetStart, open));
+            index = close + 1;
+        }
+        return targets;
+    }
+
+    private static boolean macroBoundary(String raw, int at, String kind) {
+        if (at == 0) {
+            return true;
+        }
+        var previous = raw.charAt(at - 1);
+        if (previous == '\\' && ("xref".equals(kind) || "include".equals(kind))) {
+            return false;
+        }
+        return "include".equals(kind) || !isAsciiWord(previous);
+    }
+
+    private static boolean isAsciiWord(char character) {
+        return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
+                || character >= '0' && character <= '9' || character == '_';
+    }
+
+    private static boolean isTargetStart(char character) {
+        return !Character.isWhitespace(character) && character != '[' && character != ']';
     }
 
     private static boolean isCheckableTarget(String token) {
@@ -451,50 +508,67 @@ public final class AsciidocLinkChecker {
 
     static Set<String> extractAnchors(String text) {
         var anchors = new LinkedHashSet<String>();
-        var generatedIds = new HashSet<String>();
+        var usedIds = new HashSet<String>();
+        var nextSuffixes = new HashMap<String, Integer>();
         var blocks = new BlockTracker();
+        var pendingExplicitId = false;
         for (var raw : text.split("\\R", -1)) {
             var stripped = raw.strip();
             var toggled = blocks.toggled(raw);
-            if (!toggled && !blocks.inside() && !stripped.startsWith("//")) {
-                addMatches(anchors, EXPLICIT_HASH.matcher(raw));
-                addMatches(anchors, EXPLICIT_BLOCK.matcher(raw));
-                addMatches(anchors, EXPLICIT_ANCHOR_MACRO.matcher(raw));
-                var heading = HEADING.matcher(stripped);
-                if (heading.matches()) {
-                    var title = heading.group(1).strip();
-                    anchors.add(title);
-                    anchors.add(title.toLowerCase(Locale.ROOT));
-                    anchors.add(uniqueSectionId(sectionId(title), generatedIds));
+            if (toggled || blocks.inside() || stripped.startsWith("//")) {
+                pendingExplicitId = false;
+                continue;
+            }
+            var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
+            explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
+            addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
+            var heading = HEADING.matcher(stripped);
+            if (heading.matches()) {
+                var title = heading.group(1).strip();
+                anchors.add(title);
+                anchors.add(title.toLowerCase(Locale.ROOT));
+                if (!explicitBlockId && !pendingExplicitId) {
+                    anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
                 }
+                pendingExplicitId = false;
+            } else if (!stripped.isEmpty()) {
+                pendingExplicitId = explicitBlockId;
             }
         }
         return Set.copyOf(anchors);
     }
 
-    private static String uniqueSectionId(String base, Set<String> generatedIds) {
+    private static String uniqueSectionId(String base, Set<String> usedIds, Map<String, Integer> nextSuffixes) {
         var candidate = base;
-        var suffix = 2;
-        while (!generatedIds.add(candidate)) {
-            candidate = base + "_" + suffix;
-            suffix++;
+        if (!usedIds.add(candidate)) {
+            var suffix = nextSuffixes.getOrDefault(base, 2);
+            do {
+                candidate = base + "_" + suffix;
+                suffix++;
+            } while (!usedIds.add(candidate));
+            nextSuffixes.put(base, suffix);
         }
         return candidate;
     }
 
-    private static void addMatches(Set<String> anchors, Matcher matcher) {
+    private static boolean addMatches(Set<String> anchors, Set<String> usedIds, Matcher matcher) {
+        var found = false;
         while (matcher.find()) {
             var id = matcher.group(1).strip();
             if (!id.isEmpty()) {
                 anchors.add(id);
+                usedIds.add(id);
+                found = true;
             }
         }
+        return found;
     }
 
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
      * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
-     * {@code -} translated to the separator {@code _}, a run squeezed to one, and the result prefixed with {@code _}.
+     * {@code -} translated to the separator {@code _}, a run squeezed to one, a trailing separator removed, and the
+     * result prefixed with {@code _}.
      *
      * @param title the heading title without its markers
      * @return the Asciidoctor section id
@@ -503,6 +577,9 @@ public final class AsciidocLinkChecker {
         var cleaned = HTML_TAG.matcher(title.strip()).replaceAll("").toLowerCase(Locale.ROOT);
         cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
         var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
+        while (id.endsWith("_")) {
+            id = id.substring(0, id.length() - 1);
+        }
         return id.startsWith("_") ? id : "_" + id;
     }
 }

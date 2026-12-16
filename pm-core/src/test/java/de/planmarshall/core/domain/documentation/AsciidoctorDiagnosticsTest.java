@@ -154,6 +154,21 @@ class AsciidoctorDiagnosticsTest {
         }
 
         @Test
+        @DisplayName("accepts the tool-reported basename as the source prefix")
+        void basenamePrefixIsAccepted() {
+            var outcome = AsciidoctorDiagnostics.parse(
+                    "asciidoctor: WARNING: guide.adoc: line 7: unterminated block\n", 0, "doc/guide.adoc");
+
+            var finding = assertInstanceOf(Findings.class, outcome, "The diagnostic yields a finding")
+                    .findings().getFirst();
+            assertAll("The basename source prefix",
+                    () -> assertEquals("doc/guide.adoc", finding.file(),
+                            "The supplied path stays the finding file"),
+                    () -> assertEquals(7, finding.line(), "The located line is kept"),
+                    () -> assertEquals("unterminated block", finding.message(), "The message is preserved"));
+        }
+
+        @Test
         @DisplayName("keeps location-like text inside an unlocated message with no line")
         void locationLikeMessageTextIsNoLine() {
             var finding = singleFinding("asciidoctor: WARNING: doc/guide.adoc: message: line 9: tail\n", 0);

@@ -417,9 +417,11 @@ space and `.` removed, space, `.` and `-` translated to `_`, a run squeezed to o
 Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`, and a repeated heading takes the
 next free `_<n>` suffix such as `_intro_2`), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
-refused by confinement (outside the roots or an uncanonicalizable probe such as a denied one) reported as the warning
-`asciidoc.target-outside-roots` naming the target as written, never opened and with no existence check after the
-refusal, and an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`). The
+refused by confinement because it lies outside the roots or through a failed canonicalization (such as a denied probe)
+reported as the warning `asciidoc.target-outside-roots` naming the target as written, never opened and with no
+existence check after the refusal, while a missing inside target, an unparseable path or a `..` after a missing
+component stays the target error, and an attribute reference neither defined in the document nor a built-in attribute
+(`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
 `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are absent). The checked document and anchor
 targets are read through `BoundedDocumentRead` confined by `PathConfinement`; an oversized document yields one

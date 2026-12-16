@@ -231,6 +231,71 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("derives the Asciidoctor section id with dots and hyphens translated")
+        void sectionIdsFollowAsciidoctor(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"),
+                    "= Target\n\n== Pre-1.0 Notes\n\n== Three-Layer Analysis\n\n== Intro.\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_pre_1_0_notes[pre]
+                    xref:target.adoc#_three_layer_analysis[three]
+                    xref:target.adoc#_three-layer_analysis[old]
+                    xref:target.adoc#_intro[dot]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The Asciidoctor section ids",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The Asciidoctor id of Pre-1.0 Notes resolves"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 2),
+                            "The Asciidoctor id of Three-Layer Analysis resolves"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "The old hyphen-kept id is no longer accepted"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 4),
+                            "The trailing separator of Intro. is removed"));
+        }
+
+        @Test
+        @DisplayName("reserves explicit IDs in document order and skips them for heading generation")
+        void explicitIdsReserveGeneratedIdSpace(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), """
+                    = Target
+
+                    [[custom]]
+                    == Intro
+
+                    == Intro
+
+                    [#_intro_2]
+                    == Setup
+
+                    == Intro
+
+                    == Intro
+                    """);
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#custom[custom]
+                    xref:target.adoc#_intro[first]
+                    xref:target.adoc#_intro_2[second]
+                    xref:target.adoc#_intro_3[third]
+                    xref:target.adoc#_intro_4[fourth]
+                    xref:target.adoc#_setup[setup]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The explicit and generated ids",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() >= 1 && finding.line() <= 5),
+                            "The reserved and generated ids all resolve"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 6).rule(),
+                            "The explicitly identified heading gets no generated setup id"));
+        }
+
+        @Test
         @DisplayName("never fetches an external URL")
         void externalUrlIsNeverOpened() {
             var findings = findings(fixtureDirectory(), "broken.adoc");
@@ -334,30 +399,6 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("derives the Asciidoctor section id with dots and hyphens translated")
-        void sectionIdsFollowAsciidoctor(@TempDir Path root) throws Exception {
-            Files.writeString(root.resolve("target.adoc"),
-                    "= Target\n\n== Pre-1.0 Notes\n\n== Three-Layer Analysis\n");
-            Files.writeString(root.resolve("source.adoc"), """
-                    xref:target.adoc#_pre_1_0_notes[pre]
-                    xref:target.adoc#_three_layer_analysis[three]
-                    xref:target.adoc#_three-layer_analysis[old]
-                    """);
-
-            var findings = findings(root, "source.adoc");
-
-            assertAll("The Asciidoctor section ids",
-                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
-                                    && finding.line() == 1),
-                            "The Asciidoctor id of Pre-1.0 Notes resolves"),
-                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
-                                    && finding.line() == 2),
-                            "The Asciidoctor id of Three-Layer Analysis resolves"),
-                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
-                            "The old hyphen-kept id is no longer accepted"));
-        }
-
-        @Test
         @DisplayName("bounds and sanitises every finding message without an absolute path")
         void findingMessagesAreBoundedAndSanitized(@TempDir Path root) throws Exception {
             var huge = "a".repeat(10_000);
@@ -433,13 +474,23 @@ class AsciidocLinkCheckerTest {
             var boundaryFindings = findings(root, "boundary.adoc");
             assertTrue(boundaryFindings.isEmpty(), "No boundary-shaped text is a macro");
 
-            var longLine = "xref:a[".repeat(100_000) + "\n" + "<<".repeat(100_000) + "\n"
-                    + "xref:".repeat(100_000) + "\n";
-            Files.writeString(root.resolve("long.adoc"), longLine, UTF_8);
-            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
-                var outcome = AsciidocLinkChecker.check(roots(root), root.resolve("long.adoc"));
-                assertInstanceOf(Findings.class, outcome, "The long line finishes within the bound");
-            }, "The macro patterns finish within the stated bound");
+            var sentinel = "\nSee xref:missing-sentinel.adoc[s].\n";
+            Files.writeString(root.resolve("brackets.adoc"), "xref:a[".repeat(100_000) + sentinel, UTF_8);
+            Files.writeString(root.resolve("angle.adoc"), "<<".repeat(100_000) + sentinel, UTF_8);
+            Files.writeString(root.resolve("plain.adoc"), "xref:".repeat(100_000) + sentinel, UTF_8);
+            Files.writeString(root.resolve("malformed.adoc"), "]" + "xref:a[".repeat(20_000) + sentinel, UTF_8);
+            for (var name : List.of("brackets.adoc", "angle.adoc", "plain.adoc", "malformed.adoc")) {
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                    var outcome = AsciidocLinkChecker.check(roots(root), root.resolve(name));
+                    var scanned = assertInstanceOf(Findings.class, outcome,
+                            "Each long line finishes within the bound").findings();
+                    assertFalse(scanned.isEmpty(), "The missing-target sentinel is reported");
+                    assertEquals("asciidoc.xref", scanned.getFirst().rule(),
+                            "The sentinel keeps the xref rule");
+                    assertTrue(scanned.getFirst().message().contains("missing-sentinel.adoc"),
+                            "The sentinel finding names its target");
+                }, "The macro scanning finishes within the stated bound");
+            }
         }
 
         @Test
@@ -520,6 +571,17 @@ class AsciidocLinkCheckerTest {
                     () -> assertEquals(1, findings.size(), "The missing target is reported"),
                     () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
                             "The rule names the target class"));
+        }
+
+        @Test
+        @DisplayName("keeps a .. after a missing component as a target error")
+        void missingParentDotDotIsTargetError(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "See link:missing/../x.adoc[x].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                    "A .. after a missing component stays a target error");
         }
 
         @Test

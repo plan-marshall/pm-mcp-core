@@ -118,16 +118,30 @@ public final class AsciidoctorDiagnostics {
         if (body.indexOf(": ") < 0) {
             return Optional.of(unparsed(file, severity.get(), body));
         }
-        var prefix = file + ": ";
-        if (!body.startsWith(prefix)) {
+        var remainder = sourceRemainder(body, file);
+        if (remainder == null) {
             return Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
                     DiagnosticText.sanitize(body)));
         }
-        var remainder = body.substring(prefix.length());
         var located = parseLocated(file, severity.get(), remainder);
         return located.isPresent() ? located
                 : Optional.of(new DocumentFinding(file, null, severity.get(), RULE,
-                DiagnosticText.sanitize(remainder)));
+                        DiagnosticText.sanitize(remainder)));
+    }
+
+    private static String sourceRemainder(String body, String file) {
+        var pathPrefix = file + ": ";
+        if (body.startsWith(pathPrefix)) {
+            return body.substring(pathPrefix.length());
+        }
+        var separator = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'));
+        if (separator >= 0) {
+            var basePrefix = file.substring(separator + 1) + ": ";
+            if (body.startsWith(basePrefix)) {
+                return body.substring(basePrefix.length());
+            }
+        }
+        return null;
     }
 
     private static Optional<DocumentFinding> parseLocated(String file, Severity severity, String remainder) {
