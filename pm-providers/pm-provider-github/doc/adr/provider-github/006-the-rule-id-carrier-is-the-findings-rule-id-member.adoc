@@ -16,7 +16,9 @@ slot for a rule id: its five components are `pr_number`, `thread_id`, `comment_i
 The rule id is `<tool>/<rule id>` in `Finding.ruleId`, the member added by PLAN-CL-51 deliverable 1 (landed in #981);
 the alert number stays in `providerRef.issueKey`. `Finding` and `ProviderRef` are unchanged by this plan. The finding
 keeps its stable identity on the alert number (`findingId` `F-<alert number>`, the provider issue key the alert
-number) so a re-run that keeps the alert number returns the same finding without a duplicate.
+number) so a re-run that keeps the alert number returns the same finding without a duplicate. `Finding` requires a
+`finding_id` and the provider has no scope counter; the assembly that files the findings (owed outside this repository)
+reconciles the id with the scope's `F-<n>` allocation and by `provider_ref.issue_key`.
 
 == Alternatives Considered
 

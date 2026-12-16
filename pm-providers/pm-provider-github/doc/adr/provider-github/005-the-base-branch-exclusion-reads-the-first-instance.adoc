@@ -36,6 +36,8 @@ documentation. The read and the fixtures make these assumptions, none of them sh
 * An analysis object carries `tool.name`, `commit_sha` and a required `error` string (empty when no error), and an
   alert object carries `number`, `tool.name`, `rule.id`, `rule.severity`, `rule.security_severity_level`, `rule.help`
   and `most_recent_instance` with `location.path`, `location.start_line` and `message.text`.
+* The `security_events` permission names (read for the reads, write for the dismissal) and the App permission list are
+  the statements of Credentials & Enrolment 01, not a recorded response.
 
 == Alternatives Considered
 
