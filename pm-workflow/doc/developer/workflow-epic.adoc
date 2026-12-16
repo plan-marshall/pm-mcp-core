@@ -263,3 +263,30 @@ no report, independent of `auto_start`. `decompositionPending` is the predicate 
 and `RecutEvaluationTest`; design decision
 link:../adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR
 workflow-epic/009].
+
+== The registers, the watch trigger check and the new findings
+
+`EpicRegisters` applies the epic's findings and watches semantics over the epic's `EpicRegisterStore` (Model Work § An
+Epic's Findings and Watches): the repeatable `submit:register_item` validates the statement's 10 to 2000 characters, each
+rule's 1 to 512 characters, the hidden characters and the trigger rule (a watch has its trigger, a finding none), and
+opens the item in the state `open` through the store, which allocates the `item_id`. The moves append the item's full
+record again under the epic lock: `keep` keeps it in its register in the state `kept`, `moveToWatches` and
+`moveToFindings` write a new record of the other register in the state `kept` (a watch carrying its trigger),
+`drop` records the reason in `drop_reason` and the state `dropped`, `promote` records the plan id in `promoted_to` and
+the state `promoted`, and `edit` rewrites the statement and rules of an item kept in its register. Every move keeps the
+item's `item_id` and `opened_at`.
+
+A watch re-check accepts an active watch (the state `open` or `kept`): `recheckToFinding` turns it into an open finding
+without a trigger and keeps its `opened_at`, `recheckClose` drops it with its rationale as the drop reason and keeps its
+trigger. `watchFired(TriggerEvent)` is the `BooleanSupplier` value `EpicNextWork` takes for the `watch_fired` outcome:
+`Landing` fires a `landing` trigger of the epic (any landing) or of the named plan, `BaseAdvanced` fires a
+`base_advanced` trigger with no paths or one whose path equals a changed path or is its directory prefix.
+
+`newFindings` is the open findings whose `updated_at` is after the last committed disposition (the greatest `updated_at`
+of the current records in a state other than `open`; every open finding while none exists). A watch turned into an open
+finding keeps its `opened_at`, so its updating record is the moment it became open. `EpicRegisters` implements
+`NeedsOperatorSource` for the kind `findings`: one entry carrying the count and the address
+`/api/v1/epics/{epic_id}/registers/findings/items/{item_id}` of the first new finding while the count is above zero, and
+no entry at zero. A register write is refused when its lock is not the epic's, so a plan's scope cannot write one. Tests:
+`EpicRegistersTest`; design decision
+link:../adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010].

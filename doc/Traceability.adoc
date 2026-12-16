@@ -1099,6 +1099,17 @@ link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_chec
 link:../pm-core/doc/adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120],
 link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
 
+Implementation (of the registers semantics of PM-WF-15: the register-item submits, the state moves, the watch re-check,
+the watch-trigger check handed to `EpicNextWork` as a predicate value and the new findings offered through the
+needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest]
+
+Documentation (the registers semantics): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_registers_the_watch_trigger_check_and_the_new_findings[Epic Package Developer Guide § The Registers, the Watch Trigger Check and the New Findings],
+link:../pm-core/doc/developer/core-store.adoc#_engine_ports[Scope Stores Developer Guide § Engine Ports],
+link:../pm-workflow/doc/adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010]
+
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],

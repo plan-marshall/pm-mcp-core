@@ -1,0 +1,70 @@
+= ADR 010: The Registers Apply the Submits and the Watch Trigger Check Is a Value
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+An epic keeps what its work surfaces in two registers, findings and watches, whose records and store are `PLAN-CL-06`'s
+`EpicRegisterItem` and `EpicRegisterStore` (Store Schemas § Findings and Watches Registers). The epic's tasks submit
+items through the repeatable `submit:register_item`, an item moves between the states `open`, `kept`, `dropped` and
+`promoted`, a watch whose trigger fires is re-checked into a finding or closed, and the epic's `needs_operator` kind
+`findings` counts the open findings the operator has not reviewed yet (Model Work § An Epic's Findings and Watches; R14).
+`EpicNextWork` takes the predicates of its outcomes as values, so the watch-firing predicate cannot be an edge into
+`EpicNextWork`. The needs-operator port is `PLAN-CL-24`'s, whose plan has not landed at this plan's head.
+
+== Decision
+
+`EpicRegisters` (in `de.planmarshall.workflow.epic`) validates and applies the register semantics over the epic's
+`EpicRegisterStore`. A submit checks the statement's 10 to 2000 characters, each rule's 1 to 512 characters, the hidden
+characters and the trigger rule — a watch has its trigger and a finding has none — before the store opens the item in the
+state `open`. A state move appends the item's full record again under the epic lock, keeping its `item_id` and
+`opened_at`; a move of a finding to the watches and the reverse is a new record of the other register, a watch carrying
+its trigger in every state. A watch re-check accepts an active watch (in the state `open` or `kept`): it becomes an
+open finding without a trigger and keeps its `opened_at`, or closes as `dropped` with its rationale as the drop reason.
+
+The watch-trigger check is `EpicRegisters.watchFired(TriggerEvent)`, a `BooleanSupplier` over `EpicRegisters.Landing`
+(the epic's next landing or a named plan's landing) and `EpicRegisters.BaseAdvanced` (the paths the advance changed).
+A trigger's `landing` fires on the epic's next landing or on the named plan's landing; its `base_advanced` fires on any
+advance or on one touching a named path (equal to the path or below it). Active watches are those in the state `open` or
+`kept`.
+
+The new findings are the open findings whose `updated_at` is after the last committed disposition — the greatest
+`updated_at` of any current record whose state is not `open` — and every open finding while no disposition exists. The
+choice keys on `updated_at` because a watch turning into an open finding keeps its `opened_at` (the store's identity
+rule); its updating record is the moment it became open. `EpicRegisters` implements `NeedsOperatorSource` (declared in
+`de.planmarshall.core.service` because `PLAN-CL-24` has not landed) for the kind `findings`: one entry with the count and
+the local-API address of the first new finding while the count is above zero, and no entry at zero.
+
+== Alternatives Considered
+
+1. *Count new findings by `opened_at`.* _Rejected_: a watch that fires becomes an open finding with its original
+   `opened_at`, so the operator would never learn of it.
+2. *Declare the needs-operator port in `pm-workflow`.* _Rejected_: the kinds live in the store owners of both
+   `pm-workflow` and `pm-runtime`, so the port belongs beside the service ports in `pm-core`; `PLAN-CL-24` names the
+   same type and the later plan adds the composer.
+3. *Move an item between registers by replacing its record in place.* _Rejected_: the register store is append-only;
+   the schema's rule is a new record with the other register and the item's identity kept.
+
+== Consequences
+
+* The epic's register writes stay behind the epic lock: `EpicRegisterStore` refuses a lock that is not the epic's, so a
+  plan's scope cannot write a register record.
+* `epic.next-work` takes the watch check as the predicate value of its `watch_fired` outcome, with no edge from
+  `EpicNextWork` to the registers.
+* `PLAN-CL-24` adds the summary composer over `NeedsOperatorSource` and `EpicRegisters` contributes `findings` without
+  an edge between the plans.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 1
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#findings-watches[Model Work § An Epic's Findings and Watches]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
+* `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java`

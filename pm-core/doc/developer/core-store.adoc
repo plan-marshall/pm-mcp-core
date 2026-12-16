@@ -3556,6 +3556,11 @@ record's shape, never its digest (link:../../../pm-runtime/doc/developer/runtime
 
 `EnginePortsTest` guards the identifier grammars and the tri-state read.
 
+`NeedsOperatorSource` in `core.service` is the port through which each store owner contributes the kinds of work that
+need the operator, each with its count and the address of the first item (Runtime & Interaction Model § What Needs the
+Operator, at a Glance); the kinds are the closed fourteen in `NeedsOperatorSource.Kind` in the specification's order.
+`EpicRegisters` of `pm-workflow` implements it for the kind `findings`; the summary composer is `PLAN-CL-24`'s.
+
 == Testing
 
 The tests run on the JVM over stores in a temporary base. The schema parity tests of this package read the schema file
