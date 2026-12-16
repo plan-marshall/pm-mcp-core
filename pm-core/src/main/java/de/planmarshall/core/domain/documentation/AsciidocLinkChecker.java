@@ -27,6 +27,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.BoundedDocumentRead;
 import de.planmarshall.core.domain.DiagnosticText;
@@ -69,6 +70,10 @@ public final class AsciidocLinkChecker {
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
     private static final String THIS_DOCUMENT = "this document";
+    private static final String KIND_XREF = "xref";
+    private static final String KIND_LINK = "link";
+    private static final String KIND_IMAGE = "image";
+    private static final String KIND_INCLUDE = "include";
 
     private static final Pattern ANGLE = Pattern.compile("<<([^,<>\\n]++)(?:,([^<>\\n]*+))?>>");
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
@@ -128,6 +133,9 @@ public final class AsciidocLinkChecker {
     }
 
     private record AnchorLookup(Set<String> anchors, String failure) {
+    }
+
+    private record MacroStep(int nextIndex, @Nullable String target) {
     }
 
     /**
@@ -229,7 +237,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkXrefs(Scan scan, int line, String raw) {
-        for (var rawTarget : macroTargets(raw, "xref")) {
+        for (var rawTarget : macroTargets(raw, KIND_XREF)) {
             var token = expandAttributes(scan.defined(), rawTarget.strip());
             if (!token.isEmpty() && !isExternal(token)) {
                 checkTargetReference(scan, line, token);
@@ -296,12 +304,12 @@ public final class AsciidocLinkChecker {
     }
 
     private static void checkTargetMacros(Scan scan, int line, String raw) {
-        checkTargets(scan, line, raw, "link");
-        checkTargets(scan, line, raw, "image");
+        checkTargets(scan, line, raw, KIND_LINK);
+        checkTargets(scan, line, raw, KIND_IMAGE);
     }
 
     private static void checkInclude(Scan scan, int line, String raw) {
-        checkTargets(scan, line, raw, "include");
+        checkTargets(scan, line, raw, KIND_INCLUDE);
     }
 
     private static void checkTargets(Scan scan, int line, String raw, String kind) {
@@ -318,47 +326,57 @@ public final class AsciidocLinkChecker {
         if (lastClose < 0) {
             return List.of();
         }
-        var prefix = switch (kind) {
-            case "xref" -> "xref:";
-            case "link" -> "link:";
-            case "image" -> "image:";
-            default -> "include::";
-        };
+        var prefix = macroPrefix(kind);
         var targets = new ArrayList<String>();
         var index = 0;
         while (index < lastClose) {
             var at = raw.indexOf(prefix, index);
             if (at < 0 || at >= lastClose) {
-                break;
+                return targets;
             }
-            index = at + 1;
-            if (!macroBoundary(raw, at, kind)) {
-                continue;
+            var step = macroStep(raw, kind, prefix, at, lastClose);
+            var target = step.target();
+            if (target != null) {
+                targets.add(target);
             }
-            var targetStart = at + prefix.length();
-            if ("image".equals(kind) && targetStart < lastClose && raw.charAt(targetStart) == ':') {
-                targetStart++;
-            }
-            if (targetStart >= lastClose || !isTargetStart(raw.charAt(targetStart))) {
-                continue;
-            }
-            var open = raw.indexOf('[', targetStart);
-            if (open < 0 || open >= lastClose) {
-                break;
-            }
-            var closeBeforeOpen = raw.indexOf(']', targetStart);
-            if (closeBeforeOpen >= 0 && closeBeforeOpen < open) {
-                index = closeBeforeOpen + 1;
-                continue;
-            }
-            var close = raw.indexOf(']', open + 1);
-            if (close < 0) {
-                break;
-            }
-            targets.add(raw.substring(targetStart, open));
-            index = close + 1;
+            index = step.nextIndex();
         }
         return targets;
+    }
+
+    private static String macroPrefix(String kind) {
+        return switch (kind) {
+            case KIND_XREF -> "xref:";
+            case KIND_LINK -> "link:";
+            case KIND_IMAGE -> "image:";
+            default -> "include::";
+        };
+    }
+
+    private static MacroStep macroStep(String raw, String kind, String prefix, int at, int lastClose) {
+        if (!macroBoundary(raw, at, kind)) {
+            return new MacroStep(at + 1, null);
+        }
+        var targetStart = at + prefix.length();
+        if (KIND_IMAGE.equals(kind) && targetStart < lastClose && raw.charAt(targetStart) == ':') {
+            targetStart++;
+        }
+        if (targetStart >= lastClose || !isTargetStart(raw.charAt(targetStart))) {
+            return new MacroStep(at + 1, null);
+        }
+        var open = raw.indexOf('[', targetStart);
+        if (open < 0 || open >= lastClose) {
+            return new MacroStep(lastClose, null);
+        }
+        var closeBeforeOpen = raw.indexOf(']', targetStart);
+        if (closeBeforeOpen >= 0 && closeBeforeOpen < open) {
+            return new MacroStep(closeBeforeOpen + 1, null);
+        }
+        var close = raw.indexOf(']', open + 1);
+        if (close < 0) {
+            return new MacroStep(lastClose, null);
+        }
+        return new MacroStep(close + 1, raw.substring(targetStart, open));
     }
 
     private static boolean macroBoundary(String raw, int at, String kind) {
@@ -366,10 +384,10 @@ public final class AsciidocLinkChecker {
             return true;
         }
         var previous = raw.charAt(at - 1);
-        if (previous == '\\' && ("xref".equals(kind) || "include".equals(kind))) {
+        if (previous == '\\' && (KIND_XREF.equals(kind) || KIND_INCLUDE.equals(kind))) {
             return false;
         }
-        return "include".equals(kind) || !isAsciiWord(previous);
+        return KIND_INCLUDE.equals(kind) || !isAsciiWord(previous);
     }
 
     private static boolean isAsciiWord(char character) {
@@ -387,7 +405,7 @@ public final class AsciidocLinkChecker {
 
     private static void reportTarget(Scan scan, int line, String kind, String token) {
         var target = stripTargetSuffix(token);
-        if ("image".equals(kind)) {
+        if (KIND_IMAGE.equals(kind)) {
             target = withImagesDirectory(scan.defined(), target);
         }
         var resolved = resolve(scan, target);
