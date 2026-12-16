@@ -161,6 +161,42 @@ class ReviewBotCatalogueTest {
                 () -> assertFalse(catalogue.keys().isEmpty(), "the effective catalogue is not empty"));
     }
 
+    @Test
+    @DisplayName("the validator refuses every malformed member and keeps the release record")
+    void malformedMembersAreRefused(@TempDir Path base) throws Exception {
+        var records = List.of(
+                "{\"bot_kind\":\"coderabbit\",\"author_login\":\"\"}",
+                "{\"bot_kind\":\"coderabbit\",\"enabled\":\"yes\"}",
+                "{\"bot_kind\":\"coderabbit\",\"trigger_verbs\":[]}",
+                "{\"bot_kind\":\"coderabbit\",\"trigger_verbs\":{\"incremental\":\"bad\"}}",
+                "{\"bot_kind\":\"coderabbit\",\"trigger_semantics\":\"bad\"}",
+                "{\"bot_kind\":\"coderabbit\",\"reviewed_sha_pattern\":5}",
+                "{\"bot_kind\":\"coderabbit\",\"publish_shapes\":[\"nope\"]}",
+                "{\"bot_kind\":\"coderabbit\",\"participation_evidence\":[\"nope\"]}",
+                "{\"bot_kind\":\"coderabbit\",\"reviewed_sha_carrier\":\"nope\"}",
+                "{\"bot_kind\":\"coderabbit\",\"rate_limit_class\":\"nope\"}",
+                "{\"bot_kind\":\"coderabbit\",\"refusal_patterns\":[1]}",
+                "{\"bot_kind\":\"coderabbit\",\"participation_markers\":\"x\"}",
+                "{\"bot_kind\":\"coderabbit\",\"participation_markers\":[{\"pattern\":\"x\"}]}",
+                "{\"bot_kind\":\"coderabbit\",\"participation_markers\":[{\"pattern\":\"x\",\"validated_on_prs\":1,\"extra\":1}]}",
+                "{\"bot_kind\":\"coderabbit\",\"severity_map\":{\"a\":1}}",
+                "{\"bot_kind\":\"coderabbit\",\"config_verdicts\":{}}",
+                "{\"bot_kind\":\"coderabbit\",\"rate_interval_seconds\":0}",
+                "{\"bot_kind\":\"coderabbit\",\"attempt_ceiling\":0}",
+                "{\"bot_kind\":\"coderabbit\",\"implementation\":\"bad id!\"}",
+                "{\"bot_kind\":\"coderabbit\",\"participation_requires_update\":\"yes\"}");
+        writeMachineLevelRaw(base, records.toArray(String[]::new));
+
+        var catalogue = ReviewBotCatalogue.load(base, null, null, null);
+
+        assertAll("Every malformed record is refused",
+                () -> assertEquals(records.size(), catalogue.refused().size(),
+                        "every malformed record reports one finding"),
+                () -> assertEquals("@coderabbitai review",
+                        catalogue.record("coderabbit").orElseThrow().members().get("trigger_token").text().orElseThrow(),
+                        "the release record stays in force"));
+    }
+
     private static void writeMachineLevel(Path base, String botKind, String patchMember) throws Exception {
         writeMachineLevelRaw(base, "{\"bot_kind\":\"" + botKind + "\"," + patchMember + "}");
     }

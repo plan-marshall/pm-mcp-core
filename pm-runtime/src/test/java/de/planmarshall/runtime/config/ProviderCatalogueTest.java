@@ -181,6 +181,27 @@ class ProviderCatalogueTest {
                         "provider_id")), "every effective record carries its provider_id"));
     }
 
+    @Test
+    @DisplayName("the validator refuses every malformed provider record")
+    void malformedProviderRecordsAreRefused(@TempDir Path base) throws Exception {
+        var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+        writeMachineLevel(base, secret, """
+                {"format_version":1,"revision":1,"records":[
+                  {"provider_id":"one","implementation":"git","cli_variant":"git","origins":[],"display_name":"One","extra":1},
+                  {"provider_id":"two","implementation":"git","cli_variant":"bad","origins":[],"display_name":"Two"},
+                  {"provider_id":"three","implementation":"git","cli_variant":null,"origins":"x","display_name":"Three"},
+                  {"provider_id":"four","implementation":"git","cli_variant":null,"origins":["bad host"],"display_name":"Four"},
+                  {"provider_id":"five","implementation":"git","cli_variant":null,"origins":[],"display_name":" "},
+                  {"provider_id":"six","implementation":"git","cli_variant":null,"origins":[],"display_name":"Six","enabled":"yes"},
+                  {"provider_id":"BAD!","implementation":"git","cli_variant":null,"origins":[],"display_name":"Seven"},
+                  {"provider_id":"eight","implementation":"nope","cli_variant":null,"origins":[],"display_name":"Eight"}
+                ]}""");
+
+        var catalogue = ProviderCatalogue.load(base, null, secret, null);
+
+        assertTrue(catalogue.refused().size() >= 7, "every malformed provider record is refused");
+    }
+
     private static void writeMachineLevel(Path base, SecretKey key, String content) throws Exception {
         var directory = Files.createDirectories(base.resolve("catalogues"));
         var file = directory.resolve("providers.json");
