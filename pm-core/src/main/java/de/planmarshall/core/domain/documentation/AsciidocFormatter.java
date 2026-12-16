@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
@@ -378,30 +379,31 @@ public final class AsciidocFormatter {
                 return;
             }
             var opener = opener(stripped);
-            if (opener != null) {
-                stack.push(opener);
+            if (opener.isPresent()) {
+                stack.push(opener.get());
             }
         }
 
         private static boolean matches(String stripped, CompoundDelimiter delimiter) {
-            return stripped.length() == delimiter.length() && !stripped.isEmpty()
+            return stripped.length() == delimiter.length()
                     && stripped.charAt(0) == delimiter.marker()
                     && runLength(stripped, delimiter.marker()) == stripped.length();
         }
 
-        private static CompoundDelimiter opener(String stripped) {
+        private static Optional<CompoundDelimiter> opener(String stripped) {
             if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
-                return null;
+                return Optional.empty();
             }
             if ("--".equals(stripped)) {
-                return new CompoundDelimiter('-', 2);
+                return Optional.of(new CompoundDelimiter('-', 2));
             }
             var candidate = stripped.charAt(0);
             if (candidate != '=' && candidate != '*' && candidate != '_') {
-                return null;
+                return Optional.empty();
             }
             var run = runLength(stripped, candidate);
-            return run == stripped.length() && run >= 4 ? new CompoundDelimiter(candidate, run) : null;
+            return run == stripped.length() && run >= 4
+                    ? Optional.of(new CompoundDelimiter(candidate, run)) : Optional.empty();
         }
 
         private static int runLength(String text, char character) {
