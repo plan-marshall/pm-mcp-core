@@ -353,20 +353,20 @@ class DecompositionSubmitsTest {
     @Test
     @DisplayName("a reorder touching an operator-dropped plan is refused unless the instruction names it")
     void reorderOperatorDroppedGuard() {
-        var base = draft(Run.RECUT);
+        var initial = draft(Run.RECUT);
         var operatorDropped = DecompositionDraft.builder()
-                .formatVersion(base.formatVersion()).run(base.run()).instruction(null)
-                .intent(base.intent()).rows(base.rows()).sections(base.sections())
-                .workstreams(base.workstreams()).dropped(base.dropped())
-                .operatorDropped(List.of(planA)).updatedAt(base.updatedAt()).build();
+                .formatVersion(initial.formatVersion()).run(initial.run()).instruction(null)
+                .intent(initial.intent()).rows(initial.rows()).sections(initial.sections())
+                .workstreams(initial.workstreams()).dropped(initial.dropped())
+                .operatorDropped(List.of(planA)).updatedAt(initial.updatedAt()).build();
         var context = context(operatorDropped, committed(planA, Status.STAGED, List.of(), FILE),
                 committed(planB, Status.STAGED, List.of(), OTHER_FILE));
         var named = DecompositionDraft.builder()
-                .formatVersion(base.formatVersion()).run(base.run())
+                .formatVersion(initial.formatVersion()).run(initial.run())
                 .instruction("Please update " + planA)
-                .intent(base.intent()).rows(base.rows()).sections(base.sections())
-                .workstreams(base.workstreams()).dropped(base.dropped())
-                .operatorDropped(List.of(planA)).updatedAt(base.updatedAt()).build();
+                .intent(initial.intent()).rows(initial.rows()).sections(initial.sections())
+                .workstreams(initial.workstreams()).dropped(initial.dropped())
+                .operatorDropped(List.of(planA)).updatedAt(initial.updatedAt()).build();
         var namedContext = context(named, committed(planA, Status.STAGED, List.of(), FILE),
                 committed(planB, Status.STAGED, List.of(), OTHER_FILE));
 

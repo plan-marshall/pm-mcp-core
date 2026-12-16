@@ -518,6 +518,7 @@ public class DecompositionSubmits {
      * @param at      the instant of the write
      * @return the accepted proposal or a refusal
      */
+    @SuppressWarnings("java:S3776") // the submit validation runs in the specification's fixed order
     public static Result reorder(DecompositionDraft draft, @Nullable String planId, @Nullable String after,
             Context context, Instant at) {
         Objects.requireNonNull(draft, DRAFT);
