@@ -196,6 +196,7 @@ class ProviderCatalogueTest {
     })
     @DisplayName("the validator refuses every malformed provider record")
     void malformedProviderRecordIsRefused(String record, @TempDir Path base) throws Exception {
+        var baseline = ProviderCatalogue.load(base, null, null, null).keys();
         var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
         writeMachineLevel(base, secret,
                 "{\"format_version\":1,\"revision\":1,\"records\":[" + record + "]}");
@@ -209,8 +210,7 @@ class ProviderCatalogueTest {
                                 || finding.code() == Code.UNKNOWN_CATALOGUE_RECORD
                                 || finding.code() == Code.UNKNOWN_IMPLEMENTATION),
                         "the finding is a record refusal"),
-                () -> assertEquals(List.of("forgejo", "git", "github", "gitlab", "sonar"), catalogue.keys(),
-                        "the malformed record is absent"));
+                () -> assertEquals(baseline, catalogue.keys(), "the malformed record is absent"));
     }
 
     @Test
