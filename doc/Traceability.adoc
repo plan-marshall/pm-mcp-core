@@ -1864,7 +1864,8 @@ link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-ref
 Implementation (the plan's settings and their change: each value read with the specification's source name and the
 document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
 a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
-model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
+model the catalogue allows, an available provider, a landing variant validated as for the project, and a landing axis
+override of an `adopt` plan refused `axis_bound` without writing — composed by the
 event `override` under the position rule before the write through the production `EngineComposition` seam over the real
 `PlanInstanceComposer` with the validated project, the values-carrying settings seam kept as the second entry point on
 the operator's decision of 2026-12-15 (option A), refused `position_not_contained` without writing, written at the
@@ -1879,7 +1880,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.
 
 Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plans_settings[Plan Instance Developer Guide § A Plan's Settings],
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_overrides[Scope Stores Developer Guide § The Plan Overrides],
-link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032]
+link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032],
+link:../pm-workflow/doc/adr/workflow-plan/033-an-override-of-an-adopt-plans-landing-axis-is-refused.adoc[ADR workflow-plan/033],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
 link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
