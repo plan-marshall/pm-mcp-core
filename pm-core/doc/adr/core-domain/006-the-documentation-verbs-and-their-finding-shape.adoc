@@ -100,6 +100,7 @@ the tool's `stderr`; running the confined job is the assembly's. No dependency i
 
 == Source
 
-PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; Domain Extensions §
+PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; PLAN-AR-16
+(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; Domain Extensions §
 Documentation Domain Verbs (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`); Core Domain
 Developer Guide (`pm-core/doc/developer/core-domain.adoc`).

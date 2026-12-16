@@ -152,6 +152,20 @@ class AsciidoctorDiagnosticsTest {
         }
 
         @Test
+        @DisplayName("takes the first location marker when the message contains another marker")
+        void firstLocationMarkerWinsOverMessageMarker() {
+            var outcome = AsciidoctorDiagnostics.parse(
+                    "asciidoctor: WARNING: doc/guide.adoc: line 7: message: line 9: tail\n", 0, "doc/guide.adoc");
+
+            var finding = assertInstanceOf(Findings.class, outcome, "The diagnostic yields a finding")
+                    .findings().getFirst();
+            assertAll("The repeated location marker",
+                    () -> assertEquals(7, finding.line(), "The first location marker supplies the line"),
+                    () -> assertEquals("message: line 9: tail", finding.message(),
+                            "The complete message is preserved"));
+        }
+
+        @Test
         @DisplayName("attributes a colon-bearing message to the file parameter, not to its first segment")
         void colonBearingMessageUsesFileParameter() {
             var outcome = AsciidoctorDiagnostics.parse("asciidoctor: ERROR: failed: details\n", 0, "guide.adoc");

@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -437,6 +438,72 @@ class AsciidocLinkCheckerTest {
                 var outcome = AsciidocLinkChecker.check(roots(root), root.resolve("long.adoc"));
                 assertInstanceOf(Findings.class, outcome, "The long line finishes within the bound");
             }, "The macro patterns finish within the stated bound");
+        }
+
+        @Test
+        @DisplayName("skips attributes, macros and includes inside a three-backtick listing fence")
+        void backtickFenceIsListingBlockSkipped(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    = Source
+
+                    ```
+                    {undefined_attribute}
+                    xref:missing.adoc[x]
+                    link:missing.txt[l]
+                    image::missing.png[i]
+                    include::missing.adoc[]
+                    ```
+
+                    See xref:missing-after.adoc[after].
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The backtick fence",
+                    () -> assertEquals(1, findings.size(), "Only the macro after the fence is checked"),
+                    () -> assertEquals(11, findings.getFirst().line(),
+                            "The finding sits on the line after the closing fence"),
+                    () -> assertEquals("asciidoc.xref", findings.getFirst().rule(), "The outside xref keeps its rule"));
+        }
+
+        @Test
+        @DisplayName("reports an oversized anchor target as oversized in the link checker")
+        void oversizedAnchorTargetIsOversized(@TempDir Path root) throws Exception {
+            Files.write(root.resolve("target.adoc"), new byte[BoundedDocumentRead.MAX_BYTES + 1]);
+            Files.writeString(root.resolve("source.adoc"), "See xref:target.adoc#missing[anchor].\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The oversized anchor target",
+                    () -> assertEquals(1, findings.size(), "One anchor finding is reported"),
+                    () -> assertEquals("asciidoc.anchor", findings.getFirst().rule(),
+                            "The oversized target yields an anchor finding"),
+                    () -> assertTrue(findings.getFirst().message().contains("oversized"),
+                            "The message says oversized"),
+                    () -> assertFalse(findings.getFirst().message().contains("unreadable"),
+                            "The message does not say unreadable"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("omits the absolute path from the failed-read IOException message")
+        void failedReadMessageHasNoAbsolutePath(@TempDir Path root) throws Exception {
+            var document = root.resolve("unreadable.adoc");
+            Files.writeString(document, "= Unreadable\n", UTF_8);
+            Files.setPosixFilePermissions(document, PosixFilePermissions.fromString("---------"));
+            try {
+                var findings = findings(root, "unreadable.adoc");
+                assertAll("The failed read message",
+                        () -> assertEquals(1, findings.size(), "One unreadable finding is reported"),
+                        () -> assertEquals("asciidoc.unreadable", findings.getFirst().rule(),
+                                "A failed read is unreadable"),
+                        () -> assertFalse(findings.getFirst().message().contains(root.toString()),
+                                "The message omits the absolute path"),
+                        () -> assertTrue(findings.getFirst().message().length() <= DiagnosticText.MAX_LENGTH,
+                                "The message stays bounded"));
+            } finally {
+                Files.setPosixFilePermissions(document, PosixFilePermissions.fromString("rw-------"));
+            }
         }
 
         @Test

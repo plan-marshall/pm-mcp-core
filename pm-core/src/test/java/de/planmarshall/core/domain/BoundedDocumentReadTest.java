@@ -79,8 +79,8 @@ class BoundedDocumentReadTest {
         @Test
         @DisplayName("refuses a stream longer than the size the path reported")
         void streamLongerThanReportedSizeIsOversized(@TempDir Path root) throws Exception {
-            var file = root.resolve("grew.md");
-            Files.writeString(file, "x", UTF_8);
+            var file = root.resolve(CoreGenerators.lowerCaseWords(1, 3).next() + ".md");
+            Files.writeString(file, CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
             InputStream stream = createMock(InputStream.class);
             expect(stream.readNBytes(BoundedDocumentRead.MAX_BYTES + 1))
                     .andReturn(new byte[BoundedDocumentRead.MAX_BYTES + 1]);

@@ -23,10 +23,11 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
  * ({@code format.trailing-whitespace}), exactly one newline at the end of a file ({@code format.final-newline}), a
  * blank line between a paragraph and a following list, table or delimited block ({@code format.blank-line}), no tab
  * indentation outside literal blocks ({@code format.tab-indent}), and no CRLF or lone CR line ending
- * ({@code format.line-ending}). Every changed line is a finding with its {@code format.<rule>} key; the formatter
- * writes no file and the {@code check} form returns the findings without the formatted text. A clean file is returned
- * unchanged, including block titles, compound blocks and wrapped list items, and a literal or listing block keeps its
- * trailing whitespace verbatim.
+ * ({@code format.line-ending}). Every changed content line is a finding with its {@code format.<rule>} key, while a
+ * CRLF or lone CR file yields one {@code format.line-ending} finding naming the first line; the formatter writes no
+ * file and the {@code check} form returns the findings without the formatted text. A clean file is returned unchanged,
+ * including block titles, compound blocks and wrapped list items, and a literal or listing block keeps its trailing
+ * whitespace verbatim.
  *
  * @since 0.1
  */

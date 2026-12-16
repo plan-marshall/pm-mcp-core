@@ -45,8 +45,9 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * {@code https} and {@code data} targets are never fetched or opened.
  * <p>
  * Defined attributes are expanded in target paths and an image target honours the document's {@code imagesdir}; a bare
- * local {@code xref:} id is an anchor reference, and an include directive is checked even inside a listing block as
- * Asciidoctor processes includes before block parsing. The checked document and every anchor target are read through
+ * local {@code xref:} id is an anchor reference, and an include directive is checked even inside an Asciidoctor
+ * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
+ * is skipped whole. The checked document and every anchor target are read through
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
  * whose confined resolution is refused is reported as the warning {@code asciidoc.target-outside-roots} and never
  * opened or checked for existence. Every finding message passes {@link DiagnosticText}, so it is single-line and
@@ -96,7 +97,7 @@ public final class AsciidocLinkChecker {
             "source-highlighter", "compat-mode", "attribute-missing", "attribute-undefined", "empty", "sp", "nbsp",
             "zwsp", "wj", "apos", "quot", "lsquo", "rsquo", "ldquo", "rdquo", "blank", "deg", "plus", "brvbar",
             "vbar", "amp", "lt", "gt", "startsb", "endsb", "caret", "asterisk", "tilde", "backslash", "backtick",
-            "two-colons", "two-semicolons", "cxx", "pp");
+            "two-colons", "two-semicolons", "cpp", "cxx", "pp");
 
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//", "data:");
@@ -171,7 +172,7 @@ public final class AsciidocLinkChecker {
             if (!toggled && !blocks.inside() && !commentLine && attribute.isEmpty()) {
                 checkLine(scan, line, raw);
             }
-            if (!blocks.commentBlock() && !commentLine && !stripped.startsWith("\\")) {
+            if (!blocks.commentBlock() && !blocks.backtickFence() && !commentLine && !stripped.startsWith("\\")) {
                 checkInclude(scan, line, raw);
             }
         }

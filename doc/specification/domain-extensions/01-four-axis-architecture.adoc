@@ -134,8 +134,9 @@ single-line and bounded by `DiagnosticText`.
 listing blocks (`format.trailing-whitespace`), exactly one newline at the end of a file (`format.final-newline`), a
 blank line between a paragraph and a following list, table or delimited block (`format.blank-line`), no tab indentation
 outside literal blocks (`format.tab-indent`), and no CRLF or lone CR line ending (`format.line-ending`, one finding per
-changed file naming the first line). Every changed line is a finding with `<rule>` in `format.<rule>`; the `check` form
-returns the findings without writing and without returning formatted text, and a clean file is returned unchanged. The
+changed file naming the first line). Every changed content line is a finding with `<rule>` in `format.<rule>`, and a
+CRLF or lone CR file carries one `format.line-ending` finding naming the first line; the `check` form returns the
+findings without writing and without returning formatted text, and a clean file is returned unchanged. The
 link checker and the formatter share one block tracker whose delimiter starts in column 0, whose indented run of four
 or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and whose three-backtick fence is a listing
 block whose attributes and macros are not checked. Trailing whitespace inside a literal or listing block is kept

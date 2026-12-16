@@ -29,10 +29,11 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 
 /**
  * {@link AsciidocFormatter} applies the closed list of house rules of {@code asciidoc.format} (Domain Extensions §
- * Documentation Domain Verbs): no trailing whitespace, exactly one newline at the end of a file, a blank line between a
- * paragraph and a following list, table or delimited block, and no tab indentation outside literal blocks. Every
- * changed line is a finding with rule {@code format.<rule>}; the clean file is unchanged and the {@code check} form
- * writes nothing and returns the findings.
+ * Documentation Domain Verbs): no trailing whitespace outside literal or listing blocks, exactly one newline at the
+ * end of a file, a blank line between a paragraph and a following list, table or delimited block, no tab indentation
+ * outside literal blocks, and no CRLF or lone CR line ending. Every changed content line is a finding with rule
+ * {@code format.<rule>} while a CRLF or lone CR file carries one {@code format.line-ending} finding naming the first
+ * line; the clean file is unchanged and the {@code check} form writes nothing and returns the findings.
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/format} are written for the test: their names and the
  * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
@@ -59,7 +60,7 @@ class AsciidocFormatterTest {
     }
 
     @Nested
-    @DisplayName("the four closed rules")
+    @DisplayName("the closed house rules")
     class Rules {
 
         @Test

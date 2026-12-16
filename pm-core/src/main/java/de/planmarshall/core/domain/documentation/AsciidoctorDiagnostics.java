@@ -50,7 +50,7 @@ public final class AsciidoctorDiagnostics {
     static final String RULE_UNPARSED = "asciidoc.unparsed";
 
     private static final String PREFIX = "asciidoctor: ";
-    private static final Pattern LOCATED = Pattern.compile("^.+: line (\\d+): (.*)$");
+    private static final Pattern LOCATED = Pattern.compile("^.+?: line (\\d+): (.*)$");
 
     /**
      * Validates one file from the enrolment: when {@code asciidoctor} or its Ruby interpreter is not enrolled the

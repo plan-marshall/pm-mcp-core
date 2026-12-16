@@ -36,6 +36,11 @@ final class BlockTracker {
         return open && marker == '/';
     }
 
+    /** @return whether the scan is inside a three-or-more-backtick listing fence */
+    boolean backtickFence() {
+        return open && marker == '`';
+    }
+
     /**
      * Consumes one raw line and reports whether it toggled a block boundary.
      *
