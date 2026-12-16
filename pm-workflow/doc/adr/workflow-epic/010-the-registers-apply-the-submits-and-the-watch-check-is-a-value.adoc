@@ -37,8 +37,11 @@ advance or on one touching a named path (equal to the path or below it). Active 
 
 The new findings are the open findings whose `updated_at` is after the last committed disposition — the greatest
 `updated_at` of any record in a state other than `open` over the append-only register log — and every open finding
-while no disposition exists. The choice keys on `updated_at` because a watch turning into an open finding keeps its
-`opened_at` (the store's identity rule); its updating record is the moment it became open. `EpicRegisters` implements `NeedsOperatorSource` (declared in
+while no disposition exists. Every such record counts, whether written by an operator review disposition or by a task's
+watch closure or re-check, because the register record carries no writer: a task's closure advances the same cutoff.
+The choice keys on `updated_at` because a watch turning into an open finding keeps its `opened_at` (the store's identity
+rule); its updating record is the moment it became open. `EpicRegisters.watchFired` provides the predicate as a value;
+the assembly hands it to `EpicNextWork`. `EpicRegisters` implements `NeedsOperatorSource` (declared in
 `de.planmarshall.core.service` because `PLAN-CL-24` has not landed) for the kind `findings`: one entry with the count and
 the local-API address of the first new finding while the count is above zero, and no entry at zero.
 

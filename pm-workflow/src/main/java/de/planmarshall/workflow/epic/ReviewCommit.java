@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -238,7 +239,7 @@ public final class ReviewCommit {
                         row.specSection()));
             }
             var existingText = existingSections.get(row.specSection());
-            if (existingText != null && !existingText.equals(row.sectionText())) {
+            if (existingText != null && !existingText.equals(canonicalSection(row.sectionText()))) {
                 findings.add(new DecompositionChecks.Finding(row.planId(), SPEC_SECTION_IN_USE,
                         row.specSection()));
             }
@@ -332,6 +333,7 @@ public final class ReviewCommit {
             }
             requireNoHiddenCharacters(draft);
             var now = clock.instant();
+            requireStoredDraftMatches(draft, now);
             for (var item : draft.items()) {
                 var disposition = item.disposition();
                 if (disposition == null) {
@@ -350,6 +352,14 @@ public final class ReviewCommit {
 
     private void writePromotion(Item item, Disposition disposition, Instant now) {
         var row = Objects.requireNonNull(disposition.row(), "row");
+        var sections = EpicSpec.read(specFile);
+        var existingText = sections.get(row.specSection());
+        if (existingText == null) {
+            EpicSpec.writeSection(specFile, row.specSection(), row.sectionText());
+            after(Step.SPEC_SECTION);
+        } else if (!existingText.equals(canonicalSection(row.sectionText()))) {
+            throw new IllegalStateException("The section conflicts with the promotion: " + row.specSection());
+        }
         var existing = queue.read(row.planId());
         if (existing.isEmpty()) {
             queue.create(position -> queueRow(row, now));
@@ -357,15 +367,58 @@ public final class ReviewCommit {
         } else if (!sameRow(existing.get(), row)) {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
-        var sections = EpicSpec.read(specFile);
-        var existingText = sections.get(row.specSection());
-        if (existingText == null) {
-            EpicSpec.writeSection(specFile, row.specSection(), row.sectionText());
-            after(Step.SPEC_SECTION);
-        } else if (!existingText.equals(row.sectionText())) {
-            throw new IllegalStateException("The section conflicts with the promotion: " + row.specSection());
-        }
         writeRegister(item, disposition, now);
+    }
+
+    private void requireStoredDraftMatches(ReviewDraft draft, Instant now) {
+        var stored = drafts.read();
+        if (stored.isPresent()) {
+            if (!stored.get().equals(draft)) {
+                throw new IllegalStateException("The saved review draft differs from the committed draft");
+            }
+            return;
+        }
+        if (!allDispositionsApplied(draft, now)) {
+            throw new IllegalStateException("No saved review draft exists for the commit");
+        }
+    }
+
+    private boolean allDispositionsApplied(ReviewDraft draft, Instant now) {
+        for (var item : draft.items()) {
+            var disposition = item.disposition();
+            if (disposition == null) {
+                continue;
+            }
+            var current = registerStore.item(item.itemId());
+            if (current.isEmpty() || !sameRecord(current.get(), desired(current.get(), disposition, now))) {
+                return false;
+            }
+            if (disposition.kind() == Disposition.Kind.PROMOTE) {
+                var row = Objects.requireNonNull(disposition.row(), "row");
+                var existingRow = queue.read(row.planId());
+                if (existingRow.isEmpty() || !sameRow(existingRow.get(), row)) {
+                    return false;
+                }
+                var section = EpicSpec.read(specFile).get(row.specSection());
+                if (section == null || !section.equals(canonicalSection(row.sectionText()))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static String canonicalSection(String sectionText) {
+        var lines = sectionText.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        var from = 0;
+        var to = lines.length;
+        if (from < to && lines[from].isBlank()) {
+            from++;
+        }
+        while (to > from && lines[to - 1].isBlank()) {
+            to--;
+        }
+        return String.join("\n", Arrays.copyOfRange(lines, from, to));
     }
 
     private void writeRegister(Item item, Disposition disposition, Instant now) {
@@ -374,6 +427,10 @@ public final class ReviewCommit {
         var desired = desired(current, disposition, now);
         if (sameRecord(current, desired)) {
             return;
+        }
+        if (disposition.kind() == Disposition.Kind.MOVE_TO_WATCHES
+                && current.register() == Register.WATCHES) {
+            throw new IllegalStateException("The item is already a watch: " + item.itemId());
         }
         var result = switch (disposition.kind()) {
             case KEEP -> registers.keep(item.itemId(), now, auditSink);

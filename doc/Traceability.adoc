@@ -1100,8 +1100,8 @@ link:../pm-core/doc/adr/core-store/120-the-decomposition-draft-and-the-staged-sp
 link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
 
 Implementation (of the registers semantics of PM-WF-15: the register-item submits, the state moves, the watch re-check,
-the watch-trigger check handed to `EpicNextWork` as a predicate value and the new findings offered through the
-needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+the watch-trigger check provided as the predicate value the assembly hands to `EpicNextWork` for its `watch_fired`
+outcome and the new findings offered through the needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest],

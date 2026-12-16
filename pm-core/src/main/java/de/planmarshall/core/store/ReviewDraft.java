@@ -41,7 +41,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * value without changing the draft, {@link #accept(ProposedChange, Instant)} writes it as the item's disposition, and
  * {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft unchanged.
  * {@link #acceptRemaining(List, Instant)} accepts the planning proposals of the remaining undecided items in one act
- * that must list exactly them.
+ * that must list exactly them with the proposal shown to the operator.
  *
  * @param formatVersion the format version of the document; 1
  * @param register      the register under review
@@ -90,18 +90,17 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     /** The greatest length of a drafted row's section text. */
     public static final int SECTION_MAX_LENGTH = 65536;
 
-    /** The grammar of an item id, the schema file's pattern. */
-    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
-    static final Pattern ITEM_ID = Pattern.compile("^EI-[0-9]+$");
+    /** The grammar of an item id, the register item's pattern. */
+    static final Pattern ITEM_ID = EpicRegisterItem.ITEM_ID;
 
     /** The grammar of a plan id, the queue row's pattern. */
-    static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+    static final Pattern PLAN_ID = EpicQueueRow.PLAN_ID;
 
     /** The grammar of a workstream id, the epic header's pattern. */
-    static final Pattern WORKSTREAM_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$");
+    static final Pattern WORKSTREAM_ID = EpicHeader.WORKSTREAM_ID;
 
     /** The grammar of a section anchor, the epic specification's pattern. */
-    static final Pattern SECTION_ANCHOR = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,127}$");
+    static final Pattern SECTION_ANCHOR = EpicSpec.ANCHOR;
 
     /**
      * @throws IllegalArgumentException if a member is out of its bound or an item id appears twice
@@ -118,6 +117,11 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
             Objects.requireNonNull(item, "items[]");
             if (!seen.add(item.itemId())) {
                 throw new IllegalArgumentException("items holds '%s' twice".formatted(item.itemId()));
+            }
+            if (register == Register.WATCHES && item.disposition() != null
+                    && item.disposition().kind() == Disposition.Kind.MOVE_TO_WATCHES) {
+                throw new IllegalArgumentException(
+                        "A watches review cannot move an item to the watches: " + item.itemId());
             }
         }
         Objects.requireNonNull(updatedAt, "updatedAt");
@@ -219,27 +223,21 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     }
 
     /**
-     * Accepts the planning proposals of every remaining undecided item in one act that must list exactly those items:
-     * a {@code keep} proposal becomes a keep disposition and a {@code drop} proposal a drop with its rationale as the
-     * reason. A {@code promote} or {@code move_to_watches} proposal needs its drafted row or trigger and cannot be
-     * accepted this way.
+     * Accepts the planning proposals of every remaining undecided item in one act that must list exactly those items
+     * with the proposal shown to the operator: a {@code keep} proposal becomes a keep disposition and a {@code drop}
+     * proposal a drop with its rationale as the reason. A {@code promote} or {@code move_to_watches} proposal needs its
+     * drafted row or trigger and cannot be accepted this way. The confirmation binds to the shown proposal content, so
+     * a proposal that changed since it was shown is refused rather than silently accepted.
      *
-     * @param itemIds the items whose proposals the operator confirms, exactly the remaining undecided items
-     * @param at      the instant of the write
+     * @param confirmed the items shown to the operator, with their proposals, exactly the remaining undecided items
+     * @param at        the instant of the write
      * @return the changed draft
-     * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, or one is a
-     *                                  promote or move_to_watches proposal
+     * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, a shown proposal
+     *                                  differs from the draft's, or one is a promote or move_to_watches proposal
      */
-    public ReviewDraft acceptRemaining(List<String> itemIds, Instant at) {
-        Objects.requireNonNull(itemIds, "itemIds");
+    public ReviewDraft acceptRemaining(List<Item> confirmed, Instant at) {
+        Objects.requireNonNull(confirmed, "confirmed");
         Objects.requireNonNull(at, "at");
-        var listed = new HashSet<String>();
-        for (var itemId : itemIds) {
-            Objects.requireNonNull(itemId, "itemIds[]");
-            if (!listed.add(itemId)) {
-                throw new IllegalArgumentException("The list names '%s' twice".formatted(itemId));
-            }
-        }
         var remaining = new LinkedHashMap<String, Item>();
         for (var item : items) {
             if (item.proposal() != null && item.disposition() == null) {
@@ -248,6 +246,26 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         }
         if (remaining.isEmpty()) {
             throw new IllegalArgumentException("There are no remaining proposals to accept");
+        }
+        var listed = new HashSet<String>();
+        for (var item : confirmed) {
+            Objects.requireNonNull(item, "confirmed[]");
+            if (!listed.add(item.itemId())) {
+                throw new IllegalArgumentException("The list names '%s' twice".formatted(item.itemId()));
+            }
+            if (item.disposition() != null) {
+                throw new IllegalArgumentException(
+                        "The confirmed item is already decided: " + item.itemId());
+            }
+            var shown = item.proposal();
+            if (shown == null) {
+                throw new IllegalArgumentException("The confirmed item has no proposal: " + item.itemId());
+            }
+            var current = remaining.get(item.itemId());
+            if (current != null && !current.proposal().equals(shown)) {
+                throw new IllegalArgumentException(
+                        "The proposal changed since it was shown: " + item.itemId());
+            }
         }
         if (!remaining.keySet().equals(listed)) {
             throw new IllegalArgumentException(

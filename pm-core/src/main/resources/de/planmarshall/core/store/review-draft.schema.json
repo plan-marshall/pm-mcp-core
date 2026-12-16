@@ -68,9 +68,41 @@
                   "kind": { "type": "string", "enum": ["landing", "base_advanced"] },
                   "plan_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
                   "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } }
-                }
+                },
+                "allOf": [
+                  {
+                    "if": { "properties": { "kind": { "const": "landing" } }, "required": ["kind"] },
+                    "then": { "properties": { "paths": { "maxItems": 0 } } }
+                  },
+                  {
+                    "if": { "properties": { "kind": { "const": "base_advanced" } }, "required": ["kind"] },
+                    "then": { "properties": { "plan_id": { "type": "null" } } }
+                  }
+                ]
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "kind": { "const": "keep" } }, "required": ["kind"] },
+                "then": { "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "drop" } }, "required": ["kind"] },
+                "then": { "required": ["reason"], "properties": { "reason": { "type": "string" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "promote" } }, "required": ["kind"] },
+                "then": { "required": ["row"], "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "object" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "edit" } }, "required": ["kind"] },
+                "then": { "required": ["statement", "rules"], "properties": { "reason": { "type": "null" }, "statement": { "type": "string" }, "rules": { "type": "array" }, "row": { "type": "null" }, "trigger": { "type": "null" } } }
+              },
+              {
+                "if": { "properties": { "kind": { "const": "move_to_watches" } }, "required": ["kind"] },
+                "then": { "required": ["trigger"], "properties": { "reason": { "type": "null" }, "statement": { "type": "null" }, "rules": { "type": "null" }, "row": { "type": "null" }, "trigger": { "type": "object" } } }
+              }
+            ]
           }
         }
       }

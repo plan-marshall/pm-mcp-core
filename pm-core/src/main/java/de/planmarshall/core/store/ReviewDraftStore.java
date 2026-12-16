@@ -12,7 +12,10 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -112,7 +115,12 @@ public final class ReviewDraftStore {
     public boolean delete() {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
-            if (!Files.exists(store())) {
+            if (JournalRecovery.recover(transaction, scope, auditSink) instanceof JournalRecovery.InvariantViolation
+                    violation) {
+                throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                        "the journal of the review draft could not be rolled forward: " + violation.stores(), null);
+            }
+            if (!exists()) {
                 return false;
             }
             ensureDirectory();
@@ -120,6 +128,17 @@ public final class ReviewDraftStore {
             scopeTransaction.delete(FILE_NAME);
             scopeTransaction.commit();
             return true;
+        }
+    }
+
+    private boolean exists() {
+        try {
+            Files.readAttributes(store(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Review draft existence cannot be read: " + store(), e);
         }
     }
 

@@ -33,6 +33,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
@@ -220,6 +222,56 @@ class ReviewDraftStoreTest {
     }
 
     @Test
+    @DisplayName("delete recovers a pending journal before reporting absent")
+    void deleteRecoversAPendingJournal() throws Exception {
+        store.write(draft());
+        var journal = TransactionJournal.builder()
+                .transactionId(TransactionId.generate(CLOCK))
+                .scopeType(scope.type())
+                .scopeId(epicId)
+                .createdAt(BASE_TIME)
+                .targets(List.of(TransactionJournal.Target.delete("review.json")))
+                .owedEvents(List.of())
+                .build();
+        Files.write(scope.journalFile(), journal.write());
+
+        var existed = store.delete();
+
+        assertAll("the recovered delete",
+                () -> assertFalse(existed, "the recovered delete reports no remaining draft"),
+                () -> assertFalse(Files.exists(scope.journalFile()), "the pending journal is recovered"),
+                () -> assertFalse(Files.exists(file()), "the review draft stays deleted"),
+                () -> assertFalse(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("review.json"),
+                        "the sidecar drops the deleted draft digest"));
+    }
+
+    @Test
+    @DisplayName("a watches draft cannot hold a move_to_watches disposition")
+    void watchesDraftRefusesMoveToWatches() {
+        var trigger = new Trigger(TriggerKind.LANDING,
+                "plan-" + Generators.integers(1_000, 999_999).next(), List.of());
+        var itemId = "EI-" + Generators.integers(1_000, 999_999).next();
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> ReviewDraft.builder()
+                .formatVersion(ReviewDraft.FORMAT_VERSION).register(Register.WATCHES)
+                .items(List.of(new Item(itemId, null, ReviewDraft.Disposition.moveToWatches(trigger))))
+                .updatedAt(BASE_TIME).build(), "a watches draft refuses move_to_watches");
+
+        assertTrue(refusal.getMessage().contains("cannot move an item to the watches"),
+                "the refusal names the watches move");
+    }
+
+    @Test
+    @DisplayName("a symbolic link draft is refused on delete instead of absent")
+    @EnabledOnOs(OS.LINUX)
+    void deleteRefusesADanglingLink() throws Exception {
+        Files.createSymbolicLink(file(), scope.pathBase().resolve("missing-target.json"));
+
+        assertThrows(JournalScope.SymbolicLinkRefusal.class, () -> store.delete(),
+                "a dangling link is refused on delete");
+    }
+
+    @Test
     @DisplayName("a model change becomes a disposition only through accept")
     void aModelChangeBecomesADispositionOnlyThroughAccept() {
         var draft = undecidedDraft();
@@ -251,16 +303,21 @@ class ReviewDraftStoreTest {
         var first = draft.items().get(0);
         var second = draft.items().get(1);
         var at = instant();
+        var changed = draft.withProposal(first.itemId(), new Proposal(Kind.DROP, text(5, 50)), at);
 
         var missingRefusal = assertThrows(IllegalArgumentException.class,
-                () -> draft.acceptRemaining(List.of(first.itemId()), at),
+                () -> draft.acceptRemaining(List.of(first), at),
                 "an incomplete list is refused");
-
-        var accepted = draft.acceptRemaining(List.of(second.itemId(), first.itemId()), at);
+        var changedRefusal = assertThrows(IllegalArgumentException.class,
+                () -> changed.acceptRemaining(List.of(first, second), at),
+                "a changed proposal since shown is refused");
+        var accepted = draft.acceptRemaining(List.of(second, first), at);
 
         assertAll("the accept-remaining act",
                 () -> assertTrue(missingRefusal.getMessage().contains("remaining"),
                         "the refusal names the remaining proposals"),
+                () -> assertTrue(changedRefusal.getMessage().contains("changed"),
+                        "the refusal names the changed proposal"),
                 () -> assertEquals(ReviewDraft.Disposition.keep(),
                         accepted.item(first.itemId()).orElseThrow().disposition(),
                         "the kept proposal becomes a keep disposition"),

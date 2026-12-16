@@ -72,7 +72,9 @@ import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraft.Proposal;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
+import de.planmarshall.workflow.epic.ReviewCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
+import lombok.Builder;
 
 /**
  * {@link ReviewCommit} writes every disposition of a review draft to the ledger in one commit under the epic lock, in
@@ -313,9 +315,11 @@ class ReviewCommitTest {
         var registersStore = new EpicRegisterStore(ledger, targetScope.lockKey(), storeLocks);
         var epicRegisters = new EpicRegisters(registersStore, epicId, storeLocks, targetScope.lockKey());
         var draftStore = new ReviewDraftStore(targetScope, storeLocks, sink, clock);
-        return new Stores(at, storeLocks, sink, headerStore, queueStore, registersStore, epicRegisters, draftStore);
+        return Stores.builder().at(at).locks(storeLocks).audit(sink).headers(headerStore).queue(queueStore)
+                .registers(registersStore).epicRegisters(epicRegisters).drafts(draftStore).build();
     }
 
+    @Builder
     private record Stores(Instant at, LockManager locks, AuditSink audit, EpicHeaderStore headers,
     EpicQueueStore queue, EpicRegisterStore registers, EpicRegisters epicRegisters, ReviewDraftStore drafts) {
 
@@ -444,6 +448,7 @@ class ReviewCommitTest {
     void keepsAWatchThroughTheCommit() {
         var watch = openWatch(planId("plan-landing"));
         var draft = draft(decided(watch.itemId(), Disposition.keep()));
+        drafts.write(draft);
 
         new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
 
@@ -451,7 +456,8 @@ class ReviewCommitTest {
         assertAll("the kept watch",
                 () -> assertEquals(Register.WATCHES, kept.register(), "the kept watch stays a watch"),
                 () -> assertEquals(State.KEPT, kept.state(), "the kept watch is kept"),
-                () -> assertEquals(watch.trigger(), kept.trigger(), "the kept watch keeps its trigger"));
+                () -> assertEquals(watch.trigger(), kept.trigger(), "the kept watch keeps its trigger"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the commit"));
     }
 
     @Test
@@ -572,6 +578,74 @@ class ReviewCommitTest {
                         "the register is unchanged"),
                 () -> assertEquals(State.OPEN, registerStore.item(valid.itemId()).orElseThrow().state(),
                         "the item stays open in the register"));
+    }
+
+    @Test
+    @DisplayName("a promotion with a trailing newline resumes after the section write")
+    void promotionWithTrailingNewlineResumesAfterCrash() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var row = DraftedRow.builder().planId(promotedPlan).workstreamId("ws-one").prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(FILE_A), List.of())).specSection(promotedPlan)
+                .doneWhen(text(10, 60)).sectionText(PARSED + "\n").build();
+        var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
+        drafts.write(draft);
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+            throw new CommitCrash(step);
+        });
+
+        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(draft, view),
+                "the first write crashes");
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        assertAll("the trailing newline resume",
+                () -> assertEquals(Step.SPEC_SECTION, refusal.step(), "the crash follows the section write"),
+                () -> assertTrue(queue.read(promotedPlan).isPresent(), "the promoted row is staged"),
+                () -> assertEquals(PARSED, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(promotedPlan),
+                        "the canonical section is stored"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the item is promoted after the resume"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
+    }
+
+    @Test
+    @DisplayName("a commit refuses a draft that differs from the saved draft")
+    void commitRefusesADifferentSavedDraft() throws Exception {
+        var finding = openFinding(text(10, 60));
+        var first = draft(decided(finding.itemId(), Disposition.keep()));
+        var second = draft(decided(finding.itemId(), Disposition.drop(text(10, 60))));
+        drafts.write(second);
+        var before = Files.readAllBytes(registerStore.store());
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(first, view),
+                "a different saved draft refuses the commit");
+
+        assertAll("the stale draft refusal",
+                () -> assertTrue(refusal.getMessage().contains("differs"), "the refusal names the draft difference"),
+                () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
+                        "the register is unchanged"),
+                () -> assertEquals(second, drafts.read().orElseThrow(), "the saved draft stays available"));
+    }
+
+    @Test
+    @DisplayName("a move_to_watches of an item already in the watches is refused")
+    void movingAnItemAlreadyInWatchesIsRefused() {
+        var watch = openWatch(planId("plan-landing"));
+        var draft = draft(decided(watch.itemId(), Disposition.moveToWatches(
+                new Trigger(TriggerKind.LANDING, null, List.of()))));
+        drafts.write(draft);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "a move of an item already a watch is refused");
+
+        assertAll("the watches move refusal",
+                () -> assertTrue(refusal.getMessage().contains("already a watch"),
+                        "the refusal names the existing watch"),
+                () -> assertEquals(watch, registerStore.item(watch.itemId()).orElseThrow(),
+                        "the watch is unchanged"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
     private EpicQueueRow row(String planId, String path) {

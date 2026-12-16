@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -301,6 +302,50 @@ class ReviewDraftSchemaParityTest {
                 () -> assertValid(validator, ReviewDraftCodec.write(draft())),
                 () -> assertValid(validator, ReviewDraftCodec.write(CoreGenerators.reviewDrafts().next())),
                 () -> assertValid(validator, ReviewDraftCodec.write(copyOf(draft()).items(List.of()).build())));
+    }
+
+    @Test
+    @DisplayName("the schema enforces each disposition kind's payload and trigger fields")
+    void dispositionAndTriggerPayloadsAreEnforced() {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+
+        assertAll("the kind-specific schema rules",
+                () -> assertFalse(violations(validator, "{\"kind\":\"drop\"}").isEmpty(),
+                        "a drop without a reason violates the schema"),
+                () -> assertFalse(violations(validator, "{\"kind\":\"promote\",\"row\":null}").isEmpty(),
+                        "a promote with a null row violates the schema"),
+                () -> assertFalse(violations(validator, "{\"kind\":\"edit\",\"statement\":\"text\"}").isEmpty(),
+                        "an edit without rules violates the schema"),
+                () -> assertFalse(violations(validator, "{\"kind\":\"move_to_watches\"}").isEmpty(),
+                        "a move without a trigger violates the schema"),
+                () -> assertFalse(violations(validator, "{\"kind\":\"keep\",\"reason\":\"why\"}").isEmpty(),
+                        "a keep with a reason violates the schema"),
+                () -> assertTrue(violations(validator, "{\"kind\":\"drop\",\"reason\":\"why\"}").isEmpty(),
+                        "a drop with a reason passes the schema"),
+                () -> assertTrue(violations(validator, "{\"kind\":\"keep\"}").isEmpty(),
+                        "a keep without payload passes the schema"),
+                () -> assertFalse(violations(validator,
+                        "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"landing\",\"paths\":[\"src\"]}}")
+                        .isEmpty(), "a landing trigger with paths violates the schema"),
+                () -> assertFalse(violations(validator,
+                        "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"base_advanced\",\"plan_id\":\"plan-one\"}}")
+                        .isEmpty(), "a base_advanced trigger with plan_id violates it"),
+                () -> assertTrue(violations(validator,
+                                "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"landing\"}}").isEmpty(),
+                        "a landing trigger without paths passes the schema"),
+                () -> assertTrue(violations(validator,
+                        "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"base_advanced\",\"paths\":[\"src\"]}}")
+                        .isEmpty(), "a base advance with paths passes the schema"));
+    }
+
+    private static List<String> violations(Schema validator, String disposition) {
+        var suffix = Generators.integers(1_000, 999_000).next();
+        var rationale = text(5, 50);
+        var document = """
+                {"format_version":1,"register":"findings","items":[{"item_id":"EI-%d",\
+                "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s}],\
+                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(suffix, rationale, disposition);
+        return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
     }
 
     private static DraftedRow.DraftedRowBuilder rowCopy() {

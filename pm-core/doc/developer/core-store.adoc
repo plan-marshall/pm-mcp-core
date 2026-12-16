@@ -4156,9 +4156,10 @@ draft row with `section_text` added. `ReviewDraftCodec` reads and writes the doc
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
 unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
-return the draft unchanged; `acceptRemaining` accepts the planning proposals of the remaining undecided items only as
-one act that lists exactly them (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale
-as reason, while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
+return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
+items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
+since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
+while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
 the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
 decisions are in
 link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR

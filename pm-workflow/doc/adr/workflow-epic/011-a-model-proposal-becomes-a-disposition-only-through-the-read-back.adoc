@@ -26,10 +26,12 @@ disposition is still the old side; `discard(change)` and `instructAgain(change)`
 `promote` or `move_to_watches` proposal carries its drafted row or trigger in the disposition itself and is accepted
 through the same `propose`/`accept` path.
 
-`acceptRemaining(itemIds, at)` accepts the planning proposals of the remaining undecided items in one act that must
-list exactly those item ids: an omitted remaining proposal, an extra or unknown id and a duplicate are refused. A
-`keep` proposal becomes a keep disposition and a `drop` proposal a drop with its rationale as the reason; a `promote` or
-`move_to_watches` proposal needs its drafted row or trigger and is refused there, to be handled through its own act.
+`acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided items in one act that must
+list exactly those items with the proposals the operator was shown: an omitted remaining proposal, an extra or unknown
+id, a duplicate, an already decided item and a proposal that changed since it was shown are refused, so a newer draft
+can never silently replace the choice the operator confirmed. A `keep` proposal becomes a keep disposition and a `drop`
+proposal a drop with its rationale as the reason; a `promote` or `move_to_watches` proposal needs its drafted row or
+trigger and is refused there, to be handled through its own act.
 `ReviewCommit` reads only disposition members and never proposal members, so a model's proposal cannot reach the
 register without an accept.
 
