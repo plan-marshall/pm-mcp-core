@@ -22,8 +22,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import lombok.Builder;
@@ -67,7 +69,7 @@ public final class CatalogueLoader {
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String HMAC_SUFFIX = ".hmac";
-    private static final java.util.regex.Pattern PROJECT_ID = java.util.regex.Pattern
+    private static final Pattern PROJECT_ID = Pattern
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
     private static final String FORMAT_VERSION_FIELD = "format_version";
     private static final String REVISION_FIELD = "revision";
@@ -209,14 +211,14 @@ public final class CatalogueLoader {
             return false;
         }
         var version = root.member(FORMAT_VERSION_FIELD).map(JsonNode::integerValue)
-                .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
+                .filter(OptionalLong::isPresent).map(OptionalLong::getAsLong);
         if (version.isEmpty() || version.get() != FORMAT_VERSION) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "/" + FORMAT_VERSION_FIELD,
                     "the level file must carry format_version " + FORMAT_VERSION));
             return false;
         }
         var revision = root.member(REVISION_FIELD).map(JsonNode::integerValue)
-                .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
+                .filter(OptionalLong::isPresent).map(OptionalLong::getAsLong);
         if (revision.isEmpty() || revision.get() < 0) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, "/" + REVISION_FIELD,
                     "the level file needs a non-negative revision"));
