@@ -30,21 +30,30 @@ section-anchor collision findings, treating an existing row or section equal to 
 of a crashed attempt. `doneOffered` is `promotionFindings(...).isEmpty()`, and the commit refuses with
 `review_not_ready` and the findings before writing anything when a promotion fails.
 
-Before the first write the commit reads the saved draft and requires it to equal the draft being committed; a saved
-draft that differs is refused and left in place, so the commit never clears a revision it did not apply. A missing saved
-draft is accepted only when every disposition is already applied to the ledger, the state a crash after the draft
-deletion resumes from.
+Before the first write the commit recovers the epic scope's pending journal under the epic lock, so a journaled newer
+draft is applied before the binding check instead of being deleted as if it were the old one. It then reads the saved
+draft and requires it to equal the draft being committed; a saved draft that differs is refused and left in place, so
+the commit never clears a revision it did not apply. A missing saved draft is accepted only when every disposition is
+already applied to the ledger, the state a crash after the draft deletion resumes from.
+
+The preflight validates every disposition under the same lock before publishing any part of the batch: every item
+exists, the current record is either already the disposition's target (a retry of an applied write) or unchanged since
+the saved draft (`updated_at` not after the draft's and still in the reviewed register), a `move_to_watches` of an item
+already in the watches is refused, and a promotion refuses unreadable queue rows naming each file, another item already
+promoted to the same plan id, and a queue row staged before the draft instead of adopting it as a retry.
 
 The commit runs with one outer epic-lock transaction (each store write opens its own transaction under the same
 reentrant lock) and applies each item's disposition in draft order: a promoted item writes its section through
 `EpicSpec.writeSection`, then its queue row through `EpicQueueStore.create`, then its register record with the state
 `promoted` and `promoted_to` the row; every other disposition appends its register record through `EpicRegisters`.
-Each write is idempotent: a section with the same canonical text (trailing blank lines and line endings normalised as
-`EpicSpec.read` returns it) and a queue row with the row's exact staged fields are skipped on retry, and a register
-record semantically equal to the disposition's target (ignoring `updated_at`) is not appended again. The draft store
-deletion is the last write. A `WriteHook` is called after each write so a test can inject a crash between any two of
-them; the crash test compares the ledgers with a frozen clock. Only `disposition` members are read; a model's `proposal`
-without the operator's accept reaches no register record.
+Each write is idempotent: a section with the same canonical text (line endings normalised and trailing blank lines
+trimmed as `EpicSpec.read` returns it, preserving a leading blank line) and a queue row staged no earlier than the
+saved draft with the row's exact staged fields are skipped on retry, and a register record semantically equal to the
+disposition's target (ignoring `updated_at`) is not appended again. The draft store deletion is the last write and
+refuses while the scope's journal stays open after recovery (deferred audit delivery). A `WriteHook` is called after
+each write so a test can inject a crash between any two of them; the crash test compares the ledgers with a frozen
+clock. Only `disposition` members are read; a model's `proposal` without the operator's accept reaches no register
+record.
 
 == Alternatives Considered
 

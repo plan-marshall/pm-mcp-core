@@ -29,8 +29,12 @@ rewritten rules also have the bound 400 in the specification, while the register
   `workstream_id`, `prerequisites`, `declared_surface`, `spec_section`, `done_when` — with the row's `section_text`
   added, and is set exactly for `promote`.
 * The other disposition members are set exactly for their kinds: `reason` for `drop`, `statement` and `rules` for
-  `edit`; all other members of a disposition are absent. One rewritten rule is 1 to 400 characters
-  (`ReviewDraft.RULES_MAX_LENGTH`), distinct from the register item's 512 (`EpicRegisterItem.RULE_MAX_LENGTH`).
+  `edit`; all other members of a disposition are absent, and the schema's kind-specific `if`/`then` conditions enforce
+  the same rule. One rewritten rule is 1 to 400 characters (`ReviewDraft.RULES_MAX_LENGTH`), distinct from the register
+  item's 512 (`EpicRegisterItem.RULE_MAX_LENGTH`).
+* The trigger's kind-specific fields follow `EpicRegisterItem.Trigger`: a `landing` trigger has no paths and a
+  `base_advanced` trigger has no `plan_id`. A draft whose `register` is `watches` cannot carry a `move_to_watches`
+  disposition; the schema and the record's constructor both refuse it.
 * The format version stays 1 (R13); the schema file changes in place and its included text in Store Schemas changes
   with it. The draft is one machine-store document written and deleted through the epic scope's transaction and digest
   sidecar, and every free text is checked against `HiddenCharacters` before writing.

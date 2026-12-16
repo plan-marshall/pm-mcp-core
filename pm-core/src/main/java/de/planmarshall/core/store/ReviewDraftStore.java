@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.text.HiddenCharacters;
 
 /**
@@ -107,7 +108,33 @@ public final class ReviewDraftStore {
     }
 
     /**
-     * Deletes the draft in one scope transaction on the epic lock, after the ledger write.
+     * Recovers a pending journal of the epic scope under the transaction that already holds the epic lock, and refuses
+     * while a journal stays open after recovery (for example because the audit sink deferred a record). A caller that
+     * binds a commit to the saved draft calls this first, so a journaled replacement is applied before the comparison
+     * and a newer draft is never mistaken for the older one.
+     *
+     * @param transaction the transaction holding the epic lock
+     * @throws NullPointerException if the transaction is {@code null}
+     * @throws StoreRefusal         if the journal is unreadable, holds an invariant violation, or stays open
+     * @throws UncheckedIOException if a file of the scope cannot be read or written
+     */
+    public void recover(LockTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        if (JournalRecovery.recover(transaction, scope, auditSink) instanceof JournalRecovery.InvariantViolation
+                violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the review draft could not be rolled forward: " + violation.stores(), null);
+        }
+        if (Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the review draft is still open after recovery", null);
+        }
+    }
+
+    /**
+     * Deletes the draft in one scope transaction on the epic lock, after the ledger write. A pending journal is
+     * recovered first and a journal that stays open (deferred audit delivery) refuses the delete instead of reporting
+     * the draft absent.
      *
      * @return whether a draft existed and was deleted
      * @throws UncheckedIOException if the transaction cannot be written
@@ -115,11 +142,7 @@ public final class ReviewDraftStore {
     public boolean delete() {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
-            if (JournalRecovery.recover(transaction, scope, auditSink) instanceof JournalRecovery.InvariantViolation
-                    violation) {
-                throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
-                        "the journal of the review draft could not be rolled forward: " + violation.stores(), null);
-            }
+            recover(transaction);
             if (!exists()) {
                 return false;
             }

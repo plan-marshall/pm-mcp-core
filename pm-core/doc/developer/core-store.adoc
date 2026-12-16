@@ -4152,6 +4152,10 @@ draft row with `section_text` added. `ReviewDraftCodec` reads and writes the doc
 `ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
 `ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
+`recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
+open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
+only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an
+I/O failure.
 
 The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft

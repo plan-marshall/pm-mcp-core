@@ -225,15 +225,7 @@ class ReviewDraftStoreTest {
     @DisplayName("delete recovers a pending journal before reporting absent")
     void deleteRecoversAPendingJournal() throws Exception {
         store.write(draft());
-        var journal = TransactionJournal.builder()
-                .transactionId(TransactionId.generate(CLOCK))
-                .scopeType(scope.type())
-                .scopeId(epicId)
-                .createdAt(BASE_TIME)
-                .targets(List.of(TransactionJournal.Target.delete("review.json")))
-                .owedEvents(List.of())
-                .build();
-        Files.write(scope.journalFile(), journal.write());
+        writePendingDeleteJournal();
 
         var existed = store.delete();
 
@@ -243,6 +235,37 @@ class ReviewDraftStoreTest {
                 () -> assertFalse(Files.exists(file()), "the review draft stays deleted"),
                 () -> assertFalse(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("review.json"),
                         "the sidecar drops the deleted draft digest"));
+    }
+
+    @Test
+    @DisplayName("delete refuses while the journal remains open after an audit refusal")
+    void deleteRefusesWhileTheJournalRemainsOpenAfterAuditRefusal() throws Exception {
+        store.write(draft());
+        writePendingDeleteJournal();
+        var refusing = new ReviewDraftStore(scope, locks, AuditSinkDoubles.refusing(), CLOCK);
+
+        var refusal = assertThrows(StoreRefusal.class, refusing::delete,
+                "an open journal after recovery is refused");
+
+        assertAll("the refused delete",
+                () -> assertTrue(refusal.getMessage().contains("journal"),
+                        "the refusal names the open journal"),
+                () -> assertFalse(Files.exists(file()), "the applied draft deletion stays applied"),
+                () -> assertTrue(Files.exists(scope.journalFile()), "the journal stays open after refusal"),
+                () -> assertFalse(store.delete(), "the retry closes the journal and is absent"),
+                () -> assertFalse(Files.exists(scope.journalFile()), "the journal closes on retry"));
+    }
+
+    private void writePendingDeleteJournal() throws IOException {
+        var journal = TransactionJournal.builder()
+                .transactionId(TransactionId.generate(CLOCK))
+                .scopeType(scope.type())
+                .scopeId(epicId)
+                .createdAt(BASE_TIME)
+                .targets(List.of(TransactionJournal.Target.delete("review.json")))
+                .owedEvents(List.of())
+                .build();
+        Files.write(scope.journalFile(), journal.write());
     }
 
     @Test

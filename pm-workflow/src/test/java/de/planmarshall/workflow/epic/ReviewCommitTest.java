@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -199,7 +200,11 @@ class ReviewCommitTest {
     }
 
     private ReviewDraft draft(Item... items) {
-        return ReviewDraft.builder().formatVersion(ReviewDraft.FORMAT_VERSION).register(Register.FINDINGS)
+        return draft(Register.FINDINGS, items);
+    }
+
+    private ReviewDraft draft(Register register, Item... items) {
+        return ReviewDraft.builder().formatVersion(ReviewDraft.FORMAT_VERSION).register(register)
                 .items(List.of(items)).updatedAt(at).build();
     }
 
@@ -447,7 +452,7 @@ class ReviewCommitTest {
     @DisplayName("a watch kept in the review stays a watch")
     void keepsAWatchThroughTheCommit() {
         var watch = openWatch(planId("plan-landing"));
-        var draft = draft(decided(watch.itemId(), Disposition.keep()));
+        var draft = draft(Register.WATCHES, decided(watch.itemId(), Disposition.keep()));
         drafts.write(draft);
 
         new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
@@ -646,6 +651,147 @@ class ReviewCommitTest {
                 () -> assertEquals(watch, registerStore.item(watch.itemId()).orElseThrow(),
                         "the watch is unchanged"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a register change after the draft is saved refuses the stale draft")
+    void staleRegisterChangeAfterDraftIsRefused() {
+        var watch = openWatch(planId("plan-landing"));
+        var draft = draft(Register.WATCHES, decided(watch.itemId(), Disposition.drop(text(5, 50))));
+        drafts.write(draft);
+        registers.recheckToFinding(watch.itemId(), at.plusSeconds(1), auditSink);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "a register change after the draft is refused");
+
+        var current = registerStore.item(watch.itemId()).orElseThrow();
+        assertAll("the stale draft refusal",
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
+                () -> assertEquals(State.OPEN, current.state(), "the rechecked finding stays open"),
+                () -> assertEquals(Register.FINDINGS, current.register(), "the item stays a finding"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("the batch preflight validates every disposition before any write")
+    void batchPreflightLeavesEarlierItemsUnchanged() {
+        var first = openWatch(planId("plan-one"));
+        var second = openWatch(planId("plan-two"));
+        var draft = draft(Register.WATCHES, decided(first.itemId(), Disposition.keep()),
+                decided(second.itemId(), Disposition.drop(text(5, 50))));
+        drafts.write(draft);
+        registers.recheckToFinding(second.itemId(), at.plusSeconds(1), auditSink);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "the stale second item refuses the whole batch");
+
+        assertAll("the batch preflight",
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the stale register item"),
+                () -> assertEquals(State.OPEN, registerStore.item(first.itemId()).orElseThrow().state(),
+                        "the earlier disposition is not written before refusal"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a queue row staged before the draft is not adopted as the promotion")
+    void queueRowStagedBeforeTheDraftIsNotAdopted() {
+        var finding = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var drafted = draftedRow(promotedPlan, FILE_A);
+        var earlier = EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(promotedPlan)
+                .ordinal("PLAN-" + promotedPlan)
+                .position(0)
+                .workstreamId(drafted.workstreamId())
+                .status(Status.STAGED)
+                .prerequisites(drafted.prerequisites())
+                .declaredSurface(drafted.declaredSurface())
+                .specSection(drafted.specSection())
+                .doneWhen(drafted.doneWhen())
+                .stagedAt(at.minusSeconds(60))
+                .updatedAt(at.minusSeconds(60))
+                .build();
+        queue.create(position -> earlier);
+        var draft = draft(decided(finding.itemId(), Disposition.promote(drafted)));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = commit.promotionFindings(draft, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an earlier staging of the plan id refuses the promotion");
+
+        assertAll("the earlier queue row refusal",
+                () -> assertTrue(findings.stream().anyMatch(findingItem ->
+                                "duplicate_plan_id".equals(findingItem.cause())),
+                        "the finding names the duplicate plan id"),
+                () -> assertTrue(refusal.getMessage().contains("duplicate_plan_id"),
+                        "the refusal names the duplicate plan id"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open after the refusal"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an unreadable queue row refuses the promotion and names the file")
+    void unreadableQueueRowRefusesThePromotion() throws Exception {
+        var finding = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(finding.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var queueDirectory = ledgerDirectory.resolve(EpicQueueStore.DIRECTORY_NAME);
+        Files.createDirectories(queueDirectory);
+        Files.writeString(queueDirectory.resolve("plan-broken.json"), "{}", StandardCharsets.UTF_8);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var findings = commit.promotionFindings(draft, view);
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an unreadable queue row refuses the promotion");
+
+        assertAll("the unreadable queue row refusal",
+                () -> assertTrue(findings.stream().anyMatch(findingItem ->
+                                "unreadable_queue_row".equals(findingItem.cause())
+                                        && findingItem.detail().contains("plan-broken.json")),
+                        "the finding names the unreadable queue file"),
+                () -> assertTrue(refusal.getMessage().contains("plan-broken.json"),
+                        "the refusal names the unreadable queue file"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open after the refusal"),
+                () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promotion row is staged"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a promotion with a leading newline resumes after a crash")
+    void promotionWithLeadingNewlineResumesAfterCrash() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var row = DraftedRow.builder().planId(promotedPlan).workstreamId("ws-one").prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(FILE_A), List.of())).specSection(promotedPlan)
+                .doneWhen(text(10, 60)).sectionText("\n" + PARSED).build();
+        var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
+        drafts.write(draft);
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+            throw new CommitCrash(step);
+        });
+
+        var refusal = assertThrows(CommitCrash.class, () -> crashing.commit(draft, view),
+                "the first write crashes");
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        assertAll("the leading newline resume",
+                () -> assertEquals(Step.SPEC_SECTION, refusal.step(),
+                        "the crash follows the section write"),
+                () -> assertTrue(queue.read(promotedPlan).isPresent(), "the promoted row is staged"),
+                () -> assertEquals("\n" + PARSED, EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(promotedPlan),
+                        "the section keeps its leading blank line"),
+                () -> assertEquals(State.PROMOTED, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the item is promoted after the resume"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the resume"));
     }
 
     private EpicQueueRow row(String planId, String path) {

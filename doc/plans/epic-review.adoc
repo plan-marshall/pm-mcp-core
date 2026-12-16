@@ -26,8 +26,10 @@ review draft and its read-back guard) and `ReviewCommit` (the one-write commit w
 decomposition checks and the `EpicActGuard` refusal on an ended epic). The compiled-only sub-workflow `review` itself
 and its states, the unit text `review.pmwf`, the `…/registers/*` routes and link registrations, the role text and the
 client views remain owed outside (Owed outside), so the package stays `open`. The assembly's review integration must
-also retain the authorized draft through the Git acknowledgment (or an equivalent durable recovery record), because
-`ReviewCommit` clears its local draft after the ledger writes and knows nothing of a later step-out.
+also keep an interrupted promotion out of plan admission (or recover an advanced row by durable promotion identity),
+retain the authorized draft through the Git acknowledgment (or an equivalent durable recovery record) because
+`ReviewCommit` clears its local draft after the ledger writes and knows nothing of a later step-out, and reconcile or
+isolate the prior queue-row and section writes before reopening a retained draft for edits after such a step-out.
 
 == Trace
 

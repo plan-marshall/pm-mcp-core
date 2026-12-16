@@ -108,5 +108,26 @@
       }
     },
     "updated_at": { "type": "string", "format": "date-time" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "register": { "const": "watches" } }, "required": ["register"] },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "disposition": {
+                  "not": {
+                    "required": ["kind"],
+                    "properties": { "kind": { "const": "move_to_watches" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

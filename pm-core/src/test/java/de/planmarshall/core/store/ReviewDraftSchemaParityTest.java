@@ -338,13 +338,33 @@ class ReviewDraftSchemaParityTest {
                         .isEmpty(), "a base advance with paths passes the schema"));
     }
 
+    @Test
+    @DisplayName("the schema forbids a watches draft with a move_to_watches disposition")
+    void watchesDraftRefusesMoveToWatchesInSchema() {
+        var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+
+        assertAll("the watches register schema rule",
+                () -> assertFalse(violations(validator, "watches",
+                                "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"landing\"}}").isEmpty(),
+                        "a watches draft cannot move to the watches"),
+                () -> assertTrue(violations(validator, "watches", "{\"kind\":\"keep\"}").isEmpty(),
+                        "a watches draft accepts a keep disposition"),
+                () -> assertTrue(violations(validator, "findings",
+                                "{\"kind\":\"move_to_watches\",\"trigger\":{\"kind\":\"landing\"}}").isEmpty(),
+                        "a findings draft accepts a move to the watches"));
+    }
+
     private static List<String> violations(Schema validator, String disposition) {
+        return violations(validator, "findings", disposition);
+    }
+
+    private static List<String> violations(Schema validator, String register, String disposition) {
         var suffix = Generators.integers(1_000, 999_000).next();
         var rationale = text(5, 50);
         var document = """
-                {"format_version":1,"register":"findings","items":[{"item_id":"EI-%d",\
+                {"format_version":1,"register":"%s","items":[{"item_id":"EI-%d",\
                 "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s}],\
-                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(suffix, rationale, disposition);
+                "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition);
         return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
     }
 
