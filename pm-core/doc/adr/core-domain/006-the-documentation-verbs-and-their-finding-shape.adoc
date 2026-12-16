@@ -59,11 +59,12 @@ The hardening decisions of PLAN-AR-16 are:
   every character outside letters, digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the
   separator `_`, a run squeezed to one, a trailing separator removed, and the result prefixed with `_`. `Pre-1.0 Notes`
   gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis` and `Intro.` gives `_intro`; a repeated
-  heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order
-  and a heading with an explicit ID gets no generated ID. The same function serves the heading anchors `extractAnchors`
-  records.
-* *Bounded, non-backtracking macros and the `--` marker.* The macro patterns are linear in the line length, require a
-  word boundary before `xref:` and `image:` and a non-whitespace target, and skip an escaped `\xref:`. The
+  heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order,
+  a heading with an explicit ID and the document header (`= Title`) get no generated ID. The same function serves the
+  heading anchors `extractAnchors` records.
+* *Bounded, non-backtracking macros and the `--` marker.* The macro scanner is linear in the line length, requires a
+  word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the
+  attribute list and a closing bracket inside a target before the attribute list, and skips an escaped `\xref:`. The
   `asciidoctor` argument vector ends with `--` before the file (`<ruby> <asciidoctor> -v --failure-level=WARN -o
   /dev/null -- <file>`), so a file whose name starts with `-` is never an option, and a relative enrolled executable
   path is refused. The diagnostics parser takes the file parameter, turns a recognised diagnostic line without `: `
