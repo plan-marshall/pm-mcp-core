@@ -54,13 +54,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages;
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.ERROR;
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.WARN;
-import de.planmarshall.corpus.sources.ImportResult.CoveredSource;
-import de.planmarshall.corpus.sources.ImportResult.MissedSource;
-import de.planmarshall.corpus.sources.ImportResult.Reason;
-import de.planmarshall.corpus.sources.ImportResult.Verdict;
+import de.planmarshall.core.role.corpus.CorpusViolation;
+import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Grading;
 import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.Origin;
@@ -68,14 +63,18 @@ import de.planmarshall.core.role.corpus.ImportedItem.Review;
 import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
 import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
+import de.planmarshall.core.role.corpus.ImportedItemCodec;
+import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.corpus.sources.ImportResult.CoveredSource;
+import de.planmarshall.corpus.sources.ImportResult.MissedSource;
+import de.planmarshall.corpus.sources.ImportResult.Reason;
+import de.planmarshall.corpus.sources.ImportResult.Verdict;
 import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
 import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 import de.planmarshall.corpus.sources.SourceOverlay.Row;
-import de.planmarshall.core.role.corpus.ImportedItem;
-import de.planmarshall.core.role.corpus.ImportedItemCodec;
-import de.planmarshall.core.role.corpus.JsonValue;
-import de.planmarshall.core.role.corpus.CorpusValidator;
-import de.planmarshall.core.role.corpus.CorpusViolation;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.ERROR;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.WARN;
 
 /**
  * The import of the corpus sources (PM-WORK-6, PM-TEST-6), over a temporary corpus root and cache root with in-test
@@ -807,7 +806,7 @@ class CorpusImportTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.core.role.corpus.CorpusImportTest#unreadableDocuments")
+        @MethodSource("de.planmarshall.corpus.sources.CorpusImportTest#unreadableDocuments")
         @DisplayName("a manifest or overlay that cannot be read misses the source")
         void unreadableDocument(String name, byte[] manifest, byte[] overlay, String detail) throws Exception {
             writeSource("alpha", manifest, overlay);
@@ -964,7 +963,7 @@ class CorpusImportTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.core.role.corpus.CorpusImportTest#refusedOrigins")
+        @MethodSource("de.planmarshall.corpus.sources.CorpusImportTest#refusedOrigins")
         @DisplayName("an origin outside the manifest's repository rule is refused, as the manifest refuses it")
         void refusedOrigin(String name, String uri) {
             var origin = URI.create(uri);
@@ -1041,7 +1040,7 @@ class CorpusImportTest {
     class Overlap {
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.core.role.corpus.CorpusImportTest#overlappingRoots")
+        @MethodSource("de.planmarshall.corpus.sources.CorpusImportTest#overlappingRoots")
         @DisplayName("are refused before anything is fetched, deleted or written, the corpus untouched")
         void refused(String name, String message, Layout layout) throws Exception {
             var roots = layout.apply(base, corpusRoot);

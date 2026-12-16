@@ -31,11 +31,11 @@ import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
-import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
+import de.planmarshall.core.role.corpus.CorpusJson;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
-import de.planmarshall.core.role.corpus.CorpusJson;
+import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
+import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 
 /**
  * Reads and writes the manifest of a corpus source, {@code sources/<name>/manifest.json} (PM-WORK-6):

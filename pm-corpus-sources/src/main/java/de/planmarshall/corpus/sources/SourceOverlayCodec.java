@@ -50,12 +50,12 @@ import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.Review;
 import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
-import de.planmarshall.corpus.sources.SourceOverlay.Row;
-import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.role.corpus.ImportedItemCodec;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.MalformedJson;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StrictJson;
+import de.planmarshall.corpus.sources.SourceOverlay.Row;
 
 /**
  * Reads and writes the overlay of a corpus source, {@code sources/<name>/overlay.json} (PM-WORK-6), the closed schema

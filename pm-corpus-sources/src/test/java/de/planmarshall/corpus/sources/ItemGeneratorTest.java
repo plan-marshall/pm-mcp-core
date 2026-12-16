@@ -33,12 +33,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.Origin;
 import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
 import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
-import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItemCodec;
 
 /**

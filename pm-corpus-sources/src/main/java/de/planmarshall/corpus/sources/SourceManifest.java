@@ -17,9 +17,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.Builder;
+
 import de.planmarshall.core.role.corpus.CorpusFields;
 import de.planmarshall.core.role.corpus.PythonRegex;
-import de.planmarshall.core.role.corpus.SchemaSubset;
 
 /**
  * The manifest of one corpus source, {@code sources/<name>/manifest.json} (PM-WORK-6): the public repository a

@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.role.corpus.CorpusFields;
 import de.planmarshall.core.role.corpus.CorpusValidator;
 import de.planmarshall.core.role.corpus.CorpusViolation;

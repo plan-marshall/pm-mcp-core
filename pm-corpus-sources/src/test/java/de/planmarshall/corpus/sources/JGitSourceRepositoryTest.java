@@ -41,22 +41,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.SchemaResource;
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages;
 import de.planmarshall.core.role.corpus.CorpusValidator;
-import de.planmarshall.corpus.sources.ImportResult.CoveredSource;
-import de.planmarshall.corpus.sources.ImportResult.MissedSource;
-import de.planmarshall.corpus.sources.ImportResult.Reason;
-import de.planmarshall.corpus.sources.ImportResult.Verdict;
 import de.planmarshall.core.role.corpus.ImportedItem.Grading;
 import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.Review;
 import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
 import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
+import de.planmarshall.corpus.sources.ImportResult.CoveredSource;
+import de.planmarshall.corpus.sources.ImportResult.MissedSource;
+import de.planmarshall.corpus.sources.ImportResult.Reason;
+import de.planmarshall.corpus.sources.ImportResult.Verdict;
+import de.planmarshall.corpus.sources.JGitSourceRepository.Remote;
 import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
 import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 import de.planmarshall.corpus.sources.SourceOverlay.Row;
-import de.planmarshall.corpus.sources.JGitSourceRepository.Remote;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages;
 
 /**
  * The git side of the fetch of the corpus sources end to end, without network (PM-WORK-6, PM-EXEC-5): two local

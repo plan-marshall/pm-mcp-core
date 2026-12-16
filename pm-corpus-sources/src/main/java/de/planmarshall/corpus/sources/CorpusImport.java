@@ -29,17 +29,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.ERROR;
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.INFO;
-import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.WARN;
+import de.planmarshall.core.role.corpus.ImportedItem;
+import de.planmarshall.core.role.corpus.ImportedItemCodec;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.corpus.sources.ImportResult.CoveredSource;
 import de.planmarshall.corpus.sources.ImportResult.MissedSource;
 import de.planmarshall.corpus.sources.ImportResult.Reason;
 import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 import de.planmarshall.corpus.sources.SourceRow.MalformedSource;
-import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.role.corpus.ImportedItem;
-import de.planmarshall.core.role.corpus.ImportedItemCodec;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.ERROR;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.INFO;
+import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.WARN;
 
 /**
  * Imports the corpus sources (PM-WORK-6, PM-TEST-6): for every source below {@code sources/} of the corpus root, the

@@ -55,7 +55,7 @@ class SourceRepositoryFixtures {
     static String sourceRepository(Path root, String csv, String pointer) throws IOException {
         var author = new PersonIdent(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
         try (Git jgit = Git.init().setDirectory(root.toFile())
-                .setInitialBranch(Generators.strings("ghijklmnopqrstuvwxyz", 4, 12).next()).call()) {
+                     .setInitialBranch(Generators.strings("ghijklmnopqrstuvwxyz", 4, 12).next()).call()) {
             Files.createDirectories(root.resolve("data"));
             Files.writeString(root.resolve(CSV_PATH), csv, UTF_8);
             Files.writeString(root.resolve(POINTER_PATH), pointer, UTF_8);

@@ -48,19 +48,19 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.planmarshall.corpus.sources.ImportResult.Reason;
-import de.planmarshall.corpus.sources.ImportResult.Verdict;
 import de.planmarshall.core.role.corpus.ImportedItem.Grading;
 import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.Review;
 import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.corpus.sources.ImportResult.Reason;
+import de.planmarshall.corpus.sources.ImportResult.Verdict;
 import de.planmarshall.corpus.sources.SourceFetch.Outcome;
 import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
 import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 import de.planmarshall.corpus.sources.SourceOverlay.Row;
-import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages.WARN;
 
 /**

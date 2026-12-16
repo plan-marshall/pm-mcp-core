@@ -36,17 +36,17 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
 import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
 import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
+import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
+import de.planmarshall.core.role.corpus.SchemaSubset;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
-import de.planmarshall.core.role.corpus.ImportedItem;
-import de.planmarshall.core.role.corpus.JsonValue;
-import de.planmarshall.core.role.corpus.SchemaSubset;
 
 /**
  * The overlay of a corpus source (PM-WORK-6): one format version, every declared field exactly once, no undeclared
@@ -256,7 +256,7 @@ class SourceOverlayCodecTest {
         }
 
         @ParameterizedTest(name = "missing {0}")
-        @MethodSource("de.planmarshall.core.role.corpus.SourceOverlayCodecTest#overlayFields")
+        @MethodSource("de.planmarshall.corpus.sources.SourceOverlayCodecTest#overlayFields")
         @DisplayName("a missing field of the overlay is refused, a nullable one too")
         void missing(String field) {
             var members = members();
@@ -266,7 +266,7 @@ class SourceOverlayCodecTest {
         }
 
         @ParameterizedTest(name = "missing {0}")
-        @MethodSource("de.planmarshall.core.role.corpus.SourceOverlayCodecTest#rowFields")
+        @MethodSource("de.planmarshall.corpus.sources.SourceOverlayCodecTest#rowFields")
         @DisplayName("a missing field of a row is refused, a nullable one too")
         void missingRowField(String field) {
             var row = rowMembers("q-1", "q-1");

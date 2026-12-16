@@ -34,11 +34,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
-import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.corpus.sources.SourceManifest.FetchKind;
+import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 
 /**
  * The manifest of a corpus source (PM-WORK-6): one format version, every declared field exactly once, no undeclared
@@ -185,7 +185,7 @@ class SourceManifestCodecTest {
         }
 
         @ParameterizedTest(name = "missing {0}")
-        @MethodSource("de.planmarshall.core.role.corpus.SourceManifestCodecTest#requiredFields")
+        @MethodSource("de.planmarshall.corpus.sources.SourceManifestCodecTest#requiredFields")
         @DisplayName("a missing field is refused")
         void missing(String field) {
             var members = members();
@@ -204,7 +204,7 @@ class SourceManifestCodecTest {
         }
 
         @ParameterizedTest(name = "a file without {0}")
-        @MethodSource("de.planmarshall.core.role.corpus.SourceManifestCodecTest#fileFields")
+        @MethodSource("de.planmarshall.corpus.sources.SourceManifestCodecTest#fileFields")
         @DisplayName("a file object missing a field is refused, and lfs is never defaulted")
         void missingFileField(String field) {
             var members = new LinkedHashMap<String, String>();

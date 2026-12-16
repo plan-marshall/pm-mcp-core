@@ -25,8 +25,8 @@ import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.corpus.sources.SourceRow.MalformedSource;
 import de.planmarshall.core.store.StrictJson;
+import de.planmarshall.corpus.sources.SourceRow.MalformedSource;
 
 /**
  * Reads the rows of a JSON Lines source file (PM-WORK-6): one JSON object per line, UTF-8 encoded.

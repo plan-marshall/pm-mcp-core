@@ -38,16 +38,16 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.role.corpus.CorpusJson;
+import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Origin;
+import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonNumber;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
-import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
-import de.planmarshall.core.role.corpus.ImportedItem;
-import de.planmarshall.core.role.corpus.CorpusJson;
-import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.PythonRegex;
 import de.planmarshall.core.role.corpus.SchemaSubset;
+import de.planmarshall.corpus.sources.SourceManifest.SourceFile;
 
 /**
  * The patterns of the corpus records agree with the schema patterns they copy (PM-WORK-6): each is the schema's
@@ -441,7 +441,7 @@ class CorpusPatternParityTest {
     class RelativePath {
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("de.planmarshall.core.role.corpus.CorpusPatternParityTest#hiddenParentSegments")
+        @MethodSource("de.planmarshall.corpus.sources.CorpusPatternParityTest#hiddenParentSegments")
         @DisplayName("a .. segment behind a line separator is refused by the schema and by every record")
         void hiddenParentSegment(String name, String path) {
             assertAll(

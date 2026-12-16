@@ -15,13 +15,13 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.role.corpus.CorpusFields;
+import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.ImportedItem.Input;
 import de.planmarshall.core.role.corpus.ImportedItem.Origin;
 import de.planmarshall.core.role.corpus.ImportedItem.Provenance;
 import de.planmarshall.core.role.corpus.ImportedItem.Target;
 import de.planmarshall.corpus.sources.SourceOverlay.Row;
-import de.planmarshall.core.role.corpus.CorpusFields;
-import de.planmarshall.core.role.corpus.ImportedItem;
 
 /**
  * Generates the corpus item of one selected row of a fetched source (PM-WORK-6): the framing, the reference answer,
