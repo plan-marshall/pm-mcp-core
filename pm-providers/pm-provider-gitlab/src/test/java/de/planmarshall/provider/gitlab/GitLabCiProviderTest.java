@@ -727,6 +727,44 @@ class GitLabCiProviderTest {
                         "exactly one follow-up read follows the refusal"));
     }
 
+    @ParameterizedTest(name = "{0} is {1}")
+    @DisplayName("ci.merge classifies a 422 'Branch cannot be merged' from the merge request's detailed merge status")
+    @CsvSource({"ci_must_pass, checks_failed", "conflict, conflict", "need_rebase, behind"})
+    // the detailed-status names are GitLab's wire format; the second cell is the contract's wire name
+    void merge422CannotBeMergedFromDetailedMergeStatus(String mergeStatus, String expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeMerge(422, Map.of("message", "Branch cannot be merged"));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false,
+                mergeStatus, null, fixture.author())));
+
+        var result = provider(server).merge(MERGE_REQUEST, fixture.headSha(), MergeMethod.MERGE);
+
+        assertAll("the 422 refusal",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
+                        result.value().refusal(), "the merge request's status decides the 422"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the 422"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers UNKNOWN when the follow-up read of a 422 fails")
+    void merge422FailedFollowUpReadIsUnknown(MockWebServer server) {
+        primeMerge(422, Map.of("message", "Branch cannot be merged"));
+        prime(MERGE_REQUEST_PATH, json(500, Map.of("message", "Internal Server Error")));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertAll("the failed 422 follow-up read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "a failed read is not a conflict"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a failed read leaves the 422 unknown"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the 422"));
+    }
+
     @Test
     @DisplayName("ci.merge re-reads an ambiguous 422 once before it classifies")
     void mergeAmbiguous422(MockWebServer server) {
@@ -918,13 +956,15 @@ class GitLabCiProviderTest {
     }
 
     @Test
-    @DisplayName("the refusal statuses the client answers are the table's statuses")
+    @DisplayName("the row-decided refusal statuses the client answers are the table's statuses")
     void refusalSetMatchesTheTable() {
         var statuses = new TreeSet<>(GitLabClient.refusalStatuses());
+        // 409 is head_moved and 422 is classified by the follow-up read alone
         statuses.remove(409);
+        statuses.remove(422);
 
         assertEquals(MergeRefusal.statuses(MergeRefusal.GITLAB), Set.copyOf(statuses),
-                "a status without a row or a row without a status fails");
+                "table statuses match the row-decided refusals");
     }
 
     /**
