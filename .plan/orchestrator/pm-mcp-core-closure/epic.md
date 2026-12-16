@@ -104,6 +104,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - **Operator answers.** Structure: "Main + providers + architecture". The operator chose it over the recommended main + providers, knowingly taking the main epic to about 65 % of the old deliverables; all three epics together hold 84 %. Scope: closure 4, providers 2, architecture 2. Profile: `default` for all three.
   - **Standing rules s1** are derived from r9 of the predecessor: R01, R05, R16 and R22 amended, R09 and R17 retired, R23 and R24 added.
 
+- **Generic catch rule (operator 2026-12-16, answering the open question of the PLAN-CL-04 and PLAN-CL-27 landings, ADR 035 class (c) against `CLAUDE.md`)**: the rule "never catch or throw generic `Exception`/`RuntimeException`/`Throwable` in production code; a last-resort handler that a specification names carries a `@SuppressWarnings`" is redundant and leaves `CLAUDE.md`. Placed in **PLAN-CL-52 deliverable 5**: the bullet is removed, and each of the 18 class (c) sites of ADR 035 is judged necessary or lazy by reading (lazy ones are narrowed, tests first); the five class (b) `MethodHandle` sites are confirmed only. The landings' "about thirteen" were the sites whose citations did not hold; the audit covers all 18, so they are included. The interpretation (the whole bullet goes, not only its last-resort clause) is mine, about 75% sure; the deliverable's wording states it.
+
 ## Open Defects
 
 - None owned here yet. The carried code defects of the predecessor sit in plans:
