@@ -37,7 +37,8 @@ public interface OnboardingEntries {
 
     /**
      * @param base the base directory of the runtime, which holds {@code onboardings/}
-     * @return the onboarding entries below {@code onboardings/}, in name order
+     * @return the onboarding entry source; its {@link #entryIds()} names the entries below {@code onboardings/} in
+     *         name order
      * @throws NullPointerException if the base is {@code null}
      */
     static OnboardingEntries of(Path base) {

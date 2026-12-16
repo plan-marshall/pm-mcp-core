@@ -264,7 +264,8 @@ public final class JobRecoveryStep implements RecoveryStep {
      *
      * @param projectId the id of the project or onboarding entry whose store is recovered
      * @return the jobs settled per rule and the groups terminated; a failure when the records cannot be read, an
-     *         orphan note cannot be handed over or a fate cannot be recorded
+     *         orphan note cannot be handed over, a fate cannot be recorded or a job-private directory cannot be
+     *         removed
      */
     @Override
     public Outcome run(String projectId) {

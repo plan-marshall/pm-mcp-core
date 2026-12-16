@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.profile.ProfileStages;
@@ -658,7 +659,7 @@ class FaultsAndResumabilityStageTest {
      * @param staleSessionId   the session id a succeeded stale job reports
      * @return the run of a draft that declares the resume form
      */
-    private StageRun runResumabilityWithStaleJob(boolean staleContinues, String staleSessionId) {
+    private StageRun runResumabilityWithStaleJob(boolean staleContinues, @Nullable String staleSessionId) {
         return runResumabilityWithStaleJob(staleContinues, staleSessionId, true);
     }
 
@@ -668,7 +669,7 @@ class FaultsAndResumabilityStageTest {
      * @param staleNamesCanary whether the succeeded stale job's output names the canary
      * @return the run of a draft that declares the resume form
      */
-    private StageRun runResumabilityWithStaleJob(boolean staleContinues, String staleSessionId,
+    private StageRun runResumabilityWithStaleJob(boolean staleContinues, @Nullable String staleSessionId,
             boolean staleNamesCanary) {
         var harness = harness();
         var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
