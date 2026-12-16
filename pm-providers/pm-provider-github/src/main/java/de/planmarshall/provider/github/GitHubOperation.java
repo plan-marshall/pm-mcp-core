@@ -40,10 +40,13 @@ public enum GitHubOperation {
     /** Merging a pull request ({@code ci.merge}). */
     MERGE(Map.of(Permission.CONTENTS, Permission.WRITE)),
     /**
-     * Reading one pull request ({@code ci.pr-view}): the permission set the specification names for this read.
+     * Reading one pull request ({@code ci.pr-view}) and the observation: the specification's pull-request read set,
+     * with {@code checks: read} and {@code statuses: read} for the observation's head check rollup (the App permission
+     * list already names both).
      */
     PULL_REQUEST_READ(Map.of(Permission.PULL_REQUESTS, Permission.READ, Permission.CONTENTS, Permission.READ,
-            Permission.METADATA, Permission.READ)),
+            Permission.METADATA, Permission.READ, Permission.CHECKS, Permission.READ, Permission.STATUSES,
+            Permission.READ)),
     /**
      * Reading the checks of a commit ({@code ci.checks}): the permission set the specification names for the check
      * visibility rule ({@code checks: read} and {@code statuses: read}).

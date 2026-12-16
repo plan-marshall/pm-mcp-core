@@ -50,7 +50,7 @@ keyed by installation, repository and permission set, until `REUSE_MARGIN_SECOND
 |link:{src}/GitHubOperation.java[`GitHubOperation`]
 |The operation classes, each with the narrowest repository permission set an installation token is minted with. The
 constants and their permission sets are `GitHubOperation`'s source; this guide names only the set of the pull-request
-read, `PULL_REQUEST_READ`, because the read's `headWritable` rule depends on it.
+read, `PULL_REQUEST_READ`, because the read's `headWritable` and the observation's head check rollup depend on it.
 
 |link:{src}/GitHubCiProvider.java[`GitHubCiProvider`]
 |The adapter of the CI contract: `ci.whoami` (a personal access token's kind from its prefix and its expiry and scopes
@@ -172,8 +172,10 @@ member therefore never decides the answer
 007]).
 
 *The permission set.* An installation token for the pull-request read is minted for `GitHubOperation.PULL_REQUEST_READ`:
-`pull_requests: read`, `contents: read` and `metadata: read`, the set the specification names for this read. The
-installation token never reads the permission fact; the user access token does.
+`pull_requests: read`, `contents: read`, `metadata: read`, `checks: read` and `statuses: read`, the set the specification
+names for this read; the last two carry the observation's head `statusCheckRollup`. The App permission list already
+carries `checks: read` and `statuses: read`; a token credential needs both for the observation. The installation token
+never reads the permission fact; the user access token does.
 
 A refused read (a `404`, a `403`, a `401` or a `5xx`) on the pull request or its files is mapped to its outcome by the
 shared base, and a rate limit is `RATE_LIMITED` with its reset instant; nothing is read after a refused read. Two cases

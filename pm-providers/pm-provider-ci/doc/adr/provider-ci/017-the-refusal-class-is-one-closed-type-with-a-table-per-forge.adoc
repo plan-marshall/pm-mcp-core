@@ -30,10 +30,10 @@ classification is a status-and-text table per forge plus **one** follow-up read 
 
 * The table (`MergeRefusal.rows()`) names, per forge, the status and the part of the text the refusal carries. A refusal
   with a matching row is classified without a further read.
-* A `405` or `422` (the ambiguous statuses) whose text matches no row is re-read once — on GitHub through the GraphQL
-  pull-request observation (its `mergeStateStatus`, `state`, `reviewDecision` and the head commit's
-  `statusCheckRollup` state), on GitLab through the merge request's `detailed_merge_status` and `state` — and
-  classified from that state. A refusal a forge answers without an HTTP status
+* A `405` or `422` (the ambiguous statuses) whose text matches no row and that does not match the moved-head fast path
+  is re-read once — on GitHub through the GraphQL pull-request observation (its `mergeStateStatus`, `state`,
+  `reviewDecision` and the head commit's `statusCheckRollup` state), on GitLab through the merge request's
+  `detailed_merge_status` and `state` — and classified from that state. A refusal a forge answers without an HTTP status
   (GitHub's GraphQL enqueue error) carries no row either. For a GitHub enqueue refusal with status `0`, a text carrying
   one of the two moved-head markers is `head_moved` with no further request; otherwise the same one follow-up read
   compares the observation's `headSha` with the expected head: another head is `head_moved`, the expected head classifies
