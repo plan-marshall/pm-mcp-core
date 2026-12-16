@@ -3783,7 +3783,8 @@ detection the runtime measured on the trial's own job, so a matrix no record mea
 eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
 after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
 owed, see link:plans/owed-outside.adoc[the owed-outside register] — the stale form is measured when the stale job fails
-at once and is credited, while a stale job that continues the session leaves it `not_measured` (`stale_not_measured`)
+at once and is credited, while a stale job that continues the session (succeeds on the first job's session, whether
+or not it names the canary) leaves it `not_measured` (`stale_not_measured`)
 and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
 is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before

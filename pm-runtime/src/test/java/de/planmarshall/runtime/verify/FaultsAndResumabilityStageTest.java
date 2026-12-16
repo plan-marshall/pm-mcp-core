@@ -273,16 +273,42 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
-        @DisplayName("fails a stale job that succeeds without naming the canary")
-        void aStaleJobWithoutTheCanaryFails() {
+        @DisplayName("reports the stale form not measured when the stale job continues without naming the canary")
+        void aStaleJobWithoutTheCanaryLeavesTheStaleFormNotMeasured() {
             var run = runResumabilityWithStaleJob(true, SESSION_ID, false);
 
             assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A stale job that continues the session without the canary passes"),
+                    () -> assertEquals("stale_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the stale form not measured"));
+        }
+
+        @Test
+        @DisplayName("fails a stale job that merely exits zero without continuing the session")
+        void aStaleJobThatMerelyExitsZeroFails() {
+            var run = runResumabilityWithStaleJob(true, null, true);
+
+            assertAll(
                     () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
-                            "A stale job without the canary is no continuation"),
+                            "A stale job that merely exits zero is no continuation"),
                     () -> assertEquals("resume_did_not_fail",
                             run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
                             "The code names the stale refusal"));
+        }
+
+        @Test
+        @DisplayName("credits a stale job that fails at once as a measured refusal")
+        void aStaleJobThatFailsAtOnceIsACreditedRefusal() {
+            var run = runResumabilityWithStaleJob(false, SESSION_ID, true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A stale job that fails at once is a credited refusal"),
+                    () -> assertEquals("resume_continued",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the measured resume"));
         }
 
         @Test
@@ -663,8 +689,9 @@ class FaultsAndResumabilityStageTest {
                         return job(StageJobOutcome.SUCCEEDED, words().next() + " " + canary, SESSION_ID);
                     }
                     if (ResumabilityStage.STALE_TASK.equals(name) && staleContinues) {
-                        return job(StageJobOutcome.SUCCEEDED,
-                                staleNamesCanary ? words().next() + " " + canary : words().next(), staleSessionId);
+                        var output = staleNamesCanary ? words().next() + " " + canary : words().next();
+                        return staleSessionId == null ? job(StageJobOutcome.SUCCEEDED, output)
+                                : job(StageJobOutcome.SUCCEEDED, output, staleSessionId);
                     }
                     return job(StageJobOutcome.FAILED, words().next());
                 }))
