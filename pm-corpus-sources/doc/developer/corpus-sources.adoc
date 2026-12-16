@@ -1,0 +1,331 @@
+= Corpus Sources (`corpus.sources`) Developer Guide
+:toc:
+:toclevels: 3
+:nofooter:
+
+:req: ../../../../plan-marshall-documentation/doc/requirements
+:spec: ../../../doc/specification
+:src: ../../src/main/java/de/planmarshall/corpus/sources
+:res: ../../src/main/resources/de/planmarshall/corpus/sources
+:test: ../../src/test/java/de/planmarshall/corpus/sources
+:core: ../../../pm-core/doc/developer/core-role-corpus.adoc
+
+== Purpose
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/12-testing.adoc#PM-TEST-6[PM-TEST-6]
+
+Module `pm-corpus-sources`, package `de.planmarshall.corpus.sources`, holds the import of the public sources of the model verification corpus: the source formats, the fetch at the pinned commits over git and HTTPS with the Git LFS download, the hash checks, the generation of the imported items and the validation of the sources.
+
+The corpus a release ships is its own part, the items written for it; a grading on an operator's machine reads that part alone.
+Items generated from public datasets are measured only by the local verification of the project's own development, because a public dataset may hold malicious or adversarial text that no operator's machine should fetch or hold.
+The module is therefore not shipped: no module of the release depends on it, the enforcer execution `corpus-sources` of the root POM lets it depend on `pm-core` and `pm-api` alone among the modules of the product, and the rules of every other module exclude it.
+The local verification of plan-marshall-mcp reaches it through a test-scope dependency (link:../../../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]).
+
+The datasets are never copied into the corpus.
+Each is named by a manifest that pins a repository commit and the SHA-256 of every file read from it; an overlay selects the rows that become items and writes what each item adds.
+An import fetches the files at the pin, checks their hashes, and generates the items below a cache root outside the corpus.
+The item format, its codec and schema, the field rules the formats share (`CorpusFields`) and the validator of the corpus's own items stay in `pm-core` (link:{core}[`core-role-corpus.adoc`]).
+
+== Corpus Layout
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+[source]
+----
+<corpus root>                              test/model/verification/ of plan-marshall-mcp
+├── schema/verification-item.schema.json   the item schema, read by the validator from the root
+├── context/                               context files the items name (no items)
+├── ATTRIBUTION.md                         one "## <name>" section per source
+├── <topic>/<slug>.json                    the corpus's own items
+└── sources/<name>/                        one directory per source (no items)
+    ├── manifest.json                      SourceManifest: repository, pinned commit, licence, fetch, files
+    └── overlay.json                       SourceOverlay: the selected rows and their framing
+
+<cache root>                               apart from the corpus root (CorpusImport refuses any overlap)
+├── repositories/<name>.git                the bare cache repository of a source (JGitSourceRepository)
+└── items/<topic>/<slug>.json              the generated ImportedItems, replaced by every import
+----
+
+== Source Formats
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+The two source formats follow the rules of every corpus format in link:{core}#_formats[`core-role-corpus.adoc` § Formats]: a record that refuses every value outside it, a closed JSON schema resource in the keyword subset of `SchemaSubset`, a codec, every pattern the schema's compiled with `PythonRegex`, and every patterned string bounded.
+An overlay row also checks what it composes: the item id `<topic>/<slug>` may not exceed `ID_MAX_LENGTH`, so a row whose topic and slug each fit their bound but compose a longer id is refused by the row, and so by the codec and the validator, instead of failing the import of its source.
+The decisions are link:../../../pm-core/doc/adr/core-role-corpus/001-source-manifest-overlay-and-imported-item-formats.adoc[`core-role-corpus` ADR 001] for the formats and link:../adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006] for the fetch kind, the repeated rows and the answer schema.
+
+[horizontal]
+link:{src}/SourceManifest.java[`SourceManifest`]:: `format_version`, `name` (the directory below `sources/`, `^[a-z][a-z0-9-]{1,63}$`), `repository` (an absolute `https` URI without user, query or fragment), `commit` (40 lower-case hexadecimal digits), `licence` (an SPDX-like identifier), `fetch` (`git` or `huggingface`: the kind of source the files are fetched from, the record's `FetchKind` closing the set) and `files`, each with `path`, `sha256` and `lfs`. For a file with `lfs: true` the hash is that of the object the pointer names, not of the pointer. Schema: link:{res}/source-manifest.schema.json[`source-manifest.schema.json`].
+link:{src}/SourceOverlay.java[`SourceOverlay`]:: `format_version`, `source` (the manifest name), `file` (a path of the manifest), `key_field` (the field whose value selects a row; `null` selects rows by their position from 1), `created` and `rows`. Each row writes the framing (`id` slug, `topic`, `role`, `title`, `tags`, `group`), the `question`, `facts`, `choices` and `answer_schema` (a literal JSON Schema object or `null`, carried into the item unchanged), the `target` with its `answer`, `alternatives` and rubric `items`, the `grading`, the `review` and the `contamination` note. `group` follows `tags` and `contamination` follows `review`; each is literal text or `null`, so several overlay rows of one source row can give their items one group and notes that name each other's ids. The templates over the row's fields are `question`, `facts`, every choice, the `answer` and every alternative: `{field}` names a field, `{{` and `}}` stand for a literal brace, and a single brace that names no field of the row or opens or closes nothing fails the import of the source as `malformed`; `rationale`, the rubric items, `judge`, the review, `group` and `contamination` are literal, so a brace in them is a brace. A `key` may repeat, so one row of the file may be selected by more than one overlay row; the item id of a row may not, so one overlay may not generate one item id twice. A `key`, a `key_field` and a present `group` or `contamination` hold a character other than a line feed (the schema pattern `.`). A value the overlay does not give is `null` or an empty array, never an absent field. Schema: link:{res}/source-overlay.schema.json[`source-overlay.schema.json`].
+
+link:{src}/SourceManifestCodec.java[`SourceManifestCodec`] and link:{src}/SourceOverlayCodec.java[`SourceOverlayCodec`] read through `StrictJson` of `core.store`: the current `format_version` first, every declared field exactly once, no undeclared field; every refusal is a `StoreRefusal` that names the file, and the reading helpers are `CorpusJson` of `pm-core`.
+
+== Rows and Checks
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+A source file is read into `SourceRow` values: the line a row starts on (from 1) and its named fields in source order.
+A file the readers cannot read is refused with a `SourceRow.MalformedSource` naming the line.
+Both readers are written by hand on what `pm-core` already has (link:../adr/corpus-sources/002-hand-written-row-readers-for-jsonl-and-rfc-4180-csv.adoc[ADR 002]).
+
+[horizontal]
+link:{src}/JsonlRowReader.java[`JsonlRowReader`]:: One JSON object per line on `jackson-core`, LF or CRLF, a blank last line allowed. A string field keeps the string; any other value keeps its JSON text exactly as the line writes it: a number is never converted (`2.50` stays `2.50`, `1e3` stays `1e3`, `-0` stays `-0`), a nested object or array is the text it spans. A key named twice in the row or in any object nested in it is refused.
+link:{src}/CsvRowReader.java[`CsvRowReader`]:: RFC 4180 without a CSV library: UTF-8 with an optional byte order mark, the header names the fields (unique, not empty), quoted fields with commas, line breaks and doubled quotes, CRLF or LF. A record with another field count than the header, an unterminated quoted field, a quote inside an unquoted field, or a character after a closing quote other than a separator is refused with the line the record starts on.
+link:{src}/Sha256.java[`Sha256`]:: The SHA-256 of bytes or a stream as lower-case hex, and the comparison with an expected hash in constant time.
+link:{src}/LfsPointer.java[`LfsPointer`]:: The pointer of the Git LFS specification v1 exactly as git-lfs writes it: the `version https://git-lfs.github.com/spec/v1` line first, `oid sha256:<64 hex>`, `size <bytes>`, keys sorted, every line ended by a line feed, at most `MAX_POINTER_SIZE` (1024) bytes. Anything else is not a pointer (`parse` answers empty).
+
+== Fetch and Import
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/12-testing.adoc#PM-TEST-6[PM-TEST-6]
+
+[horizontal]
+link:{src}/SourceRepository.java[`SourceRepository`]:: The source-fetch part: `prepare` the cache repository of a source below the cache root, `fetchCommit` the pinned commit, `readFile` one file at that commit as stored (an LFS file as its pointer). `fetchCommit` makes the pinned commit readable by `readFile` and by `prepare`, and it may create and store nothing: a `git` source is served by `JGitSourceRepository` (<<git-source-repository>>), a `huggingface` source by `HuggingFaceSourceRepository` (<<https-source-repository>>).
+link:{src}/LfsObjectSource.java[`LfsObjectSource`]:: The LFS part: `object(repository, pointer)`, the bytes the repository's LFS endpoint serves for the pointer, over HTTP and never through a git filter driver; served by `LfsBatchClient` (<<lfs-download>>).
+link:{src}/SourceFetch.java[`SourceFetch`]:: The closed outcome of one fetch step: `FETCHED` with the bytes (or `done` without bytes), `UNREACHABLE` (the repository or endpoint did not answer), `PIN_MISSING` (the commit, path or object is absent at the pin). The user information of every URI in the detail is removed when the outcome is made, up to the last `@` of the authority, so a password with an unencoded `@` is removed whole.
+link:{src}/ItemGenerator.java[`ItemGenerator`]:: Overlay row plus source row gives one `ImportedItem`: the templates filled from the row's fields (`{field}`; `{{` and `}}` for a literal brace), a fetched provenance with the manifest's repository and commit, the file's path and the row's line, and the corpus canary. A template that names a field the row lacks, or an unmatched brace, is refused. The row's `group` and `contamination` are copied into the item unchanged, with no template filling, and an item whose row has neither carries neither.
+link:{src}/CorpusImport.java[`CorpusImport`]:: `run(corpusRoot, cacheRoot)` imports every source below `sources/`, in name order, and answers an `ImportResult`.
+link:{src}/ImportResult.java[`ImportResult`]:: The covered sources with their item counts, the missed sources each with its `Reason` (`unreachable`, `pin_missing`, `hash_mismatch`, `malformed`), the file it concerns and the detail, and the `Verdict`.
+
+Per source the import reads the manifest and the overlay with their codecs (the manifest must name its directory, the overlay its source and a file of the manifest), prepares the cache repository, fetches the commit, reads every file of the manifest and checks it:
+
+* a plain file must have the manifest's SHA-256;
+* a file with `lfs: true` must be a pointer whose oid is the manifest's SHA-256, and the bytes the `LfsObjectSource` delivers for it must have that SHA-256 too.
+
+It then reads the rows of the overlay's file (`.jsonl` or `.csv`), selects each overlay row by its key field or position, and generates the items.
+A source whose step fails is missed as a whole, and none of its items is written; the other sources are imported all the same.
+The items are written below `<cache root>/items/`, replacing those of an earlier import; nothing is written below the corpus root.
+Since the import deletes and writes below the cache root (`items/` and the cache repositories), the two roots must not overlap: a cache root below the corpus root, a corpus root below the cache root (inside `items/` or the cache repositories included) and two roots that are one are refused with an `IllegalArgumentException` before anything is fetched, deleted or written.
+The roots are compared as normalized absolute paths and again with their links resolved (the real path of the nearest existing ancestor, the rest of the path below it), so a link cannot hide an overlap; a link that cannot be resolved refuses the run with an `UncheckedIOException`.
+
+A corpus with no sources and a corpus that could not be read are told apart.
+A corpus root that exists and has no `sources/` directory, or whose `sources/` holds no subdirectory, imports nothing and is `COMPLETE` with no source: the corpus of the product has no sources yet, and that is a legitimate state.
+A corpus root that does not exist, is no directory or whose `sources/` entry cannot be looked up, and a `sources/` that is no directory or cannot be listed, refuse the whole import with an `UncheckedIOException` (its cause a `NoSuchFileException`, a `NotDirectoryException` or the `IOException` of the listing): no `ImportResult` is answered, so no role can be qualified on a corpus nothing was read from.
+The sources are listed before the items of an earlier import are removed, so a refused import leaves those items in place.
+
+[cols="2,1,1,3",options="header"]
+|===
+|What happens |Reason |Verdict |Logged
+
+|a fetch step is `UNREACHABLE`
+|`unreachable`
+|`PARTIAL`
+|WARN `PM_CORPUS_SOURCES-100` `CORPUS_SOURCE_MISSED`
+
+|a fetch step is `PIN_MISSING`
+|`pin_missing`
+|`PARTIAL`
+|WARN `PM_CORPUS_SOURCES-100`
+
+|a file, a pointer oid or a delivered LFS object does not have the pinned SHA-256
+|`hash_mismatch`
+|`FAILED`
+|ERROR `PM_CORPUS_SOURCES-200` `CORPUS_SOURCE_HASH_MISMATCH`
+
+|the manifest, the overlay or the source file does not yield the selected items, or two sources generate one id
+|`malformed`
+|`FAILED`
+|WARN `PM_CORPUS_SOURCES-100`
+|===
+
+Every row of the table is a missed source: it is named in `ImportResult.missed()` with its reason and none of its items is written; the reason alone decides whether the run is `PARTIAL` or `FAILED`.
+`FAILED` wins over `PARTIAL`; an import that missed nothing is `COMPLETE`.
+The items of the other sources are generated even on a `FAILED` run, and the local verification fails on it (link:../adr/corpus-sources/003-missed-source-partial-and-hash-mismatch-failed.adoc[ADR 003]); no role is qualified on any import.
+A source that is covered is logged as INFO `PM_CORPUS_SOURCES-1` `CORPUS_SOURCE_IMPORTED` with its item count.
+
+
+[[git-source-repository]]
+== Git Source Repository
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
+
+link:{src}/JGitSourceRepository.java[`JGitSourceRepository`] implements `SourceRepository` over the three cache repository operations of `git-core` (`RepositoryOperations`: `initCache`, `fetchCommit`, `readFile`): a bare cache repository, one pinned commit fetched by its full id into `refs/pinned/<id>`, and the raw blob of a path at that commit, a file in Git LFS as its pointer, with no filter driver.
+Each source has its bare cache repository at `<cache root>/repositories/<name>.git` (`JGitSourceRepository.cache`).
+
+[cols="1,1",options="header"]
+|===
+|`GitOutcome` |`SourceFetch.Outcome`
+
+|`OK` |`FETCHED`
+|`NOT_FOUND`, `UNSERVED` |`PIN_MISSING`
+|`FAILED`, `REFUSED_BY_POLICY`, `UNREACHABLE`, `CREDENTIALS_INVALID` and every other outcome |`UNREACHABLE`
+|===
+
+The detail of a failed step names the outcome, the manifest's repository and the detail of the operation; `SourceFetch` removes the user information of every URI in it.
+
+=== Remote Policy of a Source
+
+The record `JGitSourceRepository.Remote(url, policy)` says where the pinned commit of a source is fetched from and which remotes the fetch may contact.
+`Remote.of(manifest)`, the default, fetches from the manifest's `repository` and admits its HTTPS origin alone (`RemotePolicy.httpsOrigin`, same host and port).
+The second constructor takes a function from the manifest to a `Remote`: the extension point for a mirror, or for a local fixture repository admitted by `RemotePolicy.localOnly()` (`file://` or a plain path, no host).
+The policy is passed with every `fetchCommit`; it is independent of the policy the operations were constructed with.
+
+[[https-source-repository]]
+== HTTPS Source Repository
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
+
+link:{src}/HuggingFaceSourceRepository.java[`HuggingFaceSourceRepository`] implements `SourceRepository` for a source whose manifest states the `huggingface` fetch: a Hugging Face dataset read at its pinned commit over HTTPS. It sits beside `LfsBatchClient`.
+
+. `prepare(cacheRoot, manifest)` answers `SourceFetch.done` and makes no request and creates nothing: the files are read over HTTPS, so there is no cache repository to prepare.
+. `fetchCommit(cacheRoot, manifest)` confirms the pin with one `GET` of the dataset's revision, `<host>/api/datasets/<owner>/<name>/revision/<commit>`, and stores nothing. A `200` is the pinned commit (`done`); a `404` is a commit the dataset does not have (`PIN_MISSING`); any other status, a request that got no answer and a refused request are `UNREACHABLE`. This is the amended `fetchCommit` contract: the commit it confirms is made readable by `readFile` and by `prepare`, and the step may create and store nothing, so a source fetched over HTTPS answers `prepare` and `fetchCommit` without a cache repository.
+. `readFile(cacheRoot, manifest, path)` reads one file at the pinned commit with one `GET` of `<repository>/raw/<commit>/<path>`, which serves the file as it is stored, a file in Git LFS as its pointer; the pointer's object comes from an `LfsObjectSource` (`LfsBatchClient`) exactly as for a git source. The delivered bytes, up to the compiled raw-file maximum `MAX_RAW_FILE_SIZE` (64 MiB), are `FETCHED`, and a longer body is `UNREACHABLE` rather than held in memory; the import's hash check decides whether they are the file's SHA-256, so bytes that are not are `hash_mismatch` and the run `FAILED`.
+
+=== URL and Timeout Rules
+
+Every URL is built from the repository: the dataset is the path below `/datasets/`, so the repository URL must be `<host>/datasets/<owner>/<name>`, and a repository that is not such a URL is `UNREACHABLE` before anything is sent.
+Every request goes to an `https` URL without user information; a repository URL without scheme or host, or a repository that is not `https`, is refused before anything is sent.
+The package-private constructor admits plain `http` to a loopback address as well, for the mock web server of the tests.
+Every request is bounded by the compiled connect timeout `CONNECT_TIMEOUT_SECONDS` (10 s) and read timeout `READ_TIMEOUT_SECONDS` (60 s).
+
+=== Outcomes of the HTTPS Fetch
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+[cols="3,1",options="header"]
+|===
+|What happens |`SourceFetch.Outcome`
+
+|the URL names no scheme or no host, is not `https`, carries user information, or is not a Hugging Face dataset URL; the dataset API does not answer, times out or is interrupted; the revision API answers a status other than 200 and 404; the raw endpoint answers a status that is neither a 2xx nor 404, or a body longer than 64 MiB
+|`UNREACHABLE`
+
+|the revision API answers 404 (the dataset has no such commit); the raw endpoint answers 404 (the file is absent at the pin)
+|`PIN_MISSING`
+
+|`prepare`, a revision confirmed with 200 (each without content), and the raw endpoint having delivered at most 64 MiB
+|`FETCHED`
+|===
+
+Every `UNREACHABLE` and `PIN_MISSING` outcome is logged as WARN `PM_CORPUS_SOURCES-102` `CORPUS_HTTPS_SOURCE_UNAVAILABLE` with the repository without user information, query or fragment, and the detail; a repository URL without scheme or host is named `<a URL without scheme or host>` and none of its parts is logged, so writing the WARN never fails on what the caller handed in.
+
+[[lfs-download]]
+== LFS Download
+
+_Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6]
+
+link:{src}/LfsBatchClient.java[`LfsBatchClient`] implements `LfsObjectSource`. `object(repository, pointer)` sends two requests, each through its own `cui-http` `HttpHandler`:
+
+. The batch request, `POST <repository>.git/info/lfs/objects/batch` (`batchUri` appends `.git` unless the path ends with it and drops a trailing slash), with `Accept` and `Content-Type` `application/vnd.git-lfs+json` (`MEDIA_TYPE`) and the body `{"operation":"download","transfers":["basic"],"objects":[{"oid","size"}],"hash_algo":"sha256"}`, its size written with `Locale.ROOT` in ASCII digits whatever the default locale.
+. The download, `GET` of the `href` of the answer's `actions.download`, with the string values of its `header` object. These values may carry a token; they are sent but never logged, and the query of the URL is cut from every detail.
+A header the request builder refuses (a value with a control character, a restricted name) ends the fetch before anything is sent; the detail names the header (its name when that is an HTTP token, otherwise a fixed text) and never its value, and no exception message is carried, since the JDK's message quotes the value.
+
+Every request goes to an `https` URL without user information; a repository URL without scheme or host, or a repository or download URL that is not `https`, is refused before anything is sent.
+The package-private constructor admits plain `http` to a loopback address as well, for the mock web server of the tests.
+Every request is bounded by the compiled connect timeout `CONNECT_TIMEOUT_SECONDS` (10 s) and read timeout `READ_TIMEOUT_SECONDS` (60 s).
+
+=== Outcomes of the LFS Download
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+[cols="3,1",options="header"]
+|===
+|What happens |`SourceFetch.Outcome`
+
+|the URL names no scheme or no host, is not `https` or carries user information; the endpoint does not answer, times out or is interrupted; the batch API answers an error status other than 404; the batch answer is no JSON; the download action names no URL or a header the request refuses; the download answers an error status other than 404 and 410; the pointer's size exceeds what a byte array holds
+|`UNREACHABLE`
+
+|the batch API answers 404 (the repository has no LFS endpoint); the batch answer names no entry for the oid, an object `error`, or no download action; the download answers 404 or 410
+|`PIN_MISSING`
+
+|the download delivered bytes
+|`FETCHED`
+|===
+
+Every `UNREACHABLE` and `PIN_MISSING` outcome is logged as WARN `PM_CORPUS_SOURCES-101` `CORPUS_LFS_OBJECT_UNAVAILABLE` with the oid, the repository without user information, query or fragment, and the detail; a repository URL without scheme or host is named `<a URL without scheme or host>` and none of its parts is logged, so writing the WARN never fails on what the caller handed in.
+
+The client does not decide whether delivered bytes are the object.
+It reads the download up to one byte beyond the pointer's size and stops there (`BoundedBody`), so a longer body is never held in full.
+Whatever it read is `FETCHED`, also when it has another size or another SHA-256 than the pointer; the detail then says the bytes are not the object.
+`CorpusImport` checks every delivered object against the manifest's SHA-256, so such bytes are `hash_mismatch` and the run `FAILED`: a mismatch is never mistaken for a missing pin (link:../adr/corpus-sources/003-missed-source-partial-and-hash-mismatch-failed.adoc[ADR 003]).
+
+Both HTTP parts are the only classes of the repository that reach a dataset host; none of them is on the closed list of outbound calls of the runtime, because no shipped module holds them (link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#no-corpus-fetch[Credentials & Enrolment § No Fetch of the Corpus Sources]).
+
+== Source Validation
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+link:{src}/SourceValidator.java[`SourceValidator`] is the validator of a corpus with its sources.
+It composes `CorpusValidator` of `pm-core`, which checks the corpus's own items and skips the `sources/` directory of the root (link:{core}#_validation[`core-role-corpus.adoc` § Validation]), and adds the rules of the sources.
+`validate()` checks the corpus, `validate(cacheRoot)` also the items an import generated below `<cache root>/items/`; the item violations come first, the violations of the sources after them.
+The `sources` entry is read by the rules of `CorpusImport`, so the validator never passes a corpus the import refuses: an absent entry is a corpus without sources; an entry that is no directory (a file, a dangling link, an entry that cannot be told to be absent) and a `sources/` that cannot be listed are `unreadable` violations under the subject `sources`, and a corpus whose files cannot be listed for the third-party check is one under the subject `.`.
+
+[cols="1,3",options="header"]
+|===
+|Rule |Checked
+
+|`manifest` |`sources/<name>/manifest.json` is absent, breaks `source-manifest.schema.json` or its codec, or names another directory
+|`overlay` |`sources/<name>/overlay.json` is absent, breaks `source-overlay.schema.json` or its codec, or names another source or no file of the manifest
+|`attribution` |`ATTRIBUTION.md` lacks the `## <name>` section of a source or has it more than once
+|`third_party_text` |a file below the corpus has the SHA-256 of a file a manifest names, or an item below the corpus is an imported one
+|===
+
+An item counts as imported only when its `provenance.kind` is `fetched` *and* its `provenance.origin` names a `commit` and a `line`, the form `ItemGenerator` writes.
+The corpus's own items of `screening/untrusted-text` are review comments fetched from a pull request: their provenance is `fetched`, but their origin names no commit and no line, so they are no third-party text.
+
+== Testing
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/12-testing.adoc#PM-TEST-6[PM-TEST-6]
+
+Every fixture is written by the test into a temporary directory or a fixture repository on disk, never copied from the content of the product, and no test needs the network.
+
+[horizontal]
+link:{test}/SourceManifestCodecTest.java[`SourceManifestCodecTest`], link:{test}/SourceOverlayCodecTest.java[`SourceOverlayCodecTest`]:: A valid document reads, a written one round-trips byte for byte, and each refusal names the file; a manifest file object without `path`, `sha256` or `lfs` is refused, so `lfs` never defaults. Every string member a record bounds reads at exactly its bound and is refused one code point over; the `group` and the `contamination` note of an overlay row are read and round-trip when present and when `null`, and an absent field, a value that is no string, an empty one and one of a line feed only are refused.
+link:{test}/CorpusSchemaResourcesTest.java[`CorpusSchemaResourcesTest`]:: Every codec-written manifest and overlay validates against its schema resource with the JSON schema validator of the tests, and both resources use only the keyword subset, are closed, and bound every patterned string.
+link:{test}/JsonlRowReaderTest.java[`JsonlRowReaderTest`], link:{test}/CsvRowReaderTest.java[`CsvRowReaderTest`], link:{test}/Sha256Test.java[`Sha256Test`], link:{test}/LfsPointerTest.java[`LfsPointerTest`]:: The RFC 4180 cases and refusals, the JSON Lines rules, the known SHA-256 vectors, and the pointer shape.
+link:{test}/ItemGeneratorTest.java[`ItemGeneratorTest`]:: The generated item, valid against `imported-item.schema.json`; a template naming a missing field is refused; a single literal brace in the answer or an alternative is refused, a doubled one gives one brace, and the rationale and rubric items stay literal; the group and the contamination note are carried unchanged, a single brace in them included, and an item whose row has neither writes neither.
+link:{test}/CorpusImportTest.java[`CorpusImportTest`]:: In-test fakes of both fetch interfaces over two sources (a plain CSV file and a JSON Lines file in LFS): the complete run (INFO logged per source), each hash mismatch (`FAILED`, ERROR logged), the unreachable source and the missing pin (`PARTIAL`, WARN logged), the malformed cases (a manifest or overlay naming another source, an overlay naming a file outside the manifest, an absent or refused manifest or overlay, a file neither `.jsonl` nor `.csv`, a reader refusal, a position beyond the rows, a key matching no or several rows, an unknown template field, a duplicate item id), a source outside GitHub imported `COMPLETE`, the corpus root left untouched, an existing corpus root without `sources/` or with an empty one `COMPLETE` with no source, and the refusal of a corpus root that does not exist or is a file, a `sources/` that is a file, and (POSIX, `@EnabledOnOs`) a `sources/` that cannot be listed and a corpus root whose entries cannot be looked up, each leaving the items of the earlier import in place; and the refusal of every overlap of the two roots (the cache root below the corpus root, the two equal, also spelled with `..` or through a link, the corpus root below the cache root, below its `items/` and below its cache repositories, a link to a corpus root below `items/`, a cache root not yet created below a link into the corpus root), each leaving the corpus untouched and fetching nothing, while a sibling cache root whose name extends the corpus root's is accepted; and two overlay rows selecting one source row whose items share one `group` and whose `contamination` notes name each other's ids, beside a row without the members whose item carries neither.
+link:{test}/SourceFetchTest.java[`SourceFetchTest`]:: The user information of every URI in a detail is removed up to the last `@` of its authority, also for a password with an unencoded `@`.
+link:{test}/SourceValidatorTest.java[`SourceValidatorTest`]:: One negative fixture per rule, of the items and of the sources, next to a matched valid corpus, including a manifest naming a path twice and an overlay generating one item id twice, which pass their schemas and are refused by their codecs; an absent `sources` entry accepted, and a `sources` entry that is a file or a dangling link, a `sources/` that cannot be listed (POSIX, `@EnabledOnOs`) and generated `items` that are a file reported `unreadable`; a group and a contamination note accepted on an item, a generated item and an overlay row.
+link:{test}/CorpusPatternParityTest.java[`CorpusPatternParityTest`]:: Every pattern of a source record, and `CorpusJson.DATE_PATTERN` of the date fields, is its schema pattern compiled with `PythonRegex`; every bound constant equals the `maxLength` of the schema member it copies; a path with a `..` segment behind `\r`, U+0085, U+2028 or U+2029 is refused by the schemas and the records. `CorpusImportTest` fails such a manifest as `malformed` (`FAILED`, never `PARTIAL`), and the validator reports it.
+link:{test}/JGitSourceRepositoryTest.java[`JGitSourceRepositoryTest`]:: `CorpusImport` end to end with the git source repository over two fixture repositories that the test creates on disk with JGit and configures with `uploadpack.allowAnySHA1InWant` (`SourceRepositoryFixtures`), fetched from their `file://` URL under `RemotePolicy.localOnly()`, and an in-test `LfsObjectSource`: the pinned sources are fetched, verified and generated into items `SourceValidator` accepts; a changed file fails its hash and the run; a removed fixture repository is missed by name while the other source's items remain; a pinned commit the repository does not serve and a path that is no file at the pin are `pin_missing`; the default constructor fetches through `Remote.of`, whose policy admits the manifest's https origin with its port and nothing else.
+
+_Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6], link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
+
+link:{test}/LfsBatchClientTest.java[`LfsBatchClientTest`] runs against the mock web server of `cui-test-mockwebserver-junit5` (`@EnableMockWebServer`, a test dependency of this module; link:../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[ADR 017]) through the shared routing helper `Routing` of `pm-core:tests`: canned responses by method and target, each answering one request; a request nothing handles is left unanswered by the routing helper, which link:../../../pm-core/src/test/java/de/planmarshall/core/testing/routing/RoutingTest.java[`RoutingTest`] pins, and the status the mock web server then answers with is the library's own — no case of this repository pins it.
+The client under test is built with the loopback admitted, a connect timeout of 2 s and a read timeout of 1 s.
+
+* The delivered object: the batch request (method, path, media type, body) and the download with the action's header.
+* Delivered bytes that are not the object, and a body longer than the pointer's size, read only up to one byte beyond it: both `FETCHED`.
+* Every way the endpoint does not deliver (404, 503, object error, another object, no JSON, no download action, download 404 and 500): `UNREACHABLE` or `PIN_MISSING`, the WARN logged, the action's header value absent from the detail.
+* A download action whose header value carries a line break: `UNREACHABLE` with only the batch request sent, the WARN logged, and neither the detail nor any log line holding the value.
+* A refused download action: an `http` download URL to a host other than loopback, a download URL with user information (`http` or `https`, even to the loopback test server), a pointer larger than a byte array holds, and an `href` that is no URL. Each is `UNREACHABLE` with only the batch request sent, so nothing is downloaded and the action's `Authorization` header reaches no server; the WARN is logged and neither the detail nor any log line holds the header value or the user information. The test client admits `http` to loopback only, so the refusal of an `http` download to another host is the rule that refuses every `http` URL in the production client.
+* A stalled response (headers delayed beyond the read timeout): `UNREACHABLE`, the WARN logged.
+* A repository that is not `https`, and one with user information: refused with nothing sent.
+* A repository URL without scheme or host (a relative path, `mailto:`, `https:/path`, `file:///`, `//host/path`): `UNREACHABLE` with nothing sent and the WARN logged, never an exception.
+* `batchUri` for the URL forms of a repository.
+* Under the default format locale `fa-IR`, whose digits are not ASCII: the batch request body exactly, its size in ASCII digits, and a status in a detail in ASCII digits.
+* Within `CorpusImport`, with a manifest whose `https` repository is redirected to the mock web server: the delivered object yields the item, and bytes with another SHA-256, fewer bytes or more bytes fail the run with `hash_mismatch`.
+
+link:{test}/HuggingFaceSourceRepositoryTest.java[`HuggingFaceSourceRepositoryTest`] runs the HTTPS source repository against the same mock web server (`@EnableMockWebServer`), with the repository URL redirected to it and the loopback admitted, a connect timeout of 2 s and a read timeout of 1 s:
+
+* `prepare` creates nothing and makes no request.
+* `fetchCommit` on a `200` of the revision API is `FETCHED`, on a `404` is `PIN_MISSING`, and on a server error or a stalled response is `UNREACHABLE`; `readFile` on a delivered plain file and on a delivered LFS pointer is `FETCHED`, on a `404` is `PIN_MISSING`, and on a server error or a stalled response is `UNREACHABLE`.
+* A repository URL that is not `https`, is without a host or carries user information is refused with nothing sent, and the WARN is logged; under `fa-IR` a status in a detail is in ASCII digits.
+* Within `CorpusImport`, a manifest whose repository is redirected to the mock web server yields the item `COMPLETE`, and delivered bytes that are not the pinned SHA-256 fail the run `FAILED`.
+
+[horizontal]
+link:{test}/ProductCorpusSourcesValidationTest.java[`ProductCorpusSourcesValidationTest`]:: `SourceValidator` accepts the corpus of the plan-marshall-mcp checkout named by `pm.product.root` (passed to Surefire by the module's POM, default `../plan-marshall-mcp` beside the repository) with its sources; it is skipped, with the path named, when the checkout is absent. It reads no dataset.
+link:{test}/log/CorpusSourcesLogMessagesTest.java[`CorpusSourcesLogMessagesTest`]:: Every record lies in the range of its level, carries the prefix and its template, and the committed listing `doc/log-messages/pm-corpus-sources.adoc` is the holder's current generation.
+
+== Pitfalls
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6]
+
+1. **Never ship this module**: no module of the release may depend on it, and nothing of it may be wired into the daemon; the enforcer rules hold it, and a dataset on an operator's machine is the hazard the module exists to keep away.
+2. **Never write below the corpus root**: generated items belong below the cache root; an imported item stored below the corpus is a `third_party_text` violation.
+3. **The manifest hash of an LFS file is the object's**: the pointer is checked by its oid, the object by its bytes. Do not hash the pointer.
+4. **A mismatch is not a missing pin**: bytes that were delivered but are not the pinned file fail the run, even when an LFS endpoint delivered them; only an absent commit, path or object is `pin_missing`.
+5. **Refusals are values**: a missed source is an `ImportResult` entry and a violation a `CorpusViolation`; the import throws only for a corpus root and a cache root that overlap (`IllegalArgumentException`) and for roots whose links cannot be resolved, a corpus root or `sources/` that cannot be read or listed, or items that cannot be written (`UncheckedIOException`). Never answer an unreadable corpus as one without sources: an empty `COMPLETE` result is for a corpus root that exists and has none, and the validator reports what the import refuses.
+6. **Never log a header value of the download action**: it may be a token. The WARN carries the oid, the repository and the detail only, and no detail carries the message of an exception the request builder throws, which quotes the value it refuses.
+7. **Do not refuse delivered bytes here**: returning `PIN_MISSING` for a mismatch would turn a failed run into a partial one.
+8. **Keep the read bounded**: do not read the download into memory with an unbounded body handler.
+9. **Every request through `cui-http`**: no other HTTP client, and the timeouts stay compiled.
+10. **Numbers in ASCII digits**: `%d` of `String.format` takes the digits of the default format locale; under `fa-IR` a status in a detail would not be ASCII. Format with `Locale.ROOT`.
+11. **The HTTPS source reads raw bytes**: `HuggingFaceSourceRepository.readFile` returns the file at the pin as stored, a file in Git LFS as its pointer; the pointer's object comes from `LfsBatchClient`, so do not resolve LFS in the source repository.
+12. **No credential**: the corpus sources are public; the cache operations never take a credential provider, and `fetchCommit` fetches the commit by its id or reports it absent, never a branch or tag instead.
+
+== Specification Tracing
+
+_Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06-execution.adoc#PM-EXEC-6[PM-EXEC-6], link:{req}/12-testing.adoc#PM-TEST-6[PM-TEST-6]
+
+* Specification: link:{spec}/model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work § Corpus Sources], link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#no-corpus-fetch[Credentials & Enrolment § No Fetch of the Corpus Sources], link:{spec}/timeouts/03-retention-harness-config.adoc#corpus-file-bound[Timeouts § Corpus Source File Bound]
+* Decisions: link:../adr/corpus-sources/002-hand-written-row-readers-for-jsonl-and-rfc-4180-csv.adoc[ADR 002], link:../adr/corpus-sources/003-missed-source-partial-and-hash-mismatch-failed.adoc[ADR 003], link:../adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006], link:../../../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036], link:../../../doc/adr/017-http-tests-through-mock-response-config-and-module-dispatcher.adoc[repository ADR 017], link:../../../doc/adr/021-optional-fields-parameters-and-record-components-are-nullable-states.adoc[repository ADR 021]

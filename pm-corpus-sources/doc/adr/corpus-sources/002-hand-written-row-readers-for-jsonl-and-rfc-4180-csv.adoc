@@ -45,4 +45,4 @@ malformed.
 
 * Plan `corpus-sources`, operator clarification "Dependencies", and its pull request
 * RFC 4180, Common Format and MIME Type for Comma-Separated Values (CSV) Files
-* Developer documentation: link:../../developer/core-role-corpus.adoc[`core-role-corpus.adoc`] § Rows and Checks
+* Developer documentation: link:../../developer/corpus-sources.adoc[`corpus-sources.adoc`] § Rows and Checks

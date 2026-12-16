@@ -82,6 +82,13 @@ overlap.
 * An implementation of `SourceRepository` or `LfsObjectSource` returns what it fetched and leaves the hash check to
   `CorpusImport`.
 
+* **Amended 2026-12-16 (`corpus-import-out-of-the-release`).** The import moved to the unshipped module
+  `pm-corpus-sources` and no role is qualified on an import any longer: a grading reads the corpus's own part alone,
+  so a `FAILED` import fails the local verification and a `PARTIAL` one is reported by it, never by a qualification
+  record. The messages are now WARN `PM_CORPUS_SOURCES-100` `CORPUS_SOURCE_MISSED`, ERROR `PM_CORPUS_SOURCES-200`
+  `CORPUS_SOURCE_HASH_MISMATCH` and WARN `PM_CORPUS_SOURCES-101` `CORPUS_LFS_OBJECT_UNAVAILABLE`
+  (link:../../../../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]).
+
 == Source
 
 * Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/603d4f7/doc/plans/corpus-sources.adoc[`doc/plans/corpus-sources.adoc`]
@@ -89,5 +96,5 @@ overlap.
   answer to the outline ("any mismatch makes the run FAILED"), and its pull request
 * Specification: `doc/specification/model-work/01-roles-and-configuration.adoc` § Role Qualification of
   plan-marshall-documentation
-* Developer documentation: link:../../developer/core-role-corpus.adoc[`core-role-corpus.adoc`] § Fetch and Import,
-  link:../../../../pm-runtime/doc/developer/runtime-corpus.adoc[`runtime-corpus.adoc`] § Outcomes
+* Developer documentation: link:../../developer/corpus-sources.adoc[`corpus-sources.adoc`] § Fetch and Import,
+  link:../../developer/corpus-sources.adoc[`corpus-sources.adoc`] § Outcomes of the LFS Download

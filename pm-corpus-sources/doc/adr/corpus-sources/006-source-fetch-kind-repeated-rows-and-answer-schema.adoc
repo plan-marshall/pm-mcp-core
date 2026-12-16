@@ -11,7 +11,7 @@ Accepted
 
 == Context
 
-Three limits of the corpus formats of link:001-source-manifest-overlay-and-imported-item-formats.adoc[ADR 001] showed up
+Three limits of the corpus formats of link:../../../../pm-core/doc/adr/core-role-corpus/001-source-manifest-overlay-and-imported-item-formats.adoc[`core-role-corpus` ADR 001] showed up
 in the prototype. A source on `huggingface.co` cannot be fetched by the git part alone: `JGitSourceRepository` reads a
 git repository, while a Hugging Face dataset is read over HTTPS, so a manifest naming one had no fetch the daemon could
 compose. An overlay row yields exactly one item, while one row of a source file may be worth several items the overlay
@@ -56,7 +56,7 @@ The three formats of ADR 001 are extended, each in its record, its codec and its
 == Source
 
 * Work package `corpus-overlay-extensions` of `doc/plans/` and its pull request
-* link:001-source-manifest-overlay-and-imported-item-formats.adoc[ADR 001] (the formats this extends) and
+* link:../../../../pm-core/doc/adr/core-role-corpus/001-source-manifest-overlay-and-imported-item-formats.adoc[`core-role-corpus` ADR 001] (the formats this extends) and
   link:../../../../doc/adr/006-corpus-fetch-split-across-pm-core-pm-provider-git-and-pm-runtime.adoc[repository ADR 006]
   (the fetch split)
-* Developer documentation: link:../../developer/core-role-corpus.adoc[`core-role-corpus.adoc`] § Formats, § Fetch and Import
+* Developer documentation: link:../../developer/corpus-sources.adoc[`corpus-sources.adoc`] § Formats, § Fetch and Import
