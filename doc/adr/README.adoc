@@ -30,7 +30,7 @@ The repository:
 ** link:003-log-identifiers-per-workstream-block.adoc[003 Log Identifiers in Three Digits, One Block per Workstream]: superseded by ADR 005.
 ** link:004-module-documentation-layout.adoc[004 The Module Documentation Layout]: where the README, the developer guides and the ADRs of a module live; amended by ADR 007.
 ** link:005-one-log-message-holder-per-module.adoc[005 One Log-Message Holder per Module]: one holder class and one identifier prefix per module.
-** link:006-corpus-fetch-split-across-pm-core-pm-provider-git-and-pm-runtime.adoc[006 The Corpus Fetch Split Across `pm-core`, `pm-provider-git` and `pm-runtime`]: which module owns which part of the corpus fetch.
+** link:006-corpus-fetch-split-across-pm-core-pm-provider-git-and-pm-runtime.adoc[006 The Corpus Fetch Split Across `pm-core`, `pm-provider-git` and `pm-runtime`]: which module owns which part of the corpus fetch. Superseded by ADR 036.
 ** link:007-specifications-of-the-engine-in-this-repository.adoc[007 The Specifications of the Engine in This Repository]: the engine's specifications, watch and traceability live beside its code; amended by ADR 016, by ADR 027, and by the documentation's local link check (no `links.yml` workflow).
 ** link:008-ignore-s4032-for-package-info.adoc[008 Ignore `java:S4032` for the `package-info.java` of a package without types]: the Sonar rule is ignored for such a file.
 ** link:009-no-build-skip-for-a-specification-only-pull-request.adoc[009 No Build Skip for a Specification-Only Pull Request]: superseded by ADR 015, and its premise retired by ADR 016.
@@ -63,6 +63,7 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 ** link:033-the-toon-builder-takes-no-optional-member.adoc[033 The TOON Object Builder Takes No `Optional` Member]: `ToonObject.Builder` omits a field on a `null` argument and has no `add(String, Optional)` overload.
 ** link:034-the-test-design-rework-follows-the-retention-table.adoc[034 The Test Design Rework Follows the Retention Table]: the population of ADR 025's findings F1, F5, F7 and rule S7 at the head, the operator's three choices (one fixture class per module, `toBuilder` on `ProjectEnrolment`, the generated builder check replaces a class only where it carries every assertion), and the opened retention table every removal, merge or move is recorded in.
 ** link:035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[035 The Generic-Catch Sweep Narrows or Records Every Site]: the twenty-four generic catches of production code at the head are classified — one narrowed to `InvalidPathException`, five forced by `MethodHandle` downcalls and eighteen last-resort handlers kept with `@SuppressWarnings` and their specification section or ADR; the remainder of the sweep is recorded here.
+** link:036-corpus-import-in-an-unshipped-module.adoc[036 The Corpus Import Lives in an Unshipped Module]: the import of the public corpus sources, its fetch and the validator of the sources live in `pm-corpus-sources`, which no shipped module depends on; the qualification reads the shipped own part alone.
 
 `pm-core`:
 
@@ -75,10 +76,14 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 * link:../../pm-core/doc/adr/core-profile/[`pm-core/doc/adr/core-profile/`]: the client profile validator, its record and sidecar, the refused profile as a value, the installation data, the schema literals, the endpoint profile, the ordered scan and list, the verification gate, the idle margin and the long-context thresholds. The numbers 008 and 009 were never assigned.
 * link:../../pm-core/doc/adr/core-queue/[`pm-core/doc/adr/core-queue/`]: the task queue; ADRs 001 and 003 are superseded, ADRs 002, 004 to 008 and 010 stand (the generation fence, the record's combinations at the write boundary, the journal's sibling lock, the projected events mapping, the journal's masking and the refused destination). Number 009 was removed with the code it decided.
 * link:../../pm-core/doc/adr/core-role/[`pm-core/doc/adr/core-role/`]: the role sets, the digests of the effective configuration, the qualification and grading records and where the grading adapter lives.
-* link:../../pm-core/doc/adr/core-role-corpus/[`pm-core/doc/adr/core-role-corpus/`]: the corpus formats, the row readers, the verdict of an import, the corpus validator and the Python meaning of its patterns.
+* link:../../pm-core/doc/adr/core-role-corpus/[`pm-core/doc/adr/core-role-corpus/`]: the imported item format, the corpus validator of the own items and the Python meaning of its patterns.
 * link:../../pm-core/doc/adr/core-service/[`pm-core/doc/adr/core-service/`]: the service interfaces.
 * link:../../pm-core/doc/adr/core-spi/[`pm-core/doc/adr/core-spi/`]: the primitive SPI and the content validators. Number 003 was removed with the code it decided.
 * link:../../pm-core/doc/adr/core-store/[`pm-core/doc/adr/core-store/`]: the state stores and the engine ports.
+
+`pm-corpus-sources`:
+
+* link:../../pm-corpus-sources/doc/adr/corpus-sources/[`pm-corpus-sources/doc/adr/corpus-sources/`]: the row readers, the verdict of an import and the source fetch kind; numbers 002, 003 and 006, kept from `core-role-corpus`.
 
 `pm-provider-ci`:
 

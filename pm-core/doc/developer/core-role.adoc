@@ -210,8 +210,8 @@ engine calls it when its forms are graded, so a harness that holds a worker or a
 harness that holds neither keeps the no-op default (ADR `core-role/009`).
 
 `QualificationRecord` is the value of one grading: the role, the qualification digest it is bound to, the graded
-`configuration` (harness, harness major.minor, model, effort, tools, class and skill digests), the corpus revision, the
-missed sources of a partial import, the measurements per form (`fresh`, and `warm` for every role that is not
+`configuration` (harness, harness major.minor, model, effort, tools, class and skill digests), the corpus revision of
+the shipped own part it was graded on, the measurements per form (`fresh`, and `warm` for every role that is not
 `zero_tool`), the warm-fresh gap, the ungraded count, the judge instrument check's result where the check ran, and every
 item's run with its answer, score, tokens, duration and `checkout`. A topic result answers the mark `thin` from its own
 graded count (`TopicResult.THIN_LIMIT`, twenty): the mark never becomes a stored state that could contradict the count,

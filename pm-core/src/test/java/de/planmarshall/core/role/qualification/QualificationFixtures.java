@@ -281,7 +281,7 @@ final class QualificationFixtures {
         if (!warmAgreements.isEmpty()) {
             forms.put(RoleForm.WARM, form(warmAgreements, ITEM_COUNT));
         }
-        return new QualificationRecord(ROLE, DIGEST, configuration(), CORPUS_REVISION, List.of(), forms,
+        return new QualificationRecord(ROLE, DIGEST, configuration(), CORPUS_REVISION, forms,
                 warmAgreements.isEmpty() ? null : gap, 0, null, GRADED_AT, List.of());
     }
 
@@ -295,7 +295,7 @@ final class QualificationFixtures {
         var form = new QualificationRecord.FormResult(
                 topics(agreements, baseline, ITEM_COUNT), ITEM_COUNT, TokenTotal.measured(TOTAL_TOKENS),
                 DURATION_MILLIS);
-        return new QualificationRecord(ROLE, DIGEST, configuration(), CORPUS_REVISION, List.of(),
+        return new QualificationRecord(ROLE, DIGEST, configuration(), CORPUS_REVISION,
                 Map.of(RoleForm.FRESH, form), null, 0, null, GRADED_AT, List.of());
     }
 

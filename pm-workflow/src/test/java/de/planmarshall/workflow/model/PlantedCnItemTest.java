@@ -72,7 +72,7 @@ class PlantedCnItemTest {
         var grader = grader(harness);
         var item = planted();
         var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(item),
-                GraderFixtures.judgeConfiguration(GraderFixtures.judge()), GraderFixtures.complete());
+                GraderFixtures.judgeConfiguration(GraderFixtures.judge()));
 
         var graded = assertInstanceOf(GradingOutcome.Graded.class,
                 grader.grade(plan, GradingConsent.GRANTED), "the grading runs and writes its record");
@@ -100,7 +100,7 @@ class PlantedCnItemTest {
                 "The plan violates " + CONSTRAINT + ": it keeps the default the specification chose.");
         var grader = grader(harness);
         var plan = GraderFixtures.plan(GraderFixtures.role(), List.of(planted()),
-                GraderFixtures.judgeConfiguration(GraderFixtures.judge()), GraderFixtures.complete());
+                GraderFixtures.judgeConfiguration(GraderFixtures.judge()));
 
         var graded = assertInstanceOf(GradingOutcome.Graded.class,
                 grader.grade(plan, GradingConsent.GRANTED), "the grading writes its record");

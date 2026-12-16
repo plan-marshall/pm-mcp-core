@@ -16,17 +16,15 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.EffectiveRole;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 
 /**
  * Everything one grading run needs (Model Work § Grading; § Corpus Sources): the role's effective configuration, the
- * corpus it is graded on with the verdict of the import that produced it, the revision of that corpus, the project's
+ * corpus's own items it is graded on, the revision of that corpus, the project's
  * own repository, the grading profile, the judge, and the record the last grading of the same digest left.
  *
  * @param role           the role's effective configuration
- * @param items          the items the import generated
- * @param importResult   the verdict of the import
+ * @param items          the corpus's own items, which the release ships
  * @param corpusRevision the revision of the corpus
  * @param projectRepository the repository of the project; an item whose origin names it and whose commit is present is
  *                      graded at that commit
@@ -38,7 +36,7 @@ import de.planmarshall.core.role.corpus.ImportedItem;
  * @since 0.1
  */
 @Builder
-public record GradingPlan(EffectiveRole role, List<ImportedItem> items, ImportResult importResult,
+public record GradingPlan(EffectiveRole role, List<ImportedItem> items,
 String corpusRevision, URI projectRepository, GradingProfile profile, JudgeConfiguration judge,
 ItemCheckout checkouts, @Nullable QualificationRecord previous) {
 
@@ -48,7 +46,6 @@ ItemCheckout checkouts, @Nullable QualificationRecord previous) {
     public GradingPlan {
         Objects.requireNonNull(role, "role");
         items = List.copyOf(Objects.requireNonNull(items, "items"));
-        Objects.requireNonNull(importResult, "importResult");
         Objects.requireNonNull(corpusRevision, "corpusRevision");
         if (corpusRevision.isEmpty()) {
             throw new IllegalArgumentException("'corpusRevision' must not be empty");
