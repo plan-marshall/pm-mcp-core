@@ -85,7 +85,7 @@ The plan's `merge_outcome` (this store) and the landing's `merge_state` (link:..
 |`enqueued_not_landed`
 |`enqueued_not_landed`
 
-|`open` or `closed`, `ejected` (the pull request left the queue unmerged)
+|`open` or `closed`, `ejected` (the pull request left the queue unmerged, as the forge reports it: a forge that cannot report an ejection answers `unobservable` instead and never produces this row: GitHub does so for an open pull request whose base requires the merge queue)
 |`dequeued`
 |`open` or `closed`, as observed
 
@@ -122,8 +122,10 @@ The plan's `merge_outcome` (this store) and the landing's `merge_state` (link:..
 |`not_applicable`
 
 |Observation failed (`unobservable`, provider unavailable, or any other failed read)
-|none: the plan is not archived and `completed` is not entered; `archive-plan` re-observes
+|none while the retry budget of `finalize.archive-unobserved` lasts: the plan is not archived and `completed` is not entered; `archive-plan` re-observes
 |`unknown` (a missing fact of the landing)
 |===
+
+Once that budget is spent, a failed observation archives the plan with `merge_state` `unknown` and the `merge_outcome` its own records determine, the merge record first and then the hand-back record (link:../state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.archive-plan[State Catalogue, `finalize.archive-plan`]; link:../workflow-dsl/03-reference-excerpt.adoc[Workflow DSL Specification, Reference Excerpt], _Unobservable pull request_), so no plan stays unarchived for an observation that never succeeds. This is the reading of an open pull request whose `queue_state` stays `unobservable`: where the base requires the merge queue, GitHub cannot tell an ejection from an entry not yet made, so the observation never reads `ejected` there and the plan is never recorded `dequeued` for it. A plan whose queue wait ended with the pull request still queued carries its hand-back record and the owed item `post_merge_cleanup` that `finalize.merge-queue-exit` wrote, and ends `enqueued_not_landed`.
 
 The table leaves no observation unmapped. A pull request merged by someone other than the plan, whose merge carries the plan's `HEAD`, is recorded `merged` / `landed`, and its merge commit is read from git as the base-branch commit whose subject ends with `(#<pr_number>)`, the squash-aware landing commit that link:../model-work/08-epic-coordination.adoc[Model Work § Epic Coordination] selects rather than a two-parent lookup alone. A merge for which that lookup yields no commit is the table's failed read: `merge_state` `unknown`, the plan not archived, and `archive-plan` re-observes it.
