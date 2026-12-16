@@ -192,6 +192,32 @@ class ProjectRecoveryOnboardingEntriesTest {
     }
 
     @Test
+    @DisplayName("the directory of a job already ended before the recovery is removed")
+    void endedJobDirectoryIsRemoved() throws Exception {
+        var entryId = entryId();
+        var queued = writeQueuedProbe(entryId);
+        var store = JobRecordStore.ofEntry(base, entryId);
+        try (var transaction = lockManager.openTransaction()) {
+            store.writeFate(transaction, queued.toBuilder().status(Status.ENDED).fate(Fate.KILLED)
+                    .outcomeRow(4).endedAt(now.minusSeconds(1)).build());
+        }
+        var jobPrivate = base.resolve("run/jobs").resolve(queued.jobId().value());
+        Files.createDirectories(jobPrivate.resolve("cwd"));
+
+        var recovery = recovery();
+        recovery.startBackgroundPass();
+        var outcome = assertInstanceOf(Result.Recovered.class, recovery.awaitRecovered(entryId),
+                "the entry must be recovered").outcome();
+
+        assertAll("the already ended job",
+                () -> assertFalse(outcome.failed(), "the entry recovery must not fail"),
+                () -> assertEquals(Status.ENDED, store.read(queued.jobId()).orElseThrow().status(),
+                        "the ended job stays ended"),
+                () -> assertFalse(Files.exists(jobPrivate),
+                        "the ended job's directory must be removed"));
+    }
+
+    @Test
     @DisplayName("matched control: a running job of another scope keeps its job-private directory")
     void runningJobOfAnotherScopeKeepsItsDirectory() throws Exception {
         var entryId = entryId();
@@ -252,9 +278,11 @@ class ProjectRecoveryOnboardingEntriesTest {
 
         var recovery = recovery();
         recovery.startBackgroundPass();
-        recovery.awaitRecovered(entryId);
+        var outcome = assertInstanceOf(Result.Recovered.class, recovery.awaitRecovered(entryId),
+                "the entry must be recovered").outcome();
 
         assertAll("the symlinked job-private directory",
+                () -> assertFalse(outcome.failed(), "the entry recovery must not fail"),
                 () -> assertTrue(Files.isSymbolicLink(jobPrivate), "the symbolic link is kept"),
                 () -> assertTrue(Files.exists(marker), "the link's target directory is untouched"));
     }
@@ -268,17 +296,23 @@ class ProjectRecoveryOnboardingEntriesTest {
         var record = home.resolve("entry.json");
         var state = "{\"state\":\"" + Generators.letterStrings(3, 12).next() + "\"}";
         Files.writeString(record, state);
-        var before = Files.list(home).map(path -> path.getFileName().toString()).sorted().toList();
+        var before = names(home);
 
         var recovery = recovery();
         recovery.startBackgroundPass();
         var outcome = assertInstanceOf(Result.Recovered.class, recovery.awaitRecovered(entryId),
                 "the entry must be recovered").outcome();
 
-        var after = Files.list(home).map(path -> path.getFileName().toString()).sorted().toList();
+        var after = names(home);
         assertAll("the entry without interrupted work",
                 () -> assertFalse(outcome.failed(), "the entry recovery must not fail"),
                 () -> assertEquals(state, Files.readString(record), "the entry record must be unchanged"),
                 () -> assertEquals(before, after, "no file must be added to the entry's home"));
+    }
+
+    private static List<String> names(Path directory) throws IOException {
+        try (var entries = Files.list(directory)) {
+            return entries.map(path -> path.getFileName().toString()).sorted().toList();
+        }
     }
 }

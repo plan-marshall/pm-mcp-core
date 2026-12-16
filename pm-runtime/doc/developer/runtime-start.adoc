@@ -856,7 +856,7 @@ recovery (link:../adr/runtime-start/030-onboarding-entries-recover-with-their-jo
 
 |`OnboardingEntries`
 |The seam that lists the onboarding entry ids of `onboardings/<entry_id>/`: `of(base)` lists the directories whose name
-is an identifier, skipping the reserved `locks/` directory; `NONE` lists none.
+is an `EntryId`, skipping the reserved `locks/` directory.
 
 |`EnrolledProjects`
 |The seam that lists the enrolled project ids, the population of the recovery and of the sweep. `of(store)` fills it from

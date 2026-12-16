@@ -44,7 +44,9 @@
  * ({@link de.planmarshall.runtime.start.RuntimeDrain#cutNow()}), and a drain the operator asked can be withdrawn while
  * its wait runs ({@link de.planmarshall.runtime.start.RuntimeDrain#withdraw()}): every participant readmits through
  * {@link de.planmarshall.runtime.start.DrainParticipant#readmit()}, the runtime returns to {@code running} and one
- * withdrawal is recorded; a signal, service-manager or already-stopping drain refuses with {@code not_withdrawable}.
+ * withdrawal is recorded; a failed readmit still returns to running, audits and announces the withdrawal with the
+ * failed participant named, and a signal, service-manager or already-stopping drain refuses with
+ * {@code not_withdrawable}.
  * The drain maps its phase to {@link de.planmarshall.runtime.start.RuntimeLifecycle}, which also reads the installed
  * version from {@code state/runtime.json}. {@link de.planmarshall.runtime.start.RuntimeRestart} finishes a
  * {@code then: restart} drain: it starts the detached successor once through {@code OnDemandStart}, or under the
@@ -70,6 +72,8 @@
  * {@link de.planmarshall.runtime.start.ProjectRecovery#withEnrolment} builds the two enrolment steps from the
  * enrolment store; a constructor given a step list without them uses a seam for each. Its overload that takes a
  * {@link de.planmarshall.runtime.start.JobRecoveryStep} places it as step 3.
+ * {@link de.planmarshall.runtime.start.ProjectRecovery#withOnboardingEntries} builds the recovery of the onboarding
+ * entries listed by {@link de.planmarshall.runtime.start.OnboardingEntries}, over the entry job stores and journals.
  * <p>
  * Six steps are implemented:
  * <ul>
@@ -83,7 +87,8 @@
  * runtime left {@code queued} or {@code running} as {@code killed}, never adopting or executing one again: a queued
  * job, an in-process operation and a job spawned before the system boot are not signalled, a job without a recorded
  * PID is not signalled and gets the audit note {@code orphan unidentifiable}, and a live process group of any other
- * job, found by {@code kill(-pgid, 0)}, is terminated. The worker part of the step is a seam.</li>
+ * job, found by {@code kill(-pgid, 0)}, is terminated. The ended job's job-private directory is removed; the
+ * worker part that fences and leases workers is a seam.</li>
  * <li>{@link de.planmarshall.runtime.start.LeaseRecoveryStep} releases the slot of a job whose record already carries
  * an end fate, at the next start and with the audit record {@code slot_released}: the model slots of the machine in one
  * store transaction of {@link de.planmarshall.runtime.launch.ModelSlotScheduler}, and the build slots through the sweep
