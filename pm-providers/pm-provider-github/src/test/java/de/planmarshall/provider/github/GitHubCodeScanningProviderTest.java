@@ -365,6 +365,77 @@ class GitHubCodeScanningProviderTest {
                             "the status carries the not-enabled marker"),
                     () -> verify(ci));
         }
+
+        @Test
+        @DisplayName("maps a failed analysis read to the closed transport outcome")
+        void failedAnalysisReadIsTransportOutcome() {
+            onJson(analysesTarget(TOOL_A), 401, "{\"message\":\"Bad credentials\"}");
+            onJson(analysesTarget(TOOL_A), 403, "{\"message\":\"Resource not accessible by integration\"}");
+            onJson(analysesTarget(TOOL_A), 500, "{\"message\":\"Server error\"}");
+            replay(ci);
+
+            var unauthorized = provider.status(target());
+            var denied = provider.status(target());
+            var failed = provider.status(target());
+
+            assertAll("the failed analysis reads",
+                    () -> assertEquals(AnalysisOutcome.AUTH_FAILED, unauthorized.outcome(),
+                            "an unauthorized read is auth failed"),
+                    () -> assertEquals(AnalysisOutcome.PERMISSION_DENIED, denied.outcome(),
+                            "a permission refusal is permission denied"),
+                    () -> assertEquals(AnalysisOutcome.PROVIDER_UNAVAILABLE, failed.outcome(),
+                            "a server failure is provider unavailable"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers undecidable for a commit target and an incomplete issue read")
+        void commitTargetAndIncompleteIssueRead() {
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
+            on(alertsTarget(), Routing.response(200, "[]",
+                    Map.of("Content-Type", "application/json",
+                            "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
+            replay(ci);
+
+            var commitStatus = provider.status(FindingScope.commit(HEAD));
+            var incomplete = provider.status(target());
+
+            assertAll("the undecidable controls",
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, commitStatus.value().status(),
+                            "a commit target cannot be answered as clean"),
+                    () -> assertEquals("pull-request-required", commitStatus.value().analysisRef(),
+                            "a commit target names the pull request requirement"),
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, incomplete.value().status(),
+                            "an incomplete issue read is undecidable"),
+                    () -> assertEquals("incomplete-issue-read", incomplete.value().analysisRef(),
+                            "the incomplete issue read carries its marker"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers undecidable when alerts are not enabled or their read fails")
+        void alertsNotEnabledOrFailed() {
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
+            onJson(alertsTarget(), 403, fixture("code-scanning-not-enabled.json"));
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
+            onJson(alertsTarget(), 500, "{\"message\":\"Server error\"}");
+            replay(ci);
+
+            var notEnabled = provider.status(target());
+            var failed = provider.status(target());
+
+            assertAll("the alert-read controls",
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, notEnabled.value().status(),
+                            "not enabled alerts are undecidable"),
+                    () -> assertEquals("code-scanning-not-enabled", notEnabled.value().analysisRef(),
+                            "the status names the not-enabled marker"),
+                    () -> assertEquals(AnalysisOutcome.PROVIDER_UNAVAILABLE, failed.outcome(),
+                            "a failed alerts read is a transport outcome"),
+                    () -> verify(ci));
+        }
     }
 
     @Nested
@@ -480,6 +551,101 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
                             "not enabled is never a complete empty list"),
                     () -> assertTrue(result.value().isEmpty(), "not enabled files no finding"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("fails the issue read when the instances read fails or is not enabled")
+        void failedOrNotEnabledInstancesRead() {
+            onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
+            onJson(instancesTarget(101), 500, "{\"message\":\"Server error\"}");
+            replay(ci);
+
+            var failed = provider.issues(target());
+
+            assertAll("the failed instances read",
+                    () -> assertEquals(AnalysisOutcome.PROVIDER_UNAVAILABLE, failed.outcome(),
+                            "a failed instances read fails the issue read"),
+                    () -> assertNull(failed.value(), "a transport outcome carries no finding"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers an incomplete issues read when an instances read is not enabled")
+        void notEnabledInstancesReadIsIncomplete() {
+            onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
+            onJson(instancesTarget(101), 403, fixture("code-scanning-not-enabled.json"));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the not-enabled instances read",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the read is an answered value"),
+                    () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
+                            "not-enabled instances make the issue read incomplete"),
+                    () -> assertTrue(result.value().isEmpty(), "no finding is filed for the read"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("reports an incomplete issue read from a cut instances read")
+        void cutInstancesReadIsIncomplete() {
+            onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
+            on(instancesTarget(101), Routing.response(200, fixture("alert-101-instances.json"),
+                    Map.of("Content-Type", "application/json",
+                            "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
+            for (int alert : IntStream.rangeClosed(102, 107).toArray()) {
+                onJson(instancesTarget(alert), 200, fixture("alert-101-instances.json"));
+            }
+            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the cut instances read",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the read is an answered value"),
+                    () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
+                            "a cut instances read makes the issue read incomplete"),
+                    () -> assertEquals(7, result.value().size(), "the first instances still yield findings"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("excludes an alert with no instances and includes a head reference instance")
+        void emptyAndHeadRefInstances() {
+            onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
+            onJson(instancesTarget(101), 200, "[]");
+            onJson(instancesTarget(102), 200,
+                    fixture("alert-101-instances.json").replace("refs/pull/12/merge", "refs/pull/12/head"));
+            for (int alert : IntStream.rangeClosed(103, 107).toArray()) {
+                onJson(instancesTarget(alert), 200, fixture("alert-101-instances.json"));
+            }
+            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the instance reference exclusion",
+                    () -> assertTrue(result.value().stream().noneMatch(f -> "101".equals(issueKey(f))),
+                            "an alert without instances is excluded"),
+                    () -> assertTrue(result.value().stream().anyMatch(f -> "102".equals(issueKey(f))),
+                            "a head reference instance is included"),
+                    () -> assertEquals(6, result.value().size(), "six findings remain after the exclusion"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers an incomplete issues read for a commit target")
+        void commitTargetIssuesAreIncomplete() {
+            replay(ci);
+
+            var result = provider.issues(FindingScope.commit(HEAD));
+
+            assertAll("the commit target issues",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the call is answered"),
+                    () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
+                            "a commit target is never a complete issue read"),
+                    () -> assertTrue(result.value().isEmpty(), "a commit target files no finding"),
                     () -> verify(ci));
         }
     }
@@ -700,6 +866,120 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(TransmitReason.PROVIDER_UNREACHABLE, dismissal.reason(),
                             "the not-found read is a provider unreachable outcome"),
                     () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("refuses missing, non-numeric and non-positive alert keys without a request")
+        void refusesUnusableAlertKeys() {
+            replay(ci);
+            var blankKey = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
+                    .providerRef(Finding.ProviderRef.builder().prNumber(PR).issueKey(" ").build()).build();
+            var textKey = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
+                    .providerRef(Finding.ProviderRef.builder().prNumber(PR).issueKey("alert").build()).build();
+            var zeroKey = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
+                    .providerRef(Finding.ProviderRef.builder().prNumber(PR).issueKey("0").build()).build();
+            var noReason = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
+                    .disposition(null).suppressReason(null).build();
+
+            var blank = provider.transmit(blankKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var text = provider.transmit(textKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var zero = provider.transmit(zeroKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var absent = provider.transmit(noReason, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+
+            assertAll("the unusable alert keys",
+                    () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, blank.outcome(),
+                            "a blank issue key has no address"),
+                    () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, text.outcome(),
+                            "a non-numeric issue key has no address"),
+                    () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, zero.outcome(),
+                            "a zero issue key has no address"),
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, absent.outcome(),
+                            "a suppression without a reason is not sent"),
+                    () -> assertEquals(TransmitReason.NOTHING_TO_TRANSMIT, absent.reason(),
+                            "no suppression reason transmits nothing"),
+                    () -> assertTrue(requests().isEmpty(), "no read request is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("fails closed when instances are not enabled, incomplete or empty")
+        void notEnabledIncompleteOrEmptyInstances() {
+            onJson(instancesTarget(101), 403, fixture("code-scanning-not-enabled.json"));
+            on(instancesTarget(101), Routing.response(200, fixture("alert-101-instances.json"),
+                    Map.of("Content-Type", "application/json",
+                            "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
+            onJson(instancesTarget(101), 200, "[]");
+            replay(ci);
+
+            var notEnabled = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+            var cut = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+            var empty = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the failed ownership reads",
+                    () -> assertEquals(TransmitReason.PROVIDER_REJECTED, notEnabled.reason(),
+                            "not enabled is a provider rejection"),
+                    () -> assertEquals(TransmitReason.PROVIDER_UNREACHABLE, cut.reason(),
+                            "a cut instances read fails closed"),
+                    () -> assertEquals(TransmitReason.BELONGS_TO_OTHER_PR, empty.reason(),
+                            "an alert with no instances is not on the pull request"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("bounds the dismissal comment to GitHub's 280 characters")
+        void boundsTheDismissalComment() {
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            primeDismissal(101, 200);
+            replay(ci);
+            String longReason = Generators.letterStrings(300, 320).next();
+
+            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    longReason);
+
+            assertAll("the bounded comment",
+                    () -> assertEquals(TransmitOutcome.SENT, dismissal.outcome(), "the dismissal is sent"),
+                    () -> assertEquals(280,
+                            Json.string(Json.parse(patchBody()).orElseThrow(), "dismissed_comment").orElse("")
+                                    .length(),
+                            "the dismissal comment is bounded to 280 characters"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("refuses a non-GitHub repository, an empty tool list or a blank plan id")
+        void refusesInvalidProviderArguments() {
+            replay(ci);
+            var otherForge = RepositoryRef.builder().forge("gitlab").origin("https://gitlab.example")
+                    .ownerOrPath(owner).name(repositoryName).build();
+            var client = new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH);
+
+            var wrongForge = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new GitHubCodeScanningProvider(otherForge, List.of(TOOL_A), client, client, ci, planId,
+                            CLOCK), "a non-GitHub repository is refused");
+            var noTools = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new GitHubCodeScanningProvider(repository, List.of(), client, client, ci, planId, CLOCK),
+                    "an empty tool list is refused");
+            var blankTool = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new GitHubCodeScanningProvider(repository, List.of(" "), client, client, ci, planId,
+                            CLOCK), "a blank tool name is refused");
+            var blankPlan = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new GitHubCodeScanningProvider(repository, List.of(TOOL_A), client, client, ci, " ",
+                            CLOCK), "a blank plan id is refused");
+
+            assertAll("the invalid provider arguments",
+                    () -> assertEquals("the code scanning adapter reads a github repository",
+                            wrongForge.getMessage(), "the wrong forge refusal names the reason"),
+                    () -> assertEquals("the configured tools are a non-empty list of tool names",
+                            noTools.getMessage(), "the empty tool list refusal names the reason"),
+                    () -> assertEquals("the configured tools are a non-empty list of tool names",
+                            blankTool.getMessage(), "the blank tool refusal names the reason"),
+                    () -> assertEquals("the plan id is never blank", blankPlan.getMessage(),
+                            "the blank plan id refusal names the reason"),
                     () -> verify(ci));
         }
 

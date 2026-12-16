@@ -768,6 +768,86 @@ class GitHubClientTest {
         }
 
         @Test
+        @DisplayName("treats a no-analysis-found response as an empty complete list")
+        void noAnalysisFoundIsEmptyCompleteList() {
+            on("GET", alertsTarget(), json(404, "{\"message\":\"no analysis found\"}"));
+            on("GET", instancesTarget(501), json(404, "{\"message\":\"no analysis found\"}"));
+            on("GET", analysesTarget(HEAD, "tool-a"), json(404, "{\"message\":\"no analysis found\"}"));
+
+            var alerts = client.codeScanningAlerts(owner, repository, REF);
+            var instances = client.codeScanningAlertInstances(owner, repository, 501);
+            var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+
+            assertAll("the no-analysis answers",
+                    () -> assertTrue(alerts.isOk(), "the alerts read is ok"),
+                    () -> assertTrue(availableAlerts(alerts).isEmpty(), "no analysis means no alerts"),
+                    () -> assertTrue(alerts.complete(), "the empty alerts list is complete"),
+                    () -> assertTrue(availableInstances(instances).isEmpty(), "no analysis means no instances"),
+                    () -> assertTrue(availableAnalyses(analyses).isEmpty(), "no analysis means no analyses"));
+        }
+
+        @Test
+        @DisplayName("refuses blank inputs and an invalid dismissal without sending a request")
+        void refusesInvalidArguments() {
+            var blankRef = client.codeScanningAlerts(owner, repository, " ");
+            var zeroAlert = client.codeScanningAlertInstances(owner, repository, 0);
+            var blankAnalysisRef = client.codeScanningAnalyses(owner, repository, " ", "tool-a");
+            var blankTool = client.codeScanningAnalyses(owner, repository, HEAD, " ");
+            var zeroDismissal = client.dismissCodeScanningAlert(owner, repository, 0, "false positive", "plan: x");
+            var blankReason = client.dismissCodeScanningAlert(owner, repository, 101, " ", "plan: x");
+
+            assertAll("the refused code scanning arguments",
+                    () -> assertEquals(Result.Outcome.REJECTED, blankRef.outcome(),
+                            "a blank ref is refused before sending"),
+                    () -> assertEquals(Result.Outcome.REJECTED, zeroAlert.outcome(),
+                            "a zero alert number is refused before sending"),
+                    () -> assertEquals(Result.Outcome.REJECTED, blankAnalysisRef.outcome(),
+                            "a blank analysis ref is refused before sending"),
+                    () -> assertEquals(Result.Outcome.REJECTED, blankTool.outcome(),
+                            "a blank tool name is refused before sending"),
+                    () -> assertEquals(Result.Outcome.REJECTED, zeroDismissal.outcome(),
+                            "a zero dismissal alert is refused before sending"),
+                    () -> assertEquals(Result.Outcome.REJECTED, blankReason.outcome(),
+                            "a blank dismissal reason is refused before sending"),
+                    () -> assertTrue(requests().isEmpty(), "no request is sent for invalid arguments"));
+        }
+
+        @Test
+        @DisplayName("refuses malformed code scanning pages and entries")
+        void refusesMalformedPagesAndEntries() {
+            on("GET", alertsTarget(), json(200, "{}"));
+            on("GET", alertsTarget(), json(200, "[{\"number\":102,\"tool\":{\"name\":\"tool-a\"},"
+                    + "\"rule\":{\"id\":\"r\"},\"most_recent_instance\":{\"location\":{\"path\":\"src/A.java\","
+                    + "\"start_line\":0},\"message\":{\"text\":\"m\"}}}]"));
+            on("GET", instancesTarget(501), json(200, "{}"));
+            on("GET", instancesTarget(501), json(200, "[{\"ref\":\"refs/heads/main\"}]"));
+            on("GET", analysesTarget(HEAD, "tool-a"), json(200, "{}"));
+            on("GET", analysesTarget(HEAD, "tool-a"), json(200, "[{\"tool\":{\"name\":\"tool-a\"},"
+                    + "\"commit_sha\":\"" + HEAD + "\"}]"));
+
+            var alertPage = client.codeScanningAlerts(owner, repository, REF);
+            var alertEntry = client.codeScanningAlerts(owner, repository, REF);
+            var instancePage = client.codeScanningAlertInstances(owner, repository, 501);
+            var instanceEntry = client.codeScanningAlertInstances(owner, repository, 501);
+            var analysisPage = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+            var analysisEntry = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+
+            assertAll("the malformed code scanning answers",
+                    () -> assertEquals(Result.Outcome.FAILED, alertPage.outcome(),
+                            "a non-array alert page is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, alertEntry.outcome(),
+                            "an alert with a zero line is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, instancePage.outcome(),
+                            "a non-array instance page is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, instanceEntry.outcome(),
+                            "an instance without a commit is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, analysisPage.outcome(),
+                            "a non-array analysis page is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, analysisEntry.outcome(),
+                            "an analysis without an error member is refused"));
+        }
+
+        @Test
         @DisplayName("reports a cut code scanning list as incomplete")
         void reportsPageCapIncomplete() {
             String next = baseUrl + "repos/" + owner + "/" + repository + "/code-scanning/alerts?page=2";
