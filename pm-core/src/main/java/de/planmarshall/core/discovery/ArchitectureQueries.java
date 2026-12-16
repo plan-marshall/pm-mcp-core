@@ -223,6 +223,7 @@ public final class ArchitectureQueries {
     private static final long ENRICHMENT_MAX_BYTES = 1024L * 1024;
 
     private final Inputs inputs;
+    private final ModuleGraph moduleGraph;
 
     /**
      * @param inputs the service inputs
@@ -230,6 +231,35 @@ public final class ArchitectureQueries {
      */
     public ArchitectureQueries(Inputs inputs) {
         this.inputs = Objects.requireNonNull(inputs, "inputs");
+        this.moduleGraph = ModuleGraph.of(inputs.modules(), inputs.derivation());
+    }
+
+    /**
+     * Answers the merged Axis-C dependency graph with its topological layers.
+     *
+     * @return the graph, the indeterminate answer over an empty graph of two or more modules, or the refusal of an
+     *         unenrolled project
+     */
+    public QueryResult<ModuleGraph.GraphView> graph() {
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        return moduleGraph.graph();
+    }
+
+    /**
+     * Answers the direct upstream dependencies and downstream consumers of one module with resolver provenance.
+     *
+     * @param moduleId the module id
+     * @return the neighbours, the closed not-found outcome, the indeterminate answer, or the refusal of an unenrolled
+     *         project
+     */
+    public QueryResult<ModuleGraph.NeighboursView> neighbours(String moduleId) {
+        Objects.requireNonNull(moduleId, "moduleId");
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        return moduleGraph.neighbours(moduleId);
     }
 
     /**

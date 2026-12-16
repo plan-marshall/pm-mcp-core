@@ -1,0 +1,257 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.RawEdge;
+import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.domain.ResolverStatus;
+import de.planmarshall.core.role.corpus.JsonValue;
+
+/**
+ * The graph and module-neighbours queries (Domain Extensions § Architecture Query Resources): a fixture graph answers
+ * its edges with their {@code resolverIds} and its topological layers, two modules with zero edges answer
+ * {@code indeterminate} carrying the resolver status reports, a single-module project with zero edges answers an empty
+ * edge set, and an unknown module id answers the closed not-found outcome.
+ */
+@EnableGeneratorController
+@DisplayName("Architecture queries: graph and module neighbours")
+class ArchitectureQueriesGraphTest {
+
+    private static final String LSP_REASON = "the language-server milestone has not shipped";
+
+    private static String moduleId() {
+        return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static DiscoveredModuleFacts module(String id) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(id)
+                .path(id)
+                .packaging("jar")
+                .declaredDependencies(List.of())
+                .buildSystems(Set.of("maven"))
+                .testDirectoryPresent(false)
+                .files(Set.of())
+                .coordinates(Map.of())
+                .parent(null)
+                .componentRefs(List.of())
+                .descriptorHash("a".repeat(64))
+                .build();
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results) {
+        var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
+        var derivation = new DerivationMerge().merge(ids, results);
+        var roots = new LinkedHashMap<String, String>();
+        modules.forEach(module -> roots.put(module.path(), module.moduleId()));
+        return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
+                .projectRoot(root)
+                .modules(modules)
+                .derivation(derivation)
+                .owningModule(OwningModule.of(roots,
+                        new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
+                .buildMapReading(new BuildMapReader.Reading.Read(new BuildMap(Map.of())))
+                .fileInventorySource(FileInventorySource.of(Set.of(), Set.of()))
+                .domainCatalog(DomainCatalog.of(List.of()))
+                .snapshotValue(new JsonValue.JsonObject(Map.of()))
+                .enrolment(() -> true)
+                .build());
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Answered<T> answered(QueryResult<T> result) {
+        return (QueryResult.Answered<T>) assertInstanceOf(QueryResult.Answered.class, result,
+                "The query answers a value");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Indeterminate<T> indeterminate(QueryResult<T> result) {
+        return (QueryResult.Indeterminate<T>) assertInstanceOf(QueryResult.Indeterminate.class, result,
+                "The query answers indeterminate");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.NotFound<T> notFound(QueryResult<T> result) {
+        return (QueryResult.NotFound<T>) assertInstanceOf(QueryResult.NotFound.class, result,
+                "The query answers not found");
+    }
+
+    @Nested
+    @DisplayName("of the merged graph")
+    class GraphQuery {
+
+        @Test
+        @DisplayName("answers edges with resolverIds, provenance and topological layers")
+        void answersEdgesAndLayers(@TempDir Path root) {
+            var core = moduleId();
+            var app = moduleId();
+            var web = moduleId();
+            var modules = List.of(module(core), module(app), module(web));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null),
+                            new RawEdge(web, core, null))),
+                    ResolverExecutionResult.ran("documentation", List.of(new RawEdge(app, core, null))));
+
+            var result = queries(root, modules, results).graph();
+
+            var answered = answered(result);
+            var graph = answered.value();
+            assertAll("The graph answers edges and layers",
+                    () -> assertEquals(2, graph.edges().size(), "Both merged edges are listed"),
+                    () -> assertEquals(List.of("documentation", "maven"),
+                            graph.edges().stream().filter(edge -> edge.fromModule().equals(app)).findFirst()
+                                    .orElseThrow().resolverIds(),
+                            "The edge carries the union of its resolver ids"),
+                    () -> assertEquals(List.of(core), graph.layers().get(0).modules(),
+                            "The dependency sits in the first layer"),
+                    () -> assertEquals(List.of(app, web).stream().sorted().toList(),
+                            graph.layers().get(1).modules(),
+                            "The dependents sit in the next layer"),
+                    () -> assertTrue(answered.provenance().stream()
+                                    .anyMatch(entry -> "derivation_merge".equals(entry.source())),
+                            "The answer names the merge provenance"));
+        }
+
+        @Test
+        @DisplayName("answers indeterminate with resolver reports over two modules and no edge")
+        void answersIndeterminateOverAnEmptyGraph(@TempDir Path root) {
+            var first = moduleId();
+            var second = moduleId();
+            var modules = List.of(module(first), module(second));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of()),
+                    ResolverExecutionResult.notRun("lsp", NonRunReason.ABSENT, LSP_REASON));
+
+            var result = queries(root, modules, results).graph();
+
+            var indeterminate = indeterminate(result);
+            assertAll("An empty graph over two modules is not clean",
+                    () -> assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, indeterminate.reason(),
+                            "The answer names the empty-graph reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "lsp".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.NOT_RUN
+                                            && LSP_REASON.equals(report.diagnosticMessage())),
+                            "The resolver status reports travel with the answer"),
+                    () -> assertNotEquals(0, indeterminate.resolverReports().size(),
+                            "The reports are not an empty list"));
+        }
+
+        @Test
+        @DisplayName("answers an empty edge set for a single-module project")
+        void answersAnEmptyGraphForASingleModule(@TempDir Path root) {
+            var only = moduleId();
+            var modules = List.of(module(only));
+            var results = List.of(ResolverExecutionResult.ran("maven", List.of()));
+
+            var graph = answered(queries(root, modules, results).graph()).value();
+
+            assertAll("A single-module empty graph is measured",
+                    () -> assertTrue(graph.edges().isEmpty(), "The single-module graph holds no edge"),
+                    () -> assertEquals(List.of(only), graph.layers().getFirst().modules(),
+                            "The lone module is its own layer"));
+        }
+
+        @Test
+        @DisplayName("refuses a read of an unenrolled project")
+        void refusesAnUnenrolledProject(@TempDir Path root) {
+            var only = moduleId();
+            var modules = List.of(module(only));
+            var queries = new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
+                    .projectRoot(root)
+                    .modules(modules)
+                    .derivation(new DerivationMerge().merge(Set.of(only),
+                            List.of(ResolverExecutionResult.ran("maven", List.of()))))
+                    .owningModule(OwningModule.of(Map.of(only, only),
+                            new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
+                    .buildMapReading(new BuildMapReader.Reading.Read(new BuildMap(Map.of())))
+                    .fileInventorySource(FileInventorySource.of(Set.of(), Set.of()))
+                    .domainCatalog(DomainCatalog.of(List.of()))
+                    .snapshotValue(new JsonValue.JsonObject(Map.of()))
+                    .enrolment(() -> false)
+                    .build());
+
+            assertInstanceOf(QueryResult.Refused.class, queries.graph(),
+                    "An unenrolled read of the graph is refused");
+        }
+    }
+
+    @Nested
+    @DisplayName("of the module neighbours")
+    class NeighboursQuery {
+
+        @Test
+        @DisplayName("answers direct upstream and downstream neighbours with resolver provenance")
+        void answersDirectNeighbours(@TempDir Path root) {
+            var core = moduleId();
+            var app = moduleId();
+            var web = moduleId();
+            var modules = List.of(module(core), module(app), module(web));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(app, core, null), new RawEdge(web, core, null))));
+
+            var neighbours = answered(queries(root, modules, results).neighbours(core)).value();
+
+            assertAll("The direct neighbours of the core module",
+                    () -> assertTrue(neighbours.upstream().isEmpty(),
+                            "No module is a dependency of the core module"),
+                    () -> assertEquals(Set.of(app, web),
+                            neighbours.downstream().stream().map(ModuleGraph.Neighbour::moduleId)
+                                    .collect(Collectors.toSet()),
+                            "Both consumers are downstream neighbours"),
+                    () -> assertTrue(neighbours.downstream().stream()
+                                    .allMatch(neighbour -> neighbour.resolverIds().equals(List.of("maven"))),
+                            "Each neighbour carries its resolver provenance"));
+        }
+
+        @Test
+        @DisplayName("answers the closed not-found outcome for an unknown module id")
+        void answersNotFound(@TempDir Path root) {
+            var known = moduleId();
+            var unknown = moduleId();
+            var modules = List.of(module(known));
+            var results = List.of(ResolverExecutionResult.ran("maven", List.of()));
+
+            var notFound = notFound(queries(root, modules, results).neighbours(unknown));
+
+            assertAll("An unknown module id is closed not-found",
+                    () -> assertEquals(unknown, notFound.subject(), "The unknown module id is echoed"),
+                    () -> assertEquals(QueryResult.NotFound.CODE, "module_not_found",
+                            "The closed outcome code is module_not_found"));
+        }
+    }
+}
