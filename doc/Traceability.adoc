@@ -1107,6 +1107,40 @@ link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_chec
 link:../pm-core/doc/adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120],
 link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
 
+Implementation (of the registers semantics of PM-WF-15: the register-item submits, the state moves, the watch re-check,
+the watch-trigger check provided as the predicate value the assembly hands to `EpicNextWork` for its `watch_fired`
+outcome and the new findings offered through the needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest],
+link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorSourceTest.java[NeedsOperatorSourceTest]
+
+Documentation (the registers semantics): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_registers_the_watch_trigger_check_and_the_new_findings[Epic Package Developer Guide § The Registers, the Watch Trigger Check and the New Findings],
+link:../pm-core/doc/developer/core-store.adoc#_engine_ports[Scope Stores Developer Guide § Engine Ports],
+link:../pm-workflow/doc/adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010]
+
+Implementation (of the review draft and its read-back guard of PM-WF-15: the draft record with its trigger and drafted
+row, its strict codec and machine-scope store, and the accept/discard/instruct-again/accept-remaining guard):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftCodec.java[ReviewDraftCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[ReviewDraftStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftSchemaParityTest.java[ReviewDraftSchemaParityTest]
+
+Documentation (the review draft): link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
+link:../pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR core-store/121],
+link:../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR workflow-epic/011]
+
+Implementation (of the review commit and the promotion checks of PM-WF-15: the one-write ledger commit in its
+crash-resumable order, the promotion staged under the decomposition checks, the done condition and the EpicActGuard
+refusal on an ended epic): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest]
+
+Documentation (the review commit): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[Epic Package Developer Guide § The Review Commit],
+link:../pm-workflow/doc/adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR workflow-epic/012]
+
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicArchiveCheck.java[EpicArchiveCheck],
