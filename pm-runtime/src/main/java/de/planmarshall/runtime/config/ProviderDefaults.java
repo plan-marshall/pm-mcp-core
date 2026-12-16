@@ -10,10 +10,12 @@
 package de.planmarshall.runtime.config;
 
 import java.util.Collections;
-import java.util.EnumMap;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * The machine's provider defaults, {@code providers} of {@code machine-config.json} (Store Schemas § Machine Provider
@@ -26,16 +28,16 @@ import java.util.Optional;
  */
 public record ProviderDefaults(Map<Provider, ProviderDefault> providers) {
 
-    /** Copies the defaults and checks each variant against its provider. */
+    /** Copies the defaults in provider_id order and checks each variant against its provider. */
     public ProviderDefaults {
-        var copy = new EnumMap<Provider, ProviderDefault>(Provider.class);
+        var copy = new TreeMap<Provider, ProviderDefault>(Comparator.comparing(Provider::providerId));
         Objects.requireNonNull(providers, "providers").forEach((provider, value) -> {
             Objects.requireNonNull(provider, "provider");
             Objects.requireNonNull(value, "default");
             value.requireVariantOf(provider);
             copy.put(provider, value);
         });
-        providers = Collections.unmodifiableMap(copy);
+        providers = Collections.unmodifiableMap(new LinkedHashMap<>(copy));
     }
 
     /** @return the defaults of a machine that serves no provider */
@@ -48,7 +50,17 @@ public record ProviderDefaults(Map<Provider, ProviderDefault> providers) {
      * @return the default of the provider, or empty when the machine does not serve it
      */
     public Optional<ProviderDefault> of(Provider provider) {
-        return Optional.ofNullable(providers.get(provider));
+        Objects.requireNonNull(provider, "provider");
+        return of(provider.providerId());
+    }
+
+    /**
+     * @param providerId a provider_id
+     * @return the default of the provider, or empty when the machine does not serve it
+     */
+    public Optional<ProviderDefault> of(String providerId) {
+        return providers.entrySet().stream().filter(entry -> entry.getKey().providerId().equals(providerId))
+                .map(Map.Entry::getValue).findFirst();
     }
 
     /**

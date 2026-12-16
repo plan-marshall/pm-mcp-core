@@ -50,7 +50,7 @@ class ConfigFileKindPinTest {
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for the architecture enrichment
      * schema {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
      */
-    private static final String PIN = "d9612ccc102b027f11e947a07fd2b68f1214fd99ee077411eaf53395bfa4bd81";
+    private static final String PIN = "c13549026afd2b1eea2a44de73e5caec299ed334ad0f32b06a4eccb6221fc826";
 
     private static final int COUNT = 74;
 

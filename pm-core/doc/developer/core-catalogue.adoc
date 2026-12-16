@@ -1,0 +1,98 @@
+= The One Catalogue Mechanism (`core.catalogue`) Developer Guide
+:spec: ../../../doc/specification
+:docs: ../../../../plan-marshall-documentation/doc
+:src: ../../src/main/java/de/planmarshall/core/catalogue
+:test: ../../src/test/java/de/planmarshall/core/catalogue
+:toc:
+:nofooter:
+
+== Purpose
+_Requirements: link:{docs}/Requirements.adoc#PM-EXT-9[PM-EXT-9]_
+
+Package `de.planmarshall.core.catalogue` of `pm-core` owns the one generic mechanism of catalogues as data
+(link:{spec}/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data]): the three levels (release,
+machine, project; there is no epic level), the key member, the shallow member merge, the switch-off, the retired keys,
+the member provenance, the owner classes per member and the canonical digest. Each catalogue contributes a descriptor
+and a validator; a shipped catalogue resource lives in the module whose content it is.
+
+== Main Types
+
+[cols="1,3",options="header"]
+|===
+|Type |What it does
+
+|link:{src}/CatalogueLevel.java[`CatalogueLevel`]
+|The three levels `release`, `machine` and `project`, each with its wire name.
+
+|link:{src}/CatalogueDescriptor.java[`CatalogueDescriptor`]
+|What one catalogue contributes: the name, the key member, the team-settable members (every other member is
+operator-only), the sealed host-deciding members, the merge mode (`patch` or `replace`), the levels it has, the
+implementation member and the closed compiled set of implementation ids, and the validator.
+
+|link:{src}/CatalogueValidator.java[`CatalogueValidator`]
+|The hand-written validator of one effective record, called on the merged record and never on a level entry alone.
+
+|link:{src}/CatalogueLoader.java[`CatalogueLoader`]
+|Reads the release records in place and the machine and project level files, verifies the HMAC sidecar of a sealed
+file, merges level by level, refuses an invalid record while the lower record stays in force, and returns the
+effective catalogue with its digest.
+
+|link:{src}/Catalogue.java[`Catalogue`], link:{src}/EffectiveRecord.java[`EffectiveRecord`]
+|The effective catalogue and its published view: per catalogue its digest, per record its key, its switch, its
+members, the level of every member and the levels that changed it, and the refused entries with their findings.
+
+|link:{src}/CatalogueFinding.java[`CatalogueFinding`]
+|One finding with its code (`catalogue_record_invalid`, `unknown_catalogue_record`, `retired_catalogue_record`,
+`unknown_implementation`, `catalogue_tampered`), the catalogue, the level, the file and the JSON pointer.
+
+|link:{src}/CatalogueRequest.java[`CatalogueRequest`], link:{src}/CatalogueAudit.java[`CatalogueAudit`]
+|The inputs of one load and the sink of the `security` audit record of a tampered file.
+|===
+
+== Levels, Merge and Provenance
+
+* *The release is read in place*: a level holds only its deltas; a new release reaches every record a level does not
+  change.
+* *Member patch*: a level entry replaces the top-level members it names; an array or an object is replaced whole, never
+  merged element by element. A `replace` catalogue takes a level record as a whole.
+* *Adding*: an entry whose key no lower level holds adds a complete record; an incomplete entry of an unknown key is
+  refused `unknown_catalogue_record`. An entry of a retired key is ignored with `retired_catalogue_record`.
+* *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and above until a
+  higher level sets it `true` again. A switched-off record is absent from the effective catalogue.
+* *Provenance*: every effective member carries its level (`release`, `machine`, `project`) and every record the levels
+  that changed it.
+* *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
+  `unknown_implementation`) and the record of the level below stays in force; a refusal is never total and never
+  silent.
+* *Sealed files*: a level file that holds a sealed member carries an HMAC sidecar `<catalogue>.json.hmac` in the
+  format of the enrolment sidecar. A file whose sidecar does not verify is refused whole as `catalogue_tampered` and
+  reported to the audit sink; the level below stays in force.
+* *Digest*: `CatalogueLoader.digest` is the SHA-256 over the canonical JSON of the effective records keyed by their
+  key. `ConfigHash.compute` takes the digests by catalogue name, so a changed record changes `config_hash`; the
+  worker-launch catalogues (profiles, role sets and the model catalogue) stay outside it.
+* *Published view*: `EffectiveConfiguration` carries `catalogues`, one entry per effective catalogue with its digest,
+  records, provenance and refused entries.
+
+== The Catalogues of this Repository
+
+* *Review bots* (`core.findings`): `classpath:/catalogues/review-bots.json` of `pm-core`, keyed by `bot_kind`, on the
+  implementation `pr-comment-bot`; the reader is `ReviewBotCatalogue`, and an unregistered token fails loud with
+  `UnregisteredKindException` (`unregistered_kind`).
+* *Providers* (`runtime.config`): `classpath:/catalogues/providers.json` of `pm-runtime`, keyed by `provider_id`, with
+  the closed compiled set `git`, `github`, `gitlab`, `forgejo`, `sonar`; the reader is `ProviderCatalogue`.
+* *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
+  resource directory.
+
+Every module that ships a catalogue resource registers it in its native-image resource configuration
+(`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`); `CatalogueNativeImageTest` and the
+runtime's catalogue test assert the registration.
+
+== Specification and Decisions
+
+* link:{spec}/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data]
+* link:{spec}/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files]
+* link:{spec}/store-schemas/13-leases-integrity-testing.adoc[Store Schemas § Lock-Free Snapshot Reads, Transaction
+  Locks & Leases] (`locks/catalogues.lock`)
+* link:../adr/core-catalogue/001-the-catalogue-mechanism-is-one-package.adoc[ADR core-catalogue/001]
+* link:../adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-enrolment-sidecar.adoc[ADR core-catalogue/002]
+* link:../adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003]

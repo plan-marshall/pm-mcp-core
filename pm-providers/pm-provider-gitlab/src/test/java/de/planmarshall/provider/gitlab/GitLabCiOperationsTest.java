@@ -21,6 +21,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -285,20 +286,41 @@ class GitLabCiOperationsTest {
     @Test
     @DisplayName("findPullRequests matches a subgroup head owner against its namespace")
     void findMatchesSubgroupHeadOwner() {
-        String subgroupProject = Generators.integers(100, 999_999).next().toString();
-        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
-                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + subgroupProject + ",\"web_url\":\""
-                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
-        on("GET", "/projects/" + subgroupProject,
-                json("{\"path_with_namespace\":\"group/sub/" + NAME + "\"}"));
+        stubMergeRequestFromNamespace("group/sub");
 
         Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature", "group/sub");
 
-        assertAll("the subgroup head owner",
+        assertMatchedAndComplete(result, "the subgroup head owner");
+    }
+
+    // contract: GitLab namespaces are case-insensitive, so the head owner may be spelled in another case
+    @Test
+    @DisplayName("findPullRequests matches a head owner spelled in another case than its namespace")
+    void findMatchesHeadOwnerInAnotherCase() {
+        String namespace = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        stubMergeRequestFromNamespace(namespace);
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature",
+                namespace.toUpperCase(Locale.ROOT));
+
+        assertMatchedAndComplete(result, "the head owner in another case");
+    }
+
+    /** One merge request of the branch whose source project lives in {@code namespace}; the target names the group. */
+    private void stubMergeRequestFromNamespace(String namespace) {
+        String project = Generators.integers(100, 999_999).next().toString();
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + project + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + project, json("{\"path_with_namespace\":\"" + namespace + "/" + NAME + "\"}"));
+    }
+
+    private static void assertMatchedAndComplete(Result<PullRequestLookup> result, String heading) {
+        assertAll(heading,
                 () -> assertEquals(List.of(1), result.value().pullRequests().stream()
                                 .map(entry -> entry.reference().number()).toList(),
-                        "the subgroup head owner matches its entry"),
-                () -> assertTrue(result.value().complete(), "an attributed subgroup read is complete"));
+                        "the head owner matches its entry"),
+                () -> assertTrue(result.value().complete(), "an attributed read is complete"));
     }
 
     @Test

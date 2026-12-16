@@ -66,6 +66,7 @@ class UnreadRuntimeSchemaFilesTest {
     /** The schema files a parity test reads; they are not cases of this class. */
     private static final Set<String> TESTED = Set.of(
             BASE + "/config/machine-config.schema.json",
+            BASE + "/config/provider-v1.schema.json",
             BASE + "/credentials/credential-file.schema.json",
             BASE + "/launch/harnesses.schema.json",
             BASE + "/credentials/credential-store-move.schema.json",

@@ -17,6 +17,11 @@ The register of everything this repository owes to, or waits for from, another r
 [cols="3,4,1,3,2",options="header"]
 |===
 |Package |Deliverable |Status |Depends on |Serves
+|link:catalogues.adoc[`catalogues`]
+|Catalogues as data: the one mechanism in `core.catalogue`, the review-bot records and their reader, the provider records, the profile index and the `upstream_mcp` removal; the served `catalogues[]` and operator acts are owed outside
+|`done`
+|nothing
+|Milestone 6
 |`z3-deferred-code-removal`
 |The code of the deferred mechanisms removed (capability specs and EARS, interfaces and key links, the protocol `system_one` and the judgment vote, the qualification and decision members beyond the baseline, the navigation figures; link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41]), and stale class documentation corrected
 |`done`
