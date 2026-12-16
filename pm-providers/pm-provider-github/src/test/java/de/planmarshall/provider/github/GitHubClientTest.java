@@ -600,6 +600,8 @@ class GitHubClientTest {
             String commit = word();
             graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\""
                     + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BEHIND\","
+                    + "\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":"
+                    + "{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]},"
                     + "\"mergeQueueEntry\":{\"state\":\"QUEUED\"},\"mergeCommit\":{\"oid\":\"" + commit + "\"}}}}}"));
 
             var payload = client.pullRequestObservation(owner, repository, pullRequest).value();
@@ -609,12 +611,32 @@ class GitHubClientTest {
                     () -> assertEquals(base, payload.baseBranch(), "the base ref is read"),
                     () -> assertEquals(head, payload.headSha(), "the head commit is read"),
                     () -> assertEquals("BEHIND", payload.mergeStateStatus(), "the merge state is read"),
+                    () -> assertEquals("REVIEW_REQUIRED", payload.reviewDecision(),
+                            "the review decision is read"),
+                    () -> assertEquals("PENDING", payload.statusCheckRollupState(),
+                            "the head check rollup state is read"),
                     () -> assertTrue(payload.inMergeQueue(), "the queue entry is read"),
                     () -> assertEquals(Optional.of(commit), payload.mergeCommit(), "the merge commit is read"),
                     () -> assertEquals(Optional.of(GitHubClient.PULL_REQUEST_OBSERVATION),
                             Json.string(requestJson(0), "query"), "the observation document is sent"),
                     () -> assertEquals(Optional.of(String.valueOf(pullRequest)),
                             Json.string(requestJson(0), "variables", "number"), "the pull-request number is sent"));
+        }
+
+        @Test
+        @DisplayName("reads the observation with an absent review decision and check rollup")
+        void readsAbsentReviewDecisionAndRollup() {
+            String base = word();
+            String head = word();
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\""
+                    + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BLOCKED\","
+                    + "\"mergeQueueEntry\":null,\"mergeCommit\":null}}}}"));
+
+            var payload = client.pullRequestObservation(owner, repository, number()).value();
+
+            assertAll("the absent members",
+                    () -> assertNull(payload.reviewDecision(), "an absent review decision is null"),
+                    () -> assertNull(payload.statusCheckRollupState(), "an absent rollup is null"));
         }
 
         @Test
