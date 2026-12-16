@@ -391,7 +391,7 @@ public final class HoldActs {
             transaction.acquire(scope.lockKey());
             JournalRecovery.recover(transaction, scope, audit);
             return new WorkflowStatusStore(scope).read();
-        } catch (de.planmarshall.core.store.StoreRefusal e) {
+        } catch (StoreRefusal e) {
             return Optional.empty();
         } catch (UncheckedIOException e) {
             return Optional.empty();
