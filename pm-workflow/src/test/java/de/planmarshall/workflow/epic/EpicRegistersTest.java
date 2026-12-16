@@ -355,9 +355,9 @@ class EpicRegistersTest {
                 "the torn tail record is ignored as a disposition");
     }
 
-    private void appendWithoutNewline(byte[] record) {
+    private void appendWithoutNewline(byte[] encoded) {
         try {
-            Files.write(store.store(), record, StandardOpenOption.APPEND);
+            Files.write(store.store(), encoded, StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

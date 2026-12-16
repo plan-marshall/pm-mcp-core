@@ -201,6 +201,7 @@ public final class ReviewCommit {
      * @param view  the workspace the declared surfaces resolve against
      * @return the findings, empty when every promotion passes
      */
+    @SuppressWarnings("java:S3776") // the promotion checks run in one pass over the promoted items, by design
     public List<DecompositionChecks.Finding> promotionFindings(ReviewDraft draft, WorkspaceView view) {
         Objects.requireNonNull(draft, "draft");
         Objects.requireNonNull(view, "view");
@@ -381,9 +382,8 @@ public final class ReviewCommit {
             case MOVE_TO_WATCHES -> registers.moveToWatches(item.itemId(), disposition.trigger(), now, auditSink);
             case PROMOTE -> registers.promote(item.itemId(), desired.promotedTo(), now, auditSink);
         };
-        if (result instanceof EpicRegisters.Refused refused) {
-            throw new IllegalStateException("The disposition is refused: " + refused.code() + "/"
-                    + refused.reason());
+        if (result instanceof EpicRegisters.Refused(var code, var reason)) {
+            throw new IllegalStateException("The disposition is refused: " + code + "/" + reason);
         }
         after(Step.REGISTER_RECORD);
     }
@@ -461,6 +461,7 @@ public final class ReviewCommit {
                 .build();
     }
 
+    @SuppressWarnings("java:S3776") // one hidden-character check per free text of the disposition, by design
     private static void requireNoHiddenCharacters(ReviewDraft draft) {
         for (var item : draft.items()) {
             var disposition = item.disposition();

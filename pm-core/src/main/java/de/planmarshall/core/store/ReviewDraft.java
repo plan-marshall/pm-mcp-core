@@ -55,6 +55,14 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     /** The one format version of the review draft document. */
     public static final int FORMAT_VERSION = 1;
 
+    private static final String MEMBER_ITEM_ID = "itemId";
+    private static final String MEMBER_CHANGE = "change";
+    private static final String MEMBER_REASON = "reason";
+    private static final String MEMBER_STATEMENT = "statement";
+    private static final String MEMBER_RULES = "rules";
+    private static final String MEMBER_ROW = "row";
+    private static final String MEMBER_TRIGGER = "trigger";
+
     /** The least length of a proposal rationale. */
     public static final int RATIONALE_MIN_LENGTH = 1;
 
@@ -83,6 +91,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     public static final int SECTION_MAX_LENGTH = 65536;
 
     /** The grammar of an item id, the schema file's pattern. */
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern ITEM_ID = Pattern.compile("^EI-[0-9]+$");
 
     /** The grammar of a plan id, the queue row's pattern. */
@@ -119,7 +128,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * @return the item of the draft with this id, if it holds one
      */
     public Optional<Item> item(String itemId) {
-        Objects.requireNonNull(itemId, "itemId");
+        Objects.requireNonNull(itemId, MEMBER_ITEM_ID);
         return items.stream().filter(item -> item.itemId().equals(itemId)).findFirst();
     }
 
@@ -174,7 +183,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * @throws IllegalArgumentException if the item is unknown or its disposition changed since the proposal
      */
     public ReviewDraft accept(ProposedChange change, Instant at) {
-        Objects.requireNonNull(change, "change");
+        Objects.requireNonNull(change, MEMBER_CHANGE);
         var current = requireItem(change.itemId());
         if (!Objects.equals(current.disposition(), change.previous())) {
             throw new IllegalArgumentException("The disposition changed since the proposal: " + change.itemId());
@@ -191,7 +200,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * @throws IllegalArgumentException if the item is unknown
      */
     public ReviewDraft discard(ProposedChange change) {
-        Objects.requireNonNull(change, "change");
+        Objects.requireNonNull(change, MEMBER_CHANGE);
         requireItem(change.itemId());
         return this;
     }
@@ -204,7 +213,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
      * @throws IllegalArgumentException if the item is unknown
      */
     public ReviewDraft instructAgain(ProposedChange change) {
-        Objects.requireNonNull(change, "change");
+        Objects.requireNonNull(change, MEMBER_CHANGE);
         requireItem(change.itemId());
         return this;
     }
@@ -269,7 +278,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     }
 
     private ReviewDraft replace(String itemId, Instant at, UnaryOperator<Item> change) {
-        Objects.requireNonNull(itemId, "itemId");
+        Objects.requireNonNull(itemId, MEMBER_ITEM_ID);
         Objects.requireNonNull(at, "at");
         var current = requireItem(itemId);
         var changed = new ArrayList<Item>();
@@ -295,7 +304,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
          * @throws IllegalArgumentException if the item id is outside its grammar
          */
         public ProposedChange {
-            Objects.requireNonNull(itemId, "itemId");
+            Objects.requireNonNull(itemId, MEMBER_ITEM_ID);
             if (!ITEM_ID.matcher(itemId).matches()) {
                 throw new IllegalArgumentException("'item_id' is not an item id: " + itemId);
             }
@@ -318,7 +327,7 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
          * @throws IllegalArgumentException if the item id is outside its grammar
          */
         public Item {
-            Objects.requireNonNull(itemId, "itemId");
+            Objects.requireNonNull(itemId, MEMBER_ITEM_ID);
             if (!ITEM_ID.matcher(itemId).matches()) {
                 throw new IllegalArgumentException("'item_id' is not an item id: " + itemId);
             }
@@ -408,10 +417,10 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         public Disposition {
             Objects.requireNonNull(kind, "kind");
             if (reason != null) {
-                requireLength(reason, REASON_MAX_LENGTH, "reason");
+                requireLength(reason, REASON_MAX_LENGTH, MEMBER_REASON);
             }
             if (statement != null) {
-                requireLength(statement, STATEMENT_MAX_LENGTH, "statement");
+                requireLength(statement, STATEMENT_MAX_LENGTH, MEMBER_STATEMENT);
             }
             if (rules != null) {
                 rules = List.copyOf(rules);
@@ -420,31 +429,31 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
                 }
             }
             switch (kind) {
-                case KEEP -> requireAbsent(reason, "reason", statement, "statement", rules, "rules", row, "row",
-                        trigger, "trigger");
+                case KEEP -> requireAbsent(reason, MEMBER_REASON, statement, MEMBER_STATEMENT, rules, MEMBER_RULES, row, MEMBER_ROW,
+                        trigger, MEMBER_TRIGGER);
                 case DROP -> {
                     if (reason == null) {
                         throw new IllegalArgumentException("A drop disposition carries a reason");
                     }
-                    requireAbsent(statement, "statement", rules, "rules", row, "row", trigger, "trigger");
+                    requireAbsent(statement, MEMBER_STATEMENT, rules, MEMBER_RULES, row, MEMBER_ROW, trigger, MEMBER_TRIGGER);
                 }
                 case EDIT -> {
                     if (statement == null || rules == null) {
                         throw new IllegalArgumentException("An edit disposition carries statement and rules");
                     }
-                    requireAbsent(reason, "reason", row, "row", trigger, "trigger");
+                    requireAbsent(reason, MEMBER_REASON, row, MEMBER_ROW, trigger, MEMBER_TRIGGER);
                 }
                 case PROMOTE -> {
                     if (row == null) {
                         throw new IllegalArgumentException("A promote disposition carries its drafted row");
                     }
-                    requireAbsent(reason, "reason", statement, "statement", rules, "rules", trigger, "trigger");
+                    requireAbsent(reason, MEMBER_REASON, statement, MEMBER_STATEMENT, rules, MEMBER_RULES, trigger, MEMBER_TRIGGER);
                 }
                 case MOVE_TO_WATCHES -> {
                     if (trigger == null) {
                         throw new IllegalArgumentException("A move_to_watches disposition carries its trigger");
                     }
-                    requireAbsent(reason, "reason", statement, "statement", rules, "rules", row, "row");
+                    requireAbsent(reason, MEMBER_REASON, statement, MEMBER_STATEMENT, rules, MEMBER_RULES, row, MEMBER_ROW);
                 }
             }
         }
@@ -513,10 +522,6 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
                 String second, @Nullable Object thirdValue, String third) {
             requireAbsent(List.of(new Presence(firstValue, first), new Presence(secondValue, second),
                     new Presence(thirdValue, third)));
-        }
-
-        private static void requireAbsent(@Nullable Object firstValue, String first) {
-            requireAbsent(List.of(new Presence(firstValue, first)));
         }
 
         private static void requireAbsent(List<Presence> presences) {

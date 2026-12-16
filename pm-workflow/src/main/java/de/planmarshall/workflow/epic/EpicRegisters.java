@@ -97,6 +97,10 @@ public final class EpicRegisters implements NeedsOperatorSource {
     /** The detail code of a re-check of a closed or promoted watch. */
     public static final String WATCH_NOT_ACTIVE = "watch_not_active";
 
+    private static final String ITEM_ID_ARGUMENT = "itemId";
+    private static final String AT_ARGUMENT = "at";
+    private static final String AUDIT_SINK_ARGUMENT = "auditSink";
+    @SuppressWarnings("java:S1075") // the local API's epic route prefix is the specification contract
     private static final String EPIC_REGISTER_PATH = "/api/v1/epics/";
 
     /** The grammar of a plan id, the queue row's pattern. */
@@ -206,10 +210,11 @@ public final class EpicRegisters implements NeedsOperatorSource {
      * @param auditSink where the record of a tail repair is handed over
      * @return the opened item or the refusal
      */
+    @SuppressWarnings("java:S3776") // the submit validates its fields and trigger rule in specification order
     public Result submit(Submit submit, Instant at, AuditSink auditSink) {
         Objects.requireNonNull(submit, "submit");
-        Objects.requireNonNull(at, "at");
-        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(at, AT_ARGUMENT);
+        Objects.requireNonNull(auditSink, AUDIT_SINK_ARGUMENT);
         var statementLength = submit.statement().codePointCount(0, submit.statement().length());
         if (statementLength < STATEMENT_MIN_LENGTH || statementLength > STATEMENT_MAX_LENGTH) {
             return refused(STATEMENT_BOUND);
@@ -572,11 +577,11 @@ public final class EpicRegisters implements NeedsOperatorSource {
 
     private static boolean fires(Trigger trigger, TriggerEvent event) {
         return switch (event) {
-            case Landing landing -> trigger.kind() == TriggerKind.LANDING
-                    && (trigger.planId() == null || trigger.planId().equals(landing.planId()));
-            case BaseAdvanced base -> trigger.kind() == TriggerKind.BASE_ADVANCED
+            case Landing(var landingPlanId) -> trigger.kind() == TriggerKind.LANDING
+                    && (trigger.planId() == null || trigger.planId().equals(landingPlanId));
+            case BaseAdvanced(var basePaths) -> trigger.kind() == TriggerKind.BASE_ADVANCED
                     && (trigger.paths().isEmpty() || trigger.paths().stream()
-                    .anyMatch(triggerPath -> base.paths().stream()
+                    .anyMatch(triggerPath -> basePaths.stream()
                             .anyMatch(changed -> touches(triggerPath, changed))));
         };
     }
@@ -587,9 +592,9 @@ public final class EpicRegisters implements NeedsOperatorSource {
     }
 
     private Optional<Refused> activeWatchRefusal(String itemId, Instant at, AuditSink auditSink) {
-        Objects.requireNonNull(itemId, "itemId");
-        Objects.requireNonNull(at, "at");
-        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(itemId, ITEM_ID_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
+        Objects.requireNonNull(auditSink, AUDIT_SINK_ARGUMENT);
         var current = store.item(itemId);
         if (current.isEmpty()) {
             return Optional.of(refused(UNKNOWN_ITEM));
@@ -606,9 +611,9 @@ public final class EpicRegisters implements NeedsOperatorSource {
 
     private Result change(String itemId, Instant at, AuditSink auditSink,
             UnaryOperator<EpicRegisterItem> update) {
-        Objects.requireNonNull(itemId, "itemId");
-        Objects.requireNonNull(at, "at");
-        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(itemId, ITEM_ID_ARGUMENT);
+        Objects.requireNonNull(at, AT_ARGUMENT);
+        Objects.requireNonNull(auditSink, AUDIT_SINK_ARGUMENT);
         return locked(() -> {
             var current = store.item(itemId);
             if (current.isEmpty()) {
