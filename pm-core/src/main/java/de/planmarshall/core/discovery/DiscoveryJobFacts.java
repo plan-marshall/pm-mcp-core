@@ -168,10 +168,13 @@ public final class DiscoveryJobFacts {
     }
 
     /**
-     * Stores one job result as the {@code module_discovery} fact under the store's own lock: the entry's input digest
+     * Stores one job result as the {@code module_discovery} fact through the store's refresh: the entry's input digest
      * covers the crawl, the build system, the template, the job's cache key and its outcome, so a second write of the
      * same key with the same outcome is the store's no-op while a later attempt with the same key replaces a recorded
-     * timeout, and a changed key or crawl derives the value again.
+     * timeout, and a changed key or crawl derives the value again. The merge reads the previous value before the
+     * store's lock, so a write that overlaps the crawl's write (or another job's) can lose one writer's entry; the next
+     * run repairs it, and the input digest keeps the lost write retryable. Serially written jobs never drop each other's
+     * entries.
      *
      * @param store    the derived facts store of the project
      * @param snapshot the crawl to store

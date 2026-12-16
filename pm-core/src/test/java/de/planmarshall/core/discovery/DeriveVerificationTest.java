@@ -411,6 +411,38 @@ class DeriveVerificationTest {
             assertEquals(VerificationPlan.Scope.MODULE, command(plan.commands(), "compile").scope(),
                     "Only the widened build system's paths widen");
         }
+
+        @Test
+        @DisplayName("widens a path with no owning module to the whole tree")
+        void widensAPathWithNoOwningModule() {
+            var owner = OwningModule.of(Map.of("other", "other"), claims());
+
+            var plan = planOf(DeriveVerification.derive(reading(), owner,
+                    List.of("services/" + APP + "/src/main/java/X.java"), Set.of(), validatingVerbs()));
+
+            var compile = command(plan.commands(), "compile");
+            assertAll("A path with no owning module widens instead of failing",
+                    () -> assertEquals(VerificationPlan.Scope.WHOLE_TREE, compile.scope(),
+                            "The command is scoped to the whole tree"),
+                    () -> assertNull(compile.module(), "The whole-tree command names no module"));
+        }
+
+        @Test
+        @DisplayName("routes a none path in a widened domain to the whole-tree domain verbs")
+        void routesANonePathInAWidenedDomain() {
+            var plan = derive(List.of("doc/guide.adoc"), Set.of(DOCUMENTATION));
+
+            assertAll("A none path in a widened domain keeps the domain verbs",
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "The none path builds nothing"),
+                    () -> assertTrue(plan.unverified().isEmpty(), "The none path of a verb is verified"),
+                    () -> assertTrue(plan.commands().stream()
+                                    .allMatch(command -> command.scope() == VerificationPlan.Scope.WHOLE_TREE
+                                            && command.module() == null),
+                            "The domain verbs are whole-tree commands"),
+                    () -> assertEquals(List.of("asciidoc.validate", "asciidoc.verify-links"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb).toList(),
+                            "The widened domain verbs are derived"));
+        }
     }
 
     @Nested
@@ -472,6 +504,58 @@ class DeriveVerificationTest {
                             "The refusal keeps the reader's code"),
                     () -> assertFalse(refused.refusal().diagnostic().isEmpty(),
                             "The refusal keeps its diagnostic"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of the command order")
+    class CommandOrder {
+
+        @Test
+        @DisplayName("sorts by domain, scope (whole tree first), module, verb alphabetically and kind")
+        void sortsByDomainScopeModuleVerbAndKind() {
+            var wholeTree = new VerificationPlan.Command("maven", VerificationPlan.Scope.WHOLE_TREE, null,
+                    "compile", VerificationPlan.Kind.BUILD);
+            var module = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod", "compile",
+                    VerificationPlan.Kind.BUILD);
+            var moduleTests = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod",
+                    "module-tests", VerificationPlan.Kind.BUILD);
+            var testCompile = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod",
+                    "test-compile", VerificationPlan.Kind.BUILD);
+            var documentation = new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE,
+                    null, "asciidoc.validate", VerificationPlan.Kind.DOMAIN);
+            var commands = new ArrayList<>(List.of(moduleTests, testCompile, module, documentation, wholeTree));
+
+            commands.sort(DeriveVerification.COMMAND_ORDER);
+
+            assertAll("The comparator's total order",
+                    () -> assertEquals(List.of(documentation, wholeTree, module, moduleTests, testCompile), commands,
+                            "The order is domain, scope, module, verb and kind"),
+                    () -> assertEquals("module-tests", commands.get(3).verb(),
+                            "module-tests sorts before test-compile alphabetically"));
+        }
+
+        @Test
+        @DisplayName("orders the derived plan's commands and the documented verb order")
+        void ordersTheDerivedPlan() {
+            var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
+                    "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"));
+
+            var expected = List.of(
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "verify",
+                            VerificationPlan.Kind.BUILD));
+            assertEquals(expected, plan.commands(),
+                    "The derived plan follows the documented command order");
         }
     }
 }

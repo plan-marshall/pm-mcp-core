@@ -133,8 +133,10 @@ The entry's `input_digest` is the crawl's descriptor tree hash: the cache key of
 needs no crawl. It is not the discovery-job cache key of `DiscoveryJobKey`, which covers the build system's own descriptor
 set, the template, the build environment and the user settings file; a write that carries a job's result keys the entry by
 the tree hash, the template and that job key together (§ The Discovery Jobs), so a changed job key refreshes the stored
-value although no descriptor byte moved. The value of an entry the store held before travels into the crawl's write, so
-the two write paths never drop each other's job facts.
+value although no descriptor byte moved. The merge (both the crawl's write and a discovery job's write) reads the
+previous value before the store's lock and carries the entries of the other write path into the value it writes, so
+serially written jobs keep each other's facts while two writes that overlap can lose one writer's entry; the next run
+repairs it, and the input digest keeps the lost write retryable (see § The Discovery Jobs).
 
 The per-module `descriptor_hash` is the SHA-256 over the module's descriptor paths and content hashes; a module without
 a descriptor (a Gradle `include`, the documentation, a plugin bundle without a manifest) carries the hash of no bytes.
@@ -241,10 +243,13 @@ The build map is the team file `.marshall/config/build-map.json`: a domain-keyed
   claims, and a `none` path whose domain declares no validating verb, is listed in `unverified`, never passed. The plan is
   a returned value, never a stored record.
 
-A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and a
-path with no owning module widens the same way. The command list is deduplicated over the union of the paths, ordered by
-domain, scope, module, verb and kind, and an empty list is no error. The reading's refusal is returned unchanged, so an
-unseeded or invalid map refuses the derivation instead of returning an empty verification set.
+A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and
+a path with no owning module widens the same way. A `none` path in a widened domain routes to the validating verbs of
+its domain as whole-tree commands, the same as any domain verb, and builds nothing. The command list is deduplicated
+over the union of the paths, ordered by domain, scope (whole tree before module), module (nulls first), verb
+(alphabetical: `compile`, `module-tests`, `test-compile`, `verify`) and kind, and an empty list is no error. The
+reading's refusal is returned unchanged, so an unseeded or invalid map refuses the derivation instead of returning an
+empty verification set.
 
 == The Architecture Queries
 

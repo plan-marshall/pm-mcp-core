@@ -49,10 +49,13 @@ import de.planmarshall.core.domain.CanonicalBuildVerb;
 @UtilityClass
 public final class DeriveVerification {
 
-    /** The order of the derived commands: domain, scope, module (whole tree first), verb, kind. */
-    private static final Comparator<VerificationPlan.Command> COMMAND_ORDER = Comparator
+    /**
+     * The order of the derived commands: domain, scope (whole tree before module), module (nulls first), verb
+     * (alphabetical: compile, module-tests, test-compile, verify), kind.
+     */
+    static final Comparator<VerificationPlan.Command> COMMAND_ORDER = Comparator
             .comparing(VerificationPlan.Command::domain)
-            .thenComparing(VerificationPlan.Command::scope)
+            .thenComparingInt(command -> command.scope() == VerificationPlan.Scope.WHOLE_TREE ? 0 : 1)
             .thenComparing(VerificationPlan.Command::module, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(VerificationPlan.Command::verb)
             .thenComparing(VerificationPlan.Command::kind);

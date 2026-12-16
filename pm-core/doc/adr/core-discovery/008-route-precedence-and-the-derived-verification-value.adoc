@@ -64,8 +64,10 @@ because the derivation has no Axis-A domain per path and resolves the owning mod
 filed under a verb-less domain is therefore unverified even when the owning module's own domain would declare verbs. A
 build system whose job could not run widens its
 paths to the whole tree through the caller's list of domains, and a path with no owning module widens the same way,
-because a module-scoped command without a module would run nowhere. The command list is deduplicated and ordered by
-domain, scope, module, verb and kind.
+because a module-scoped command without a module would run nowhere; a `none` path in a widened domain routes to the
+whole-tree validating verbs of its domain and builds nothing. The command list is deduplicated and ordered by domain,
+scope (whole tree before module), module (nulls first), verb (alphabetical: `compile`, `module-tests`, `test-compile`,
+`verify`) and kind.
 
 == Alternatives Considered
 
