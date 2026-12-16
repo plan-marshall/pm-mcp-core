@@ -261,7 +261,7 @@ is GitLab's `409`, mapped to `REJECTED`. The `glab` vector (`createMergeRequest`
 `MAX_PAGES`. GitLab's filter matches the branch name only and a fork merge request's `web_url` names the target
 project, so each entry resolves its source project namespace from `source_project_id` (`GET /projects/{id}`, cached per
 distinct project and bounded) and compares it against the requested head owner or the repository's own owner when
-none is named (module ADR `provider-gitlab/001`). A row without an attributable source owner is never admitted and marks the lookup
+none is named, without regard to case because GitLab namespaces are case-insensitive (module ADR `provider-gitlab/001`). A row without an attributable source owner is never admitted and marks the lookup
 incomplete; each entry's `iid` and `state` (`opened`, `closed`, `merged`; `locked` reads `closed`) become a
 `PullRequestLookup.Entry`, none found is an empty complete list when every row was attributed, and a page cap is
 `complete` `false`.

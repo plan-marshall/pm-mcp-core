@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-92",
+  "slug": "profile-verification-residue-and-leftovers",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-92-profile-verification-residue-and-leftovers",
+  "pr": "#959",
+  "landing": "landings/PLAN-CL-92.md",
+  "seq": 92
+}

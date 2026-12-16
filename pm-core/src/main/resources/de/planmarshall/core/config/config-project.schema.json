@@ -28,8 +28,8 @@
     },
     "ci_provider": {
       "type": "string",
-      "enum": ["github", "gitlab", "forgejo"],
-      "description": "Override of the CI provider derived from the remote host (derived fact ci_provider), for self-hosted remotes. Server rule: the matching host tool is enrolled."
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "Override of the CI provider derived from the remote host (derived fact ci_provider), naming a provider_id of the effective provider catalogue, for self-hosted remotes. Server rule: the matching host tool is enrolled."
     },
     "integrations": {
       "type": "object",
@@ -73,11 +73,6 @@
           "items": { "$ref": "#/$defs/bot_kind" },
           "uniqueItems": true,
           "description": "Default []."
-        },
-        "bot_registry": {
-          "type": "array",
-          "items": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/review-bot-registry.json" },
-          "description": "Project review-bot registry records (Review-Bot Registry Record); a bot_kind that collides with a compiled record is refused."
         },
         "currency": {
           "type": "string",

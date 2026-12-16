@@ -45,23 +45,48 @@ public class ConfigHash {
      */
     public static String compute(EffectiveConfigurationResolver.Resolution resolution, List<ConfigUnit> units,
             Map<String, EffectiveConfigurationResolver.DerivedLevel> derived, List<ConfigFileReader.Reading> files) {
-        return compute(resolution, units, derived, files, CompiledDefaults.digest());
+        return compute(resolution, units, derived, files, CompiledDefaults.digest(), Map.of());
+    }
+
+    /**
+     * @param resolution       the resolved entries and advisory findings
+     * @param units            the process units the project loads
+     * @param derived          the derived facts the values rest on
+     * @param files            the two team files and the operator file
+     * @param catalogueDigests the canonical digest of every effective catalogue by catalogue name; the worker-launch
+     *                         catalogues (profiles, role sets, model catalogue) stay outside it
+     * @return the hash, sixty-four lower-case hexadecimal digits
+     */
+    public static String compute(EffectiveConfigurationResolver.Resolution resolution, List<ConfigUnit> units,
+            Map<String, EffectiveConfigurationResolver.DerivedLevel> derived, List<ConfigFileReader.Reading> files,
+            Map<String, String> catalogueDigests) {
+        return compute(resolution, units, derived, files, CompiledDefaults.digest(), catalogueDigests);
     }
 
     static String compute(EffectiveConfigurationResolver.Resolution resolution, List<ConfigUnit> units,
             Map<String, EffectiveConfigurationResolver.DerivedLevel> derived, List<ConfigFileReader.Reading> files,
             String compiledDefaultsDigest) {
+        return compute(resolution, units, derived, files, compiledDefaultsDigest, Map.of());
+    }
+
+    static String compute(EffectiveConfigurationResolver.Resolution resolution, List<ConfigUnit> units,
+            Map<String, EffectiveConfigurationResolver.DerivedLevel> derived, List<ConfigFileReader.Reading> files,
+            String compiledDefaultsDigest, Map<String, String> catalogueDigests) {
         Objects.requireNonNull(resolution, "resolution");
         Objects.requireNonNull(units, "units");
         Objects.requireNonNull(derived, "derived");
         Objects.requireNonNull(files, "files");
         Objects.requireNonNull(compiledDefaultsDigest, "compiledDefaultsDigest");
+        Objects.requireNonNull(catalogueDigests, "catalogueDigests");
         var root = new LinkedHashMap<String, JsonNode>();
         root.put("entries", entries(resolution.entries()));
         root.put("units", units(units));
         root.put("derived", derived(derived));
         root.put("files", files(files));
         root.put("compiled_defaults", JsonNode.string(compiledDefaultsDigest));
+        var catalogues = new TreeMap<String, JsonNode>();
+        catalogueDigests.forEach((name, digest) -> catalogues.put(name, JsonNode.string(digest)));
+        root.put("catalogues", JsonNode.object(catalogues));
         var digest = CanonicalJson.digest(JsonNode.object(root));
         return digest.substring(digest.indexOf(':') + 1);
     }

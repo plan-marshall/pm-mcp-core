@@ -20,16 +20,20 @@ machine's settings write the documents mode and the cleanup durations
 (link:{spec}/state-catalogue/14-machine-onboarding.adoc#state-catalogue-settings[State Catalogue § The Machine's
 Settings]). Every project takes a machine default unless its own operator values set another.
 
-The package lies in the runtime, not in `pm-core`'s `core.config`, because the closed list of providers names them and the
-foundation is provider-neutral by its architecture guard
+The package lies in the runtime, not in `pm-core`'s `core.config`, because the shipped provider records name the
+provider implementations and the foundation is provider-neutral by its architecture guard
 (link:../adr/runtime-config/001-the-provider-defaults-are-written-in-the-runtime.adoc[ADR 001]). The document's
 other writer — `credentials.store` — is the runtime's `CredentialStoreChoice`, so one module holds both writers,
 coordinated by `locks/machine-config.lock`.
 
 == The Model
 
-* `Provider` is the closed list `git`, `github`, `gitlab`, `forgejo`, `sonar`; only the first three have a CLI variant,
-  which `hasCliVariant()` states once.
+* `Provider` is a record of the effective provider catalogue, keyed by `provider_id`: the release ships `git`,
+  `github`, `gitlab`, `forgejo` and `sonar` in `classpath:/catalogues/providers.json`, read through `ProviderCatalogue`
+  and the `core.catalogue` mechanism; the five convenience values read the shipped records. Only a record with a
+  `cli_variant` has a CLI variant, which `hasCliVariant()` states once; the schema `provider-v1.schema.json` is its
+  closed schema. `machine-config.schema.json` `providers` and `local-config.schema.json` `integrations` are keyed by
+  `provider_id`, not a fixed list.
 * `ProviderVariant` is `native` or `cli`.
 * `ProviderDefault` is one provider's default: whether it is available, the variant a project that sets none takes, the
   credential key it uses where a project names none, and the last `VerificationResult`. A credential key must match the

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-93",
+  "slug": "catalogue-mechanism-and-shipped-records",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-93-catalogue-mechanism-and-shipped-records",
+  "pr": "#991",
+  "landing": "landings/PLAN-CL-93.md",
+  "seq": 93
+}
