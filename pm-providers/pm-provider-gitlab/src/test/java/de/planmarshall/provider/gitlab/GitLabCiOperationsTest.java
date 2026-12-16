@@ -21,6 +21,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -299,6 +300,27 @@ class GitLabCiOperationsTest {
                                 .map(entry -> entry.reference().number()).toList(),
                         "the subgroup head owner matches its entry"),
                 () -> assertTrue(result.value().complete(), "an attributed subgroup read is complete"));
+    }
+
+    // contract: GitLab namespaces are case-insensitive, so the head owner may be spelled in another case
+    @Test
+    @DisplayName("findPullRequests matches a head owner spelled in another case than its namespace")
+    void findMatchesHeadOwnerInAnotherCase() {
+        String project = Generators.integers(100, 999_999).next().toString();
+        String namespace = Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        on("GET", PROJECT + "/merge_requests?source_branch=feature&state=all&per_page=100",
+                json("[{\"iid\":1,\"state\":\"opened\",\"source_project_id\":" + project + ",\"web_url\":\""
+                        + WEB_ORIGIN + "/" + GROUP + "/" + NAME + "/-/merge_requests/1\"}]"));
+        on("GET", "/projects/" + project, json("{\"path_with_namespace\":\"" + namespace + "/" + NAME + "\"}"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(REPOSITORY, "feature",
+                namespace.toUpperCase(Locale.ROOT));
+
+        assertAll("the head owner in another case",
+                () -> assertEquals(List.of(1), result.value().pullRequests().stream()
+                                .map(entry -> entry.reference().number()).toList(),
+                        "the owner matches whatever its case"),
+                () -> assertTrue(result.value().complete(), "an attributed read is complete"));
     }
 
     @Test
