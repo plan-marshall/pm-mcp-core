@@ -109,6 +109,17 @@ _None._
   of this epic holds them", and the operator's answer made this epic the home of items 10, 11, 15, 16, the `ecosystems` half of 9 and the
   engine side of 18 only. The roadmap's open Milestone 13 lines for the registry (`roadmap.adoc:902`), the intake driver (`:903`), the levels
   engine (`:906`) and the selection per task (`:907`) have no plan.
+- OBSERVED 2026-12-16 (inbox `brief-ingestion-2026-12-16-001`, ingestion of `git-pkgs/brief`; operator-routed): per detected technology the
+  module record keeps its evidence (the first predicate that held, in the rule's order, and what it matched) and `kit explain --task` shows it
+  beside the technology label (`kits/03-labels-and-match.adoc#technology-evidence`, `kits/04-levels-and-selection.adoc#kit-task`;
+  `PM-SKILL-6`). Verified 2026-12-16: the anchor `technology-evidence` is in the specification; `git grep -il technolog -- '*.java'` at
+  `origin/main` finds no Java source, so nothing exists to extend; `PLAN-AR-15` deliverable 4 (architecture epic) only ties optional skills
+  to a technology and builds no detection rule. No plan here builds the technology detection, the label vocabulary or `kit explain`, so this
+  is carried by the second `decompose` of the GAP watch below, with two standing rules for it: record the evidence in the same deliverable that
+  writes a module's `technologies`, and put the `kit explain` display into the deliverable that records a task's `skills[]` with their
+  reasons. The detection rules run with the module discovery (`core.discovery`, architecture epic), so that decompose aligns the record's
+  shape with that epic's plans first. Touches a staged spec of this epic only indirectly: PLAN-KIT-05 deliverable 3 reads detected
+  technologies from a source that does not exist yet (its HYPOTHESIS at the verify-first), which this watch makes visible.
 - PLAN-KIT-04 deliverable 4 and PLAN-KIT-02 deliverable 2 add rules whose callers do not exist yet (a `tools[]` source; the worker and worktree
   end events may need a listener seam): each landing says so, so the gap is not read as shipped behaviour (the lesson of closure M2).
 - PLAN-CL-74 (closure, staged) and PLAN-KIT-05 both edit `machine-config.schema.json` and `MachineConfigurationCodec.java`; whichever lands
