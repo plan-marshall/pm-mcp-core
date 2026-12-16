@@ -61,6 +61,7 @@ import de.planmarshall.workflow.testing.LockDoubles;
 @DisplayName("Epic registers")
 class EpicRegistersTest {
 
+    // The fixture paths name files of a workspace view; the rule id is the specification's.
     private static final List<String> RULES = List.of("PM-WF-15");
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/EpicSpec.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAct.java";
@@ -71,6 +72,8 @@ class EpicRegistersTest {
     private String epicId;
     private String projectId;
     private Path ledgerDirectory;
+    private LockKey epicLock;
+    private LockManager locks;
     private EpicRegisterStore store;
     private EpicRegisters registers;
     private AuditSink auditSink;
@@ -82,13 +85,14 @@ class EpicRegistersTest {
         epicId = "epic-" + suffix;
         ledgerDirectory = base.resolve("epics").resolve(epicId);
         Files.createDirectories(ledgerDirectory);
-        LockManager locks = createMock(LockManager.class);
+        locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
         replay(locks);
         auditSink = createNiceMock(AuditSink.class);
         replay(auditSink);
-        store = new EpicRegisterStore(ledgerDirectory, LockKey.epic(base, projectId, epicId), locks);
-        registers = new EpicRegisters(store, epicId);
+        epicLock = LockKey.epic(base, projectId, epicId);
+        store = new EpicRegisterStore(ledgerDirectory, epicLock, locks);
+        registers = new EpicRegisters(store, epicId, locks, epicLock);
     }
 
     private static String suffix() {

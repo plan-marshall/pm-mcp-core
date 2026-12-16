@@ -17,11 +17,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
-import lombok.Builder;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.EpicRegisterItem.Origin;
@@ -30,7 +31,10 @@ import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
 import de.planmarshall.core.store.EpicRegisterStore;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.text.HiddenCharacters;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -98,18 +102,28 @@ public final class EpicRegisters implements NeedsOperatorSource {
 
     private final EpicRegisterStore store;
     private final String epicId;
+    private final LockManager lockManager;
+    private final LockKey epicLock;
 
     /**
-     * @param store  the epic's register store
-     * @param epicId the epic, in the epic-id grammar
+     * @param store       the epic's register store
+     * @param epicId      the epic, in the epic-id grammar
+     * @param lockManager the lock manager of the runtime; every transition holds the epic lock across its read and
+     *                    its append
+     * @param epicLock    the epic's lock key
      * @throws NullPointerException     if a value is {@code null}
-     * @throws IllegalArgumentException if the epic id is outside its grammar
+     * @throws IllegalArgumentException if the epic id is outside its grammar or the key is not an epic lock
      */
-    public EpicRegisters(EpicRegisterStore store, String epicId) {
+    public EpicRegisters(EpicRegisterStore store, String epicId, LockManager lockManager, LockKey epicLock) {
         this.store = Objects.requireNonNull(store, "store");
         this.epicId = Objects.requireNonNull(epicId, "epicId");
+        this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.epicLock = Objects.requireNonNull(epicLock, "epicLock");
         if (!EpicPopulation.EPIC_ID.matcher(epicId).matches()) {
             throw new IllegalArgumentException("'epic_id' is not an identifier: " + epicId);
+        }
+        if (epicLock.level() != LockLevel.EPIC) {
+            throw new IllegalArgumentException("The registers are guarded by the epic lock: " + epicLock.lockFile());
         }
     }
 
@@ -252,7 +266,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
      * @param auditSink where the record of a tail repair is handed over
      * @return the written item or the refusal
      */
-    public Result moveToWatches(String itemId, @Nullable Trigger trigger, Instant at, AuditSink auditSink) {
+    public Result moveToWatches(String itemId, Trigger trigger, Instant at, AuditSink auditSink) {
         Objects.requireNonNull(trigger, "trigger");
         return change(itemId, at, auditSink, current -> copyOf(current).register(Register.WATCHES)
                 .trigger(trigger).state(State.KEPT).dropReason(null).promotedTo(null).updatedAt(at).build());
@@ -336,6 +350,9 @@ public final class EpicRegisters implements NeedsOperatorSource {
             return refused(STATEMENT_BOUND);
         }
         for (var rule : rules) {
+            if (rule == null) {
+                return refused(RULE_BOUND);
+            }
             var ruleLength = rule.codePointCount(0, rule.length());
             if (ruleLength < 1 || ruleLength > RULE_MAX_LENGTH) {
                 return refused(RULE_BOUND);
@@ -366,12 +383,14 @@ public final class EpicRegisters implements NeedsOperatorSource {
      * @return the written finding or the refusal
      */
     public Result recheckToFinding(String itemId, Instant at, AuditSink auditSink) {
-        var refusal = activeWatchRefusal(itemId, at, auditSink);
-        if (refusal.isPresent()) {
-            return refusal.get();
-        }
-        return change(itemId, at, auditSink, current -> copyOf(current).register(Register.FINDINGS)
-                .trigger(null).state(State.OPEN).dropReason(null).promotedTo(null).updatedAt(at).build());
+        return locked(() -> {
+            var refusal = activeWatchRefusal(itemId, at, auditSink);
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
+            return change(itemId, at, auditSink, current -> copyOf(current).register(Register.FINDINGS)
+                    .trigger(null).state(State.OPEN).dropReason(null).promotedTo(null).updatedAt(at).build());
+        });
     }
 
     /**
@@ -396,12 +415,14 @@ public final class EpicRegisters implements NeedsOperatorSource {
         if (hidden.isPresent()) {
             return hidden.get();
         }
-        var refusal = activeWatchRefusal(itemId, at, auditSink);
-        if (refusal.isPresent()) {
-            return refusal.get();
-        }
-        return change(itemId, at, auditSink, current -> copyOf(current).state(State.DROPPED)
-                .dropReason(rationale).promotedTo(null).updatedAt(at).build());
+        return locked(() -> {
+            var refusal = activeWatchRefusal(itemId, at, auditSink);
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
+            return change(itemId, at, auditSink, current -> copyOf(current).state(State.DROPPED)
+                    .dropReason(rationale).promotedTo(null).updatedAt(at).build());
+        });
     }
 
     /**
@@ -560,13 +581,22 @@ public final class EpicRegisters implements NeedsOperatorSource {
         Objects.requireNonNull(itemId, "itemId");
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(auditSink, "auditSink");
-        var current = store.item(itemId);
-        if (current.isEmpty()) {
-            return refused(UNKNOWN_ITEM);
+        return locked(() -> {
+            var current = store.item(itemId);
+            if (current.isEmpty()) {
+                return refused(UNKNOWN_ITEM);
+            }
+            var updated = update.apply(current.get());
+            store.change(updated, auditSink);
+            return new Accepted(updated);
+        });
+    }
+
+    private Result locked(Supplier<Result> action) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(epicLock);
+            return action.get();
         }
-        var updated = update.apply(current.get());
-        store.change(updated, auditSink);
-        return new Accepted(updated);
     }
 
     private static EpicRegisterItem.EpicRegisterItemBuilder copyOf(EpicRegisterItem current) {

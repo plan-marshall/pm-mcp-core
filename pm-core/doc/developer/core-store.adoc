@@ -4153,7 +4153,7 @@ draft row with `section_text` added. `ReviewDraftCodec` reads and writes the doc
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
 `ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
 
-The draft is also the read-back guard (link:../adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
+The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
 workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
 unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
 return the draft unchanged; `acceptRemaining` accepts the planning proposals of the remaining undecided items only as

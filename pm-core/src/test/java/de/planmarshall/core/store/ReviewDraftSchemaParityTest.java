@@ -96,6 +96,7 @@ class ReviewDraftSchemaParityTest {
                                 + CoreGenerators.lowerCaseWords(3, 12).next() + ".java"), List.of()))
                 .specSection("plan-" + suffix)
                 .doneWhen(text(10, 60))
+                // The Claim Labels heading and bullet syntax is contract data.
                 .sectionText("### Claim Labels\n\n- OBSERVED: " + CoreGenerators.lowerCaseWords(3, 12).next())
                 .build();
     }
@@ -236,16 +237,24 @@ class ReviewDraftSchemaParityTest {
                 () -> assertThrows(IllegalArgumentException.class, () -> ReviewDraft.Disposition.drop(
                                 "x".repeat(SchemaParity.bound(reason, "maxLength") + 1)),
                         "a drop reason above the file's ceiling is refused"),
+                () -> assertEquals(ReviewDraft.REASON_MAX_LENGTH, SchemaParity.bound(reason, "maxLength"),
+                        "the drop reason ceiling is the record's"),
+                () -> assertEquals(1, SchemaParity.bound(reason, "minLength"),
+                        "the drop reason floor is the schema's"),
+                () -> assertThrows(IllegalArgumentException.class, () -> ReviewDraft.Disposition.drop(""),
+                        "an empty drop reason below the floor is refused"),
                 () -> assertDoesNotThrow(() -> ReviewDraft.Disposition.edit(
-                                "x".repeat(SchemaParity.bound(statement, "maxLength")), List.of("r")),
+                                "x".repeat(SchemaParity.bound(statement, "maxLength")), List.of(text(1, 100))),
                         "an edit statement at the file's ceiling is accepted"),
                 () -> assertThrows(IllegalArgumentException.class, () -> ReviewDraft.Disposition.edit(
-                                "x".repeat(SchemaParity.bound(statement, "maxLength") + 1), List.of("r")),
+                                "x".repeat(SchemaParity.bound(statement, "maxLength") + 1), List.of(text(1, 100))),
                         "an edit statement above the file's ceiling is refused"),
-                () -> assertDoesNotThrow(() -> ReviewDraft.Disposition.edit("statement",
+                () -> assertEquals(1, SchemaParity.bound(statement, "minLength"),
+                        "the edit statement floor is the schema's"),
+                () -> assertDoesNotThrow(() -> ReviewDraft.Disposition.edit(text(1, 50),
                                 List.of("x".repeat(SchemaParity.bound(ruleItem, "maxLength")))),
                         "an edit rule at the file's ceiling is accepted"),
-                () -> assertThrows(IllegalArgumentException.class, () -> ReviewDraft.Disposition.edit("statement",
+                () -> assertThrows(IllegalArgumentException.class, () -> ReviewDraft.Disposition.edit(text(1, 50),
                                 List.of("x".repeat(SchemaParity.bound(ruleItem, "maxLength") + 1))),
                         "an edit rule above the file's ceiling is refused"),
                 () -> assertDoesNotThrow(() -> rowCopy().doneWhen(
@@ -290,6 +299,7 @@ class ReviewDraftSchemaParityTest {
 
         assertAll("the written documents",
                 () -> assertValid(validator, ReviewDraftCodec.write(draft())),
+                () -> assertValid(validator, ReviewDraftCodec.write(CoreGenerators.reviewDrafts().next())),
                 () -> assertValid(validator, ReviewDraftCodec.write(copyOf(draft()).items(List.of()).build())));
     }
 

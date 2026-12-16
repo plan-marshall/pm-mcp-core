@@ -50,9 +50,11 @@ import de.planmarshall.core.store.ReviewDraft.Proposal;
  * <p>
  * The reader checks the {@code format_version} first through {@link StrictJson#read}, then reads every member strictly:
  * each at most once, only the declared members, every required member, one JSON type per member, and the bounds and
- * cross-member rules of {@link ReviewDraft}. The writer writes every member in the order of the schema, with a JSON
- * {@code null} for an absent nullable member, so a document reads back byte for byte. The disposition's
- * {@code move_to_watches} trigger and its {@code promote} row are objects of the same shape the schema file describes.
+ * cross-member rules of {@link ReviewDraft}. The writer writes the top-level, item, proposal, disposition and row
+ * members in the order of the schema, with a JSON {@code null} for an absent nullable member; inside a trigger the
+ * optional {@code plan_id} and {@code paths} are omitted when absent, as in {@link EpicRegisterItemCodec}, so a
+ * document reads back byte for byte. The disposition's {@code move_to_watches} trigger and its {@code promote} row are
+ * objects of the same shape the schema file describes.
  *
  * @since 0.1
  */

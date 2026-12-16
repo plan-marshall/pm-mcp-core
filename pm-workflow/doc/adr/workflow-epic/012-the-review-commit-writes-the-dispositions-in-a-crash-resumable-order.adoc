@@ -30,14 +30,15 @@ section-anchor collision findings, treating an existing row or section equal to 
 of a crashed attempt. `doneOffered` is `promotionFindings(...).isEmpty()`, and the commit refuses with
 `review_not_ready` and the findings before writing anything when a promotion fails.
 
-The commit runs under one epic-lock transaction and applies each item's disposition in draft order: a promoted item
-writes its queue row through `EpicQueueStore.create`, its section through `EpicSpec.writeSection`, then its register
-record with the state `promoted` and `promoted_to` the row; every other disposition appends its register record through
-`EpicRegisters`. Each write is idempotent: a queue row with the row's exact staged fields and a section with the same
-text are skipped on retry, and a register record semantically equal to the disposition's target (ignoring `updated_at`)
-is not appended again. The draft store deletion is the last write. A `WriteHook` is called after each write so a test
-can inject a crash between any two of them. Only `disposition` members are read; a model's `proposal` without the
-operator's accept reaches no register record.
+The commit runs with one outer epic-lock transaction (each store write opens its own transaction under the same
+reentrant lock) and applies each item's disposition in draft order: a promoted item writes its queue row through
+`EpicQueueStore.create`, its section through `EpicSpec.writeSection`, then its register record with the state
+`promoted` and `promoted_to` the row; every other disposition appends its register record through `EpicRegisters`.
+Each write is idempotent: a queue row with the row's exact staged fields and a section with the same text are skipped
+on retry, and a register record semantically equal to the disposition's target (ignoring `updated_at`) is not appended
+again. The draft store deletion is the last write. A `WriteHook` is called after each write so a test can inject a
+crash between any two of them; the crash test compares the ledgers with a frozen clock. Only `disposition` members are
+read; a model's `proposal` without the operator's accept reaches no register record.
 
 == Alternatives Considered
 

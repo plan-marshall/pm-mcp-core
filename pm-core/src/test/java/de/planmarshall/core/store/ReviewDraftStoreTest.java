@@ -100,6 +100,7 @@ class ReviewDraftStoreTest {
                                 + CoreGenerators.lowerCaseWords(3, 12).next() + ".java"), List.of()))
                 .specSection("plan-" + suffix)
                 .doneWhen(text(10, 60))
+                // The Claim Labels heading and bullet syntax is contract data.
                 .sectionText("### Claim Labels\n\n- OBSERVED: " + CoreGenerators.lowerCaseWords(3, 12).next())
                 .build();
     }

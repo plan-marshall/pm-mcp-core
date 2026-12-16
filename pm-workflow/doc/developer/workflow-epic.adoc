@@ -293,9 +293,10 @@ link:../adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-chec
 
 == The review commit
 
-`ReviewCommit` writes the dispositions of `review.json` to the ledger in one transaction under the epic lock (Model Work
+`ReviewCommit` writes the dispositions of `review.json` to the ledger under the epic lock (Model Work
 § The Review; R14; link:../adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR
-workflow-epic/012]). `reviewRefusal(header, machineTerminalReason)` answers `act_not_available` through `EpicActGuard`
+workflow-epic/012]): an outer transaction holds the epic lock across the whole commit, while each store write runs in
+its own transaction under the same reentrant lock. `reviewRefusal(header, machineTerminalReason)` answers `act_not_available` through `EpicActGuard`
 over `EpicAct.REVIEW` on a terminal or released epic; the commit makes the same check before its first write.
 `promotionFindings(draft, view)` runs `DecompositionChecks.check` over a synthetic decomposition draft of the promoted
 rows and sections with the committed rows, the epic header and the view, adding duplicate plan-id and section-anchor
@@ -306,6 +307,7 @@ writing anything while a promotion fails; the failing promotion stays a disposit
 Every disposition is applied in draft order: a promoted item stages its queue row through `EpicQueueStore.create`, its
 section through `EpicSpec.writeSection`, and then its register record in the state `promoted` with `promoted_to` the
 row; every other disposition appends its register record through `EpicRegisters`. Each write is idempotent so a crash
-between two writes resumes to the same ledger, and the draft's deletion is the last write. Only the draft's
+between two writes resumes to the same ledger; the test runs with a frozen clock, and a later attempt stamps the
+remaining writes with its own instant. The draft's deletion is the last write. Only the draft's
 dispositions are written: a model's proposal without an accepted disposition reaches no register record. Tests:
 `ReviewCommitTest`.

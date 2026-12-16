@@ -53,7 +53,7 @@ class ConfigFileKindPinTest {
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
      * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11.
      */
-    private static final String PIN = "f7fb788b9d77330c962fc7275b715fc6a35745458373943bf1fe09cf9dbd273f";
+    private static final String PIN = "ed8ff277e40aefc637d116d3a88ce096871952d6b4ac1c37c0725429034a5ff8";
 
     private static final int COUNT = 73;
 

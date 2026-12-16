@@ -173,7 +173,7 @@ public final class ReviewCommit {
         this.headers = new EpicHeaderStore(this.ledgerDirectory, epicLock, lockManager);
         this.queue = new EpicQueueStore(this.ledgerDirectory, epicLock, lockManager);
         this.registerStore = new EpicRegisterStore(this.ledgerDirectory, epicLock, lockManager);
-        this.registers = new EpicRegisters(registerStore, epicId);
+        this.registers = new EpicRegisters(registerStore, epicId, lockManager, epicLock);
         this.drafts = new ReviewDraftStore(epicScope, lockManager, auditSink, clock);
         this.specFile = this.ledgerDirectory.resolve("spec.md");
     }
@@ -319,6 +319,11 @@ public final class ReviewCommit {
             var findings = promotionFindings(draft, view);
             if (!findings.isEmpty()) {
                 throw new IllegalStateException(NOT_READY + ": " + findings);
+            }
+            for (var item : draft.items()) {
+                if (item.disposition() != null && registerStore.item(item.itemId()).isEmpty()) {
+                    throw new IllegalStateException("The review names an unknown register item: " + item.itemId());
+                }
             }
             var now = clock.instant();
             for (var item : draft.items()) {

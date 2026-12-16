@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,8 +86,11 @@ import de.planmarshall.workflow.testing.LockDoubles;
 @DisplayName("Review commit")
 class ReviewCommitTest {
 
+    // The fixture paths name files of the workspace view; the rule id is the specification's.
     private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java";
     private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java";
+    private static final List<String> RULES = List.of("PM-WF-15");
+    // The Claim Labels heading and bullet syntax is contract data.
     private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the item is stated";
 
     @TempDir
@@ -131,7 +135,7 @@ class ReviewCommitTest {
         headers = new EpicHeaderStore(ledgerDirectory, epicLock, locks);
         queue = new EpicQueueStore(ledgerDirectory, epicLock, locks);
         registerStore = new EpicRegisterStore(ledgerDirectory, epicLock, locks);
-        registers = new EpicRegisters(registerStore, epicId);
+        registers = new EpicRegisters(registerStore, epicId, locks, epicLock);
         drafts = new ReviewDraftStore(scope, locks, auditSink, clock);
         view = new WorkspaceView(Set.of(FILE_A, FILE_B), Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"),
                 Set.of(".marshall/local"));
@@ -166,12 +170,12 @@ class ReviewCommitTest {
 
     private EpicRegisterItem openFinding(String statement) {
         return accepted(registers.submit(new EpicRegisters.Submit(Register.FINDINGS, statement,
-                List.of("PM-WF-15"), new Origin(OriginKind.OBSERVATION, null), null), at, auditSink));
+                RULES, new Origin(OriginKind.OBSERVATION, null), null), at, auditSink));
     }
 
     private EpicRegisterItem openWatch(String planId) {
         return accepted(registers.submit(new EpicRegisters.Submit(Register.WATCHES, text(10, 60),
-                List.of("PM-WF-15"), new Origin(OriginKind.LANDING, planId),
+                RULES, new Origin(OriginKind.LANDING, planId),
                 new Trigger(TriggerKind.LANDING, planId, List.of())), at, auditSink));
     }
 
@@ -198,8 +202,7 @@ class ReviewCommitTest {
     }
 
     private static Item decided(String itemId, Disposition disposition) {
-        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, "the planning rationale"),
-                disposition);
+        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, text(5, 50)), disposition);
     }
 
     @Test
@@ -267,8 +270,8 @@ class ReviewCommitTest {
         }
         var clean = stores(cleanLedger, cleanScope);
         var crashed = stores(crashLedger, crashScope);
-        clean.headers().create(headerFor(cleanLedger, cleanScope));
-        crashed.headers().create(headerFor(crashLedger, crashScope));
+        clean.headers().create(header(Lifecycle.ACTIVE));
+        crashed.headers().create(header(Lifecycle.ACTIVE));
         var cleanKeep = clean.openFinding(keepText);
         var cleanPromote = clean.openFinding(promoteText);
         var crashKeep = crashed.openFinding(keepText);
@@ -299,10 +302,6 @@ class ReviewCommitTest {
                 () -> assertEquals(crashPromote.itemId(), cleanPromote.itemId(), "the crash ledger has the same ids"));
     }
 
-    private EpicHeader headerFor(Path ledger, JournalScope targetScope) {
-        return header(Lifecycle.ACTIVE);
-    }
-
     private Stores stores(Path ledger, JournalScope targetScope) {
         LockManager storeLocks = createMock(LockManager.class);
         expect(storeLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
@@ -312,7 +311,7 @@ class ReviewCommitTest {
         var headerStore = new EpicHeaderStore(ledger, epicLock, storeLocks);
         var queueStore = new EpicQueueStore(ledger, epicLock, storeLocks);
         var registersStore = new EpicRegisterStore(ledger, epicLock, storeLocks);
-        var epicRegisters = new EpicRegisters(registersStore, epicId);
+        var epicRegisters = new EpicRegisters(registersStore, epicId, storeLocks, targetScope.lockKey());
         var draftStore = new ReviewDraftStore(targetScope, storeLocks, sink, clock);
         return new Stores(at, storeLocks, sink, headerStore, queueStore, registersStore, epicRegisters, draftStore);
     }
@@ -322,7 +321,7 @@ class ReviewCommitTest {
 
         EpicRegisterItem openFinding(String statement) {
             return accepted(epicRegisters.submit(new EpicRegisters.Submit(Register.FINDINGS, statement,
-                    List.of("PM-WF-15"), new Origin(OriginKind.OBSERVATION, null), null), at(), audit()));
+                    RULES, new Origin(OriginKind.OBSERVATION, null), null), at(), audit()));
         }
     }
 
@@ -388,7 +387,7 @@ class ReviewCommitTest {
         var promotedPlan = planId("plan-promote");
         var row = DraftedRow.builder().planId(promotedPlan).workstreamId("ws-one").prerequisites(List.of())
                 .declaredSurface(new DeclaredSurface(List.of(FILE_B), List.of())).specSection(promotedPlan)
-                .doneWhen(text(10, 60)).sectionText("The row has no claim section at all").build();
+                .doneWhen(text(10, 60)).sectionText(text(20, 60)).build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
         drafts.write(draft);
 
@@ -427,7 +426,7 @@ class ReviewCommitTest {
         var finding = openFinding(text(10, 60));
         var before = Files.readAllBytes(registerStore.store());
         var draft = draft(new Item(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
-                "the planning rationale"), null));
+                text(5, 50)), null));
         drafts.write(draft);
 
         new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
@@ -453,6 +452,105 @@ class ReviewCommitTest {
                 () -> assertEquals(Register.WATCHES, kept.register(), "the kept watch stays a watch"),
                 () -> assertEquals(State.KEPT, kept.state(), "the kept watch is kept"),
                 () -> assertEquals(watch.trigger(), kept.trigger(), "the kept watch keeps its trigger"));
+    }
+
+    @Test
+    @DisplayName("an unknown item refuses the commit before any write, promotions included")
+    void unknownItemRefusesBeforeAnyWrite() throws Exception {
+        var valid = openFinding(text(10, 60));
+        var unknownId = "EI-" + Generators.integers(100_000, 999_999).next();
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(valid.itemId(), Disposition.keep()),
+                decided(unknownId, Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var before = Files.readAllBytes(registerStore.store());
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "the unknown item refuses the commit");
+
+        assertAll("the pre-validation",
+                () -> assertTrue(refusal.getMessage().contains("unknown"), "the refusal names the unknown item"),
+                () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
+                        "the register is unchanged"),
+                () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promoted row was staged"),
+                () -> assertFalse(Files.exists(ledgerDirectory.resolve("spec.md")), "no section was written"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a terminal epic refuses the commit")
+    void terminalEpicRefusesTheCommit() {
+        var finding = openFinding(text(10, 60));
+        headers.update(current -> current.terminated(TerminalReason.COMPLETED, at));
+        var draft = draft(decided(finding.itemId(), Disposition.keep()));
+        drafts.write(draft);
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "a terminal epic refuses the commit");
+
+        assertAll("the terminal refusal",
+                () -> assertTrue(refusal.getMessage().contains(EpicActGuard.ACT_NOT_AVAILABLE),
+                        "the refusal is act_not_available"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open in the register"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("a released epic refuses the commit")
+    void releasedEpicRefusesTheCommit() {
+        var finding = openFinding(text(10, 60));
+        var draft = draft(decided(finding.itemId(), Disposition.keep()));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, "released");
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "a released epic refuses the commit");
+
+        assertAll("the released refusal",
+                () -> assertTrue(refusal.getMessage().contains(EpicActGuard.ACT_NOT_AVAILABLE),
+                        "the refusal is act_not_available"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open in the register"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an existing conflicting queue row fails the promotion")
+    void existingQueueRowConflictFailsPromotion() {
+        var promotedPlan = planId("plan-promote");
+        queue.create(position -> row(promotedPlan, FILE_B));
+        var promote = openFinding(text(10, 60));
+        var draft = draft(decided(promote.itemId(),
+                Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        assertAll("the queue row conflict",
+                () -> assertFalse(commit.doneOffered(draft, view), "done is not offered on a row conflict"),
+                () -> assertTrue(commit.promotionFindings(draft, view).stream()
+                        .anyMatch(finding -> "duplicate_plan_id".equals(finding.cause())),
+                        "the finding names the duplicate plan id"));
+    }
+
+    @Test
+    @DisplayName("an existing conflicting section fails the promotion")
+    void existingSectionConflictFailsPromotion() {
+        var promotedPlan = planId("plan-promote");
+        // The Claim Labels heading and bullet syntax is contract data.
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(promotedPlan,
+                "### Claim Labels\n\n- OBSERVED: another text"));
+        var promote = openFinding(text(10, 60));
+        var draft = draft(decided(promote.itemId(),
+                Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        assertAll("the section conflict",
+                () -> assertFalse(commit.doneOffered(draft, view), "done is not offered on a section conflict"),
+                () -> assertTrue(commit.promotionFindings(draft, view).stream()
+                        .anyMatch(finding -> "spec_section_in_use".equals(finding.cause())),
+                        "the finding names the section in use"));
     }
 
     private EpicQueueRow row(String planId, String path) {
