@@ -360,8 +360,8 @@ final class CrossRefDocuments {
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
             }
-            var anchors = ((AnchorRead.Found) targetAnchors).anchors();
-            if (!anchors.contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+            var foundAnchors = ((AnchorRead.Found) targetAnchors).anchors();
+            if (!foundAnchors.contains(reference.anchor().toLowerCase(Locale.ROOT))) {
                 dropped(locator, reference.token(), "anchor does not resolve");
                 droppedAnchorTargets.add(repositoryPath(root, target));
                 return false;
