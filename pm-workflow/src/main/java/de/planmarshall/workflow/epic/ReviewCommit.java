@@ -386,26 +386,29 @@ public final class ReviewCommit {
     private boolean allDispositionsApplied(ReviewDraft draft, Instant now) {
         for (var item : draft.items()) {
             var disposition = item.disposition();
-            if (disposition == null) {
-                continue;
-            }
-            var current = registerStore.item(item.itemId());
-            if (current.isEmpty() || !sameRecord(current.get(), desired(current.get(), disposition, now))) {
+            if (disposition != null && !dispositionApplied(item.itemId(), disposition, now)) {
                 return false;
-            }
-            if (disposition.kind() == Disposition.Kind.PROMOTE) {
-                var row = Objects.requireNonNull(disposition.row(), "row");
-                var existingRow = queue.read(row.planId());
-                if (existingRow.isEmpty() || !sameRow(existingRow.get(), row)) {
-                    return false;
-                }
-                var section = EpicSpec.read(specFile).get(row.specSection());
-                if (section == null || !section.equals(canonicalSection(row.sectionText()))) {
-                    return false;
-                }
             }
         }
         return true;
+    }
+
+    private boolean dispositionApplied(String itemId, Disposition disposition, Instant now) {
+        var current = registerStore.item(itemId);
+        if (current.isEmpty() || !sameRecord(current.get(), desired(current.get(), disposition, now))) {
+            return false;
+        }
+        return disposition.kind() != Disposition.Kind.PROMOTE
+                || promotionApplied(Objects.requireNonNull(disposition.row(), "row"));
+    }
+
+    private boolean promotionApplied(DraftedRow row) {
+        var existingRow = queue.read(row.planId());
+        if (existingRow.isEmpty() || !sameRow(existingRow.get(), row)) {
+            return false;
+        }
+        var section = EpicSpec.read(specFile).get(row.specSection());
+        return section != null && section.equals(canonicalSection(row.sectionText()));
     }
 
     private static String canonicalSection(String sectionText) {

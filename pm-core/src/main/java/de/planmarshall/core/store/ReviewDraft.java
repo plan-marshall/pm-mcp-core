@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
@@ -238,48 +239,56 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     public ReviewDraft acceptRemaining(List<Item> confirmed, Instant at) {
         Objects.requireNonNull(confirmed, "confirmed");
         Objects.requireNonNull(at, "at");
+        var remaining = remainingUndecided();
+        if (remaining.isEmpty()) {
+            throw new IllegalArgumentException("There are no remaining proposals to accept");
+        }
+        requireConfirmedItems(confirmed, remaining);
+        var changed = new ArrayList<Item>();
+        for (var item : items) {
+            changed.add(remaining.containsKey(item.itemId())
+                    ? new Item(item.itemId(), item.proposal(), fromProposal(item.proposal()))
+                    : item);
+        }
+        return new ReviewDraft(formatVersion, register, changed, at);
+    }
+
+    private Map<String, Item> remainingUndecided() {
         var remaining = new LinkedHashMap<String, Item>();
         for (var item : items) {
             if (item.proposal() != null && item.disposition() == null) {
                 remaining.put(item.itemId(), item);
             }
         }
-        if (remaining.isEmpty()) {
-            throw new IllegalArgumentException("There are no remaining proposals to accept");
-        }
+        return remaining;
+    }
+
+    private static void requireConfirmedItems(List<Item> confirmed, Map<String, Item> remaining) {
         var listed = new HashSet<String>();
         for (var item : confirmed) {
             Objects.requireNonNull(item, "confirmed[]");
             if (!listed.add(item.itemId())) {
                 throw new IllegalArgumentException("The list names '%s' twice".formatted(item.itemId()));
             }
-            if (item.disposition() != null) {
-                throw new IllegalArgumentException(
-                        "The confirmed item is already decided: " + item.itemId());
-            }
-            var shown = item.proposal();
-            if (shown == null) {
-                throw new IllegalArgumentException("The confirmed item has no proposal: " + item.itemId());
-            }
-            var current = remaining.get(item.itemId());
-            if (current != null && !current.proposal().equals(shown)) {
-                throw new IllegalArgumentException(
-                        "The proposal changed since it was shown: " + item.itemId());
-            }
+            requireConfirmedItem(item, remaining.get(item.itemId()));
         }
         if (!remaining.keySet().equals(listed)) {
             throw new IllegalArgumentException(
                     "The list must name exactly the remaining proposals: " + remaining.keySet());
         }
-        var changed = new ArrayList<Item>();
-        for (var item : items) {
-            if (!remaining.containsKey(item.itemId())) {
-                changed.add(item);
-                continue;
-            }
-            changed.add(new Item(item.itemId(), item.proposal(), fromProposal(item.proposal())));
+    }
+
+    private static void requireConfirmedItem(Item item, @Nullable Item current) {
+        if (item.disposition() != null) {
+            throw new IllegalArgumentException("The confirmed item is already decided: " + item.itemId());
         }
-        return new ReviewDraft(formatVersion, register, changed, at);
+        var shown = item.proposal();
+        if (shown == null) {
+            throw new IllegalArgumentException("The confirmed item has no proposal: " + item.itemId());
+        }
+        if (current != null && !current.proposal().equals(shown)) {
+            throw new IllegalArgumentException("The proposal changed since it was shown: " + item.itemId());
+        }
     }
 
     private static Disposition fromProposal(Proposal proposal) {
