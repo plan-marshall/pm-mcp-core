@@ -13,7 +13,9 @@ workstream: WS-02
 Give the kit's intake the fetches it makes and put their destination classes on the outbound-call guard's allow-list:
 the archive download, bounded and checked against its SHA-256, and the lookup of a newer release of an item's source,
 each made only on the operator's act, sending nothing beyond the request, carrying the credential of the entry whose
-origin is the source's host and no other. The git fetch of a pin is the providers epic's. This is item 11 of the message
+origin is the source's host and no other. The git fetch of a pin is the providers epic's. Deliverable 5 adds the server's
+flag on an absolute address in a skill's cleaned text (level 2 of the intake, `PM-WATCH-TOOL-31`), the other pure rule of
+the intake that lives in `pm-runtime`, from the inbox message `skill-poisoning-ingestion-2026-12-16-001`. This is item 11 of the message
 `pm-mcp-core-closure-001` (D3, `PM-ARCH-2`) and the Guard of `PM-WATCH-TOOL-30`.
 
 ## Deliverables
@@ -34,10 +36,14 @@ origin is the source's host and no other. The git fetch of a pin is the provider
    - Done when: an integration test against a recording fixture archive server (`@EnableMockWebServer`, `@MockResponseConfig` or `@ModuleDispatcher`, an injected `URIBuilder`, no hand-written dispatcher) shows: the fetch of an archive at its pin makes the one request to the source's host and nothing else; the lookup makes only the lookup; a start of the runtime, a plan run and a project onboarding without a kit act make no request (the fixture sees none); an archive whose SHA-256 differs and a fetch beyond its bound each end `refused` with nothing written; a local directory and a checkout path are read in place without a request (matched control — these are read by the intake, so the test calls the fetcher's front door with a local source and the fixture sees none). The git half of the Guard (a recording fixture git host) belongs to the providers epic and is named as such in the status line of the watch item, which this plan updates for the archive half only.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java:junit-integration, pm-dev-java-cui:cui-http-testing, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: module-tester
+5. **The server's flag on an absolute address in a skill's text, level 2 of the intake (tests first, R10; `PM-WATCH-TOOL-31`).**
+   - Done when: (a) a pure scan takes a skill's cleaned files (path to text) and returns, per file, the spans (offset, length, matched text, reason `absolute_url`) of every absolute address, that is a scheme followed by `://`, written bare in prose or inside inline code, a fenced block of any language (`text` included) or a supporting file; it returns spans and decides nothing else, so a link to such an address, which level 1 refuses, is not its concern; (b) a verdict function takes the screener's verdict and the scan's spans and returns `suspicious` for a `clean` verdict with at least one span and for a verdict that is already `suspicious`, and `clean` only for a `clean` verdict without a span; the flag is computed from the cleaned text on every call and never from a cached verdict, and the spans are returned beside the screener's spans, never merged into them; (c) the guard of `PM-WATCH-TOOL-31` uses a screener stub that returns `clean` and shows each of: the address in prose, in inline code, in a fenced block of language `text` and in a supporting file, each making the skill `suspicious`; the same items with a cached `clean` verdict still `suspicious`; and the matched twins without the address `clean` with no span; (d) the scan is a plain `pm-runtime` class with no caller until the intake driver exists, and the landing says so (the lesson of closure M2): the route of `kit-intake.screen` (a `clean` verdict with a flag span goes to `kit-intake.suspicious`) is unit text of plan-marshall-mcp, owed outside with item 18 (R24), and the status line of `PM-WATCH-TOOL-31` names what this plan built and what is owed. The verify-first decides whether the scan is a text scan or a use of the `commonmark` tree of `IngestionValidator` (`:73` builds its parser without the autolink extension, so a bare address stays plain text and only a `Link` node is checked, `:117`); the deliverable says which and why in its progress note.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
 
 ## Standing Constraints
 
-- Out of scope and owed: the git fetch of a pin and its destination class (the providers epic, `pm-mcp-core-providers`, native git transport); the intake driver that calls the fetcher, the `kit add`, `kit update` and `kit check` acts and their screens (the assembly and the clients); the registry stores the fetched item is recorded in. Owed outside (R24): the intake's call states and units (item 18).
+- Out of scope and owed: the git fetch of a pin and its destination class (the providers epic, `pm-mcp-core-providers`, native git transport); the intake driver that calls the fetcher, the `kit add`, `kit update` and `kit check` acts and their screens (the assembly and the clients); the registry stores the fetched item is recorded in. Owed outside (R24): the intake's call states and units (item 18), including the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`; the `kit-item` corpus items with the dropper shapes (plan-marshall-mcp `test/model/verification/`).
 - Where the credential entry is read: the plan reads `runtime.credentials` and adds no new store; a credential is never logged, never in an exception message and never in the refusal types.
 - `pm-core` stays free of `cui-http` (a build rule); the fetcher is a `pm-runtime` class.
 - The allow-list is joined by name: each entry is a fully qualified class name; a rename of a class without its entry fails the guard, which is the intended coupling.
@@ -54,6 +60,8 @@ origin is the source's host and no other. The git fetch of a pin is the provider
 - HYPOTHESIS: the credential entry of a host is readable through a type of `runtime.credentials` by the host name — confirm/refute at `pm-runtime/src/main/java/de/planmarshall/runtime/credentials/` § the lookup by origin (verify-at-outline)
 - HYPOTHESIS: the existing `HuggingFaceSourceRepository` and `LfsBatchClient` are the pattern for a bounded download over `cui-http` and a candidate to share a helper with the fetcher — confirm/refute at `pm-runtime/src/main/java/de/planmarshall/runtime/corpus/HuggingFaceSourceRepository.java` § its download and its bounds (verify-at-outline)
 - HYPOTHESIS: the specification names a release lookup for archive sources and no more — confirm/refute at `doc/specification/kits/01-items-and-registry.adoc` § `kit-registry` (*Check*) and `doc/specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc` § `kit-fetches` (verify-at-outline)
+- OBSERVED: `IngestionValidator.java:73` builds its `commonmark` parser without the autolink extension (`Parser.builder().build()`) and `checkLink` (`:117`) checks only a `Link` node, at `origin/main` `dfb8d5d5f`; no Java source mentions `kit-intake` or `absolute_url`
+- HYPOTHESIS: the scan reads the cleaned text of a skill's files, which level 1 of the intake produces; the type that holds them does not exist yet — confirm/refute at `doc/specification/kits/02-intake.adoc` § `kit-intake` (*Level 1*, *Level 2*) and fix the scan's input type there (verify-at-outline)
 - Verify-first clause: the archive's pin form (a URL plus an expected SHA-256) is the source record of `kits/02-intake.adoc#kit-intake` and `store-schemas/12-machine-stores.adoc#kit-registry`; read both before fixing the fetcher's signature.
 
 ## Expected Surface
@@ -75,6 +83,8 @@ origin is the source's host and no other. The git fetch of a pin is the provider
 - OBSERVED: `doc/plans/README.adoc` [append]
 - HYPOTHESIS: `doc/plans/owed-outside.adoc` [append]
 - OBSERVED: `doc/log-messages/pm-runtime.adoc` (regenerated by the holder test, R12)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java` (new; deliverable 5)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/IntakeVerdict.java` (new; deliverable 5)
 
 ## Dependencies and Sequencing
 

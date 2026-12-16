@@ -37,7 +37,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - PLAN-KIT-02 (WS-01, 4): blocked on PLAN-KIT-01. Shares `RuntimeLogMessages.java` and the generated `doc/log-messages/pm-runtime.adoc` with
   closure plans that log in `pm-runtime` (PLAN-CL-72 and PLAN-CL-94 running); the cross-check weighs the shared documents up to 4.0, so the
   operator is asked at its emit.
-- PLAN-KIT-03 (WS-02, 4): admitted. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
+- PLAN-KIT-03 (WS-02, 5 since 2026-12-16): admitted. Deliverable 5 (the `absolute_url` flag) added on the operator's word; the plan is at the cap
+  of 5 and takes no further addition. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
   `PM-WATCH-TOOL-30` is the providers epic's.
 - PLAN-KIT-04 (WS-02, 4): admitted. Shares `EnvelopePacker.java` with PLAN-CL-46 (staged): one file, no prompt.
 - PLAN-KIT-05 (WS-03, 3): blocked on PLAN-KIT-01. WAITS OUTSIDE THIS EPIC (R23): deliverable 3 reads the shipped skills of the domain records
@@ -81,6 +82,13 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
   Follow-up named, not staged: a second `decompose` of this epic after PLAN-KIT-01 has landed, because the registry's shape settles
   PLAN-KIT-05 deliverable 3 (shipped items and labels). Until then PLAN-KIT-05 keeps its licence to split deliverable 3 out.
+- 2026-12-16 (operator) — The finding of `skill-poisoning-ingestion-2026-12-16-001` is built: the operator asked to stage a plan or add to an
+  existing one, which reverses the orchestrator's earlier "carried by the second decompose" for the scan. Placed as deliverable 5 of
+  PLAN-KIT-03 (orchestrator, confidence 85, reversible) rather than a new plan: that plan builds `pm-runtime/.../runtime/kit/` and the
+  intake's pm-runtime side, the scan is a pure function over cleaned text in the same package, and a separate plan would be a one-deliverable
+  plan beside a staged one at the same location; PLAN-KIT-04 is the `pm-workflow`/`pm-core` side. KIT-03 reaches the cap of 5. The deliverable
+  states that the scan has no caller until the intake driver exists (the lesson of closure M2). Corpus after the append: 5 deliverables,
+  0 Done-when findings, surface declarative with 19 entries, dependencies admitted, `spec-skills` allowed with no missing skill.
 - 2026-12-16 — `PLAN-KIT-05` is a weak merge: deliverable 3 (the default whitelist) rests on inputs two other plans build, and is licensed to
   split back out of the plan at its verify-first if they have no typed source then (re-stage by the orchestrator).
 
@@ -96,8 +104,8 @@ _None._
   patterns. Its Open Defect M2 stands and binds this epic: the catalogue digest in `config_hash` and `EffectiveConfiguration.catalogues` have
   no production caller, and the guards of `PM-WATCH-EXT-45` and `-47` were deleted without their tests. PLAN-KIT-01 registers its descriptor
   like the others and adds no caller; the watch stays open on the closure side.
-- `PM-WATCH-JOB-52` is carried by PLAN-KIT-01 and PLAN-KIT-02, `PM-WATCH-TOOL-30` by PLAN-KIT-03 (archive half; the git half is the providers
-  epic's), `PM-WATCH-TOOL-28` by PLAN-KIT-04 (engine half; the unit half is owed outside), `PM-WATCH-STORE-68` by PLAN-KIT-05 (`ecosystems`
+- `PM-WATCH-JOB-52` is carried by PLAN-KIT-01 and PLAN-KIT-02, `PM-WATCH-TOOL-30` and `PM-WATCH-TOOL-31` by PLAN-KIT-03 (archive half of
+  TOOL-30, the git half is the providers epic's; the `absolute_url` flag of TOOL-31), `PM-WATCH-TOOL-28` by PLAN-KIT-04 (engine half; the unit half is owed outside), `PM-WATCH-STORE-68` by PLAN-KIT-05 (`ecosystems`
   half; `transcribe` is PLAN-CL-74).
 - DECIDED 2026-12-16 (handle-open, operator's answer, proposal 1; see `## Decisions`): this epic is the home of the registry, intake driver and
   levels engine; follow-up named: a second `decompose` of this epic once PLAN-KIT-01 has landed (staging stays the operator's word).
@@ -120,7 +128,11 @@ _None._
   reasons. The detection rules run with the module discovery (`core.discovery`, architecture epic), so that decompose aligns the record's
   shape with that epic's plans first. Touches a staged spec of this epic only indirectly: PLAN-KIT-05 deliverable 3 reads detected
   technologies from a source that does not exist yet (its HYPOTHESIS at the verify-first), which this watch makes visible.
-- OBSERVED 2026-12-16 (inbox `skill-poisoning-ingestion-2026-12-16-001`, ingestion of the CVERC skill-poisoning report; operator-routed): at
+- DECIDED 2026-12-16 (operator's word after the drain: "stage a plan for the finding, or add to an existing one"; see `## Decisions`): the
+  scan below is deliverable 5 of PLAN-KIT-03, which carries `PM-WATCH-TOOL-31`; the orchestrator's earlier reading in this entry (carried by
+  the second `decompose`, not joined to KIT-04) is superseded for the scan itself. What stays for the second `decompose`: the intake driver
+  that calls the scan, and the unit route `kit-intake.screen` (owed outside, R24). OBSERVED 2026-12-16 (inbox
+  `skill-poisoning-ingestion-2026-12-16-001`, ingestion of the CVERC skill-poisoning report; operator-routed): at
   level 2 of the kit intake the server marks every absolute address (a scheme followed by `://`, bare in prose or inside code) that level 1
   leaves in a skill's cleaned text as a span with the reason `absolute_url`; a skill with such a span is `suspicious` whatever the screener's
   verdict, the flag is computed on every intake and never read from the verdict cache, and its spans are shown beside the screener's
