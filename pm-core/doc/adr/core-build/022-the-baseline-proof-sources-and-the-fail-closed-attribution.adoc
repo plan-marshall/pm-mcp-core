@@ -1,0 +1,53 @@
+= ADR 022: The baseline proof sources and the fail-closed attribution
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16
+
+== Context
+
+A red gate is checked for failures already present on the base before any routing (Job Runtime § Gate Honesty
+Verification, item 4). The primary proof is the provider's CI result of the same check on the base; for a local gate CI
+does not run, or when the provider has no result, the fallback is a local build of the merge base in the plan's
+baseline scratch worktree `.marshall/local/worktrees/baseline-<plan_id>-<sha12>`. The CI contract `ci.checks` that
+implements the primary proof is owed to PLAN-PV-04, and the git worktree operations to PLAN-PV-01.
+
+== Decision
+
+`BaseResultSource` is an interface in `pm-core` that takes the check and the commit and answers the provider's CI
+result of the same check at that commit; its implementation belongs to the CI contract and is not built here.
+`BaselineWorktreePlan` carries the pure decision table (create, reuse, replace on a moved merge base, replace on a dirty
+worktree, remove when the plan ended) and reports a job that rewrites committed files in the baseline worktree as
+dirtying the base and never accepted; `BaselineWorktrees` runs the decision over a port of the worktree operations and
+the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics.
+An unobtainable proof of both sources passes no base diagnostics to `BaselineVerdictEngine`, which is fail-closed:
+every diagnostic and every coverage failure is attributed to the plan and the verdict says so in its facts.
+The paths are repository-relative strings so the port resolves them against the main checkout; no `git` process runs in
+`pm-core`.
+
+== Alternatives Considered
+
+* *Implement the CI result read in `pm-core`.* Not taken: `pm-core` may not depend on a provider module, and PLAN-PV-04
+  owns `ci.checks`.
+* *Let a missing base result read as a passing base.* Not taken: that would launder every failure into baseline-only;
+  the verdict is fail-closed instead.
+* *Accept a dirty baseline worktree after a failed job.* Not taken: a job that rewrote committed files in the baseline
+  worktree did not run on the base, so its result is no proof and the tree is replaced.
+
+== Consequences
+
+The primary proof arrives from the CI contract, the fallback from a local build of the merge base; both are tested with
+values and port doubles here. The real-repository lifecycle test and the port implementation are owed outside (PLAN-PV-01
+and the assembly). A failure on an unobtainable base stays plan-caused until a base result or base build is obtained.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]; link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#worktree-lifecycle[Filesystem Layout § Worktree Lifecycle]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Tests: `BaselineWorktreePlanTest`
