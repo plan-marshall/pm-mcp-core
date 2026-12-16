@@ -106,30 +106,13 @@ public final class ConsultationService {
     private final ScopeIntegrityHold integrityHold;
 
     /**
-     * Creates the service that draws every consultation id from {@link QueueTaskId#random()}.
-     *
-     * @param queue the queue of the project the consultations belong to
-     */
-    public ConsultationService(QueueStore queue) {
-        this(queue, QueueTaskId::random);
-    }
-
-    /**
-     * Creates the service with an id seam: every consultation id is drawn from the supplier, so a harness that replays
-     * a consultation names its id in advance (ADR 005). A drawn id the queue already holds is skipped and the next one
-     * is drawn, so the supplier must yield a free id after finitely many taken ones: after {@value #MAX_ID_DRAWS} taken
-     * ids in a row {@link #open} refuses {@code consultation_ids_exhausted} instead of drawing on.
-     *
-     * @param queue           the queue of the project the consultations belong to
-     * @param consultationIds the source of the consultation ids
-     */
-    public ConsultationService(QueueStore queue, Supplier<QueueTaskId> consultationIds) {
-        this(queue, consultationIds, ScopeIntegrityHold.NEVER);
-    }
-
-    /**
      * Creates the service with an id seam and the integrity-hold port the task protocol uses: a held scope's
-     * {@link #open} and {@link #answer} refuse {@code integrity_held} and {@link #links} offers nothing.
+     * {@link #open} and {@link #answer} refuse {@code integrity_held} and {@link #links} offers nothing. The port is
+     * asked for, never defaulted, so the assembly wires the production reader ({@code StoredScopeIntegrityHold})
+     * and cannot silently skip the hold check. Every consultation id is drawn from {@link QueueTaskId#random()} in
+     * production; a harness that replays a consultation passes its own seam (ADR 005), and a drawn id the queue
+     * already holds is skipped: after {@value #MAX_ID_DRAWS} taken ids in a row {@link #open} refuses
+     * {@code consultation_ids_exhausted} instead of drawing on.
      *
      * @param queue           the queue of the project the consultations belong to
      * @param consultationIds the source of the consultation ids

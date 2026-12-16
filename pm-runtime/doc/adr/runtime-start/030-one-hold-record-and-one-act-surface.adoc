@@ -55,3 +55,19 @@ acts answer through their ports' doubles only, which the landing names as owed.
 PLAN-CL-17 (deliverables 1–4) of the epic `pm-mcp-core-closure`; State Catalogue § Holds and Their Acts
 (`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc`); the package `plan-and-epic-control`,
 task Holds and their acts.
+
+== Addendum (self-review round 1, 2026-12-16)
+
+* `plan.hold_released` has ONE owner per release path: a `stalled` hold's release is announced by the detector path
+  (`OperatorPort` widened to `Hold` + `HoldReleasedReport`) when the scope's next transition or progress clears the
+  stall, whether that change came by itself or through `retry_now`/`recycle_worker`; `HoldActs` writes no second
+  report for a `stalled` hold. An act releasing a hold of any other kind has no detector path and writes its one
+  report through `ReportSink` after the act's transaction.
+* `accept-edit` and `rebaseline` are both confirmed first (an unconfirmed act is refused `unconfirmed` before
+  anything is shown or re-baselined); `rebaseline_stale` compares the presented parts AND the rest of the stored
+  baseline (a part that changed unshown, or appeared, makes the act stale).
+* `hold_acted` carries the outcome of the act (`succeeded`, or `failed` for an act whose seam refused it, such as a
+  spent re-offer budget); a concurrent duplicate whose cause another act already cleared runs nothing, writes no
+  audit and no report.
+* The `ConsultationService` integrity port and the `EnrolmentCheck` enrolment raiser have no defaulted constructors:
+  the assembly must pass the production reader/raiser, which is owed to `plan-marshall-mcp`.

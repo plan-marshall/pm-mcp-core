@@ -31,7 +31,8 @@ status store taken there may take no second lock: the scope lock is taken before
   condition; `StoredScopeIntegrityHold` resolves the scope's `WorkflowStatusStore` from the runtime base, the project and
   the scope, and reads it through the lock-free `read()`. A missing or unreadable status answers "not held", the
   fail-open direction the pause takes: a scope that can run is not wedged behind a store the reader cannot see, and the
-  refusal is reported where the operator reads the scope.
+  refusal is reported where the operator reads the scope. (Superseded by the addendum of 2026-12-16 below: an
+  unreadable status is held.)
 * *The port is typed by the scope, not by the plan.* `PlanPause` names a plan id because the schema keeps `pause` for
   the plan scope alone; `integrity_breach` holds every scope that has a status document, so the port takes the task's
   `Scope` and the reader maps all four scope types to their status store. A plan-only port would keep offering the

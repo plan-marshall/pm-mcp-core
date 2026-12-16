@@ -98,24 +98,14 @@ public final class EnrolmentCheck {
     private final Consumer<WorkflowStatus.Integrity> tamperRaise;
 
     /**
-     * @param store     the enrolment store
-     * @param key       the enrolment integrity key
-     * @param fileCheck the per-use checks
-     * @param auditSink where a refusal is recorded
-     */
-    public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink) {
-        this(store, key, fileCheck, auditSink, _ -> {
-            // no raiser wired: the refusal alone stands (the assembly wires the raise of PLAN-CL-17 D5)
-        });
-    }
-
-    /**
      * @param store       the enrolment store
      * @param key         the enrolment integrity key
      * @param fileCheck   the per-use checks
      * @param auditSink   where a refusal is recorded
      * @param tamperRaise hands the {@code enrolment_tampered} cause of every tampered refusal to its raiser, which
-     *                    raises the condition {@code integrity_breach} on every plan of the project
+     *                    raises the condition {@code integrity_breach} on every plan of the project; the wiring to
+     *                    the raiser is the assembly's, and the constructor asks for it so a caller cannot silently
+     *                    skip the raise
      */
     public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink,
             Consumer<WorkflowStatus.Integrity> tamperRaise) {
@@ -161,16 +151,16 @@ public final class EnrolmentCheck {
         var bytes = content.get();
         var sidecar = strictRead(sidecarFile, projectId, () -> store.decodeSidecar(projectId, sidecarContent.get()));
         if (!sidecar.matches(bytes)) {
-            tamperRaise.accept(enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
-            throw tampered(file, projectId, DIGEST_MISMATCH);
+            throw refusedWithRaise(tampered(file, projectId, DIGEST_MISMATCH),
+                    enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
         }
         var integrityKey = key.read();
         if (integrityKey.isEmpty()) {
             throw tampered(file, projectId, KEY_ABSENT);
         }
         if (!EnrolmentHmac.verify(integrityKey.get(), bytes, sidecar.hmac())) {
-            tamperRaise.accept(enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
-            throw tampered(file, projectId, HMAC_MISMATCH);
+            throw refusedWithRaise(tampered(file, projectId, HMAC_MISMATCH),
+                    enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
         }
         return strictRead(file, projectId, () -> store.decode(projectId, bytes));
     }
@@ -206,6 +196,20 @@ public final class EnrolmentCheck {
 
     private StoreRefusal tampered(Path file, String projectId, String reason) {
         return tampered(auditSink, file, projectId, reason);
+    }
+
+    /**
+     * Hands the cause to the raiser once the refusal — logged and audited by {@link #tampered} — is secure: a raiser
+     * that throws is added to the refusal as suppressed, so the {@code enrolment_tampered} refusal still stands and
+     * its audit event is not lost.
+     */
+    private StoreRefusal refusedWithRaise(StoreRefusal refusal, WorkflowStatus.Integrity cause) {
+        try {
+            tamperRaise.accept(cause);
+        } catch (RuntimeException | Error e) {
+            refusal.addSuppressed(e);
+        }
+        return refusal;
     }
 
     /** @return the {@code enrolment_tampered} cause of the refused file, with the recorded and current size and digest */

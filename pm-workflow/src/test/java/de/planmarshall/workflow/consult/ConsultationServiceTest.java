@@ -84,7 +84,7 @@ class ConsultationServiceTest {
         ConsultationFixtures.reseed();
         var locks = new ConsultTestLocks();
         queue = QueueStore.ofProject(base, "project-a", locks);
-        service = new ConsultationService(queue);
+        service = new ConsultationService(queue, QueueTaskId::random, ScopeIntegrityHold.NEVER);
         protocol = TaskProtocol.builder(queue, locks).build();
         queue.create(ConsultationFixtures.executing(ConsultationFixtures.ASKER, ConsultationFixtures.ASKER_ROLE,
                 ConsultationFixtures.ASKING_GENERATION));
@@ -136,7 +136,7 @@ class ConsultationServiceTest {
     @DisplayName("a seam that keeps handing out a taken id is refused instead of looping")
     void seamOfTakenIdsIsRefused() {
         var stuck = new ConsultationService(queue,
-                () -> new QueueTaskId(ConsultationFixtures.ASKER));
+                () -> new QueueTaskId(ConsultationFixtures.ASKER), ScopeIntegrityHold.NEVER);
 
         var outcome = assertTimeoutPreemptively(Duration.ofSeconds(5),
                 () -> stuck.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY)),
@@ -163,7 +163,7 @@ class ConsultationServiceTest {
         // the seam hands out the recorded id twice before it offers a free one
         var draws = new AtomicInteger();
         var seam = new ConsultationService(queue,
-                () -> new QueueTaskId(draws.incrementAndGet() <= 2 ? orphanId : freeId));
+                () -> new QueueTaskId(draws.incrementAndGet() <= 2 ? orphanId : freeId), ScopeIntegrityHold.NEVER);
 
         var outcome = seam.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY));
 
@@ -186,7 +186,7 @@ class ConsultationServiceTest {
         var seam = new ConsultationService(ownQueue, () -> {
             drawnUnderLock.set(ownLocks.holdsAnywhere(ownQueue.lockKey()));
             return new QueueTaskId("qt-00000000000000ee");
-        });
+        }, ScopeIntegrityHold.NEVER);
 
         var outcome = seam.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY));
 
@@ -616,7 +616,8 @@ class ConsultationServiceTest {
                 .andThrow(new UncheckedIOException(new IOException(WorkflowGenerators.identifiers(10, 40).next()))).once();
         expect(locks.openTransaction()).andAnswer(delegate::openTransaction).anyTimes();
         replay(locks);
-        var failing = new ConsultationService(QueueStore.ofProject(base, "project-a", locks));
+        var failing = new ConsultationService(QueueStore.ofProject(base, "project-a", locks), QueueTaskId::random,
+                ScopeIntegrityHold.NEVER);
         var request = ConsultationFixtures.request(ConsultationFixtures.ASKER,
                 ConsultationFixtures.ASKING_GENERATION, ConsultationFixtures.REVIEWER);
 
@@ -714,6 +715,23 @@ class ConsultationServiceTest {
 
         assertTrue(held.links(asker, List.of(ConsultationFixtures.REVIEWER)).isEmpty(),
                 "a held scope is offered no consultation link");
+    }
+
+    @Test
+    @DisplayName("server-side lost, reconcile and facts keep their course under a hold")
+    void serverSideCallsContinueUnderHold() {
+        var opened = opened(ConsultationFixtures.REVIEWER);
+        var held = heldService(ConsultationFixtures.planScope());
+
+        var facts = held.facts(ConsultationFixtures.ASKER);
+        var lost = held.lost(opened.consultationId(), LostReason.WITHDRAWN, ConsultationFixtures.AT);
+        var reconciled = held.reconcile(ConsultationFixtures.AT.plusSeconds(121), Duration.ofSeconds(60));
+
+        assertAll(
+                () -> assertEquals(1, facts.size(), "the facts read still answers under a hold"),
+                () -> assertInstanceOf(ConsultationOutcome.Answered.class, lost,
+                        "the server-side lost settles a consultation under a hold"),
+                () -> assertEquals(0, reconciled, "reconcile runs without a refusal under a hold"));
     }
 
     @Test

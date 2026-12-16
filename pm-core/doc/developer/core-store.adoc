@@ -4014,10 +4014,12 @@ cause to the list a breach already carries (keeping the first cause's `raised_at
 condition, in one transaction of the scope; raising no cause — the matched control of the raisers, whose evidence
 matches — writes nothing. Its raisers are in `pm-runtime`: `store_tampered` from the recovery-time locked reader
 (`JournalRollForwardStep`, which verifies every rolled-forward store under the scope lock and raises each
-`ScopeIntegrity.Mismatch`), `enrolment_tampered` from the enrolment check, which hands the cause to its raiser
-before it refuses, and `git_metadata_changed` where `SubprocessJobRunner` detects the change, at a worker's end or
-before a git job, raising it on every plan of the project. `EngineStep.raise` keeps refusing the kind: the raise is
-no engine step. The acts that clear a cause are `pm-runtime`'s `HoldActs`
+`ScopeIntegrity.Mismatch`), `enrolment_tampered` from the enrolment check, which hands the cause to the raiser the
+assembly wires (after the refusal is logged and audited, so a failing raiser never loses the refusal) and
+`git_metadata_changed` where `SubprocessJobRunner` detects the change, at a worker's end or before a git job,
+raising it on every plan of the project. `EngineStep.raise` keeps refusing the kind: the raise is no engine step.
+The raiser's signature is the enrolment check's constructor parameter, never defaulted, so the assembly cannot
+silently skip the raise (`plan-marshall-mcp` wires it). The acts that clear a cause are `pm-runtime`'s `HoldActs`
 (link:../../../pm-runtime/doc/developer/runtime-start.adoc#_holds_and_their_acts[`runtime.start` Developer Guide § Holds and Their Acts],
 link:../adr/core-store/118-the-integrity-breach-carries-a-list-of-causes.adoc[ADR core-store/118]).
 

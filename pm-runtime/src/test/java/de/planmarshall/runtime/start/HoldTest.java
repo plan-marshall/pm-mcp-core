@@ -60,7 +60,10 @@ class HoldTest {
             "CONDITION, PRECONDITION_UNMET",
             "CONDITION, FOOTPRINT_VIOLATION",
             "HELD, LOST",
+            "HELD, INFEASIBLE",
             "HELD, ROW_UNKNOWN",
+            "HELD, ROW_NOT_LAUNCHABLE",
+            "HELD, SPEC_UNREADABLE",
             "LANDING_FAILED, EJECTED",
             "LANDING_FAILED, CLOSED",
             "LANDING_FAILED, TIMED_OUT",
@@ -101,12 +104,24 @@ class HoldTest {
                 .kind("git_metadata_changed")
                 .parts(List.of(new WorkflowStatus.Integrity.GitPart("config", RECORDED, CURRENT, null)))
                 .build();
-
-        var hold = base(HoldKind.INTEGRITY_HOLD, Hold.Cause.STORE_TAMPERED)
-                .integrityCauses(List.of(store, git))
+        var enrolment = WorkflowStatus.Integrity.builder()
+                .kind("enrolment_tampered")
+                .store("project.json")
+                .recordedDigest(RECORDED)
+                .currentDigest(CURRENT)
+                .parts(List.of())
                 .build();
 
-        assertEquals(List.of(store, git), hold.integrityCauses(), "every carried cause is listed in order");
+        var hold = base(HoldKind.INTEGRITY_HOLD, Hold.Cause.STORE_TAMPERED)
+                .integrityCauses(List.of(store, git, enrolment))
+                .build();
+
+        assertEquals(List.of(store, git, enrolment), hold.integrityCauses(),
+                "every carried cause is listed in order");
+        assertEquals(Hold.Cause.ENROLMENT_TAMPERED,
+                base(HoldKind.INTEGRITY_HOLD, Hold.Cause.ENROLMENT_TAMPERED)
+                        .integrityCauses(List.of(enrolment)).build().cause(),
+                "an enrolment cause names its own cause");
         assertThrows(IllegalArgumentException.class,
                 () -> base(HoldKind.STALLED, Hold.Cause.NO_PROGRESS).integrityCauses(List.of(store)).build(),
                 "a stalled hold carries no integrity cause");

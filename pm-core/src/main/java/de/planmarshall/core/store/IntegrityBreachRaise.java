@@ -65,11 +65,25 @@ public class IntegrityBreachRaise {
         var condition = status.condition();
         if (condition.isPresent() && KIND.equals(condition.get().kind())) {
             var held = condition.get().integrities();
-            if (held.contains(cause)) {
+            var existing = -1;
+            for (var index = 0; index < held.size(); index++) {
+                var carried = held.get(index);
+                if (carried.kind().equals(cause.kind()) && Objects.equals(carried.store(), cause.store())) {
+                    existing = index;
+                    break;
+                }
+            }
+            if (existing >= 0 && held.get(existing).equals(cause)) {
                 return status;
             }
             var causes = new ArrayList<>(held);
-            causes.add(cause);
+            if (existing >= 0) {
+                // the same cause (kind and store) with fresh facts: refreshed in place, never added twice, so a
+                // second raise of the same tamper cannot build a condition the schema refuses (PLAN-CL-17 review F1)
+                causes.set(existing, cause);
+            } else {
+                causes.add(cause);
+            }
             var grown = PendingCondition.builder()
                     .kind(KIND)
                     .remedyAttempts(condition.get().remedyAttempts())

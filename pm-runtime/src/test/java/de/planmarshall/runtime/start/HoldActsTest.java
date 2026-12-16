@@ -15,8 +15,11 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -122,8 +125,7 @@ class HoldActsTest {
                 .andReturn(Optional.empty()).once();
         audit.append(EasyMock.anyObject());
         EasyMock.expectLastCall().once();
-        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
-                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        // a stalled hold's release report is owned by the detector path, never written a second time here
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var outcome = acts().act(request(hold, "retry_now", Map.of()));
@@ -441,6 +443,7 @@ class HoldActsTest {
         GitBaseline git = createMock(GitBaseline.class);
         HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
         expect(git.currentDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64)))).once();
+        expect(git.baselineDigests()).andReturn(new TreeMap<>(Map.of("config", "0".repeat(64)))).once();
         git.rebaseline();
         EasyMock.expectLastCall().once();
         expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
@@ -563,8 +566,7 @@ class HoldActsTest {
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
-        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
-                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        // a stalled hold's release report is owned by the detector path, never written by the act surface
         replay(git, enrol, scopeEnd, currentHolds, reports);
 
         var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "stop this plan", false,
@@ -689,28 +691,98 @@ class HoldActsTest {
 
     @Test
     @DisplayName("a hold released by an act hands one plan.hold_released report to the sink")
-    void actReleaseHandsReport() {
-        var hold = stalledHold();
+    void actReleaseHandsReport() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        commitPlanStatus(PLAN, null, null);
+        var hold = Hold.builder()
+                .holdId("condition:plan:workflow-engine:1")
+                .kind(HoldKind.CONDITION)
+                .cause(Hold.Cause.PRECONDITION_UNMET)
+                .since(AT)
+                .scopeType(AuditRecord.Scope.PLAN)
+                .scopeId(PLAN)
+                .state("execute.run")
+                .callPath(List.of())
+                .facts(Map.of("reason", "grant_missing"))
+                .build();
         Capture<ReportKind> kinds = newCapture(CaptureType.ALL);
         Capture<ReportFrom> froms = newCapture(CaptureType.ALL);
         Capture<Map<String, String>> subjects = newCapture(CaptureType.ALL);
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
-        expect(workers.endStalledWorker(GENERATION)).andReturn(true).once();
+        expect(scopeEnd.endPlan(EasyMock.anyObject())).andReturn(ScopeEnd.Result.ended()).once();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.empty()).once();
-        audit.append(EasyMock.anyObject());
-        EasyMock.expectLastCall().once();
         expect(reports.report(EasyMock.capture(kinds), EasyMock.capture(froms), EasyMock.capture(subjects),
                 EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
-        replay(currentHolds, workers, audit, reports);
+        replay(git, enrol, scopeEnd, currentHolds, reports);
 
-        var outcome = acts().act(request(hold, "recycle_worker", Map.of("generation_id", GENERATION)));
+        var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, "stop the plan", false,
+                Map.of(), RELEASED_AT));
 
-        assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the recycled worker released the hold");
+        assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the cancelled plan released the hold");
         assertEquals(ReportKind.PLAN_HOLD_RELEASED, kinds.getValue(),
                 "the report is the hold released");
         assertEquals(ReportFrom.plan("project-under-test", PLAN), froms.getValue(),
                 "the report comes from the project and the plan");
         assertEquals(PLAN, subjects.getValue().get("scope_id"), "the subject names the held plan");
-        verify(currentHolds, workers, audit, reports);
+        verify(git, enrol, scopeEnd, currentHolds, reports);
+    }
+
+    @Test
+    @DisplayName("a stale git rebaseline sees a newly changed part not in the presented cause")
+    void staleRebaselineSeesUnshownPart() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(git.currentDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64),
+                "hooks/pre-commit", "2".repeat(64)))).once();
+        expect(git.baselineDigests()).andReturn(new TreeMap<>(Map.of("config", "1".repeat(64),
+                "hooks/pre-commit", "0".repeat(64)))).once();
+        var acts = storeActs(git, enrol);
+        commitBreachedPlan(PLAN, List.of(gitCause()), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "rebaseline", Map.of(), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the unseen change is refused");
+        assertEquals("rebaseline_stale", refused.refusal(), "the unseen part makes the act stale");
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("an act with a blank reason or a bad device is refused before anything runs")
+    void actValidationRefuses() {
+        var hold = stalledHold();
+        var blankReason = assertThrows(IllegalArgumentException.class,
+                () -> acts().act(new ActRequest(hold, "retry_now", ScopeEnd.Channel.CLI, null, " ",
+                        false, Map.of(), AT)),
+                "a blank reason is refused");
+        var badDevice = assertThrows(IllegalArgumentException.class,
+                () -> acts().act(new ActRequest(hold, "retry_now", ScopeEnd.Channel.WEB, "device-42",
+                        "the scope is stuck", false, Map.of(), AT)),
+                "a device outside the schema is refused");
+
+        assertAll(
+                () -> assertFalse(blankReason.getMessage().isBlank(), "the refusal names the missing reason"),
+                () -> assertFalse(badDevice.getMessage().isBlank(), "the refusal names the bad device"));
+    }
+
+    @Test
+    @DisplayName("an unconfirmed accept-edit is refused before the store is re-baselined")
+    void unconfirmedAcceptEditRefused() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        commitBreachedPlan(PLAN, List.of(storeCause(recorded, recorded)), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), false));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the unconfirmed accept is refused");
+        assertEquals("unconfirmed", refused.refusal(), "the refusal names the missing confirmation");
+        verify(git, enrol);
     }
 }

@@ -114,6 +114,62 @@ class IntegrityBreachRaiseTest {
     }
 
     @Test
+    @DisplayName("a cause raised again with fresh facts refreshes in place and never duplicates")
+    void duplicateCauseWithFreshFactsRefreshes() {
+        var fresher = Integrity.builder()
+                .kind("store_tampered")
+                .store("mcp/status.json")
+                .recordedSize(120L)
+                .currentSize(140L)
+                .recordedDigest(RECORDED)
+                .currentDigest("2".repeat(64))
+                .parts(List.of())
+                .build();
+        var first = IntegrityBreachRaise.raised(status(), storeCause(), AT);
+
+        var second = IntegrityBreachRaise.raised(first, fresher, LATER);
+
+        assertEquals(List.of(fresher), second.condition().orElseThrow().integrities(),
+                "the refreshed cause replaces the held one exactly once");
+        var gitFirst = IntegrityBreachRaise.raised(status(), gitCause(), AT);
+        var gitFresher = Integrity.builder()
+                .kind("git_metadata_changed")
+                .parts(List.of(new GitPart("config", RECORDED, "3".repeat(64), null)))
+                .build();
+        var gitSecond = IntegrityBreachRaise.raised(gitFirst, gitFresher, LATER);
+        assertEquals(List.of(gitFresher), gitSecond.condition().orElseThrow().integrities(),
+                "a second git change refreshes the one git cause");
+    }
+
+    @Test
+    @DisplayName("a cause without its kind is refused with the integrity member named")
+    void kindLessCauseRefused() {
+        var raised = IntegrityBreachRaise.raised(status(), storeCause(), AT);
+        var document = new String(WorkflowStatusCodec.write(raised), UTF_8)
+                .replace("\"kind\":\"store_tampered\",", "");
+
+        var thrown = assertThrows(StoreRefusal.class,
+                () -> WorkflowStatusCodec.read(FILE, document.getBytes(UTF_8)),
+                "a kind-less cause is refused");
+
+        assertTrue(thrown.getMessage().contains("integrity"), "the refusal names the integrity member");
+    }
+
+    @Test
+    @DisplayName("a git part without its path is refused with the parts member named")
+    void pathLessPartRefused() {
+        var raised = IntegrityBreachRaise.raised(status(), gitCause(), AT);
+        var document = new String(WorkflowStatusCodec.write(raised), UTF_8)
+                .replace("\"path\":\"config\",", "");
+
+        var thrown = assertThrows(StoreRefusal.class,
+                () -> WorkflowStatusCodec.read(FILE, document.getBytes(UTF_8)),
+                "a path-less part is refused");
+
+        assertTrue(thrown.getMessage().contains("parts"), "the refusal names the parts member");
+    }
+
+    @Test
     @DisplayName("a raise replaces another condition of the scope")
     void raiseReplacesOtherCondition() {
         var other = status().toBuilder()

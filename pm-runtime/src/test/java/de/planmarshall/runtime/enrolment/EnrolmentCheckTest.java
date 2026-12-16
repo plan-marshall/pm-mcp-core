@@ -96,7 +96,8 @@ class EnrolmentCheckTest {
         AuditSink sink = AuditSinkDoubles.capturing(events);
         locks = new FileLockManager(sink);
         var fileCheck = new EnrolmentFileCheck(USER);
-        check = new EnrolmentCheck(store, key, fileCheck, sink);
+        check = new EnrolmentCheck(store, key, fileCheck, sink, cause -> {
+        });
         var enrolments = new Enrolments(store, key, fileCheck, locks, projectId -> List.<LiveWork.Item>of(), sink);
         enrolments.enrol(enrolment(PROJECT, false), true);
         enrolments.enrol(enrolment(otherProject, false), false);
@@ -255,7 +256,8 @@ class EnrolmentCheckTest {
         void keyAbsentAfterKeySourceSwitch() {
             var keyringKey = new EnrolmentKey(new InMemoryKeyring(), base.resolve("state"), USER, new SecureRandom());
             var keyringCheck = new EnrolmentCheck(store, keyringKey, new EnrolmentFileCheck(USER),
-                    AuditSinkDoubles.capturing(events));
+                    AuditSinkDoubles.capturing(events), cause -> {
+                    });
 
             StoreRefusal refusal;
             try (var transaction = locks.openTransaction()) {
@@ -284,6 +286,7 @@ class EnrolmentCheckTest {
             var failure = new UncheckedIOException(new IOException("audit log full"));
             var failingCheck = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), event -> {
                 throw failure;
+            }, cause -> {
             });
 
             StoreRefusal refusal;
@@ -447,6 +450,7 @@ class EnrolmentCheckTest {
             var failure = new UncheckedIOException(new IOException("audit log full"));
             var failingCheck = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), event -> {
                 throw failure;
+            }, cause -> {
             });
 
             StoreRefusal refusal;

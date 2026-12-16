@@ -32,11 +32,12 @@ import de.planmarshall.core.store.WorkflowStatus;
  * lock and every mismatch raises its {@code store_tampered} cause of the condition {@code integrity_breach} on the
  * scope (PLAN-CL-17 D5), which a scope without a status document does not take.
  * <p>
- * A rolled-forward journal and a scope with nothing to recover are reported. An
+ * A rolled-forward journal and a scope with nothing to recover are reported. A store the locked verification of
+ * {@link ScopeIntegrity#verifyAll} finds mismatching raises its {@code store_tampered} cause itself (PLAN-CL-17 D5)
+ * in the same transaction, and the report names the raised store. An
  * {@link JournalRecovery.InvariantViolation} and a {@link StoreRefusal} modify no store and are failures of that
- * scope, an integrity breach for the caller to raise; the step goes on with the next scope, and its outcome is then a
- * failure that lists every failed scope, which stops the recovery of the project before the cross-scope
- * reconciliation.
+ * scope; the step goes on with the next scope, and its outcome is then a failure that lists every failed scope, which
+ * stops the recovery of the project before the cross-scope reconciliation.
  *
  * @since 0.1
  */

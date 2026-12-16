@@ -2079,8 +2079,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * Reports a difference of a project's git metadata: the security audit record, the WARN and the sink. A failure of
-     * the audit record or the sink is logged and never stops the settlement or the refusal.
+     * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
+     * {@code git_metadata_changed} breach on every plan of the project. A failure of any part — the audit record, the
+     * sink or the raise — is logged and never stops the settlement or the refusal.
      *
      * @param projectRoot the project whose metadata differed
      * @param point       where the comparison found it
@@ -2132,13 +2133,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (parts.isEmpty()) {
             return;
         }
-        var cause = gitMetadataCause(projectId, projectRoot, parts);
-        var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
         List<String> planIds;
-        try (var entries = Files.list(plans)) {
-            planIds = entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted()
-                    .toList();
-        } catch (IOException e) {
+        WorkflowStatus.Integrity cause;
+        try {
+            cause = gitMetadataCause(projectId, projectRoot, parts);
+            var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
+            try (var entries = Files.list(plans)) {
+                planIds = entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted()
+                        .toList();
+            }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | RuntimeException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
             return;
         }
@@ -2170,17 +2175,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .build();
     }
 
-    /** @return the mode of a hook part as it stands; {@code null} for every other part and where it cannot be read */
+    /**
+     * @return the mode of a hook part as it stands; {@code null} for every other part and where it cannot be read.
+     *         A part is named relative to the project root (or absolute for an external common directory), so it is
+     *         resolved against the root, never against the git directory.
+     */
     private static @Nullable String hookMode(Path projectRoot, String part) {
         if (!part.contains("hooks/")) {
             return null;
         }
-        var gitDirectory = GitMetadataPaths.of(projectRoot).gitDirectory();
-        if (gitDirectory == null) {
-            return null;
-        }
+        var file = Path.of(part).isAbsolute() ? Path.of(part) : projectRoot.resolve(part);
         try {
-            return PosixFilePermissions.toString(Files.getPosixFilePermissions(gitDirectory.resolve(part)));
+            return PosixFilePermissions.toString(Files.getPosixFilePermissions(file));
         } catch (IOException | UnsupportedOperationException e) {
             return null;
         }

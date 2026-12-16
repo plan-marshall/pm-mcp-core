@@ -695,12 +695,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @param channel       the channel of the act: {@code cli} or {@code web}
      * @param deviceId      the paired device of a {@code web} act; {@code null} on the {@code cli} channel
      * @param reason        the operator's reason of the act
+     * @param outcome       whether the act took effect: {@link #OUTCOME_SUCCEEDED} or {@link #OUTCOME_FAILED} for an
+     *                      act its seam refused (a spent re-offer budget, a store that still does not verify)
      * @param transactionId the id of this one record
      * @return the record of the act
      * @throws NullPointerException if a required argument is {@code null}
      */
     public static AuditEvent holdActed(String scopeType, String scopeId, String holdId, String kind, String cause,
-            String act, String channel, @Nullable String deviceId, String reason, String transactionId) {
+            String act, String channel, @Nullable String deviceId, String reason, String outcome,
+            String transactionId) {
         var details = new LinkedHashMap<String, Object>();
         details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
         details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
@@ -714,7 +717,10 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         }
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
         details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
-        return new AuditEvent(HOLD_ACTED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
+        if (!OUTCOME_SUCCEEDED.equals(outcome) && !OUTCOME_FAILED.equals(outcome)) {
+            throw new IllegalArgumentException("'outcome' is neither succeeded nor failed: " + outcome);
+        }
+        return new AuditEvent(HOLD_ACTED, CATEGORY_OPERATOR, outcome, details);
     }
 
     /**

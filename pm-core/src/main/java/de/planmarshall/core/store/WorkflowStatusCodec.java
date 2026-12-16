@@ -1110,6 +1110,11 @@ public class WorkflowStatusCodec {
                 default -> throw undeclared(field);
             }
         }
+        requireFields(seen, INTEGRITY, KIND, STORE, RECORDED_SIZE, CURRENT_SIZE, RECORDED_DIGEST, CURRENT_DIGEST,
+                PARTS);
+        if (!"git_metadata_changed".equals(kind) && (store == null || recordedDigest == null)) {
+            throw unreadable("'integrity.store' and 'integrity.recorded_digest' are required for " + kind);
+        }
         return new Integrity(kind, store, recordedSize, currentSize, recordedDigest, currentDigest, parts);
     }
 
@@ -1134,6 +1139,7 @@ public class WorkflowStatusCodec {
                     default -> throw undeclared(field);
                 }
             }
+            requireFields(seen, PARTS, PATH);
             parts.add(new Integrity.GitPart(path, recordedDigest, currentDigest, mode));
         }
         return parts;

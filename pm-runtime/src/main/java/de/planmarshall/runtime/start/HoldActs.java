@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +49,7 @@ import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
@@ -126,6 +128,9 @@ public final class HoldActs {
      * shows and checks, and the baseline it moves.
      */
     public interface GitBaseline {
+
+        /** @return the digest the baseline records for every part of the project's git metadata, by part name */
+        SortedMap<String, String> baselineDigests();
 
         /** @return the current digest of every part of the project's git metadata, by part name */
         SortedMap<String, String> currentDigests();
@@ -279,8 +284,11 @@ public final class HoldActs {
         if (routed.outcome() instanceof Outcome.Refused) {
             return routed.outcome();
         }
+        if (!routed.acted()) {
+            return new Outcome.Released();
+        }
         if (!routed.audited()) {
-            auditAct(request, presented);
+            auditAct(request, presented, !(routed.outcome() instanceof Outcome.StillHeld));
         }
         if (routed.outcome() instanceof Outcome.StillHeld held) {
             return held;
@@ -292,8 +300,16 @@ public final class HoldActs {
         return answer;
     }
 
-    /** One dispatched act and whether its audit record was already owed in the act's own transaction. */
-    private record Routed(Outcome outcome, boolean audited) {
+    /**
+     * One dispatched act: whether its audit record was already owed in the act's own transaction, and whether the
+     * act ran at all — a concurrent duplicate whose cause another act already cleared ran nothing, owes no audit and
+     * hands no second report.
+     */
+    private record Routed(Outcome outcome, boolean audited, boolean acted) {
+
+        private Routed(Outcome outcome, boolean audited) {
+            this(outcome, audited, true);
+        }
     }
 
     /** Runs the act where its kind and seam are built; a kind whose seam is not built is refused as owed. */
@@ -322,9 +338,19 @@ public final class HoldActs {
         if (scope == null) {
             return new Routed(refused("act_not_offered", "a hold outside a plan or an epic offers no cancel"), false);
         }
-        var found = new WorkflowStatusStore(scope).read();
+        // read under the scope lock with its journal rolled forward: only the last complete transaction names the
+        // activity and condition the classification reads, never a half-written state (PLAN-CL-17 review F13)
+        var found = readLocked(scope);
         if (found.isEmpty()) {
             return new Routed(refused("unknown_scope", "the scope has no status document"), false);
+        }
+        PlanOutcome outcome = null;
+        if (presented.scopeType() != AuditRecord.Scope.EPIC) {
+            try {
+                outcome = PlanOutcome.classify(found.get());
+            } catch (IllegalArgumentException e) {
+                return new Routed(refused("already_ended", e.getMessage()), false);
+            }
         }
         ScopeEnd.Result result;
         if (presented.scopeType() == AuditRecord.Scope.EPIC) {
@@ -333,15 +359,10 @@ public final class HoldActs {
                     : ScopeEnd.TerminalReason.CANCELLED;
             result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(presented.scopeId(), terminal, request.reason()));
         } else {
-            PlanOutcome outcome;
-            try {
-                outcome = PlanOutcome.classify(found.get());
-            } catch (IllegalArgumentException e) {
-                return new Routed(refused("already_ended", e.getMessage()), false);
-            }
+            var classified = outcome == null ? PlanOutcome.CANCELLED : outcome;
             result = scopeEnd.endPlan(ScopeEnd.PlanEnd.builder()
                     .planId(presented.scopeId())
-                    .outcome(switch (outcome) {
+                    .outcome(switch (classified) {
                         case ABORTED -> ScopeEnd.Outcome.ABORTED;
                         case ABANDONED -> ScopeEnd.Outcome.ABANDONED;
                         default -> ScopeEnd.Outcome.CANCELLED;
@@ -356,8 +377,33 @@ public final class HoldActs {
                 : new Routed(new Outcome.Released(), false);
     }
 
-    /** Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction. */
+    /**
+     * Reads the scope's status under its lock, the journal rolled forward first, so the cancel classifies the last
+     * complete transaction. A status the reader refuses, or that never becomes readable, is answered empty and the
+     * cancel is refused rather than propagating out of the act.
+     */
+    private Optional<WorkflowStatus> readLocked(JournalScope scope) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            JournalRecovery.recover(transaction, scope, audit);
+            return new WorkflowStatusStore(scope).read();
+        } catch (de.planmarshall.core.store.StoreRefusal e) {
+            return Optional.empty();
+        } catch (UncheckedIOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction. A
+     * {@code stalled} hold's release is owned by the detector path instead: the act's transition is announced by the
+     * detector on its next read and `HoldReleasedReport` writes the one report, so this surface reporting it too
+     * would hand the report twice for one episode.
+     */
     private void reportReleased(ActRequest request, Hold presented) {
+        if (presented.kind() == HoldKind.STALLED) {
+            return;
+        }
         var body = new LinkedHashMap<String, String>();
         body.put("cause", presented.cause().wireName());
         body.put("act", request.act());
@@ -404,8 +450,6 @@ public final class HoldActs {
         return switch (request.act()) {
             case ACCEPT_EDIT -> acceptEdit(request, presented);
             case REBASELINE -> rebaseline(request, presented);
-            case CANCEL -> new Routed(refused("seam_owed",
-                    "the cancel every hold offers is built with the shared act surface (D4)"), false);
             default -> new Routed(refused("act_not_offered",
                     "a hold of kind integrity_hold offers accept-edit, rebaseline and cancel, not "
                             + request.act()), false);
@@ -413,6 +457,9 @@ public final class HoldActs {
     }
 
     private Routed acceptEdit(ActRequest request, Hold presented) {
+        if (!request.confirmed()) {
+            return new Routed(refused("unconfirmed", "accept-edit is confirmed first"), false);
+        }
         var store = request.arguments().get("store");
         if (store == null) {
             return new Routed(refused("invalid_link_args", "accept-edit names its store"), false);
@@ -464,6 +511,25 @@ public final class HoldActs {
                         "the part '" + part.path() + "' differs from what was shown"), false);
             }
         }
+        // a part that changed only after the cause was shown is not in it, yet rebaselining would silently take it
+        // as the baseline unseen: the whole metadata picture must still match what was shown
+        var baseline = gitBaseline.baselineDigests();
+        if (!baseline.containsKey(de.planmarshall.runtime.job.GitMetadataDigest.UNREADABLE)) {
+            var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path)
+                    .collect(Collectors.toSet());
+            for (var entry : baseline.entrySet()) {
+                if (!shown.contains(entry.getKey()) && !Objects.equals(current.get(entry.getKey()), entry.getValue())) {
+                    return new Routed(refused("rebaseline_stale",
+                            "the part '" + entry.getKey() + "' changed since the hold was shown"), false);
+                }
+            }
+            for (var part : current.keySet()) {
+                if (!shown.contains(part) && !baseline.containsKey(part)) {
+                    return new Routed(refused("rebaseline_stale",
+                            "the part '" + part + "' appeared since the hold was shown"), false);
+                }
+            }
+        }
         gitBaseline.rebaseline();
         var scopes = new ArrayList<JournalScope>();
         if (presented.scopeType() == AuditRecord.Scope.EPIC) {
@@ -479,16 +545,18 @@ public final class HoldActs {
     private Routed clearRouted(ActRequest request, Hold presented, WorkflowStatus.Integrity cause,
             List<JournalScope> scopes) {
         var audited = false;
+        var acted = false;
         for (var scope : scopes) {
             var owe = !audited && scope.equals(scopeOf(presented));
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var cleared = clearCause(transaction, scope, cause, request.at(),
                         owe ? owedAudit(request, presented) : null);
+                acted |= cleared;
                 audited |= cleared && owe;
             }
         }
-        return new Routed(new Outcome.Released(), audited);
+        return new Routed(new Outcome.Released(), audited, acted);
     }
 
     /**
@@ -555,12 +623,12 @@ public final class HoldActs {
                 .build());
     }
 
-    /** @return the audit record of this act, owed in the transaction that carries it; needs the transaction's id */
+    /** @return the succeeded audit record of this act, owed in the transaction that carries it */
     private Supplier<AuditEvent> owedAudit(ActRequest request, Hold presented) {
         return () -> AuditEvent.holdActed(presented.scopeType().wireName(), presented.scopeId(),
                 presented.holdId(), presented.kind().wireName(), presented.cause().wireName(), request.act(),
                 request.channel().wireName(), request.deviceId(), request.reason(),
-                TransactionId.generate(clock).value());
+                AuditEvent.OUTCOME_SUCCEEDED, TransactionId.generate(clock).value());
     }
 
     /** @return the plan ids of the project, from its plans directory */
@@ -597,10 +665,11 @@ public final class HoldActs {
     }
 
     /** Audits the act with its channel and device, as every operator act is audited. */
-    private void auditAct(ActRequest request, Hold presented) {
+    private void auditAct(ActRequest request, Hold presented, boolean succeeded) {
         audit.append(AuditEvent.holdActed(presented.scopeType().wireName(), presented.scopeId(),
                 presented.holdId(), presented.kind().wireName(), presented.cause().wireName(), request.act(),
                 request.channel().wireName(), request.deviceId(), request.reason(),
+                succeeded ? AuditEvent.OUTCOME_SUCCEEDED : AuditEvent.OUTCOME_FAILED,
                 TransactionId.generate(clock).value()));
     }
 

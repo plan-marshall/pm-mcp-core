@@ -258,7 +258,8 @@ final class ScenarioFixtures {
 
     private void buildRuntime() {
         fences = new FencedGenerations(queue.directory(), queue.lockKey(), locks);
-        consultations = new ConsultationService(queue, this::consultationId);
+        consultations = new ConsultationService(queue, this::consultationId,
+                de.planmarshall.workflow.task.ScopeIntegrityHold.NEVER);
         queueTasks = new QueueTasks(queue, clock, this::roleClass);
         protocol = TaskProtocol.builder(queue, locks)
                 .fences(fences)
