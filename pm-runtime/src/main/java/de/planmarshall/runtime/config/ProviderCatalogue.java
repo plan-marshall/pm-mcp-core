@@ -47,6 +47,9 @@ import de.planmarshall.core.service.LockManager;
  * @since 0.1
  */
 @UtilityClass
+@SuppressWarnings({"java:S1192", "java:S6213", "java:S3776", "java:S5998"})
+// the closed schema's member vocabulary is restated in its validator's closed lists; the validation order is the
+// specification's, read top to bottom
 public final class ProviderCatalogue {
 
     /** The catalogue's name, the file stem of its level files. */
@@ -177,7 +180,7 @@ public final class ProviderCatalogue {
         Objects.requireNonNull(release, "release");
         return CatalogueLoader.load(CatalogueRequest.builder().base(base).projectId(projectId).descriptor(descriptor())
                 .releaseRecords(release.records()).retired(release.retired()).integrityKey(key).locks(locks)
-                .audit(audit == null ? CatalogueAudit.NONE : audit).build());
+                .audit(audit).build());
     }
 
     /**

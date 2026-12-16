@@ -42,6 +42,7 @@ import de.planmarshall.core.store.StoreRefusal;
  * naming no record are refused, the codec round trip holds, and the schema matches the validator.
  */
 @EnableGeneratorController
+@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
 @DisplayName("Provider catalogue")
 class ProviderCatalogueTest {
 

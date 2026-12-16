@@ -34,6 +34,7 @@ import de.planmarshall.core.catalogue.EffectiveRecord;
  * @since 0.1
  */
 @Builder
+@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
 public record Provider(String providerId, String implementation, @Nullable String cliVariant, List<String> origins,
 String displayName, boolean enabled) {
 

@@ -11,7 +11,6 @@ package de.planmarshall.core.catalogue;
 
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonNode;
 
@@ -23,6 +22,7 @@ import de.planmarshall.core.profile.JsonNode;
  * @since 0.1
  */
 @FunctionalInterface
+@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
 public interface CatalogueValidator {
 
     /**
@@ -53,7 +53,7 @@ public interface CatalogueValidator {
          * @return the violation
          */
         public static Violation at(String pointer, String detail) {
-            return new Violation(pointer == null ? "" : pointer, detail);
+            return new Violation(pointer, detail);
         }
 
         /**

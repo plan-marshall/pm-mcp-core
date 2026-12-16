@@ -54,6 +54,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * @since 0.1
  */
 @UtilityClass
+@SuppressWarnings({"java:S6213", "java:S1192", "java:S3776", "java:S3358", "java:S1066", "java:S7467"})
+// the specification calls every catalogue entry a record; the merge and validation order is the contract, read top to
+// bottom
 public final class CatalogueLoader {
 
     /** The format version of a level file (R13: it stays 1 before 1.0). */
@@ -123,7 +126,6 @@ public final class CatalogueLoader {
 
     private static void readRelease(CatalogueRequest request, String file, Map<String, Working> effective,
             List<CatalogueFinding> refused) {
-        var descriptor = request.descriptor();
         var index = 0;
         for (var record : request.releaseRecords()) {
             var pointer = "/" + RECORDS_FIELD + "/" + index++;

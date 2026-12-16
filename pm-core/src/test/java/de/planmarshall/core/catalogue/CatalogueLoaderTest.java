@@ -51,6 +51,7 @@ import de.planmarshall.core.store.LockLevel;
  * and its HMAC sidecar, the digest in {@code config_hash}, the lock key and the published view.
  */
 @EnableGeneratorController
+@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
 @DisplayName("Catalogue mechanism")
 class CatalogueLoaderTest {
 

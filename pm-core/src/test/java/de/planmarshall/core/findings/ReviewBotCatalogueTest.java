@@ -12,6 +12,7 @@ package de.planmarshall.core.findings;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +39,7 @@ import de.planmarshall.core.config.EffectiveConfigKeys;
  * {@code project.json}'s removed {@code review.bot_registry}, the unregistered token and an operator level record.
  */
 @EnableGeneratorController
+@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
 @DisplayName("Review-bot catalogue")
 class ReviewBotCatalogueTest {
 
@@ -90,7 +92,7 @@ class ReviewBotCatalogueTest {
                 () -> assertEquals(2, catalogue.refused().stream().filter(finding ->
                         finding.code() == Code.CATALOGUE_RECORD_INVALID).count(),
                         "both out-of-bound records are refused"),
-                () -> assertTrue(catalogue.record("sourcery").orElseThrow().members().get("attempt_ceiling") == null,
+                () -> assertNull(catalogue.record("sourcery").orElseThrow().members().get("attempt_ceiling"),
                         "the sourcery ceiling stays absent"),
                 () -> assertEquals("@coderabbitai review",
                         catalogue.record("coderabbit").orElseThrow().members().get("trigger_token").text().orElseThrow(),
@@ -132,7 +134,7 @@ class ReviewBotCatalogueTest {
                 () -> ReviewBotCatalogue.require(catalogue, token), "the unregistered token fails loud");
 
         assertAll("The unregistered token fails loud",
-                () -> assertEquals("unregistered_kind", thrown.code(), "the code is unregistered_kind"),
+                () -> assertEquals("unregistered_kind", thrown.findingCode(), "the code is unregistered_kind"),
                 () -> assertEquals(token, thrown.botKind(), "the refusal names the token"));
     }
 

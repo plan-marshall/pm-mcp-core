@@ -32,6 +32,7 @@ import de.planmarshall.core.config.EffectiveConfigKeys;
  * the earlier enum carried, and the configuration schemas no longer fix the five names, keying {@code providers} and
  * {@code integrations} by a {@code provider_id}.
  */
+@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
 @DisplayName("Provider records and their carriers")
 class ProviderListsParityTest {
 

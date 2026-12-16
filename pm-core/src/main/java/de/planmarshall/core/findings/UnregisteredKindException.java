@@ -26,23 +26,23 @@ public final class UnregisteredKindException extends RuntimeException {
     /** The finding code of the specification. */
     public static final String CODE = "unregistered_kind";
 
-    private final String botKind;
+    private final String token;
 
     /**
      * @param botKind the token that names no effective review-bot record
      */
     public UnregisteredKindException(String botKind) {
         super("%s: the review-bot token '%s' names no effective record".formatted(CODE, botKind));
-        this.botKind = botKind;
+        this.token = botKind;
     }
 
     /** @return the finding code, {@link #CODE} */
-    public String code() {
+    public String findingCode() {
         return CODE;
     }
 
     /** @return the token that names no record */
     public String botKind() {
-        return botKind;
+        return token;
     }
 }

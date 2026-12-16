@@ -26,6 +26,7 @@ import lombok.Builder;
  * @since 0.1
  */
 @Builder
+@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
 public record Catalogue(String name, String digest, List<EffectiveRecord> records,
 List<CatalogueFinding> refused) {
 

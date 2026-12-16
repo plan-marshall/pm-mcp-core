@@ -48,6 +48,9 @@ import de.planmarshall.core.store.ReviewBotWindows;
  * @since 0.1
  */
 @UtilityClass
+@SuppressWarnings({"java:S1192", "java:S6213", "java:S3776"})
+// the closed schema's member vocabulary is restated in its validator's closed lists; the validation order is the
+// specification's, read top to bottom
 public final class ReviewBotCatalogue {
 
     /** The catalogue's name, the file stem of its level files. */
