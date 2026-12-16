@@ -157,7 +157,7 @@ class PlanArchiveRecoveryTest {
         }
 
         var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
-                "an unsearchable plans directory must be a fault, never no plans");
+                "an unsearchable plans directory is a fault");
         assertAll("the unsearchable plans directory",
                 () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
                 () -> assertFalse(faulted.faults().isEmpty(), "the fault must be reported"),
