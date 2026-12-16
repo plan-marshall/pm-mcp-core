@@ -451,5 +451,5 @@ The following are no catalogues: they bound what the engine does, and no record 
 * the closed outbound list, a list of implementations (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#outbound-https[Outbound HTTPS]), and the credential locations;
 * the compiled invariants of the workflow units (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Designable Workflow Units, Levels & Compiled Invariants]) and the composition rules (link:../workflow-dsl/09-plan-instance.adoc#composition-rules[Composition Rules]);
 * the tuning constants and limits (link:../timeouts/03-retention-harness-config.adoc#configuration-keys[Configuration Keys]) and the key table of the effective configuration;
-* the sources of the verification corpus (link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work Specification, Corpus Sources]);
+* the verification corpus, whose public sources only the local verification reads (link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work Specification, Corpus Sources]);
 * the argument checks of the build templates (<<catalogue-build-systems>>).
