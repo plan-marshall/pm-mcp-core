@@ -47,9 +47,11 @@ class ConfigFileKindPinTest {
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, and for {@code finding-record.schema.json} in place under version 1.
+     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
+     * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
+     * per PLAN-PV-06 deliverable 1 and R13.
      */
-    private static final String PIN = "ef3c70b348c447eed572031e9e5aff1e5bf841f23e804f40885326d5d8fd86d7";
+    private static final String PIN = "a8c7e7c70da4cc3a6c738fe60b81658d8e40b18e142e4b7bc0a3f377bc2faff6";
 
     private static final int COUNT = 73;
 
