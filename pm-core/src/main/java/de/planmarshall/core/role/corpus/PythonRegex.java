@@ -40,7 +40,7 @@ import lombok.experimental.UtilityClass;
  * @since 0.1
  */
 @UtilityClass
-class PythonRegex {
+public class PythonRegex {
 
     private static final String WORD = "\\p{L}\\p{N}_";
     private static final String SPACE = "\\x09-\\x0d\\x1c-\\x20\\x85\\xa0\\x{1680}\\x{2000}-\\x{200a}\\x{2028}\\x{2029}"
@@ -55,7 +55,7 @@ class PythonRegex {
      * @return the pattern that matches what Python's {@code re} matches on a {@code str}
      * @throws PatternSyntaxException if the expression does not compile
      */
-    static Pattern compile(String regex) {
+    public static Pattern compile(String regex) {
         return Pattern.compile(translate(regex), Pattern.UNIX_LINES | Pattern.UNICODE_CASE);
     }
 
@@ -65,7 +65,7 @@ class PythonRegex {
      * @throws PatternSyntaxException for {@code \B} or {@code \Z} inside a character class, which Python refuses as a
      *                                bad escape
      */
-    static String translate(String regex) {
+    public static String translate(String regex) {
         var java = new StringBuilder(regex.length() + 16);
         var inClass = false;
         var index = 0;

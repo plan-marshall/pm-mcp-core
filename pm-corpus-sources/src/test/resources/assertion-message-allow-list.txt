@@ -1,0 +1,4 @@
+# The messages the assertion-message scan of pm-corpus-sources accepts without measuring: one entry per message, and
+# the reason says why the rule does not reach it.
+#
+# Format: {path below src/test/java} {assertion} {shape}: {reason}
