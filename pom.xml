@@ -31,6 +31,7 @@
         <module>pm-workflow</module>
         <module>pm-providers</module>
         <module>pm-runtime</module>
+        <module>pm-corpus-sources</module>
     </modules>
     <scm>
         <url>https://github.com/plan-marshall/pm-mcp-core/</url>
@@ -68,6 +69,10 @@
         <pm.guard.provider.skip>true</pm.guard.provider.skip>
         <pm.guard.provider-contract.skip>true</pm.guard.provider-contract.skip>
         <pm.guard.provider-analysis.skip>true</pm.guard.provider-analysis.skip>
+        <pm.guard.corpus-sources.skip>true</pm.guard.corpus-sources.skip>
+        <!-- The JSON Schema validator (draft 2020-12) the schema tests of pm-core and pm-corpus-sources validate the
+             codecs' documents with; not managed by the parent. -->
+        <version.json-schema-validator>3.0.9</version.json-schema-validator>
         <!-- java:S4032 ("Remove this package") reports on a package-info.java that holds no type. The Module
              Structure Specification requires every package to exist with its package-info.java also where no type
              has arrived yet, so the rule is ignored for those files only (ADR 008). -->
@@ -101,6 +106,11 @@
             <dependency>
                 <groupId>de.planmarshall</groupId>
                 <artifactId>pm-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.planmarshall</groupId>
+                <artifactId>pm-corpus-sources</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -336,6 +346,31 @@
                                         <exclude>org.eclipse.lsp4j:*</exclude>
                                     </excludes>
                                     <message>Only pm-runtime depends on commonmark and LSP4J.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <!-- pm-corpus-sources: pm-core and pm-api alone among the modules of the product. No module of
+                         the product depends on it: the rules of every other module exclude it with every module they
+                         do not name, and the assembly takes it in test scope only. Switched on in its POM. -->
+                    <execution>
+                        <id>corpus-sources</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${pm.guard.corpus-sources.skip}</skip>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>de.planmarshall:*</exclude>
+                                    </excludes>
+                                    <includes>
+                                        <include>de.planmarshall:pm-core</include>
+                                        <include>de.planmarshall:pm-api</include>
+                                    </includes>
+                                    <message>pm-corpus-sources depends on pm-core and pm-api alone among the modules of the product.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

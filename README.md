@@ -15,7 +15,8 @@
 **pm-mcp-core** is the plain-Java engine of [plan-marshall-mcp](https://github.com/plan-marshall/plan-marshall-mcp):
 the foundation `pm-core`, the workflow engine `pm-workflow`, the daemon logic that needs no framework
 `pm-runtime`, and the provider modules under `pm-providers`. The Quarkus assembly that wires the engine into
-the daemon `pm-mcpd` is `pm-mcp-server` in plan-marshall-mcp.
+the daemon `pm-mcpd` is `pm-mcp-server` in plan-marshall-mcp. Beside them, `pm-corpus-sources` holds the import of the
+public sources of the verification corpus, which only the local verification runs: no shipped module depends on it.
 
 No module here uses Quarkus, CDI, Vert.x or an MCP library. The engine is consumed by the assembly and by the
 client modules of plan-marshall-mcp; it consumes `pm-api` of
@@ -41,7 +42,8 @@ specifications the modules here implement are kept beside the code:
 
 Each module documents its packages, developer documentation and ADRs in its own README:
 [`pm-core`](pm-core/README.adoc), [`pm-workflow`](pm-workflow/README.adoc),
-[`pm-runtime`](pm-runtime/README.adoc) and [`pm-providers`](pm-providers/README.adoc).
+[`pm-runtime`](pm-runtime/README.adoc), [`pm-corpus-sources`](pm-corpus-sources/README.adoc) and
+[`pm-providers`](pm-providers/README.adoc).
 
 ## Modules
 
@@ -55,8 +57,8 @@ are checked out beside each other, not in the web view of a single repository.
 * Java 25, built with Maven and the Maven wrapper
 * Lombok and JSpecify (`@NullMarked` packages, `Optional<T>` for absence)
 * JUnit 5 with EasyMock and the `cuioss.test` libraries; ArchUnit for the architecture guards
-* `cui-java-tools` for logging, `cui-http` in the HTTP-based provider modules and `pm-runtime`, JGit in
-  `pm-provider-git`, and commonmark and LSP4J in `pm-runtime`
+* `cui-java-tools` for logging, `cui-http` in the HTTP-based provider modules, `pm-runtime` and `pm-corpus-sources`,
+  JGit in `pm-provider-git` and `pm-corpus-sources`, and commonmark and LSP4J in `pm-runtime`
 
 ## Build
 
@@ -76,7 +78,7 @@ build:
 ./mvnw verify -Ppre-commit                      # Quality gate: rewrites licence headers and applies the OpenRewrite recipes (review and commit the diff)
 ./mvnw verify                                   # Full verify
 ./mvnw verify -Pcoverage                        # Coverage (minimum 80% instruction and branch coverage per module)
-./mvnw test -pl pm-core -am                     # Tests of one module (pm-core, pm-workflow, pm-runtime or a provider)
+./mvnw test -pl pm-core -am                     # Tests of one module (pm-core, pm-workflow, pm-runtime, pm-corpus-sources or a provider)
 ./mvnw verify -Pintegration-tests -pl pm-core -am   # Integration tests of pm-core
 ./mvnw verify -Pintegration-tests -pl pm-runtime -am # Integration tests of pm-runtime
 ```

@@ -14,15 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.math.BigDecimal;
-import java.net.URI;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -40,28 +38,18 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaValidation;
-import de.planmarshall.core.role.corpus.ImportedItem.Grading;
-import de.planmarshall.core.role.corpus.ImportedItem.GradingMethod;
-import de.planmarshall.core.role.corpus.ImportedItem.Review;
-import de.planmarshall.core.role.corpus.ImportedItem.ReviewStatus;
-import de.planmarshall.core.role.corpus.ImportedItem.RubricItem;
-import de.planmarshall.core.role.corpus.ImportedItem.Target;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
-import de.planmarshall.core.role.corpus.SourceManifest.FetchKind;
-import de.planmarshall.core.role.corpus.SourceManifest.SourceFile;
-import de.planmarshall.core.role.corpus.SourceOverlay.Row;
 
 /**
- * The three schema resources of the corpus formats (PM-WORK-6): every document a codec writes is valid against its
- * schema, and every schema is closed at every level and uses only the keyword subset the corpus validator evaluates.
+ * The schema resource of the imported item format (PM-WORK-6): every item the codec writes is valid against it, and
+ * it is closed at every level and uses only the keyword subset the corpus validator evaluates. The schemas of the
+ * source formats are checked the same way in the module {@code pm-corpus-sources}.
  */
 // Every datum in this class is a contract: the shared corpus fixtures, their wire names and the schema keywords.
 @DisplayName("Corpus schema resources")
 class CorpusSchemaResourcesTest {
 
-    private static final String MANIFEST_SCHEMA = "source-manifest.schema.json";
-    private static final String OVERLAY_SCHEMA = "source-overlay.schema.json";
     private static final String ITEM_SCHEMA = "imported-item.schema.json";
 
     /** The validation keywords the corpus validator evaluates. */
@@ -71,12 +59,9 @@ class CorpusSchemaResourcesTest {
     /** The annotation keywords that carry no validation. */
     private static final Set<String> ANNOTATIONS = Set.of("$schema", "title", "description");
 
-    private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
-
     /** The member whose value is a literal JSON Schema, not a record of the corpus formats. */
     private static final String ANSWER_SCHEMA_MEMBER = "answer_schema";
 
-    private static final JsonValue ANSWER_SCHEMA = JsonValue.parse("{\"type\": \"object\"}".getBytes(UTF_8));
 
     static String resource(String name) {
         try (var in = CorpusSchemaResourcesTest.class.getResourceAsStream(name)) {
@@ -98,47 +83,8 @@ class CorpusSchemaResourcesTest {
         return validate(schemaName, document).stream().map(violation -> violation + " in " + text).toList();
     }
 
-    static SourceManifest manifest() {
-        return new SourceManifest("sample-set", URI.create("https://github.com/example/sample-set"), COMMIT,
-                "CC-BY-4.0", FetchKind.GIT, List.of(new SourceFile("data/test.csv", "a".repeat(64), false),
-                        new SourceFile("data/big.jsonl", "b".repeat(64), true)));
-    }
-
-    static SourceOverlay overlay(String keyField, String firstKey, String secondKey) {
-        return overlay(keyField, firstKey, secondKey, null, null);
-    }
-
-    /**
-     * @param group         the group of both rows; {@code null} for none
-     * @param contamination the contamination note of the closed row; {@code null} for none
-     */
-    static SourceOverlay overlay(String keyField, String firstKey, String secondKey, String group,
-            String contamination) {
-        var closed = new Row(firstKey, "q-1", "screening/sample-set", "screening", "closed question",
-                List.of("imported"), group, "{question}", "Subject: {subject}", List.of("{option_a}", "{option_b}"),
-                ANSWER_SCHEMA,
-                new Target("{option_a}", "the first holds", List.of(), List.of(), false),
-                new Grading(GradingMethod.LABEL, null, null), new Review(ReviewStatus.DRAFT, null, null, null),
-                contamination);
-        var open = new Row(secondKey, "q-2", "review/sample-set", "review", "open question", List.of(), group,
-                "Review: {diff}", "", null, ANSWER_SCHEMA,
-                new Target(null, "one defect", List.of("alternative"), List.of(new RubricItem("d1", "the defect")),
-                        false),
-                new Grading(GradingMethod.RUBRIC_PROPERTIES, "judge", new BigDecimal("0.5")),
-                new Review(ReviewStatus.CONFIRMED, "operator", LocalDate.of(2026, 10, 14), "checked"), null);
-        return new SourceOverlay("sample-set", "data/test.csv", keyField, LocalDate.of(2026, 10, 14),
-                List.of(closed, open));
-    }
-
     static Stream<Arguments> writtenDocuments() {
         return Stream.of(
-                Arguments.of("manifest", MANIFEST_SCHEMA, SourceManifestCodec.write(manifest())),
-                Arguments.of("overlay with a key field", OVERLAY_SCHEMA,
-                        SourceOverlayCodec.write(overlay("question_id", "q-1", "q-2"))),
-                Arguments.of("overlay by position", OVERLAY_SCHEMA, SourceOverlayCodec.write(overlay(null, "1", "2"))),
-                Arguments.of("overlay with a group and a contamination note", OVERLAY_SCHEMA,
-                        SourceOverlayCodec.write(overlay("question_id", "q-1", "q-2", "sample-set/pair",
-                                "shares its subject with review/sample-set/q-2"))),
                 Arguments.of("closed imported item", ITEM_SCHEMA,
                         ImportedItemCodec.write(ImportedItemCodecTest.closedItem())),
                 Arguments.of("open imported item with a group and a contamination note", ITEM_SCHEMA,
@@ -152,19 +98,16 @@ class CorpusSchemaResourcesTest {
         assertEquals(List.of(), violationsIn(schemaName, document), "the written document has no schema violation");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"source-manifest.schema.json", "source-overlay.schema.json"})
+    @DisplayName("pm-core carries no schema of the source formats, which only the unshipped import reads")
+    void noSourceSchemaShipped(String name) {
+        assertNull(ImportedItemCodec.class.getResource(name), "the schema of a source format is no resource of pm-core");
+    }
+
     @Nested
     @DisplayName("the validator is a real verdict")
     class Controls {
-
-        @Test
-        @DisplayName("a manifest with an undeclared member is rejected")
-        void manifestUndeclaredMember() {
-            var text = new String(SourceManifestCodec.write(manifest()), UTF_8)
-                    .replace("\"licence\"", "\"homepage\" : \"x\", \"licence\"");
-
-            assertFalse(validate(MANIFEST_SCHEMA, text.getBytes(UTF_8)).isEmpty(),
-                    "an undeclared manifest member is rejected");
-        }
 
         @Test
         @DisplayName("an imported item of another provenance kind is rejected")
@@ -177,34 +120,18 @@ class CorpusSchemaResourcesTest {
         }
 
         @Test
-        @DisplayName("an overlay row with an undeclared member deep inside is rejected")
-        void overlayDeepUndeclared() {
-            var text = new String(SourceOverlayCodec.write(overlay(null, "1", "2")), UTF_8)
-                    .replace("\"status\" : \"draft\"", "\"status\" : \"draft\", \"extra\" : 1");
-
-            assertFalse(validate(OVERLAY_SCHEMA, text.getBytes(UTF_8)).isEmpty(),
-                    "an undeclared member deep inside is rejected");
-        }
-
-        @Test
-        @DisplayName("an overlay row with an empty group and an imported item with an empty contamination note are "
-                + "rejected")
-        void emptyGroupAndContamination() {
-            var overlay = new String(SourceOverlayCodec.write(overlay(null, "1", "2")), UTF_8)
-                    .replaceFirst("\"group\" : null", "\"group\" : \"\"");
+        @DisplayName("an imported item with an empty contamination note is rejected")
+        void emptyContamination() {
             var item = new String(ImportedItemCodec.write(ImportedItemCodecTest.closedItem()), UTF_8)
                     .replace("\"canary\"", "\"contamination\" : \"\",\n  \"canary\"");
 
-            assertAll(
-                    () -> assertFalse(validate(OVERLAY_SCHEMA, overlay.getBytes(UTF_8)).isEmpty(),
-                            "an overlay row with an empty group is rejected"),
-                    () -> assertFalse(validate(ITEM_SCHEMA, item.getBytes(UTF_8)).isEmpty(),
-                            "an item with an empty contamination is rejected"));
+            assertFalse(validate(ITEM_SCHEMA, item.getBytes(UTF_8)).isEmpty(),
+                    "an item with an empty contamination is rejected");
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {MANIFEST_SCHEMA, OVERLAY_SCHEMA, ITEM_SCHEMA})
+    @ValueSource(strings = {ITEM_SCHEMA})
     @DisplayName("a schema uses only the keyword subset, and is closed at every level apart from a literal answer schema")
     void keywordSubsetAndClosed(String schemaName) throws Exception {
         var problems = new ArrayList<String>();
@@ -217,7 +144,7 @@ class CorpusSchemaResourcesTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {MANIFEST_SCHEMA, OVERLAY_SCHEMA, ITEM_SCHEMA})
+    @ValueSource(strings = {ITEM_SCHEMA})
     @DisplayName("every string member a non-trivial pattern matches carries a maxLength")
     void everyPatternedStringHasABound(String schemaName) {
         var unbounded = stringSchemas(schemaName).entrySet().stream()
@@ -231,7 +158,7 @@ class CorpusSchemaResourcesTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {MANIFEST_SCHEMA, OVERLAY_SCHEMA, ITEM_SCHEMA})
+    @ValueSource(strings = {ITEM_SCHEMA})
     @DisplayName("the literal pattern . carries no bound")
     void literalPatternIsUnbounded(String schemaName) {
         var bounded = stringSchemas(schemaName).entrySet().stream()

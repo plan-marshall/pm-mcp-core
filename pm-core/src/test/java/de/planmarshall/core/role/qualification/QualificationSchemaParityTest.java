@@ -267,7 +267,7 @@ class QualificationSchemaParityTest {
             var base = sample();
             return QualificationRecord.builder().role(base.role())
                     .qualificationDigest(base.qualificationDigest()).configuration(base.configuration())
-                    .corpusRevision(base.corpusRevision()).missedSources(base.missedSources())
+                    .corpusRevision(base.corpusRevision())
                     .forms(base.forms()).warmFreshGap(base.warmFreshGap()).ungraded(base.ungraded())
                     .judgeCheck(QualificationRecord.JudgeCheckResult.PASSED).gradedAt(base.gradedAt())
                     .items(base.items()).build();
@@ -334,7 +334,7 @@ class QualificationSchemaParityTest {
                     Grade.of(true), TokenTotal.measured(Generators.integers(1, 1_000).next()),
                     Generators.longs(0, 1_000).next());
             return new QualificationRecord(base.role(), base.qualificationDigest(), base.configuration(),
-                    base.corpusRevision(), base.missedSources(), base.forms(), base.warmFreshGap(), 0, null,
+                    base.corpusRevision(), base.forms(), base.warmFreshGap(), 0, null,
                     base.gradedAt(), List.of(item));
         }
     }

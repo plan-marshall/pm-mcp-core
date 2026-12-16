@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/qualification-record.json",
   "title": "QualificationRecord",
   "type": "object",
-  "required": ["format_version", "role", "qualification_digest", "configuration", "corpus_revision", "missed_sources", "forms", "warm_fresh_gap", "ungraded", "graded_at", "items"],
+  "required": ["format_version", "role", "qualification_digest", "configuration", "corpus_revision", "forms", "warm_fresh_gap", "ungraded", "graded_at", "items"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -26,7 +26,6 @@
       }
     },
     "corpus_revision": { "type": "string", "minLength": 1, "description": "Revision of the model verification corpus the release ships." },
-    "missed_sources": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" }, "description": "The corpus sources the import missed, by name; empty when the grading ran on the complete corpus (model-work/01, Corpus Sources)." },
     "forms": {
       "type": "object",
       "required": ["fresh"],

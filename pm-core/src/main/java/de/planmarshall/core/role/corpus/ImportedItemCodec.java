@@ -372,7 +372,7 @@ public class ImportedItemCodec {
         return new Target(answer, rationale, alternatives, items, expectedEmpty);
     }
 
-    static RubricItem readRubricItem(JsonParser parser, String name) throws IOException {
+    public static RubricItem readRubricItem(JsonParser parser, String name) throws IOException {
         requireObject(parser, name);
         @Nullable String id = null;
         @Nullable String description = null;
@@ -465,7 +465,7 @@ public class ImportedItemCodec {
         var originCommit = commit;
         var originPath = path;
         var originLine = (int) line;
-        return construct(() -> new Origin(SourceManifest.parseRepository(originRepository), originCommit, originPath,
+        return construct(() -> new Origin(CorpusFields.parseRepository(originRepository), originCommit, originPath,
                 originLine));
     }
 
@@ -473,7 +473,7 @@ public class ImportedItemCodec {
         return readReview(parser, false);
     }
 
-    static Review readReview(JsonParser parser, boolean optionalMembers) throws IOException {
+    public static Review readReview(JsonParser parser, boolean optionalMembers) throws IOException {
         requireObject(parser, FIELD_REVIEW);
         @Nullable ReviewStatus status = null;
         @Nullable String by = null;

@@ -15,7 +15,6 @@
 |ID |Message
 |PM_CORE-100 |Audit record '%s' with transaction id '%s' not handed over, kept owed in '%s': %s
 |PM_CORE-101 |Incomplete staged write of the enrolment of project '%s' discarded, the enrolment is as it was before the write: %s
-|PM_CORE-102 |Corpus source '%s' missed, its items are left out: %s
 |===
 
 === ERROR Level (200-299)
@@ -23,6 +22,5 @@
 [cols="1,4", options="header"]
 |===
 |ID |Message
-|PM_CORE-200 |Corpus source '%s' fails its hash: file '%s' expected %s, found %s
 |PM_CORE-201 |Template '%s' refused at '%s': %s
 |===
