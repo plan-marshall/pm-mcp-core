@@ -769,7 +769,7 @@ platform thread
 thread. A virtual thread is not in `Thread.getAllStackTraces()` and the JDK offers no enumeration of them; ADR 022
 records that limit. Nothing is stopped or restarted, and nothing reaches a model-facing representation.
 * *The read for the status report.* `late()` is the list of the late heartbeats with the age since each one's last stamp
-or touch; the status report "not responding" consumes it (`runtime-control`, not built yet).
+or touch; `RuntimeResponsiveness.statusOf(RuntimeSelfWatch)` builds the status answer from it (<<_the_operator_s_control_of_the_runtime>>).
 * *The age is awake time.* The registry reads the age through the `Ticker` it is constructed with, the awake clock
 (link:../adr/runtime-start/019-the-stall-clocks-count-awake-time.adoc[ADR 019]), so a sleep of the machine neither dumps
 nor makes a heartbeat late. A heartbeat that was never stamped is judged from its registration.
