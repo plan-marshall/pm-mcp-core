@@ -17,12 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -33,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicHeader;
@@ -69,7 +71,6 @@ import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraft.Proposal;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
-import de.planmarshall.workflow.epic.ReviewCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -175,7 +176,7 @@ class ReviewCommitTest {
     }
 
     private static EpicRegisterItem accepted(EpicRegisters.Result result) {
-        return org.junit.jupiter.api.Assertions.assertInstanceOf(EpicRegisters.Accepted.class, result,
+        return assertInstanceOf(EpicRegisters.Accepted.class, result,
                 "the register result is accepted").item();
     }
 
@@ -250,7 +251,7 @@ class ReviewCommitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 3, 4, 5 })
+    @ValueSource(ints = {1, 2, 3, 4, 5})
     @DisplayName("a crash between the writes resumes to the same ledger")
     void crashBetweenWritesResumesToSameLedger(int crashAt) throws Exception {
         var keepText = text(10, 60);
@@ -279,7 +280,7 @@ class ReviewCommitTest {
         crashed.drafts().write(draft);
         new ReviewCommit(cleanLedger, cleanScope, clean.locks(), clean.audit(), clock)
                 .commit(draft, view);
-        var writes = new int[] { 0 };
+        var writes = new int[]{0};
         var crashing = new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock, null,
                 step -> {
                     writes[0]++;
@@ -363,7 +364,7 @@ class ReviewCommitTest {
         assertAll("the failed promotion",
                 () -> assertFalse(doneOffered, "done is not offered while the row fails"),
                 () -> assertTrue(findings.stream().anyMatch(finding ->
-                        EpicStagingCheck.SURFACE_OVERLAP.equals(finding.cause())),
+                                EpicStagingCheck.SURFACE_OVERLAP.equals(finding.cause())),
                         "the finding names the surface overlap"));
         var refusal = assertThrows(IllegalStateException.class,
                 () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
@@ -396,7 +397,7 @@ class ReviewCommitTest {
         assertAll("the section parse",
                 () -> assertFalse(commit.doneOffered(draft, view), "done is not offered for an absent claim section"),
                 () -> assertTrue(commit.promotionFindings(draft, view).stream().anyMatch(finding ->
-                        DecompositionChecks.SECTION_ABSENT.equals(finding.cause())),
+                                DecompositionChecks.SECTION_ABSENT.equals(finding.cause())),
                         "the finding names the absent claim section"),
                 () -> assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
                         "the commit is refused for the section"),
@@ -435,7 +436,7 @@ class ReviewCommitTest {
                 () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
                         "the register holds no new record"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
-                        "the item stays open"),
+                        "the item stays open in the register"),
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the commit"));
     }
 

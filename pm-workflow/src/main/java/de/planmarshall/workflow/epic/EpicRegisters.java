@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
+import lombok.Builder;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.NeedsOperatorSource;
@@ -31,6 +31,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.text.HiddenCharacters;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The semantics of an epic's findings and watches registers over {@link EpicRegisterStore} (Model Work § An Epic's
@@ -122,6 +123,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
      * @param trigger   the watch's trigger; {@code null} for a finding and set for a watch
      * @since 0.1
      */
+    @Builder
     public record Submit(Register register, String statement, List<String> rules, Origin origin,
     @Nullable Trigger trigger) {
 
@@ -525,8 +527,8 @@ public final class EpicRegisters implements NeedsOperatorSource {
                     && (trigger.planId() == null || trigger.planId().equals(landing.planId()));
             case BaseAdvanced base -> trigger.kind() == TriggerKind.BASE_ADVANCED
                     && (trigger.paths().isEmpty() || trigger.paths().stream()
-                            .anyMatch(triggerPath -> base.paths().stream()
-                                    .anyMatch(changed -> touches(triggerPath, changed))));
+                    .anyMatch(triggerPath -> base.paths().stream()
+                            .anyMatch(changed -> touches(triggerPath, changed))));
         };
     }
 

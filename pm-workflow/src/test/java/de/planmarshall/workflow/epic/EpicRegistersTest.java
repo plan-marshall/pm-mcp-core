@@ -21,19 +21,21 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.NeedsOperatorSource;
@@ -151,7 +153,7 @@ class EpicRegistersTest {
                 () -> assertEquals(OriginKind.MESSAGE, message.origin().kind(), "the message origin is kept"),
                 () -> assertEquals(messageRef, message.origin().ref(), "the message ref is the message id"),
                 () -> assertTrue(store.current().items().stream().allMatch(
-                        item -> item.register() == Register.FINDINGS && item.state() == State.OPEN),
+                                item -> item.register() == Register.FINDINGS && item.state() == State.OPEN),
                         "both items are open findings"));
     }
 
