@@ -29,7 +29,6 @@ import java.util.function.Function;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.qualification.ClosingReason;
@@ -180,25 +179,6 @@ final class GraderFixtures {
         }
     }
 
-    /** @return the import that covered one source without missing any */
-    static ImportResult complete() {
-        return new ImportResult(List.of(new ImportResult.CoveredSource("reviews", 2)), List.of());
-    }
-
-    /** @return the import that missed one source because its pin is absent */
-    static ImportResult partial() {
-        return new ImportResult(List.of(new ImportResult.CoveredSource("reviews", 2)),
-                List.of(new ImportResult.MissedSource("papers", ImportResult.Reason.PIN_MISSING, "data/rows.csv",
-                        WorkflowGenerators.identifiers(5, 40).next())));
-    }
-
-    /** @return the import a hash mismatch failed */
-    static ImportResult failed() {
-        return new ImportResult(List.of(),
-                List.of(new ImportResult.MissedSource("papers", ImportResult.Reason.HASH_MISMATCH, "data/rows.csv",
-                        WorkflowGenerators.identifiers(5, 40).next())));
-    }
-
     /** @return the judge items of a balanced check */
     static List<JudgeCheck.Item> judgeItems() {
         var question = WorkflowGenerators.identifiers(5, 30).next();
@@ -287,28 +267,24 @@ final class GraderFixtures {
      * @param role      the graded role
      * @param items     the corpus items
      * @param judge     the judge configuration
-     * @param importResult the import verdict
      * @return a plan over the fixture corpus
      */
-    static GradingPlan plan(EffectiveRole role, List<ImportedItem> items, JudgeConfiguration judge,
-            ImportResult importResult) {
-        return plan(role, items, judge, importResult, GradingProfile.single(), Optional.empty(), ItemCheckout.none());
+    static GradingPlan plan(EffectiveRole role, List<ImportedItem> items, JudgeConfiguration judge) {
+        return plan(role, items, judge, GradingProfile.single(), Optional.empty(), ItemCheckout.none());
     }
 
     /**
      * @param role         the graded role
      * @param items        the corpus items
      * @param judge        the judge configuration
-     * @param importResult the import verdict
      * @param profile      the grading profile
      * @param previous     the record of an earlier grading
      * @param checkouts    whether a commit is present
      * @return the plan
      */
     static GradingPlan plan(EffectiveRole role, List<ImportedItem> items, JudgeConfiguration judge,
-            ImportResult importResult, GradingProfile profile, Optional<QualificationRecord> previous,
-            ItemCheckout checkouts) {
-        return new GradingPlan(role, items, importResult, CORPUS_REVISION, PROJECT_REPOSITORY, profile, judge,
+            GradingProfile profile, Optional<QualificationRecord> previous, ItemCheckout checkouts) {
+        return new GradingPlan(role, items, CORPUS_REVISION, PROJECT_REPOSITORY, profile, judge,
                 checkouts, previous.orElse(null));
     }
 
@@ -332,8 +308,7 @@ final class GraderFixtures {
         agreements.forEach((topic, agreement) -> topics.put(topic,
                 new QualificationRecord.TopicResult(agreement, BigDecimal.ZERO, 10)));
         var form = new QualificationRecord.FormResult(topics, 10, TokenTotal.measured(1_000), 100);
-        return new QualificationRecord(ROLE, role().qualificationDigest(), configuration(), CORPUS_REVISION,
-                List.of(), Map.of(RoleForm.FRESH, form), null, 0, null, NOW, List.of());
+        return new QualificationRecord(ROLE, role().qualificationDigest(), configuration(), CORPUS_REVISION, Map.of(RoleForm.FRESH, form), null, 0, null, NOW, List.of());
     }
 
     /** @return the graded members of the fixture role */

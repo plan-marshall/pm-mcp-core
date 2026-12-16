@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.QualificationRecord.ItemResult;
 import de.planmarshall.core.role.qualification.QualificationRecord.TopicResult;
@@ -185,7 +184,6 @@ class QualificationValueTest {
     void planAndOffer() {
         var judge = judge();
         var role = QualificationFixtures.role("implement", RoleClass.WRITER, RoleForm.FRESH);
-        var noSources = new ImportResult(List.of(), List.of());
         var repository = URI.create("https://example.org/"
                 + CoreGenerators.lowerCaseWords(3, 10).next());
         QualificationRecord noPrevious = null;
@@ -195,7 +193,7 @@ class QualificationValueTest {
         var single = GradingProfile.single();
         var inCheckout = ItemCheckout.none();
 
-        assertThrows(IllegalArgumentException.class, () -> new GradingPlan(role, noItems, noSources, "",
+        assertThrows(IllegalArgumentException.class, () -> new GradingPlan(role, noItems, "",
                 repository, single, judge, inCheckout, noPrevious), "an empty corpus revision is refused");
         assertThrows(IllegalArgumentException.class, () -> new GradingOffer("implement", noTopics, 0, noForms,
                 1, 0, 0), "an offer without forms is refused");
@@ -218,7 +216,7 @@ class QualificationValueTest {
     void offer() {
         var judge = judge();
         var plan = new GradingPlan(QualificationFixtures.role("review-code", RoleClass.READ_ONLY, RoleForm.FRESH),
-                QualificationFixtures.corpus(), new ImportResult(List.of(), List.of()),
+                QualificationFixtures.corpus(),
                 QualificationFixtures.CORPUS_REVISION, QualificationFixtures.REPOSITORY, GradingProfile.single(),
                 judge, ItemCheckout.none(), null);
 
@@ -243,7 +241,7 @@ class QualificationValueTest {
                 QualificationCheck.SUSPICIOUS).build();
         int requested = Generators.integers(1, 4).next();
         var plan = new GradingPlan(QualificationFixtures.role("screen", RoleClass.ZERO_TOOL, RoleForm.FRESH),
-                List.of(own), new ImportResult(List.of(), List.of()), QualificationFixtures.CORPUS_REVISION,
+                List.of(own), QualificationFixtures.CORPUS_REVISION,
                 QualificationFixtures.REPOSITORY, new GradingProfile(requested), judge, ItemCheckout.none(), null);
 
         assertEquals(requested, GradingOffer.runs(plan), "a suspicious item keeps the requested runs");
