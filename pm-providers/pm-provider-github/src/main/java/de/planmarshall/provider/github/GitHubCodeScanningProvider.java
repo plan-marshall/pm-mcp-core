@@ -1,0 +1,317 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.github;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.analysis.AnalysisCallResult;
+import de.planmarshall.core.analysis.AnalysisOutcome;
+import de.planmarshall.core.analysis.AnalysisResult;
+import de.planmarshall.core.analysis.AnalysisResult.CountStatus;
+import de.planmarshall.core.analysis.AnalysisStatus;
+import de.planmarshall.core.analysis.CodeAnalysisProvider;
+import de.planmarshall.core.analysis.Completeness;
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingStatus;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ResolveState;
+import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.provider.ci.CheckRuns;
+import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.RepositoryRef;
+import de.planmarshall.provider.http.Result;
+
+/**
+ * The {@code github-code-scanning} code analysis provider: the code analysis contract of {@code pm-core} over the
+ * GitHub code scanning reads of {@link GitHubClient}. The adapter is bound to one repository and the configured tool
+ * names; it never runs a tool and never answers {@code not_run}.
+ * <p>
+ * A configured tool that uploaded no analysis of the head commit is never read as clean: while the head's CI is not
+ * complete the status is {@code running}; once {@code ci.checks} reports the head's CI complete (a complete read whose
+ * checks all completed) the status is {@code undecidable}, naming the tool in the analysis result's provider-owned
+ * {@code analysis_ref} identifier. An analysis that reports errors, and a repository whose code scanning is not
+ * enabled, are {@code undecidable} too. The issues are the open alerts of the configured tools on the pull request
+ * whose first instance lies on the pull request; an alert whose first instance is on the base branch and an alert of
+ * an unconfigured tool are not issues.
+ *
+ * @since 0.1
+ */
+public final class GitHubCodeScanningProvider implements CodeAnalysisProvider {
+
+    /** The provider id: the adapter's id, the findings' provider and its registry key. */
+    public static final String ID = "github-code-scanning";
+
+    private static final String MARKER_SEPARATOR = ":";
+
+    private final RepositoryRef repository;
+    private final List<String> tools;
+    private final GitHubClient reader;
+    private final CiProvider ci;
+    private final Clock clock;
+
+    /**
+     * @param repository the repository the adapter reads; its forge is {@code github}
+     * @param tools      the configured SARIF tool names, non-empty and each non-blank
+     * @param reader     the GitHub client authenticated for {@link GitHubOperation#CODE_SCANNING_READ}
+     * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read
+     * @param clock      the clock of the observation and finding creation instants
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the repository is not a GitHub repository or the tool list is empty or
+     *                                  carries a blank name
+     */
+    public GitHubCodeScanningProvider(RepositoryRef repository, List<String> tools, GitHubClient reader,
+            CiProvider ci, Clock clock) {
+        this.repository = Objects.requireNonNull(repository, "repository");
+        this.reader = Objects.requireNonNull(reader, "reader");
+        this.ci = Objects.requireNonNull(ci, "ci");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        if (!GitHubCiProvider.PROVIDER_ID.equals(repository.forge())) {
+            throw new IllegalArgumentException("the code scanning adapter reads a github repository");
+        }
+        var copied = List.copyOf(Objects.requireNonNull(tools, "tools"));
+        if (copied.isEmpty() || copied.stream().anyMatch(tool -> tool == null || tool.isBlank())) {
+            throw new IllegalArgumentException("the configured tools are a non-empty list of tool names");
+        }
+        this.tools = copied;
+    }
+
+    @Override
+    public String id() {
+        return ID;
+    }
+
+    @Override
+    public AnalysisCallResult<AnalysisResult> status(FindingScope target) {
+        if (target.kind() != FindingScope.Kind.PULL_REQUEST) {
+            return AnalysisCallResult.status(AnalysisOutcome.OK,
+                    undecidable(target, "pull-request-required"));
+        }
+        var analyses = new LinkedHashMap<String, List<CodeScanningAlert.Analysis>>();
+        for (String tool : tools) {
+            Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> read = reader
+                    .codeScanningAnalyses(repository.ownerOrPath(), repository.name(), target.commitSha(), tool);
+            if (!read.isOk()) {
+                return AnalysisCallResult.status(outcomeOf(read), null);
+            }
+            if (read.value() instanceof CodeScanningRead.NotEnabled<?>) {
+                return AnalysisCallResult.status(AnalysisOutcome.OK,
+                        undecidable(target, "code-scanning-not-enabled"));
+            }
+            analyses.put(tool, ((CodeScanningRead.Available<List<CodeScanningAlert.Analysis>>) read.value()).value());
+        }
+        var missing = new LinkedHashSet<String>();
+        for (var entry : analyses.entrySet()) {
+            boolean headSeen = false;
+            for (CodeScanningAlert.Analysis analysis : entry.getValue()) {
+                if (!analysis.commitSha().equals(target.commitSha())) {
+                    continue;
+                }
+                headSeen = true;
+                if (analysis.errors()) {
+                    return AnalysisCallResult.status(AnalysisOutcome.OK,
+                            undecidable(target, "analysis-errors" + MARKER_SEPARATOR + entry.getKey()));
+                }
+            }
+            if (!headSeen) {
+                missing.add(entry.getKey());
+            }
+        }
+        if (!missing.isEmpty()) {
+            Result<CheckRuns> checks = ci.checks(repository, target.commitSha());
+            if (!checks.isOk()) {
+                return AnalysisCallResult.status(outcomeOf(checks), null);
+            }
+            if (!ciComplete(Objects.requireNonNull(checks.value()))) {
+                return AnalysisCallResult.status(AnalysisOutcome.OK, running(target));
+            }
+            return AnalysisCallResult.status(AnalysisOutcome.OK,
+                    undecidable(target, "missing-analysis" + MARKER_SEPARATOR + String.join(",", missing)));
+        }
+        IssueAnswer answer = readIssues(target);
+        return switch (answer) {
+            case IssueFailure(var outcome) -> AnalysisCallResult.status(outcome, null);
+            case IssueNotEnabled _ -> AnalysisCallResult.status(AnalysisOutcome.OK,
+                    undecidable(target, "code-scanning-not-enabled"));
+            case IssueOk(var findings, var completeness) -> statusOfIssues(target, findings, completeness);
+        };
+    }
+
+    private AnalysisCallResult<AnalysisResult> statusOfIssues(FindingScope target, List<Finding> findings,
+            Completeness completeness) {
+        if (completeness == Completeness.INCOMPLETE) {
+            return AnalysisCallResult.status(AnalysisOutcome.OK, undecidable(target, "incomplete-issue-read"));
+        }
+        long count = findings.size();
+        if (count > 0) {
+            return AnalysisCallResult.status(AnalysisOutcome.OK, result(target, AnalysisStatus.FINDINGS, count, count));
+        }
+        return AnalysisCallResult.status(AnalysisOutcome.OK, result(target, AnalysisStatus.PASSED, 0L, 0));
+    }
+
+    private AnalysisResult result(FindingScope target, AnalysisStatus status, @Nullable Long count,
+            long issuesFetched) {
+        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(ID).target(target)
+                .status(status).gate(null)
+                .countStatus(count == null ? CountStatus.INDETERMINATE : CountStatus.MEASURED)
+                .newCodeIssueCount(count).issuesFetched(issuesFetched).workPerformed(false).analysisRef(null)
+                .observedAt(clock.instant()).build();
+    }
+
+    private AnalysisResult running(FindingScope target) {
+        return result(target, AnalysisStatus.RUNNING, null, 0);
+    }
+
+    private AnalysisResult undecidable(FindingScope target, String marker) {
+        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(ID).target(target)
+                .status(AnalysisStatus.UNDECIDABLE).gate(null).countStatus(CountStatus.INDETERMINATE)
+                .newCodeIssueCount(null).issuesFetched(0).workPerformed(false).analysisRef(marker)
+                .observedAt(clock.instant()).build();
+    }
+
+    private static boolean ciComplete(CheckRuns runs) {
+        return runs.completeness().complete()
+                && runs.checks().stream().allMatch(check -> check.state() == CheckRuns.State.COMPLETED);
+    }
+
+    @Override
+    public AnalysisCallResult<List<Finding>> issues(FindingScope target) {
+        if (target.kind() != FindingScope.Kind.PULL_REQUEST) {
+            return AnalysisCallResult.issues(AnalysisOutcome.OK, List.of(), Completeness.INCOMPLETE);
+        }
+        IssueAnswer answer = readIssues(target);
+        return switch (answer) {
+            case IssueOk(var findings, var completeness) -> AnalysisCallResult.issues(AnalysisOutcome.OK, findings,
+                    completeness);
+            case IssueNotEnabled _ -> AnalysisCallResult.issues(AnalysisOutcome.OK, List.of(),
+                    Completeness.INCOMPLETE);
+            case IssueFailure(var outcome) -> AnalysisCallResult.issues(outcome, null, null);
+        };
+    }
+
+    private sealed interface IssueAnswer permits IssueOk, IssueNotEnabled, IssueFailure {
+    }
+
+    private record IssueOk(List<Finding> findings, Completeness completeness) implements IssueAnswer {
+    }
+
+    private record IssueNotEnabled() implements IssueAnswer {
+    }
+
+    private record IssueFailure(AnalysisOutcome outcome) implements IssueAnswer {
+    }
+
+    private IssueAnswer readIssues(FindingScope target) {
+        int prNumber = Objects.requireNonNull(target.prNumber(), "pr_number");
+        Result<CodeScanningRead<List<CodeScanningAlert>>> alertsRead = reader
+                .codeScanningAlerts(repository.ownerOrPath(), repository.name(), pullRequestRef(prNumber));
+        if (!alertsRead.isOk()) {
+            return new IssueFailure(outcomeOf(alertsRead));
+        }
+        if (alertsRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+            return new IssueNotEnabled();
+        }
+        var availableAlerts = (CodeScanningRead.Available<List<CodeScanningAlert>>) alertsRead.value();
+        boolean complete = availableAlerts.complete();
+        var findings = new ArrayList<Finding>();
+        Set<String> configured = Set.copyOf(tools);
+        for (CodeScanningAlert alert : availableAlerts.value()) {
+            if (!configured.contains(alert.tool())) {
+                continue;
+            }
+            Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> instancesRead = reader
+                    .codeScanningAlertInstances(repository.ownerOrPath(), repository.name(), alert.number());
+            if (!instancesRead.isOk()) {
+                return new IssueFailure(outcomeOf(instancesRead));
+            }
+            if (instancesRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+                return new IssueNotEnabled();
+            }
+            var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
+            complete = complete && instances.complete();
+            if (!instances.value().isEmpty() && onPullRequest(instances.value().getFirst(), prNumber)) {
+                findings.add(findingOf(alert, prNumber));
+            }
+        }
+        return new IssueOk(List.copyOf(findings), complete ? Completeness.COMPLETE : Completeness.INCOMPLETE);
+    }
+
+    private Finding findingOf(CodeScanningAlert alert, int prNumber) {
+        return Finding.builder()
+                .formatVersion(Finding.FORMAT_VERSION)
+                .findingId("F-" + alert.number())
+                .source(FindingSourceKind.ANALYSIS)
+                .provider(ID)
+                .providerRef(Finding.ProviderRef.builder().prNumber(prNumber).issueKey(String.valueOf(alert.number()))
+                        .build())
+                .ruleId(alert.tool() + "/" + alert.ruleId())
+                .severity(severityOf(alert))
+                .blocking(true)
+                .status(FindingStatus.OPEN)
+                .resolution(Resolution.PENDING)
+                .filePath(alert.path())
+                .line(alert.line())
+                .summary(alert.message())
+                .body(alert.help())
+                .transmitOutcome(TransmitOutcome.PENDING)
+                .resolveState(ResolveState.NOT_APPLICABLE)
+                .createdAt(clock.instant())
+                .build();
+    }
+
+    static Severity severityOf(CodeScanningAlert alert) {
+        Severity fromSecurity = switch (lower(alert.securitySeverity())) {
+            case "critical" -> Severity.CRITICAL;
+            case "high" -> Severity.MAJOR;
+            case "medium" -> Severity.MINOR;
+            case "low" -> Severity.INFO;
+            default -> null;
+        };
+        if (fromSecurity != null) {
+            return fromSecurity;
+        }
+        return switch (lower(alert.ruleLevel())) {
+            case "error" -> Severity.MAJOR;
+            case "warning" -> Severity.MINOR;
+            default -> Severity.INFO;
+        };
+    }
+
+    private static String lower(@Nullable String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean onPullRequest(CodeScanningAlert.Instance instance, int prNumber) {
+        String ref = instance.ref();
+        return ref.equals("refs/pull/" + prNumber + "/head") || ref.equals(pullRequestRef(prNumber));
+    }
+
+    static String pullRequestRef(int prNumber) {
+        return "refs/pull/" + prNumber + "/merge";
+    }
+
+    private static AnalysisOutcome outcomeOf(Result<?> result) {
+        return switch (result.outcome()) {
+            case AUTH_FAILED -> AnalysisOutcome.AUTH_FAILED;
+            case PERMISSION_DENIED -> AnalysisOutcome.PERMISSION_DENIED;
+            default -> AnalysisOutcome.PROVIDER_UNAVAILABLE;
+        };
+    }
+}

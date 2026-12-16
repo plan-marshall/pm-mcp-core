@@ -1,0 +1,39 @@
+= 004 — The Severity Map Follows the Security Severity, Then the Rule Level
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+A GitHub code scanning alert carries two severities on its rule: GitHub's security severity level
+(`critical`, `high`, `medium`, `low`, or absent) and the SARIF rule level (`error`, `warning`, `note`, or absent).
+Finding severities are the closed five-value vocabulary of the findings ledger. A report may fill either member and
+not the other, and a rule without a security severity still has a level.
+
+== Decision
+
+`GitHubCodeScanningProvider.severityOf` maps the alert's security severity first: `critical` to `critical`, `high` to
+`major`, `medium` to `minor`, `low` to `info`. Only when no security severity is present (or it is an unrecognised
+value) does the mapping use the rule's level: `error` to `major`, `warning` to `minor`, `note` to `info`. A rule with
+neither, or with an unrecognised level (`none`), maps to `info` — the lowest severity, never a guess upward. The
+mapping is static and tested over the recorded alerts fixture for every branch and the precedence of the security
+severity over the level.
+
+== Alternatives Considered
+
+* *Raise an unmapped severity to `major`.* Rejected: the specification's table names only the four security levels and
+  the three rule levels; a missing severity carries no evidence for a higher class.
+* *Use the rule level first.* Rejected: GitHub's security severity is the security-calibrated value and the
+  specification lists it first.
+
+== Consequences
+
+Every finding carries a closed severity; a tool that reports only a rule level still maps by that level, and an alert
+with neither severity is `info`.
+
+== Source
+
+* PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverable 3.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, step 3.

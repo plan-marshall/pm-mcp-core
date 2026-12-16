@@ -1,0 +1,37 @@
+= 006 — The Rule Id Carrier Is the Finding's Rule Id Member
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+A code scanning finding names a tool and a rule; triage groups findings by `(domain, rule_id)` and the duplicate check
+uses `rule_id` beside `file_path` and `line`. An earlier reading carried the rule id inside `provider_ref`, which has no
+slot for a rule id: its five components are `pr_number`, `thread_id`, `comment_id`, `comment_kind` and `issue_key`.
+
+== Decision
+
+The rule id is `<tool>/<rule id>` in `Finding.ruleId`, the member added by PLAN-CL-51 deliverable 1 (landed in #981);
+the alert number stays in `providerRef.issueKey`. `Finding` and `ProviderRef` are unchanged by this plan. The finding
+keeps its stable identity on the alert number (`findingId` `F-<alert number>`, the provider issue key the alert
+number) so a re-run that keeps the alert number returns the same finding without a duplicate.
+
+== Alternatives Considered
+
+* *Pack the rule id into `providerRef.issueKey`.* Rejected at the grilling of 2026-12-11 (Q1 option A): `issueKey` is
+  the alert number the dismissal needs, and `rule_id` is triage's separate grouping key.
+* *Add a new member to `ProviderRef`.* Rejected: the operator settled `Finding.ruleId` as the carrier and forbade a
+  change to `Finding` and `ProviderRef` in this plan.
+
+== Consequences
+
+Every finding of the adapter carries `ruleId` `tool-a/java/sql-injection` (tool name, slash, GitHub rule id) and
+`providerRef.issueKey` the alert number; the dismissal reads the issue key and never parses the rule id.
+
+== Source
+
+* PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverable 3 and the settled decision of 2026-12-11.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, step 3.
+* Store Schemas 03 § Findings Ledger Record (Triage Grouping Key).

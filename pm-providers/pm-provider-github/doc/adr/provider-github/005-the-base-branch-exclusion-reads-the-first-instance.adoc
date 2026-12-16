@@ -1,0 +1,44 @@
+= 005 — The Base-Branch Exclusion Reads the First Instance
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+The code scanning alerts of a pull request's reference include alerts the base branch already has. GitHub does not
+expose "new on this pull request" as a member of the alert list entry: an alert entry's `most_recent_instance` names
+the newest instance, which is on the pull request for a base-branch alert too. The alert's instances endpoint lists
+all instances of the alert, each with its Git reference and commit.
+
+== Decision
+
+The issue set keeps an alert only when the first element of the instances list lies on the plan's pull request: a
+reference equal to `refs/pull/<number>/merge` (the reference the alerts read queries) or `refs/pull/<number>/head`.
+An alert whose first instance is on the base branch or any other reference is absent from the issue set and is not
+dismissed by the responder. The instances read is paged with the shared `Link` pagination and its completeness enters
+the completeness of `analysis.issues`; a failed instances read fails the issue read, never an empty alert set, and an
+alert list with no instances is not shown to lie on the pull request.
+
+*Recorded assumption.* GitHub's instances endpoint documentation states no ordering, and no live GitHub response is
+captured in this repository. The recorded fixture fixes the order as first instance first; the read trusts that order
+as GitHub returns it. The reference spellings `refs/pull/<number>/merge` and `refs/pull/<number>/head` and the alert
+list's `ref`/`state` query parameters follow the REST documentation and the recorded fixtures, not a live capture.
+
+== Alternatives Considered
+
+* *Use the alert's `ref` or `created_at` to tell a new alert.* Rejected: an alert's creation belongs to the repository,
+  and a base-branch alert can have instances on both references; the first instance is the specification's rule.
+* *Query the base branch's alerts and subtract by alert number.* Rejected: it doubles the reads and still cannot tell a
+  base alert whose alert number a pull request re-used; the instances read answers the decision per alert.
+
+== Consequences
+
+Each configured alert of the pull request costs one instances read; a base-branch alert costs the same read and is
+excluded. Changing the assumed instances order changes the decision and must change the fixture and this ADR.
+
+== Source
+
+* PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverables 3 and 4.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, steps 3 and 4.
