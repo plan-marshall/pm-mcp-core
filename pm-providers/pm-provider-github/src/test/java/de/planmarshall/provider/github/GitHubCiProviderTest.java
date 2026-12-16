@@ -1642,10 +1642,15 @@ class GitHubCiProviderTest {
 
     /** @return the GraphQL observation answer of the follow-up read; {@code null} is an absent member */
     private static MockResponse observation(String state, @Nullable String mergeStateStatus) {
+        return observation(state, mergeStateStatus, "head");
+    }
+
+    /** @return the GraphQL observation answer with the given head commit; {@code null} is an absent member */
+    private static MockResponse observation(String state, @Nullable String mergeStateStatus, String headSha) {
         var pullRequest = new LinkedHashMap<String, Object>();
         pullRequest.put("state", state);
         pullRequest.put("baseRefName", "main");
-        pullRequest.put("headRefOid", "head");
+        pullRequest.put("headRefOid", headSha);
         pullRequest.put("mergeStateStatus", mergeStateStatus);
         pullRequest.put("mergeQueueEntry", null);
         pullRequest.put("mergeCommit", null);
@@ -1765,7 +1770,7 @@ class GitHubCiProviderTest {
         var fixture = CiGenerators.pullRequests().next();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
         graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
-        graphqlQueue.add(observation("OPEN", "DRAFT"));
+        graphqlQueue.add(observation("OPEN", "DRAFT", fixture.headSha()));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
 
@@ -1840,13 +1845,72 @@ class GitHubCiProviderTest {
         var fixture = CiGenerators.pullRequests().next();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
         graphqlQueue.add(enqueueRefusal("Head branch was modified. Review and try the merge again."));
+        // whatever head an observation would report, the marker fast path reads none
+        graphqlQueue.add(observation("OPEN", "CLEAN", comment()));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
 
         assertAll("the moved head",
                 () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
                         "the refusal text names the moved head"),
-                () -> assertEquals(2, server.getRequestCount(), "no membership read follows the moved head"));
+                () -> assertEquals(2, server.getRequestCount(),
+                        "a marker text requests no observation and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers HEAD_MOVED when the observation reports another head and no marker matched")
+    void enqueueObservationReportsAnotherHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(observation("OPEN", "CLEAN", comment()));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the moved head read from the observation",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "another head in the observation is a moved head"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue classifies from the observation when its head is the expected one")
+    void enqueueObservationReportsExpectedHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(observation("OPEN", "DRAFT", fixture.headSha()));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the expected head is classified from the observation",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the expected head keeps the refusal not mergeable"),
+                () -> assertEquals(MergeRefusal.DRAFT, result.value().refusal(),
+                        "the observation's merge state decides the class"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers UNKNOWN when the follow-up read fails and no marker matched")
+    void enqueueFailedFollowUpReadIsUnknown(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(json(200, Map.of("data", Map.of("repository", Map.of("pullRequest",
+                Map.of("state", "OPEN"))))));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the failed follow-up read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "a failed read is not a moved head without a marker"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a failed read and no marker is unknown"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
     }
 
     @Test

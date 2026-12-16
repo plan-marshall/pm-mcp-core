@@ -33,8 +33,11 @@ classification is a status-and-text table per forge plus **one** follow-up read 
 * A `405` or `422` (the ambiguous statuses) whose text matches no row is re-read once — on GitHub through the GraphQL
   pull-request observation (its `mergeStateStatus` and `state`), on GitLab through the merge request's
   `detailed_merge_status` and `state` — and classified from that state. A refusal a forge answers without an HTTP status
-  (GitHub's GraphQL enqueue error) carries no row either and takes the same one follow-up read. A case neither the table
-  nor the follow-up read recognises is `unknown`.
+  (GitHub's GraphQL enqueue error) carries no row either. For a GitHub enqueue refusal with status `0`, a text carrying
+  one of the two moved-head markers is `head_moved` with no further request; otherwise the same one follow-up read
+  compares the observation's `headSha` with the expected head: another head is `head_moved`, the expected head classifies
+  the refusal from the observation, and a failed read is `unknown`. A case neither the table nor the follow-up read
+  recognises is `unknown`.
 * The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
 
 The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the set of statuses
@@ -131,6 +134,9 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
   corrected.
 * `UNSTABLE` is read as `checks_failed` and `HAS_HOOKS` as `blocked`; GitHub's merge state cannot separate a pending
   from a failing check, and the refusal text does: `is failing` is `checks_failed`, `is expected` `checks_pending`.
+* For a GitHub enqueue refusal with status `0` the two markers stay the fast path and assumptions: a text that carries
+  one is `head_moved` without a read, and otherwise the observation's `headSha` is compared with the expected head, so a
+  different head is `head_moved` and the expected head leaves the observation to classify the refusal.
 * A follow-up read that fails leaves the refusal `unknown`, never a guessed member.
 
 == Source

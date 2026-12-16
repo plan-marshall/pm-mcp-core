@@ -366,7 +366,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         if (!answer.isOk()) {
             return answer.asFailure();
         }
-        return Result.ok(outcomeOf(answer.value(), owner, name, pullRequest.number()));
+        return Result.ok(outcomeOf(answer.value(), owner, name, pullRequest.number(), expectedHeadSha));
     }
 
     @Override
@@ -395,7 +395,7 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
             return answer.asFailure();
         }
         if (answer.value() instanceof GitHubClient.WriteAnswer.Refused(var status, var reason)) {
-            return Result.ok(refusedOutcome(status, reason, owner, name, pullRequest.number()));
+            return Result.ok(refusedOutcome(status, reason, owner, name, pullRequest.number(), expectedHeadSha));
         }
         // the accepted call is never the answer: the membership read counts the enqueue, and a moved head read none
         Result<QueueMembership> membership = queueMembership(pullRequest);
@@ -888,17 +888,42 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         return new PullRequestCreation.Created(new PullRequestRef(repository, payload.number()), payload.url());
     }
 
-    private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number) {
+    private MergeOutcome outcomeOf(GitHubClient.WriteAnswer answer, String owner, String name, int number,
+            String expectedHeadSha) {
         return switch (answer) {
             case GitHubClient.WriteAnswer.Accepted(var commit) -> MergeOutcome.accepted(commit);
             case GitHubClient.WriteAnswer.Refused(var status, var reason) ->
-                refusedOutcome(status, reason, owner, name, number);
+                refusedOutcome(status, reason, owner, name, number, expectedHeadSha);
         };
     }
 
-    private MergeOutcome refusedOutcome(int status, String reason, String owner, String name, int number) {
-        return headMoved(status, reason) ? MergeOutcome.headMoved()
-                : MergeOutcome.notMergeable(refusalOf(status, reason, owner, name, number));
+    /**
+     * Classifies a refused write: the moved-head fast path first ({@code 409} or one of the marker texts), then the
+     * forge's table row, then one follow-up observation read for an ambiguous status or a GraphQL enqueue refusal
+     * (status {@code 0}). A status-{@code 0} refusal whose observation reports a head other than the expected head is
+     * a moved head; a failed read and no marker is {@link MergeRefusal#UNKNOWN}.
+     */
+    private MergeOutcome refusedOutcome(int status, String reason, String owner, String name, int number,
+            String expectedHeadSha) {
+        if (headMoved(status, reason)) {
+            return MergeOutcome.headMoved();
+        }
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, status, reason);
+        if (row.isPresent()) {
+            return MergeOutcome.notMergeable(row.get());
+        }
+        if (!AMBIGUOUS_REFUSAL_STATUSES.contains(status) && status != 0) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        Result<GitHubClient.ObservationPayload> observation = client.pullRequestObservation(owner, name, number);
+        if (!observation.isOk()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        GitHubClient.ObservationPayload payload = Objects.requireNonNull(observation.value());
+        if (status == 0 && !expectedHeadSha.equals(payload.headSha())) {
+            return MergeOutcome.headMoved();
+        }
+        return MergeOutcome.notMergeable(refusalOf(payload));
     }
 
     private static boolean headMoved(int status, String reason) {
@@ -907,25 +932,6 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         }
         String lowered = reason.toLowerCase(Locale.ROOT);
         return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
-    }
-
-    /**
-     * Classifies a refusal: the forge's table row first, then one follow-up read of the pull request's GraphQL
-     * observation for an ambiguous status, and {@link MergeRefusal#UNKNOWN} for a case neither recognises. The
-     * follow-up read is the one {@code ci.pr-observe} read (its GraphQL document), taken once.
-     */
-    private MergeRefusal refusalOf(int status, String reason, String owner, String name, int number) {
-        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, status, reason);
-        if (row.isPresent()) {
-            return row.get();
-        }
-        if (AMBIGUOUS_REFUSAL_STATUSES.contains(status) || status == 0) {
-            Result<GitHubClient.ObservationPayload> observation = client.pullRequestObservation(owner, name, number);
-            if (observation.isOk()) {
-                return refusalOf(Objects.requireNonNull(observation.value()));
-            }
-        }
-        return MergeRefusal.UNKNOWN;
     }
 
     /**

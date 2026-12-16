@@ -265,11 +265,13 @@ permission set the assembly mints for the operation.
 
 *The enqueue.* `enqueuePullRequest` with the pull request's GraphQL `node_id` (read from the REST `node_id` member) and
 `expectedHeadOid`. A GraphQL merge refusal (`UNPROCESSABLE`) is a `Refused` with status `0`: it carries no row of the
-closed class's table and takes the one follow-up observation read, and its text is checked only for the moved-head
-markers. A GraphQL permission failure (`FORBIDDEN`, `INSUFFICIENT_SCOPES`, `UNAUTHORIZED`) is `PERMISSION_DENIED`, a
-failed result, never a merge refusal. The accepted call is never the answer on its own: the adapter reads the queue
-membership and answers `ENQUEUED` only when it finds the pull request; an empty or failed read is
-`ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+closed class's table. Its text is checked for the two moved-head markers, and a match is `HEAD_MOVED` without a
+further request; otherwise the one follow-up observation read is made once and compares the reported `headSha` with
+the expected head: another head is `HEAD_MOVED`, the expected head classifies the refusal from the observation, and a
+failed read is `UNKNOWN`, never a guessed member. A GraphQL permission failure (`FORBIDDEN`, `INSUFFICIENT_SCOPES`,
+`UNAUTHORIZED`) is `PERMISSION_DENIED`, a failed result, never a merge refusal. The accepted call is never the answer
+on its own: the adapter reads the queue membership and answers `ENQUEUED` only when it finds the pull request; an empty
+or failed read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
 
 *The membership.* `repository.mergeQueue(branch:).entries`
 (`graphql/merge-queue-entries.graphql`, `GitHubOperation.MERGE_QUEUE_READ`, paged to `MAX_QUEUE_PAGES`). A branch without
