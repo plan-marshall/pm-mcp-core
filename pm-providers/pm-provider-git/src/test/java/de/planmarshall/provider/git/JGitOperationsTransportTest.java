@@ -59,6 +59,7 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
     @BeforeEach
     void bareRemote() throws GitAPIException, IOException, URISyntaxException {
         remoteHead = "refs/heads/" + branch;
+        // generated bare repository directory name with standard .git suffix
         remote = temp.resolve(names.next() + ".git");
         Git.init().setBare(true).setDirectory(remote.toFile()).setInitialBranch(branch).setFs(new RefusingFS())
                 .call().close();
@@ -176,6 +177,7 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("a push with more than one push destination passes the library detail un-prefixed")
     void pushWithMultipleDestinationsCarriesNoMappingPrefix() throws Exception {
+        // generated bare repository directory name with standard .git suffix
         Path secondRemote = temp.resolve(names.next() + ".git");
         Git.init().setBare(true).setDirectory(secondRemote.toFile()).setInitialBranch(branch).setFs(new RefusingFS())
                 .call().close();
@@ -227,6 +229,7 @@ class JGitOperationsTransportTest extends JGitOperationsFixtures {
     @Test
     @DisplayName("fetchCommit answers a refused remote and non-URL text by the same rule as fetch")
     void fetchCommitRefusedRemoteMatchesFetchRule() {
+        // generated bare repository directory name with standard .git suffix
         Path cache = temp.resolve(names.next() + ".git");
         assertTrue(git.initCache(cache).isOk(), "the bare cache is initialised");
         var httpsOnly = RemotePolicy.httpsOrigin(URI.create("https://github.com"));

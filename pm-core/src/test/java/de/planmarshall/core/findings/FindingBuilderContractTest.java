@@ -33,20 +33,24 @@ class FindingBuilderContractTest {
     @DisplayName("the finding builder builds the constructor's value and refuses alike")
     void shouldBuildFindingLikeTheConstructorAndRefuseAlike() {
         var canonical = new Finding(Finding.FORMAT_VERSION, FINDING_ID, FindingSourceKind.GITHUB_PR, null, null, null,
-                null, null, null, null, Severity.MAJOR, false, FindingStatus.OPEN, null, null, null,
-                Resolution.PENDING, null, null, null, null, "summary", null, null, null, null, null, null, null, null,
-                null, TransmitOutcome.PENDING, null, null, null, ResolveState.NOT_APPLICABLE, Instant.EPOCH, null);
+                null, null, null, null, Severity.MAJOR, null, null, false, FindingStatus.OPEN, null, null, null, null,
+                null, Resolution.PENDING, null, null, null, null, "summary", null, null, null, null, null, null, null,
+                null, null, null, TransmitOutcome.PENDING, null, null, null, ResolveState.NOT_APPLICABLE,
+                Instant.EPOCH, null);
         var built = Finding.builder().formatVersion(canonical.formatVersion()).findingId(canonical.findingId())
                 .source(canonical.source()).provider(canonical.provider()).ciFailure(canonical.ciFailure())
                 .phase(canonical.phase()).queueTaskId(canonical.queueTaskId()).batchId(canonical.batchId())
                 .screen(canonical.screen()).requirementRefs(canonical.requirementRefs())
-                .severity(canonical.severity()).blocking(canonical.blocking()).status(canonical.status())
+                .severity(canonical.severity()).submittedSeverity(canonical.submittedSeverity())
+                .security(canonical.security()).blocking(canonical.blocking()).status(canonical.status())
+                .ruleId(canonical.ruleId()).domain(canonical.domain())
                 .disposition(canonical.disposition()).suppressReason(canonical.suppressReason())
                 .introducedBy(canonical.introducedBy()).resolution(canonical.resolution())
                 .scopeClass(canonical.scopeClass()).carriedTo(canonical.carriedTo())
                 .filePath(canonical.filePath()).line(canonical.line()).summary(canonical.summary())
                 .body(canonical.body()).author(canonical.author()).botKind(canonical.botKind())
-                .raisedAtHead(canonical.raisedAtHead()).reviewedCommitSha(canonical.reviewedCommitSha())
+                .raisedAtHead(canonical.raisedAtHead()).reading(canonical.reading())
+                .reviewedCommitSha(canonical.reviewedCommitSha())
                 .editMarker(canonical.editMarker()).evidence(canonical.evidence())
                 .providerRef(canonical.providerRef()).dispositionRationale(canonical.dispositionRationale())
                 .transmitOutcome(canonical.transmitOutcome()).transmitReason(canonical.transmitReason())
@@ -58,11 +62,11 @@ class FindingBuilderContractTest {
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
-                            () -> new Finding(Finding.FORMAT_VERSION, null, FindingSourceKind.GITHUB_PR, null, null,
-                                    null, null, null, null, null, Severity.MAJOR, false, FindingStatus.OPEN, null,
-                                    null, null, Resolution.PENDING, null, null, null, null, "summary", null, null,
-                                    null, null, null, null, null, null, null, TransmitOutcome.PENDING, null, null,
-                                    null, ResolveState.NOT_APPLICABLE, Instant.EPOCH, null),
+                            () -> new Finding(Finding.FORMAT_VERSION, null, FindingSourceKind.GITHUB_PR, null, null, null,
+                                    null, null, null, null, Severity.MAJOR, null, null, false, FindingStatus.OPEN, null,
+                                    null, null, null, null, Resolution.PENDING, null, null, null, null, "summary", null,
+                                    null, null, null, null, null, null, null, null, null, TransmitOutcome.PENDING, null,
+                                    null, null, ResolveState.NOT_APPLICABLE, Instant.EPOCH, null),
                             "the constructor refuses a null finding id");
                     var incomplete = Finding.builder().formatVersion(Finding.FORMAT_VERSION)
                             .source(FindingSourceKind.GITHUB_PR).summary("summary");

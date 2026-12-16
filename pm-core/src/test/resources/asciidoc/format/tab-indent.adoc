@@ -1,0 +1,10 @@
+= Tab Indentation Fixture
+
+	An indented paragraph.
+
+* item one
+	* nested item
+
+----
+	tabbed literal line kept
+----

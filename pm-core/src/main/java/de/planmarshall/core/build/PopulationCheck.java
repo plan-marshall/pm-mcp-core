@@ -95,23 +95,28 @@ public class PopulationCheck {
     }
 
     /**
-     * Checks the examined population against the modules the plan's realized footprint maps to.
+     * Checks the examined population against the modules the plan's realized footprint maps to using plain label
+     * comparison (the caller resolves discovery facts into parser labels beforehand via {@link FootprintLabels}).
+     * <p>
+     * Footprint labels are trimmed symmetrically with {@link ExaminedPopulation.Measured}, and blank labels are refused
+     * instead of being read as covered. An empty footprint with a {@link ExaminedPopulation.Measured} population answers
+     * {@link Verdict#PASS}; with {@link ExaminedPopulation.Unknown}, any footprint answers {@link Verdict#UNKNOWN}.
      *
      * @param examined         the population the parser read from the log
-     * @param footprintModules the modules the plan's realized footprint maps to, computed by the caller
-     * @return the verdict; {@link Verdict#MISSING_MODULES} names every footprint module the population does not cover
-     * @throws IllegalArgumentException if a footprint module label is blank: a malformed mapping is refused, never read
-     *                                  as a covered module
+     * @param footprintModules the module labels derived by the caller (for example via {@link FootprintLabels})
+     * @return the verdict; {@link Verdict#MISSING_MODULES} names every uncovered footprint label
+     * @throws IllegalArgumentException if a footprint module label is blank
+     * @throws NullPointerException     if {@code examined}, {@code footprintModules}, or any element is {@code null}
      */
     public static Result evaluate(ExaminedPopulation examined, Collection<String> footprintModules) {
         Objects.requireNonNull(examined, "examined");
         Objects.requireNonNull(footprintModules, "footprintModules");
         var footprint = new TreeSet<String>();
         for (String module : footprintModules) {
-            if (module == null || module.isBlank()) {
+            if (Objects.requireNonNull(module, "module").isBlank()) {
                 throw new IllegalArgumentException("a footprint module label must not be blank");
             }
-            footprint.add(module);
+            footprint.add(module.strip());
         }
         if (!(examined instanceof ExaminedPopulation.Measured measured)) {
             return new Result(Verdict.UNKNOWN, List.of(), examined);

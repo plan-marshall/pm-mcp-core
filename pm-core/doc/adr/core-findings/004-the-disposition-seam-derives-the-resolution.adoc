@@ -1,0 +1,71 @@
+= ADR 004: The Disposition Seam Derives the Resolution by the Specification's Table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The triage model submits only a disposition (`FIX`, `SUPPRESS`, `ACCEPT`); the server writes `resolution` from
+recorded evidence (Store Schemas § Server-Written Resolution). The closed suppression reasons carry record-side
+conditions (Closed Suppression Reason), a `FIX` reply is transmitted only once the finding resolves `fixed` (A `FIX`
+Reply Follows the Fix), and a disposition that contradicts the finding's recorded classification is refused at the
+write seam (Phase Workflows § Unified Triage; the deleted watch item `PM-WATCH-PHASE-33`). The finding record has no
+`detail` member, so "the finding's own detail classification" is the recorded combination of `disposition`,
+`suppress_reason`, `evidence` and `scope_class`.
+
+== Decision
+
+* `DispositionSeam` in `de.planmarshall.core.findings` evaluates a stored `Finding` and a submitted `Disposition`
+  (`Submission`: disposition, suppress reason, evidence reference, reply text) and refuses with
+  `invalid_link_args` naming the finding when the submission contradicts the recorded `disposition`,
+  `suppress_reason`, `evidence.claim_refuted` or `resolution`, when a `SUPPRESS` has no reason, or when the reason's
+  evidence fails. A security finding (`source: security_audit`) accepts only `FIX`; `SUPPRESS` and `ACCEPT` are refused
+  (Phase Workflows § Unified Triage: security findings accept `FIX` only, or an operator waiver outside the seam).
+* It derives `resolution` by the specification's table: `FIX` resolves `fixed` when the record is already fixed and
+  otherwise stays `pending`, and its reply is transmittable only when `fixed`; `ACCEPT` resolves
+  `taken_into_account` for scope class `out_of_footprint` or for a cited standing decision the plan resolves, and
+  `accepted` otherwise (a cited standing decision that does not resolve is refused); `SUPPRESS/claim_refuted` resolves
+  `rejected` for a resolvable job id of the plan executed at or after the finding's `raised_at_head`, whose executed-at
+  instant and cited result the job port supplies (the result is required), and `suppressed` for a valid `file:line` or
+  URL reference (another string is refused); the record accepts `claim_refuted` with either `rejected` or
+  `suppressed`, and `rejected` with no other suppression reason; `SUPPRESS/duplicate` resolves `suppressed` only when the named finding
+  exists, shares the `file_path` and the `line` or the `rule_id`, is no duplicate of itself and is not itself a
+  duplicate; `rule_exception`, `generated_code` (with a `raised_at_head` and a `file_path`) and `tool_limitation`
+  resolve `suppressed` when their condition holds.
+* The evidence outside the record is behind five ports on the seam: `JobRecordLookup` (the job executed at or after
+  the raised head, its executed-at instant and cited result), `FindingLookup` (the ledger's current record),
+  `RuleExceptionLookup` (delivered skills), `GeneratedCodeLookup` (git attributes at the raised head) and
+  `StandingDecisionLookup` (an `amendments[]` entry or ADR id the plan resolves). Their adapters are owed to
+  `plan-marshall-mcp`.
+* `evidence.class` remains the one-valued `none` (ADR 003); no second value is added for this seam.
+
+Rationale not recorded beyond the specification's table and conditions.
+
+== Alternatives Considered
+
+* Reading a contradiction from `reply_text`: rejected; prose is never read as a classification, the submission is
+  checked against the recorded fields only.
+* Letting the seam write the finding: rejected; it has no store dependency and returns the refusal or the derived
+  resolution, which the filing path applies.
+
+== Consequences
+
+* A refused disposition writes nothing and counts as the task's refused submission.
+* A `FIX` reply stays `not_sent / nothing_to_transmit` until the finding resolves `fixed`; the next re-attempt after
+  that transmits it.
+* The assembly must wire the five ports; `DispositionSeamTest` covers the contradiction refusal and control, the
+  `claim_refuted` job, `file:line`, URL and malformed references, the `FIX` gate, the `SUPPRESS` reasons including
+  `duplicate`, `rule_exception` and `generated_code` (with and without a raised head), `tool_limitation`, and
+  `ACCEPT` by scope class and standing decision over EasyMock doubles.
+
+== Source
+
+* Work package link:../../../../doc/plans/remediation-units.adoc[`remediation-units`], Task 6
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[Phase Workflows § Finalize Step Ordering Bands]

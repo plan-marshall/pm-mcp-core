@@ -9,10 +9,12 @@
  */
 package de.planmarshall.runtime.testing;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -66,11 +68,14 @@ import org.junit.jupiter.api.TestFactory;
  * The check is one class per module instead of one class per record (ADR 025 F1, ADR 034). The values it passes are
  * placeholders, distinct per component for numbers, characters, strings, time values, UUIDs, BigDecimal and enum
  * constants; a container carries one element built from its declared element type and the component's index, and a
- * boolean component alternates by its position. A dropped setter is therefore visible wherever its placeholder differs
- * from the type's default, and a crossed one wherever the two values differ; a dropped or crossed setter of a
- * same-parity boolean, and a crossed setter of a container whose element type has no placeholder or of a one-element
- * array, stay indistinguishable and are named as such. A nested record deeper than four levels yields null and falls
- * into the refusal case.
+ * boolean component alternates by its position. A record with a boolean component whose constructor accepts the
+ * placeholders runs its equality twice, the second pass keeping the other placeholders and setting every boolean
+ * component to {@code true}, so a dropped boolean setter differs from the default at every position; a dropped setter
+ * of any kind is therefore
+ * visible wherever its placeholder differs from the type's default, and a crossed one wherever the two values differ. A
+ * crossed setter of two same-parity booleans — equal in both passes — and a crossed setter of a container whose element
+ * type has no placeholder or of a one-element array stay indistinguishable and are named as such. A nested record
+ * deeper than four levels yields null and falls into the refusal case.
  * When the constructor accepts the placeholders the check asserts equality; when it refuses them the check asserts that
  * the builder refuses the same value with the same message, which is the null-refusal parity the hand-written classes
  * asserted. A record whose constructor refuses the placeholders is covered for the refusal, not for the equality of a
@@ -110,11 +115,84 @@ class GeneratedBuilderContractTest {
                     "the builder must declare a setter per component");
         }
 
+        var constructor = canonicalConstructor(candidate);
+        var arguments = arguments(candidate);
+        var first = invoke(candidate, builderType, build, builderFactory.get(), constructor, arguments);
+        if (first.fromConstructor().failure != null) {
+            assertTrue(REFUSAL_EXCEPTIONS.containsKey(candidate.getName()),
+                    () -> "%s refuses the placeholders (%s: %s) and is not a named exception"
+                            .formatted(candidate.getName(), first.fromConstructor().failure.getClass().getSimpleName(),
+                                    first.fromConstructor().failure.getMessage()));
+            assertNotNull(first.fromBuilder().failure, "the builder refuses what the constructor refuses");
+            assertEquals(first.fromConstructor().failure.getClass(), first.fromBuilder().failure.getClass(),
+                    "both refuse with the same exception type");
+            assertEquals(first.fromConstructor().failure.getMessage(), first.fromBuilder().failure.getMessage(),
+                    "both refuse with the same message");
+        } else {
+            assertNull(first.fromBuilder().failure, "the builder accepts what the constructor accepts");
+            assertEquals(first.fromConstructor().value, first.fromBuilder().value,
+                    "the builder builds the constructor's value");
+            assertNoNullPlaceholder(candidate, components, arguments);
+            if (!hasBooleanComponent(candidate)) {
+                return;
+            }
+
+            var second = invoke(candidate, builderType, build, builderFactory.get(), constructor,
+                    withBooleansTrue(candidate, arguments));
+            assertNull(second.fromConstructor().failure,
+                    "the constructor accepts the all-true boolean placeholders");
+            assertNull(second.fromBuilder().failure,
+                    "the builder accepts the all-true boolean placeholders");
+            assertEquals(second.fromConstructor().value, second.fromBuilder().value,
+                    "the builder builds the constructor's all-true value");
+            assertNoNullPlaceholder(candidate, components, second.arguments());
+        }
+    }
+
+    private static Object[] arguments(Class<?> candidate) {
+        var components = candidate.getRecordComponents();
         var arguments = new Object[components.length];
         for (var index = 0; index < components.length; index++) {
             arguments[index] = placeholder(components[index].getGenericType(), index, 0);
         }
-        var constructor = canonicalConstructor(candidate);
+        return arguments;
+    }
+
+    private static Object[] withBooleansTrue(Class<?> candidate, Object[] arguments) {
+        var copy = arguments.clone();
+        var components = candidate.getRecordComponents();
+        for (var index = 0; index < components.length; index++) {
+            var type = components[index].getType();
+            if (type == boolean.class || type == Boolean.class) {
+                copy[index] = true;
+            }
+        }
+        return copy;
+    }
+
+    private static boolean hasBooleanComponent(Class<?> candidate) {
+        for (var component : candidate.getRecordComponents()) {
+            var type = component.getType();
+            if (type == boolean.class || type == Boolean.class) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void assertNoNullPlaceholder(Class<?> candidate, java.lang.reflect.RecordComponent[] components,
+            Object[] arguments) {
+        for (var index = 0; index < arguments.length; index++) {
+            if (arguments[index] == null && !NULL_PLACEHOLDER_EXCEPTIONS.containsKey(candidate.getName())) {
+                fail("%s accepts a null placeholder for %s and is not a named exception"
+                        .formatted(candidate.getName(), components[index].getName()));
+            }
+        }
+    }
+
+    private static InvocationSet invoke(Class<?> candidate, Class<?> builderType, Method build, Method builderFactory,
+            java.lang.reflect.Constructor<?> constructor, Object[] arguments) {
+        var components = candidate.getRecordComponents();
         var fromConstructor = new Invocation();
         try {
             fromConstructor.value = constructor.newInstance(arguments);
@@ -126,7 +204,7 @@ class GeneratedBuilderContractTest {
 
         var fromBuilder = new Invocation();
         try {
-            var builder = builderFactory.get().invoke(null);
+            var builder = builderFactory.invoke(null);
             for (var index = 0; index < components.length; index++) {
                 setter(builderType, components[index].getName(), components[index].getType())
                         .invoke(builder, arguments[index]);
@@ -137,27 +215,7 @@ class GeneratedBuilderContractTest {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("%s is not buildable".formatted(candidate.getName()), failure);
         }
-
-        if (fromConstructor.failure != null) {
-            assertTrue(REFUSAL_EXCEPTIONS.containsKey(candidate.getName()),
-                    () -> "%s refuses the placeholders (%s: %s) and is not a named exception"
-                            .formatted(candidate.getName(), fromConstructor.failure.getClass().getSimpleName(),
-                                    fromConstructor.failure.getMessage()));
-            assertNotNull(fromBuilder.failure, "the builder refuses what the constructor refuses");
-            assertEquals(fromConstructor.failure.getClass(), fromBuilder.failure.getClass(),
-                    "both refuse with the same exception type");
-            assertEquals(fromConstructor.failure.getMessage(), fromBuilder.failure.getMessage(),
-                    "both refuse with the same message");
-        } else {
-            for (var index = 0; index < arguments.length; index++) {
-                if (arguments[index] == null && !NULL_PLACEHOLDER_EXCEPTIONS.containsKey(candidate.getName())) {
-                    fail("%s accepts a null placeholder for %s and is not a named exception"
-                            .formatted(candidate.getName(), components[index].getName()));
-                }
-            }
-            assertNull(fromBuilder.failure, "the builder accepts what the constructor accepts");
-            assertEquals(fromConstructor.value, fromBuilder.value, "the builder builds the constructor's value");
-        }
+        return new InvocationSet(arguments, fromConstructor, fromBuilder);
     }
 
     /** The records of four or more components this module knows to carry no Lombok builder. */
@@ -202,6 +260,70 @@ class GeneratedBuilderContractTest {
             throw new UncheckedIOException("cannot read the named exceptions " + resource, failure);
         }
         return Map.copyOf(exceptions);
+    }
+
+    @Test
+    @DisplayName("fails a dropped boolean setter at an odd position and passes a kept one")
+    void aDroppedBooleanSetterAtAnOddPositionFails() {
+        assertDoesNotThrow(() -> assertBuilderContract(KeptOddBoolean.class),
+                "A builder with every setter kept passes the check");
+        assertThrows(AssertionError.class, () -> assertBuilderContract(DroppedOddBoolean.class),
+                "A dropped odd-position boolean setter fails the check");
+    }
+
+    record KeptOddBoolean(String name, boolean flag) {
+
+        static Builder builder() {
+            return new Builder();
+        }
+
+        static final class Builder {
+
+            private String name;
+            private boolean flag;
+
+            Builder name(String value) {
+                name = value;
+                return this;
+            }
+
+            Builder flag(boolean value) {
+                flag = value;
+                return this;
+            }
+
+            KeptOddBoolean build() {
+                return new KeptOddBoolean(name, flag);
+            }
+        }
+    }
+
+    record DroppedOddBoolean(String name, boolean flag) {
+
+        static Builder builder() {
+            return new Builder();
+        }
+
+        static final class Builder {
+
+            private String name;
+            private boolean flag;
+
+            Builder name(String value) {
+                name = value;
+                return this;
+            }
+
+            // The setter exists and drops its value, as a dropped boolean setter does.
+            @SuppressWarnings("java:S1172") // the setter ignores its value by design
+            Builder flag(boolean value) {
+                return this;
+            }
+
+            DroppedOddBoolean build() {
+                return new DroppedOddBoolean(name, flag);
+            }
+        }
     }
 
     @Test
@@ -511,5 +633,8 @@ class GeneratedBuilderContractTest {
         private Object value;
 
         private Throwable failure;
+    }
+
+    private record InvocationSet(Object[] arguments, Invocation fromConstructor, Invocation fromBuilder) {
     }
 }

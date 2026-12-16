@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.EpicQueueRow;
-import de.planmarshall.workflow.epic.EpicLaunchability.ClaimSectionState;
+import de.planmarshall.core.store.EpicSpec.ClaimSectionState;
 import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
 import de.planmarshall.workflow.epic.EpicLaunchability.LandingState;
 import de.planmarshall.workflow.epic.EpicLaunchability.WaitReason;

@@ -943,11 +943,17 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The check runs only on the submits of the epic's own tasks and misses a plan's `outbox:send`, whose body lands
 in `inbox.jsonl`; or it runs on the NFC copy only and lets a code point through that normalisation keeps; or it strips
 the character silently, so the task never learns that its text was changed.
-Guard:: Scenario test: a `spec_section` text holding U+200B or U+202E is refused `invalid_link_args` by the submit
-with the `detail` code `hidden_characters` naming field and position, leaving `spec.md` byte-identical; a re-submit
-without the characters is written. Matched negative control: a `​` escape in a code block is written unchanged. The
-control of an emoji sequence joined by U+200D contradicts the table, which refuses U+200D as `Cf`: the specification
-states whether the table takes a ZWJ exception before the control is written (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#ledger-zero-width-joiner[Open Questions, A Zero-Width Joiner in a Text for the Epic Ledger]).
+Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding U+200B or U+202E are refused
+`invalid_link_args` with the `detail` code `hidden_characters` naming field and position, leaving `inbox.jsonl` and
+`spec.md` byte-identical; a re-submit without the characters is written. Matched controls: an emoji sequence joined by U+200D is refused with the `hidden_characters` code, while an ASCII
+`\u200B` escape in a code block is written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
+U+202E with the field, names the summary and the body and asserts the summary character's position, writes nothing, and delivers the same texts without the characters;
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. One half stays open: the submit's own
+`hidden_characters` refusal (`PLAN-CL-57`). The guard's ZWJ control is recorded by the operator's decision of
+2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an emoji sequence joined by it is refused with
+`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary; an emoji sequence containing
+U+200D is refused whether or not it is in a code block, and the only form the guard accepts is an ASCII `\u200D` escape,
+which displays the escape text and not the emoji.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]
@@ -1014,17 +1020,6 @@ characters ÷ 4 is below it for the page. A scenario test whose launch prompt an
 the input alone fits closes the task `input_too_large` before any request. Matched control: an input below the budget is
 queued and sent whole.
 Source:: `lightpanda-agent-bill`: characters ÷ 4 undercounted real web pages by 1.4 to 2.2×.
-
-[#PM-WATCH-DISP-86]
-=== PM-WATCH-DISP-86: Drafting again never undoes the operator's edits and drops
-
-Anchor:: link:../specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed] (_Drafting again keeps the operator's work_),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15]
-Hazard:: The `stage` and `spec_section` submits of a new `decompose` task write the draft as a first draft, so _draft again_ overwrites an operator-edited row with the model's version and re-stages a dropped plan under the same id; the operator agrees to a draft that no longer holds what they shaped.
-Guard:: Scenario test over a draft in `decomposition.review`: the operator edits one row's `done_when` and drops another
-plan, then draws _draft again_ with an instruction naming neither; the new task's `stage` of the edited row is refused
-`operator_edited`, its `stage` of the dropped plan id is refused `operator_dropped`, and the draft after the task holds the edited row byte-identical and not the dropped plan. Matched control: the same with an instruction that names the edited row accepts the task's change of that row.
-Source:: `vibe-coding-companion-blurt`.
 
 [#PM-WATCH-DISP-87]
 === PM-WATCH-DISP-87: A verdict-less refusal names no rerun actor and leaves no figures to show

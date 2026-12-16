@@ -62,10 +62,13 @@ preceded by its retention row. Three choices are the operator's (2026-12-10):
   the records with a builder by reflection and proves builder-equals-canonical-constructor carries the equality
   assertion of every class it covers. Its placeholders are distinct per component for numbers, characters, strings, time
   values, UUIDs, BigDecimal and enum constants, so a dropped setter is visible for every kind and a crossed one for
-  those kinds (booleans, empty containers and one-element arrays are not distinct); a record of four or more components
-  outside the check must be a named exception (`WITHOUT_LOMBOK_BUILDER`), so the check cannot shrink silently. A class
-  that also asserts a refusal or a compact-constructor validation the check cannot reproduce stays, and its retention
-  row says why.
+  those kinds. *(Amended 2026-12-15 by PLAN-CL-92 deliverable 4: a record with a boolean component whose constructor
+  accepts the placeholders runs its equality twice, the second pass keeping the other placeholders and setting every
+  boolean component to `true`, so a dropped boolean setter is visible at every position; a crossed setter of two
+  same-parity booleans — equal in both passes — and an empty container or a one-element array stay not distinct.)* A
+  record of four or more components outside the check must be a named exception (`WITHOUT_LOMBOK_BUILDER`), so the
+  check cannot shrink silently. A class that also asserts a refusal or a compact-constructor validation the check
+  cannot reproduce stays, and its retention row says why.
 
 For the remaining findings, `JobEnrolmentFixture` is sized per stage (S4), the `QuestionLogFixture` and
 `ProjectResolverFixture` subclasses become `@Nested` classes of one test class each (S4/F5), `ParsedBuildPortedTest`
@@ -527,7 +530,9 @@ carry it, and the break-the-code evidence (the production line broken and the re
 
 The check is one code path per module, and the placeholder kinds are proved once each: the container kinds by the
 crossed-setters runs on `RuntimeDrain$Outcome` (lists), `WorkflowDefinition` (maps) and `PlanInstanceComposer$Composed`
-(sets), the boolean kind by the crossed `enabled`/`lan` setters on `WebState` (all at commit `01f3ad2cd`). A record
+(sets), the boolean kind by the crossed `enabled`/`lan` setters on `WebState` (all at commit `01f3ad2cd`), and a dropped
+boolean setter at an odd position with its kept control by the fixture in the three checks since PLAN-CL-92 deliverable
+4. A record
 whose constructor refuses the placeholders is a named exception beside `WITHOUT_LOMBOK_BUILDER`, so the `(equal)`
 display-name suffix is no longer the guard: an unnamed record on the refusal branch, or one whose component placeholder
 is null, fails the run.
@@ -548,7 +553,7 @@ A class the generated check does *not* carry keeps its file and is named here:
 |the check now populates the restriction set and the model maps (`ToolSet` and `RoleClass` are enums, so each has a placeholder), so it carries the equality; the class is kept, and this plan deletes no further test
 
 |`pm-runtime` `WebStateRecordsTest`
-|the check's boolean placeholders alternate by position, so the two same-parity flags (`lan` and `open`) carry the same value and a setter that swaps or drops either is invisible; the class draws each flag
+|the check's boolean placeholders alternate by position and run a second all-true pass, so a dropped setter of either flag is visible, but the two same-parity flags (`lan` and `open`) carry the same value in both passes and a setter that swaps the two is invisible; the class draws each flag
 
 |`pm-workflow` `InstanceInputsRecordsTest`
 |the check now populates both `List<UnitRef>` components with distinct per-component elements, so it carries the equality; the class is kept, and this plan deletes no further test

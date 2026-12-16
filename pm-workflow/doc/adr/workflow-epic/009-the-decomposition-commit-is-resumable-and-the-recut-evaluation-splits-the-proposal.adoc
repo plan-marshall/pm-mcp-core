@@ -1,0 +1,59 @@
+= ADR 009: The Decomposition Commit Is Resumable and the Re-cut Evaluation Splits the Proposal
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+A decomposition is agreed only when every server check passes, then written to the ledger in one agreement: the header
+with the intent and workstreams, the new and amended queue rows, the staged sections and the draft's deletion last
+(Model Work § The Decomposition Is Reviewed; R14). A re-cut proposal is applied without the review only when it
+re-orders staged rows or amends their declared surface or prerequisites; anything else waits for the operator. The
+archive order and row-local position rewrite must survive a crash.
+
+== Decision
+
+`DecompositionChecks` checks a draft as the ledger would (surface disjointness through `EpicStagingCheck`, prerequisite
+acyclicity, a workstream per plan, each staged section parsing, every source claim placed) and answers
+`epic.decomposition-ready` and whether *agree* is offered. `DecompositionSubmits` validates and applies the submits to
+the draft, with the operator guards `operator_edited` and `operator_dropped`, and refuses the closing submit
+`decomposition_not_ready` before the ready condition.
+
+`DecompositionCommit` writes the header through `EpicHeaderStore.update`, then the rows through `EpicQueueStore`
+idempotently, retires dropped staged rows, writes the sections through `EpicSpec`, and deletes the draft last; every
+step is idempotent so a crash between two writes resumes to the same ledger. A later run changes staged rows only and
+keeps the committed intent when the draft carries none. `decomposeAgainRefusal` answers through `EpicActGuard`.
+
+`RecutEvaluation` classifies the proposal: only re-orders and amendments proceed once the staging and cycle checks pass,
+the position rewrite is row-local through `EpicQueueStore.replace` so it is crash-resumable row by row, and
+`epic.recut_applied` is handed to `ReportSink` once after the writes. Anything that adds, drops or re-scopes a plan
+returns `Review` with no write and no report. Its `decompositionPending` predicate is the value `EpicNextWork` takes
+for the `decomposition_pending` outcome.
+
+== Alternatives Considered
+
+1. *One transaction over header, rows, sections and draft.* _Rejected_: the ledger records are separate atomic files
+   and the section is a Markdown file; a resumable idempotent order is the documented protocol.
+2. *Apply any re-cut carrying no new row.* _Rejected_: a changed section is a re-scope and belongs in the review.
+3. *Recompute target positions from the current row positions on resume.* _Rejected_: a crash window's duplicate
+   position collapses the set; the target positions are the positions free of non-staged rows, deterministic across the
+   crash.
+
+== Consequences
+
+* A crash window resumes to the same ledger content and state, and the draft is deleted only after every write.
+* A re-order interrupted after some rows keeps a duplicate position readable and reported, and the resume completes it.
+* `epic.recut_applied` is reported once per applied proposal and never for a proposal routed to the review.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-decomposition.adoc[`epic-decomposition`], PLAN-CL-10 deliverables 3 to 5
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#decomposition-review[Model Work § The Decomposition Is Reviewed]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java`, `DecompositionSubmits.java`,
+  `DecompositionCommit.java`, `RecutEvaluation.java`

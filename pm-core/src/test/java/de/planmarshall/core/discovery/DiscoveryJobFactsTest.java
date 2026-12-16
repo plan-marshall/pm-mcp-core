@@ -156,6 +156,7 @@ class DiscoveryJobFactsTest {
     private static DiscoveryJobOutput output(String... moduleDependencies) {
         return DiscoveryJobOutput.builder()
                 .outcome(DiscoveryJobOutput.Outcome.RAN)
+                .reported(true)
                 .activeProfiles(List.of("plan-marshall"))
                 .optionalProfiles(List.of("coverage"))
                 .plugins(List.of("dependency"))

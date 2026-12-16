@@ -73,7 +73,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
         for (var job : jobs) {
             var validated = Validation.validate(job);
             if (validated.reason() != null) {
-                var message = "project-script " + job.scriptId() + ": " + validated.reason();
+                var message = DiagnosticText.sanitize("project-script " + job.scriptId() + ": " + validated.reason());
                 notes.add(message);
                 failures.add(message);
             } else {
@@ -86,7 +86,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
                     .resolverId(RESOLVER_ID)
                     .status(ResolverStatus.ERROR)
                     .nonRunReason(NonRunReason.NONE)
-                    .diagnosticMessage(String.join("; ", failures))
+                    .diagnosticMessage(DiagnosticText.sanitize(String.join("; ", failures)))
                     .edges(List.of())
                     .notes(List.copyOf(notes))
                     .build();
@@ -142,7 +142,8 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
         private static Optional<String> headerFailure(Map<String, JsonValue> members) {
             var undeclared = unknownMember(members.keySet(), OUTPUT_MEMBERS);
             if (undeclared.isPresent()) {
-                return Optional.of("the output declares the undeclared member '" + undeclared.get() + "'");
+                return Optional.of("the output declares the undeclared member '"
+                        + DiagnosticText.sanitize(undeclared.get()) + "'");
             }
             if (!(members.get("format_version") instanceof JsonNumber(var version, boolean integral))
                     || !integral || version.compareTo(BigDecimal.ONE) != 0) {
@@ -152,7 +153,7 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
                 return Optional.of("the output carries no readable status");
             }
             if (!"succeeded".equals(status)) {
-                return Optional.of("the script status is " + status);
+                return Optional.of("the script status is " + DiagnosticText.sanitize(status));
             }
             if (!(members.get("summary") instanceof JsonString(var summary))
                     || summary.isBlank()
@@ -203,7 +204,8 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
             }
             var undeclared = unknownMember(edgeMembers.keySet(), EDGE_MEMBERS);
             if (undeclared.isPresent()) {
-                return Optional.of("an edge entry declares the undeclared member '" + undeclared.get() + "'");
+                return Optional.of("an edge entry declares the undeclared member '"
+                        + DiagnosticText.sanitize(undeclared.get()) + "'");
             }
             var from = edgeMembers.get("from");
             var to = edgeMembers.get("to");

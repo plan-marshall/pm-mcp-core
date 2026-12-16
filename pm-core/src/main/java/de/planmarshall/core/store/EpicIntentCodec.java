@@ -9,7 +9,9 @@
  */
 package de.planmarshall.core.store;
 
+import static de.planmarshall.core.store.StrictJson.array;
 import static de.planmarshall.core.store.StrictJson.nextField;
+import static de.planmarshall.core.store.StrictJson.nullableString;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.string;
@@ -29,6 +31,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.EpicIntent.SourceClaim;
 
 /**
  * Reads and writes the epic intent block {@code epic-intent} of the epic header (Store Schemas § Epic Header, Epic
@@ -52,13 +57,20 @@ public class EpicIntentCodec {
     private static final String FIELD_DONE_WHEN = "done_when";
     private static final String FIELD_NON_GOALS = "non_goals";
     private static final String FIELD_NOT_YET_SPECIFIED = "not_yet_specified";
+    private static final String FIELD_SOURCE_CLAIMS = "source_claims";
+    private static final String FIELD_CLAIM = "claim";
+    private static final String FIELD_LANDED_IN = "landed_in";
+    private static final String FIELD_REASON = "reason";
 
     /** The members of the block, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_DESTINATION, FIELD_DONE_WHEN, FIELD_NON_GOALS,
-            FIELD_NOT_YET_SPECIFIED);
+            FIELD_NOT_YET_SPECIFIED, FIELD_SOURCE_CLAIMS);
 
     /** The members the block requires: every member. */
     public static final List<String> REQUIRED = MEMBERS;
+
+    /** The members of one source claim, in the order of the schema. */
+    public static final List<String> SOURCE_CLAIM_MEMBERS = List.of(FIELD_CLAIM, FIELD_LANDED_IN, FIELD_REASON);
 
     /**
      * @param intent the intent
@@ -89,6 +101,19 @@ public class EpicIntentCodec {
         writeStrings(generator, FIELD_DONE_WHEN, intent.doneWhen());
         writeStrings(generator, FIELD_NON_GOALS, intent.nonGoals());
         writeStrings(generator, FIELD_NOT_YET_SPECIFIED, intent.notYetSpecified());
+        generator.writeArrayFieldStart(FIELD_SOURCE_CLAIMS);
+        for (var claim : intent.sourceClaims()) {
+            generator.writeStartObject();
+            generator.writeStringField(FIELD_CLAIM, claim.claim());
+            generator.writeStringField(FIELD_LANDED_IN, claim.landedIn());
+            if (claim.reason() == null) {
+                generator.writeNullField(FIELD_REASON);
+            } else {
+                generator.writeStringField(FIELD_REASON, claim.reason());
+            }
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
         generator.writeEndObject();
     }
 
@@ -133,6 +158,7 @@ public class EpicIntentCodec {
         List<String> doneWhen = List.of();
         List<String> nonGoals = List.of();
         List<String> notYetSpecified = List.of();
+        List<SourceClaim> sourceClaims = List.of();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -141,11 +167,39 @@ public class EpicIntentCodec {
                 case FIELD_DONE_WHEN -> doneWhen = stringList(parser, field);
                 case FIELD_NON_GOALS -> nonGoals = stringList(parser, field);
                 case FIELD_NOT_YET_SPECIFIED -> notYetSpecified = stringList(parser, field);
+                case FIELD_SOURCE_CLAIMS -> sourceClaims = array(parser, field, EpicIntentCodec::readSourceClaim);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "epic intent", MEMBERS.toArray(String[]::new));
-        return new EpicIntent(destination, doneWhen, nonGoals, notYetSpecified);
+        try {
+            return new EpicIntent(destination, doneWhen, nonGoals, notYetSpecified, sourceClaims);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    private static SourceClaim readSourceClaim(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String claim = null;
+        @Nullable String landedIn = null;
+        @Nullable String reason = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_CLAIM -> claim = string(parser, field);
+                case FIELD_LANDED_IN -> landedIn = string(parser, field);
+                case FIELD_REASON -> reason = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, SOURCE_CLAIM_MEMBERS.toArray(String[]::new));
+        try {
+            return new SourceClaim(claim, landedIn, reason);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(String.valueOf(e.getMessage()), e);
+        }
     }
 
     private static void writeStrings(JsonGenerator generator, String field, List<String> values) throws IOException {

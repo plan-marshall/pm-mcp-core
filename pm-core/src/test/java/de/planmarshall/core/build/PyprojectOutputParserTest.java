@@ -15,8 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The ported tests of {@link PyprojectOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -157,6 +161,120 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(0, build.diagnostics().size(), "The short summary files no diagnostic"),
                 () -> assertEquals(TestCounts.from(0, 1, 2, null), build.testCounts(),
                         "The short summary still supplies the counts"));
+    }
+
+    @Test
+    @DisplayName("passing module is not missing when another module fails")
+    void passingModuleCoversItselfBesideSiblingFailure() {
+        var logText = """
+                b/test_b.py::test_ok PASSED
+                FAILED a/test_a.py::test_fail - AssertionError: boom
+                1 passed, 1 failed in 0.12s
+                """;
+
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertEquals(PopulationCheck.Verdict.PASS,
+                PopulationCheck.evaluate(build.examinedPopulation(), List.of("a", "b")).verdict(),
+                "passing module b is recorded beside a");
+    }
+
+    static Stream<Arguments> passingAndQuietVariants() {
+        return Stream.of(
+                Arguments.of("verbose passing test names its module",
+                        "mod_b/test_b.py::test_ok PASSED\n1 passed in 0.04s\n",
+                        ExaminedPopulation.of(List.of("mod_b"))),
+                Arguments.of("progress line reads first path segment",
+                        "tests/unit/test_u.py .. [100%]\n2 passed in 0.04s\n",
+                        ExaminedPopulation.of(List.of("tests"))),
+                Arguments.of("quiet summary prints no path and stays unknown",
+                        "4 passed in 0.09s\n",
+                        ExaminedPopulation.Unknown.INSTANCE));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passingAndQuietVariants")
+    @DisplayName("verbose or progress passing run names modules while quiet summary stays unknown")
+    void verbosePassingRunIsMeasuredAndQuietSummaryRemainsUnknown(String caseName, String logText,
+            ExaminedPopulation expected) {
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertEquals(expected, build.examinedPopulation(), caseName);
+    }
+
+    @Test
+    @DisplayName("ruff and mypy findings record module population without claiming tests ran")
+    void ruffAndMypyRecordModuleWithoutTestEvidence() {
+        var ruffOnly = PyprojectOutputParser.parse("lint_pkg/mod.py:4:1: F401 unused import\n");
+        var mypyOnly = PyprojectOutputParser.parse("type_pkg/mod.py:5: error: incompatible type\n");
+
+        assertAll(
+                () -> assertEquals(List.of("lint_pkg"),
+                        ((ExaminedPopulation.Measured) ruffOnly.examinedPopulation()).modules(),
+                        "ruff finding names its module label"),
+                () -> assertNull(ruffOnly.testCounts(), "ruff finding alone carries no test count"),
+                () -> assertEquals(List.of("type_pkg"),
+                        ((ExaminedPopulation.Measured) mypyOnly.examinedPopulation()).modules(),
+                        "mypy finding names its module label"),
+                () -> assertNull(mypyOnly.testCounts(), "mypy finding alone carries no test count"));
+    }
+
+    @Test
+    @DisplayName("pytest names top-level segment for tests/unit and shared packages directory")
+    void pytestNestedTestsUnitAndSharedPackagesLabels() {
+        var logText = """
+                tests/unit/test_core.py::test_ok PASSED
+                packages/a/test_a.py::test_ok PASSED
+                packages/b/test_b.py::test_ok PASSED
+                3 passed in 0.08s
+                """;
+
+        var build = PyprojectOutputParser.parse(logText);
+
+        assertAll(
+                () -> assertEquals(List.of("packages", "tests"),
+                        ((ExaminedPopulation.Measured) build.examinedPopulation()).modules(),
+                        "pytest reads the first path segment"),
+                () -> assertEquals(List.of("src"),
+                        PopulationCheck.evaluate(build.examinedPopulation(), List.of("src")).missingModules(),
+                        "unmapped src misses tests label"));
+    }
+
+    @Test
+    @DisplayName("accepts nested brackets in parametrized node IDs and spaces in progress file paths")
+    void nestedBracketsAndSpacedProgressPathsRecordModule() {
+        var nestedBracket = PyprojectOutputParser.parse("pkg/test_ok.py::test_ok[a [b] c] PASSED [100%]\n");
+        var spacedProgress = PyprojectOutputParser.parse("sub dir/test_ok.py . [100%]\n");
+
+        assertAll(
+                () -> assertEquals(List.of("pkg"),
+                        ((ExaminedPopulation.Measured) nestedBracket.examinedPopulation()).modules(),
+                        "nested brackets in pytest param ID still extract module"),
+                () -> assertEquals(List.of("sub dir"),
+                        ((ExaminedPopulation.Measured) spacedProgress.examinedPopulation()).modules(),
+                        "spaced directory progress line extracts first segment"));
+    }
+
+    @Test
+    @DisplayName("handles long malformed PASSED line linearly and respects PASSED word boundaries")
+    void longMalformedPassedLineFailsSoftQuickly() {
+        var build = PyprojectOutputParser.parse("pkg/test_ok.py PASSED" + " ".repeat(20_000) + "[not-digits%]\n");
+        var prefixedPath = PyprojectOutputParser.parse("PASSED_cases/test_ok.py::test_ok PASSED [100%]\n");
+        var spacedPrefixedPath = PyprojectOutputParser.parse("PASSED dir/test_ok.py::test_ok PASSED [100%]\n");
+        var leadingFormOnly = PyprojectOutputParser.parse("PASSED dir/test_ok.py::test_ok\n");
+
+        assertAll(
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, build.examinedPopulation(),
+                        "long malformed PASSED line yields Unknown"),
+                () -> assertEquals(List.of("PASSED_cases"),
+                        ((ExaminedPopulation.Measured) prefixedPath.examinedPopulation()).modules(),
+                        "PASSED-prefixed directory falls back to trailing verdict"),
+                () -> assertEquals(List.of("PASSED dir"),
+                        ((ExaminedPopulation.Measured) spacedPrefixedPath.examinedPopulation()).modules(),
+                        "PASSED-prefixed spaced directory reads trailing verdict"),
+                () -> assertEquals(List.of("dir"),
+                        ((ExaminedPopulation.Measured) leadingFormOnly.examinedPopulation()).modules(),
+                        "leading PASSED parses path when no trailing verdict"));
     }
 
     @Override

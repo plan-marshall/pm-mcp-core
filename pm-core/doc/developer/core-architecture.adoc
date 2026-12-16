@@ -14,6 +14,9 @@ Extensions § Four-Axis Domain Architecture] (*Machine-local resolver enablement
 |Decisions |link:../adr/core-architecture/001-the-enrichment-cost-is-a-compiled-token-estimate.adoc[ADR core-architecture/001],
 link:../adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
 link:../adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
+link:../adr/core-architecture/004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR core-architecture/004],
+link:../adr/core-architecture/005-a-null-result-is-an-error.adoc[ADR core-architecture/005],
+link:../adr/core-architecture/006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006],
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 |===
 
@@ -68,8 +71,9 @@ per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to 
 outputs of the enrolled `edge_resolver` project-script jobs (`edgeResolverJobs`, each an `EdgeResolverJobOutput` with the
 script id and the parsed `JsonValue` output, or no output for a job that failed); the body is recorded in the
 specification and ADR core-architecture/003. The two-argument constructor of the PLAN-AR-01 shape stays for a context
-without job facts or script outputs. A job-fact key is the stored `<build system>.<template>` (for example
-`maven.modules`) or the bare template name (`modules`); `discoveryOutput(moduleId, buildSystem)` accepts both.
+without job facts or script outputs, and a builder that omits `jobFacts` or `edgeResolverJobs` answers empty
+collections. A job-fact key is the stored `<build system>.<template>` (for example `maven.modules`);
+`discoveryOutput(moduleId, buildSystem)` reads that one qualified key.
 
 [cols="1,2,3"]
 |===
@@ -117,9 +121,9 @@ with `markdown` on `.md` makes a shared edge carry both ids in `DerivationMerge`
 |`project-script`
 |`ProjectScriptEdgeResolver`
 |Folds the recorded outputs of the enrolled `edge_resolver` project scripts (`facts.edges` of `{from, to, detail}`,
-detail at most 200 characters). No script is `NOT_RUN`/`ABSENT`; a failed or contract-violating script is `ERROR` with
-zero edges from that script (a healthy script beside it keeps its edges and the failure is a note); a succeeded script
-with empty `facts.edges` is `RAN` with zero edges. The resolver starts no job.
+detail at most 200 characters). No script is `NOT_RUN`/`ABSENT`; a failed or contract-violating script contributes no
+edge, the resolver is `ERROR` when no script succeeds and `RAN` with a note when a healthy script contributes its edges;
+a succeeded script with empty `facts.edges` is `RAN` with zero edges. The resolver starts no job.
 |===
 
 The dispatch that composes the context and applies `ResolverEnablement`, the job start of the `edge_resolver` scripts
@@ -193,7 +197,8 @@ of `core.discovery`.
 * An attributor is registered in `attributorId` order whatever order the caller passes; one whose `claimPaths()` throws
   `AttributorException`, throws an unchecked `RuntimeException` or returns `null` is reported as `ERROR` with its
   single-line, sanitised and bounded note while its siblings still contribute; the last-resort `RuntimeException` handler
-  never catches `Throwable`; a duplicate `attributorId` keeps the first and names the dropped duplicate.
+  never catches `Throwable`. A duplicate `attributorId` is refused when the descriptors are loaded (unique `domain_id`
+  values exclude it); the merge keeps a defence-in-depth guard that keeps the first and names the dropped duplicate.
 * A prefix two attributors claim for different modules is a `PathClaimCollision`: it yields no claim, is recorded with the
   contending modules, and every contender receives a `merge: ` note. Identical claims merge into one claim carrying the
   sorted union of its producers, and `.marshall` and `.marshall/local` are no collision.
@@ -267,8 +272,9 @@ the duplicate attributor id, the zero-attributor table, the segment-boundary lon
 serialisation of two runs, the unchecked failure and the null claim set, and the single-line bounded echo of producer
 text in a drop note.
 
-`BuildSystemEdgeResolversTest` states the resolver ids, the ported Maven, Gradle, npm and pyproject fixture edges, the
-ambiguous-coordinate and ambiguous-name notes, the absent and non-ran discovery-output reasons, the shared edge through
+`BuildSystemEdgeResolversTest` states the resolver ids, the ported Maven, npm and pyproject fixture edges beside the
+hand-derived Gradle expectations, the ambiguous-coordinate and ambiguous-name notes, the absent, unreported and non-ran
+discovery-output reasons, the shared edge through
 `DerivationMerge`, and the import-and-string fixture that yields no edge from any of the four. `CrossRefResolversTest`
 states both slug forms of a spaced em dash heading, the dropped-reference note with source file, locator and target, the
 shared edge through `DerivationMerge`, the unknown-module drop by the merge, the plugin-bundle component references and
@@ -287,5 +293,12 @@ interface's eight permitted classes. `GradleDiscoveryOutputParserTest` pins the 
   Axis-C resolvers are pure functions over the widened `WorkspaceDiscoveryContext`; they read the discovery job output,
   the descriptors' declared dependencies, the materialized component references and the recorded project-script outputs,
   never parse a build file and never start a job.
+* link:../adr/core-architecture/004-the-merges-catch-an-unchecked-failure-as-a-named-last-resort-handler.adoc[ADR
+  core-architecture/004]: the merges catch an unchecked `RuntimeException` as the named last-resort handler with its
+  suppression reason, never reaching `Throwable`.
+* link:../adr/core-architecture/005-a-null-result-is-an-error.adoc[ADR core-architecture/005]: a null producer result and
+  a mismatched resolver id are `ERROR` under the called id.
+* link:../adr/core-architecture/006-the-status-and-non-run-reason-cohere-at-construction.adoc[ADR core-architecture/006]:
+  `ResolverExecutionResult` refuses an incoherent status and non-run reason pair at construction.
 * link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]:
   `RoutePrecedenceRule` is the one longest-then-alphabetical route rule, and the derived verification is a returned value.

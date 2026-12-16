@@ -11,9 +11,9 @@ package de.planmarshall.core.domain;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -122,13 +122,15 @@ final class CrossRefDocuments {
     /**
      * @param root    the repository root
      * @param modules the discovered modules that own the documents
-     * @return all markdown documents below the root, in a deterministic order
+     * @return all markdown documents below the root, in a deterministic order; empty when the root is not a directory,
+     *         which the resolver reports as {@code NOT_RUN}/{@code ABSENT}, never a ran zero-edge scan
      * @throws ResolverException if the tree cannot be walked
      */
-    static List<Document> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules) throws ResolverException {
+    static Optional<List<Document>> markdownDocuments(Path root, List<DiscoveredModuleFacts> modules)
+            throws ResolverException {
         var absoluteRoot = canonicalRoot(root);
         if (!Files.isDirectory(absoluteRoot)) {
-            return List.of();
+            return Optional.empty();
         }
         var files = walkFiles(absoluteRoot, absoluteRoot, false, name -> name.endsWith(MARKDOWN_SUFFIX),
                 "the markdown documents cannot be walked");
@@ -137,24 +139,27 @@ final class CrossRefDocuments {
             moduleForPath(modules, repositoryPath(absoluteRoot, file))
                     .ifPresent(moduleId -> documents.add(document(absoluteRoot, moduleId, file)));
         }
-        return List.copyOf(documents);
+        return Optional.of(List.copyOf(documents));
     }
 
     /**
      * @param root   the repository root
      * @param module the documentation module
-     * @return the documentation documents of that module, in a deterministic order
+     * @return the documentation documents of that module, in a deterministic order; empty when the module directory
+     *         escapes the root or is missing, which the resolver reports as {@code NOT_RUN}/{@code ABSENT}, never a
+     *         ran zero-edge scan
      * @throws ResolverException if the tree cannot be walked
      */
-    static List<Document> documentationDocuments(Path root, DiscoveredModuleFacts module) throws ResolverException {
+    static Optional<List<Document>> documentationDocuments(Path root, DiscoveredModuleFacts module)
+            throws ResolverException {
         var absoluteRoot = canonicalRoot(root);
         var directory = absoluteRoot.resolve(module.path()).normalize();
         if (!directory.startsWith(absoluteRoot)) {
-            return List.of();
+            return Optional.empty();
         }
         var confinedDirectory = confined(absoluteRoot, directory);
         if (confinedDirectory.isEmpty() || !Files.isDirectory(confinedDirectory.get())) {
-            return List.of();
+            return Optional.empty();
         }
         var walkedDirectory = confinedDirectory.get();
         var directOnly = ".".equals(module.path());
@@ -164,7 +169,7 @@ final class CrossRefDocuments {
         for (var file : files) {
             documents.add(document(absoluteRoot, module.moduleId(), file));
         }
-        return List.copyOf(documents);
+        return Optional.of(List.copyOf(documents));
     }
 
     private static List<Path> walkFiles(Path start, Path root, boolean directOnly, Predicate<String> acceptName,
@@ -249,16 +254,17 @@ final class CrossRefDocuments {
         var absoluteRoot = canonicalRoot(root);
         var resolution = new Resolution(absoluteRoot, modules, staticNotes);
         for (var document : documents) {
-            String text;
-            try {
-                text = Files.readString(document.path(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                resolution.notes.add(document.repositoryPath() + ":1: unreadable cross-reference source: "
-                        + e.getMessage());
-                continue;
-            }
-            for (var reference : extractReferences(text, document.repositoryPath())) {
-                resolution.resolve(document, reference);
+            var read = BoundedDocumentRead.read(absoluteRoot, document.path());
+            if (read instanceof BoundedDocumentRead.Document(var text)) {
+                for (var reference : extractReferences(text, document.repositoryPath())) {
+                    resolution.resolve(document, reference);
+                }
+            } else if (read instanceof BoundedDocumentRead.Oversized) {
+                resolution.notes.add(DiagnosticText.sanitize(document.repositoryPath() + ":1: skipped: the document"
+                        + " exceeds the " + BoundedDocumentRead.MAX_BYTES + "-byte read limit"));
+            } else if (read instanceof BoundedDocumentRead.Unreadable(var reason)) {
+                resolution.notes.add(DiagnosticText.sanitize(document.repositoryPath()
+                        + ":1: unreadable cross-reference source: " + reason));
             }
         }
         for (var edge : staticEdges) {
@@ -278,7 +284,7 @@ final class CrossRefDocuments {
 
         private final Path root;
         private final List<DiscoveredModuleFacts> modules;
-        private final Map<Path, Set<String>> anchors = new HashMap<>();
+        private final Map<Path, Optional<Set<String>>> anchors = new HashMap<>();
         private final Map<EdgeKey, TreeSet<String>> edges = new TreeMap<>();
         private final List<String> notes;
         private final Set<String> droppedAnchorTargets = new HashSet<>();
@@ -290,54 +296,89 @@ final class CrossRefDocuments {
         }
 
         private void resolve(Document document, Reference reference) {
-            var targetFile = reference.target().isEmpty() ? document.path()
-                    : document.path().getParent().resolve(reference.target()).normalize();
             var locator = reference.sourceFile() + ":" + reference.line();
-            if (!targetFile.startsWith(root)) {
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_ESCAPES + ")");
+            var targetFile = targetFile(document, reference, locator);
+            if (targetFile.isPresent()) {
+                resolveTarget(document, reference, locator, targetFile.get());
+            }
+        }
+
+        private Optional<Path> targetFile(Document document, Reference reference, String locator) {
+            try {
+                return Optional.of(reference.target().isEmpty() ? document.path()
+                        : document.path().getParent().resolve(reference.target()).normalize());
+            } catch (InvalidPathException _) {
+                dropped(locator, reference.token(), "invalid path");
+                return Optional.empty();
+            }
+        }
+
+        private void resolveTarget(Document document, Reference reference, String locator, Path targetFile) {
+            var target = confinedTarget(targetFile, reference, locator);
+            if (target.isEmpty()) {
                 return;
             }
-            var confinedTarget = confined(root, targetFile);
-            if (confinedTarget.isEmpty()) {
-                var reason = Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING;
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + reason + ")");
+            if (!anchorResolves(target.get(), reference, locator)) {
                 return;
             }
-            var target = confinedTarget.get();
-            if (!Files.isRegularFile(target)) {
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (" + TARGET_MISSING + ")");
-                return;
-            }
-            if (!reference.anchor().isEmpty() && isDocument(target.getFileName().toString())
-                    && !anchorsOf(target).contains(reference.anchor().toLowerCase(Locale.ROOT))) {
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (anchor does not resolve)");
-                droppedAnchorTargets.add(repositoryPath(root, target));
-                return;
-            }
-            var targetModule = moduleOf(modules, repositoryPath(root, target));
+            var targetModule = moduleOf(modules, repositoryPath(root, target.get()));
             if (targetModule.isEmpty()) {
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (no module owns the target)");
+                dropped(locator, reference.token(), "no module owns the target");
                 return;
             }
             if (targetModule.get().equals(document.moduleId())) {
-                notes.add(locator + DROPPED_REFERENCE + reference.token() + " (self-reference)");
+                dropped(locator, reference.token(), "self-reference");
                 return;
             }
             addEdge(edges, document.moduleId(), targetModule.get(), locator + " -> " + reference.token());
         }
 
-        private Set<String> anchorsOf(Path file) {
+        private Optional<Path> confinedTarget(Path targetFile, Reference reference, String locator) {
+            if (!targetFile.startsWith(root)) {
+                dropped(locator, reference.token(), TARGET_ESCAPES);
+                return Optional.empty();
+            }
+            var confinedTarget = confined(root, targetFile);
+            if (confinedTarget.isEmpty()) {
+                dropped(locator, reference.token(), Files.exists(targetFile) ? TARGET_ESCAPES : TARGET_MISSING);
+                return Optional.empty();
+            }
+            if (!Files.isRegularFile(confinedTarget.get())) {
+                dropped(locator, reference.token(), TARGET_MISSING);
+                return Optional.empty();
+            }
+            return confinedTarget;
+        }
+
+        private boolean anchorResolves(Path target, Reference reference, String locator) {
+            if (reference.anchor().isEmpty() || !isDocument(target.getFileName().toString())) {
+                return true;
+            }
+            var targetAnchors = anchorsOf(target);
+            if (targetAnchors.isEmpty()) {
+                dropped(locator, reference.token(), "unreadable anchor target");
+                droppedAnchorTargets.add(repositoryPath(root, target));
+                return false;
+            }
+            if (!targetAnchors.get().contains(reference.anchor().toLowerCase(Locale.ROOT))) {
+                dropped(locator, reference.token(), "anchor does not resolve");
+                droppedAnchorTargets.add(repositoryPath(root, target));
+                return false;
+            }
+            return true;
+        }
+
+        private void dropped(String locator, String token, String reason) {
+            notes.add(DiagnosticText.sanitize(locator + DROPPED_REFERENCE + token + " (" + reason + ")"));
+        }
+
+        private Optional<Set<String>> anchorsOf(Path file) {
             return anchors.computeIfAbsent(file, key -> {
-                var confined = confined(root, key);
-                if (confined.isEmpty()) {
-                    return Set.of();
+                var read = BoundedDocumentRead.read(root, key);
+                if (read instanceof BoundedDocumentRead.Document(var text)) {
+                    return Optional.of(extractAnchors(text, key.getFileName().toString()));
                 }
-                try {
-                    return extractAnchors(Files.readString(confined.get(), StandardCharsets.UTF_8),
-                            key.getFileName().toString());
-                } catch (IOException _) {
-                    return Set.of();
-                }
+                return Optional.empty();
             });
         }
     }
@@ -346,7 +387,7 @@ final class CrossRefDocuments {
             @Nullable String detail) {
         var details = edges.computeIfAbsent(new EdgeKey(from, to), ignored -> new TreeSet<>());
         if (detail != null && !detail.isBlank()) {
-            details.add(detail);
+            details.add(DiagnosticText.sanitize(detail));
         }
     }
 
@@ -357,41 +398,58 @@ final class CrossRefDocuments {
      *         the longest matching discovered module path; empty when no discovered module owns the target
      */
     static Optional<String> moduleOf(List<DiscoveredModuleFacts> modules, String path) {
-        var normalized = path;
-        while (normalized.startsWith("./")) {
-            normalized = normalized.substring(2);
-        }
+        var normalized = stripLeadingDotSlash(path);
         if (normalized.startsWith(MARKETPLACE_PREFIX)) {
             var rest = normalized.substring(MARKETPLACE_PREFIX.length());
             var bundle = rest.split("/", 2)[0];
             if (!bundle.isEmpty()) {
-                return Optional.of(moduleForPath(modules, MARKETPLACE_PREFIX + bundle).orElse(bundle));
+                // A root module (".") owns repository paths in general, but never an undiscovered bundle's id:
+                // the bundle id is returned instead so the merge drops the unknown module with its note.
+                return Optional.of(moduleForPath(modules, MARKETPLACE_PREFIX + bundle, false).orElse(bundle));
             }
         }
         return moduleForPath(modules, normalized);
     }
 
     private static Optional<String> moduleForPath(List<DiscoveredModuleFacts> modules, String repositoryPath) {
-        var normalized = repositoryPath;
-        while (normalized.startsWith("./")) {
-            normalized = normalized.substring(2);
-        }
+        return moduleForPath(modules, repositoryPath, true);
+    }
+
+    private static Optional<String> moduleForPath(List<DiscoveredModuleFacts> modules, String repositoryPath,
+            boolean includeRoot) {
+        var normalized = stripLeadingDotSlash(repositoryPath);
         DiscoveredModuleFacts best = null;
         var bestLength = -1;
         for (var module : modules) {
             var modulePath = module.path();
-            var matches = ".".equals(modulePath) || normalized.equals(modulePath)
-                    || normalized.startsWith(modulePath + "/");
-            if (matches) {
-                var length = ".".equals(modulePath) ? 0 : modulePath.length();
-                if (length > bestLength || length == bestLength && best != null
-                        && module.moduleId().compareTo(best.moduleId()) < 0) {
-                    best = module;
-                    bestLength = length;
-                }
+            if ((!includeRoot && ".".equals(modulePath)) || !matchesModule(modulePath, normalized)) {
+                continue;
+            }
+            var length = ".".equals(modulePath) ? 0 : modulePath.length();
+            if (precedes(module, best, length, bestLength)) {
+                best = module;
+                bestLength = length;
             }
         }
         return Optional.ofNullable(best).map(DiscoveredModuleFacts::moduleId);
+    }
+
+    private static boolean precedes(DiscoveredModuleFacts module, @Nullable DiscoveredModuleFacts best, int length,
+            int bestLength) {
+        return best == null || length > bestLength
+                || length == bestLength && module.moduleId().compareTo(best.moduleId()) < 0;
+    }
+
+    private static boolean matchesModule(String modulePath, String normalized) {
+        return ".".equals(modulePath) || normalized.equals(modulePath) || normalized.startsWith(modulePath + "/");
+    }
+
+    private static String stripLeadingDotSlash(String path) {
+        var normalized = path;
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        return normalized;
     }
 
     private static List<Reference> extractReferences(String text, String sourceFile) {
@@ -566,8 +624,17 @@ final class CrossRefDocuments {
     static Set<String> headingForms(String title) {
         var cleaned = ATTRIBUTE_REF.matcher(title).replaceAll("");
         cleaned = LINK_MACRO.matcher(cleaned).replaceAll("");
-        cleaned = cleaned.replaceAll("[`*_]", "").strip().toLowerCase(Locale.ROOT);
+        cleaned = cleaned.replaceAll("[`*]", "").strip().toLowerCase(Locale.ROOT);
         var forms = new LinkedHashSet<String>();
+        addHeadingForms(forms, cleaned);
+        var withoutUnderscore = cleaned.replace("_", "");
+        if (!withoutUnderscore.equals(cleaned)) {
+            addHeadingForms(forms, withoutUnderscore);
+        }
+        return Set.copyOf(forms);
+    }
+
+    private static void addHeadingForms(Set<String> forms, String cleaned) {
         if (!cleaned.isEmpty() && cleaned.chars().anyMatch(Character::isWhitespace)) {
             forms.add(cleaned);
         }
@@ -587,7 +654,6 @@ final class CrossRefDocuments {
             forms.add("_" + autoId);
             forms.add(autoId);
         }
-        return Set.copyOf(forms);
     }
 
     private static String stripEdges(String text, String edge) {

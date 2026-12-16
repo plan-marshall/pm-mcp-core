@@ -37,7 +37,9 @@ import de.planmarshall.core.findings.Finding.CarriedTo;
 import de.planmarshall.core.findings.Finding.CiFailure;
 import de.planmarshall.core.findings.Finding.Evidence;
 import de.planmarshall.core.findings.Finding.ProviderRef;
+import de.planmarshall.core.findings.Finding.Reading;
 import de.planmarshall.core.findings.Finding.Screen;
+import de.planmarshall.core.findings.Finding.Security;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -123,6 +125,18 @@ class FindingTest {
         return base(FindingSourceKind.QGATE)
                 .phase(FindingPhase.PHASE_5_EXECUTE)
                 .raisedAtHead(HEAD);
+    }
+
+    private static Security security() {
+        return new Security(new Security.Ingress(FILE_PATH, LINE),
+                Security.AttackerPosition.REMOTE_UNAUTHENTICATED, Security.PrivilegesRequired.NONE,
+                Security.EvidenceLevel.REASONED, null);
+    }
+
+    private static Finding.FindingBuilder securityAudit() {
+        return base(FindingSourceKind.SECURITY_AUDIT)
+                .raisedAtHead(HEAD)
+                .security(security());
     }
 
     private static Finding.FindingBuilder review() {
@@ -323,6 +337,61 @@ class FindingTest {
 
             assertDoesNotThrow(builder::build, "a carried and resolved finding builds");
         }
+
+        @Test
+        @DisplayName("claim_refuted builds a rejected and a suppressed record")
+        void claimRefutedBuildsBothOutcomes() {
+            var rejected = qgate().disposition(Disposition.SUPPRESS).suppressReason(SuppressReason.CLAIM_REFUTED)
+                    .resolution(Resolution.REJECTED).build();
+            var suppressed = qgate().disposition(Disposition.SUPPRESS).suppressReason(SuppressReason.CLAIM_REFUTED)
+                    .resolution(Resolution.SUPPRESSED).build();
+
+            assertAll(
+                    () -> assertEquals(Resolution.REJECTED, rejected.resolution(),
+                            "a job-id claim_refuted resolves rejected"),
+                    () -> assertEquals(SuppressReason.CLAIM_REFUTED, rejected.suppressReason(),
+                            "the rejected record keeps claim_refuted"),
+                    () -> assertEquals(Resolution.SUPPRESSED, suppressed.resolution(),
+                            "a file:line or URL claim_refuted resolves suppressed"),
+                    () -> assertEquals(SuppressReason.CLAIM_REFUTED, suppressed.suppressReason(),
+                            "the suppressed record keeps claim_refuted"));
+        }
+
+        @Test
+        @DisplayName("a record built with every new member carries them all")
+        void everyNewMember() {
+            var ruleId = "rule-" + Generators.letterStrings(3, 10).next();
+            var domain = Generators.letterStrings(3, 10).next();
+            var capRule = "cap-" + Generators.letterStrings(3, 10).next();
+            var builder = securityAudit()
+                    .submittedSeverity(Severity.BLOCKER)
+                    .ruleId(ruleId)
+                    .domain(domain)
+                    .reading(Reading.SECOND)
+                    .security(new Security(new Security.Ingress(FILE_PATH, LINE),
+                            Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.HIGH,
+                            Security.EvidenceLevel.TEST_REPRODUCED, capRule));
+
+            var finding = builder.build();
+
+            assertAll(
+                    () -> assertEquals(Severity.MAJOR, finding.severity(), "the calibrated severity is kept"),
+                    () -> assertEquals(Severity.BLOCKER, finding.submittedSeverity(),
+                            "the submitted severity is recorded"),
+                    () -> assertEquals(FILE_PATH, finding.security().ingress().filePath(),
+                            "the ingress path is recorded"),
+                    () -> assertEquals(LINE, finding.security().ingress().line(), "the ingress line is recorded"),
+                    () -> assertEquals(Security.AttackerPosition.LOCAL, finding.security().attackerPosition(),
+                            "the attacker position is recorded"),
+                    () -> assertEquals(Security.PrivilegesRequired.HIGH,
+                            finding.security().privilegesRequired(), "the privileges are recorded"),
+                    () -> assertEquals(Security.EvidenceLevel.TEST_REPRODUCED,
+                            finding.security().evidenceLevel(), "the evidence level is recorded"),
+                    () -> assertEquals(capRule, finding.security().capRule(), "the cap rule is recorded"),
+                    () -> assertEquals(Reading.SECOND, finding.reading(), "the reading is recorded"),
+                    () -> assertEquals(ruleId, finding.ruleId(), "the rule id is recorded"),
+                    () -> assertEquals(domain, finding.domain(), "the domain is recorded"));
+        }
     }
 
     @Nested
@@ -368,6 +437,47 @@ class FindingTest {
         @DisplayName("a finding id outside its pattern is refused")
         void findingId(String findingId) {
             assertRefused(qgate().findingId(findingId), "finding_id");
+        }
+
+        @Test
+        @DisplayName("an empty rule id or domain is refused")
+        void emptyRuleIdAndDomain() {
+            assertAll(
+                    () -> assertRefused(securityAudit().ruleId(""), "rule_id must not be empty"),
+                    () -> assertRefused(securityAudit().domain(""), "domain must not be empty"));
+        }
+
+        @Test
+        @DisplayName("a security-audit finding without security is refused")
+        void securityAuditWithoutSecurity() {
+            assertRefused(securityAudit().security(null), "security is required iff source is security_audit");
+        }
+
+        @Test
+        @DisplayName("a security object on a finding of another source is refused")
+        void securityOnOtherSource() {
+            assertRefused(qgate().security(security()), "security is required iff source is security_audit");
+        }
+
+        @Test
+        @DisplayName("a submitted severity on a finding of another source is refused")
+        void submittedSeverityOnOtherSource() {
+            assertRefused(qgate().submittedSeverity(Severity.BLOCKER),
+                    "submitted_severity is set only for source security_audit");
+        }
+
+        @Test
+        @DisplayName("a security ingress with an empty path or a line below 1 is refused")
+        void securityIngress() {
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Security.Ingress("", LINE), "an empty ingress path is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Security.Ingress(FILE_PATH, 0), "an ingress line below 1 is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> new Security(null, Security.AttackerPosition.LOCAL,
+                                    Security.PrivilegesRequired.NONE, Security.EvidenceLevel.REASONED, null),
+                            "a security without ingress is refused"));
         }
 
         @Test

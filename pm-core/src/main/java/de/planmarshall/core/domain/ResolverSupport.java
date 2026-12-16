@@ -78,8 +78,8 @@ final class ResolverSupport {
             if (sorted.size() == 1) {
                 owned.put(key, sorted.first());
             } else {
-                notes.add("ambiguous " + label + " " + key + ": claimed by " + String.join(", ", sorted)
-                        + " — no edge emitted");
+                notes.add(DiagnosticText.sanitize("ambiguous " + label + " " + key + ": claimed by "
+                        + String.join(", ", sorted) + " — no edge emitted"));
             }
         });
         return new Owners(owned, List.copyOf(notes));

@@ -31,10 +31,11 @@ import de.planmarshall.core.profile.JsonNode;
  * {@code CompiledDefaultsTest} and the per-module owner pin tests.
  * <p>
  * The second part holds exactly one specification-pinned constant, the review rate-window floor
- * {@value #REVIEW_RATE_WINDOW_FLOOR_SECONDS} seconds of the Timeouts row {@code review-bot-windows}. It is no effective
- * key and has no owner constant yet: PLAN-CL-51 deliverable 5 declares it, and this row references that declaration.
+ * {@value #REVIEW_RATE_WINDOW_FLOOR_SECONDS} seconds of the Timeouts row {@code review-bot-windows}. It is declared
+ * here and the review-bot rate-window store of {@code core.store} reads it ({@code ReviewBotWindows}); this class
+ * declares no second value.
  * The re-review completion allowance {@code 600}, the default {@code attempt_ceiling} {@code 6} and the other
- * rate-window claims remain PLAN-CL-51 deliverable 5's.
+ * rate-window claims remain outside this table.
  * <p>
  * The digest of the table is the SHA-256 of the canonical serialization of its rows and pinned constants; the effective
  * configuration hash includes it, so a changed binary default changes a plan's configuration hash.

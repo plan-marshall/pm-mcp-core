@@ -247,6 +247,45 @@ class FaultsAndResumabilityStageTest {
         }
 
         @Test
+        @DisplayName("reports the stale form not measured when the stale job continues the session")
+        void aStaleJobThatContinuesTheSessionLeavesTheStaleFormNotMeasured() {
+            var run = runResumabilityWithStaleJob(true);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.PASSED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A harness that continues the stale session passes"),
+                    () -> assertEquals("stale_not_measured",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the stale form not measured"));
+        }
+
+        @Test
+        @DisplayName("fails a stale job that succeeds on another session")
+        void aStaleJobOnAnotherSessionFails() {
+            var run = runResumabilityWithStaleJob(true, words().next() + SESSION_ID);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A stale job on another session is no continuation"),
+                    () -> assertEquals("resume_did_not_fail",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the stale refusal"));
+        }
+
+        @Test
+        @DisplayName("fails a stale job that succeeds without naming the canary")
+        void aStaleJobWithoutTheCanaryFails() {
+            var run = runResumabilityWithStaleJob(true, SESSION_ID, false);
+
+            assertAll(
+                    () -> assertEquals(StageStatus.FAILED, run.statusOf(VerificationStages.RESUMABILITY),
+                            "A stale job without the canary is no continuation"),
+                    () -> assertEquals("resume_did_not_fail",
+                            run.evaluationOf(VerificationStages.RESUMABILITY).orElseThrow().code(),
+                            "The code names the stale refusal"));
+        }
+
+        @Test
         @DisplayName("does not credit a resume whose first job carried no session id")
         void aFirstJobWithoutASessionIdLeavesTheResumeUnmeasured() {
             var plan = ResumabilityStage.plan(harness(), new ResumabilityStage.Setup(true, true));
@@ -571,6 +610,63 @@ class FaultsAndResumabilityStageTest {
                                 : job(StageJobOutcome.FAILED, "lost");
                     }
                     return job(refusalOutcome, "refused");
+                }))
+                .tasks(tasks())
+                .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))
+                .evaluators(Map.copyOf(evaluators))
+                .workspaceParent(workspaceParent)
+                .cancellation(StageCancellation.none())
+                .build());
+    }
+
+    /**
+     * @param staleContinues whether the stale job succeeds on the first job's session instead of refusing
+     * @return the run of a draft that declares the resume form
+     */
+    private StageRun runResumabilityWithStaleJob(boolean staleContinues) {
+        return runResumabilityWithStaleJob(staleContinues, SESSION_ID, true);
+    }
+
+    /**
+     * @param staleContinues   whether the stale job succeeds instead of refusing
+     * @param staleSessionId   the session id a succeeded stale job reports
+     * @return the run of a draft that declares the resume form
+     */
+    private StageRun runResumabilityWithStaleJob(boolean staleContinues, String staleSessionId) {
+        return runResumabilityWithStaleJob(staleContinues, staleSessionId, true);
+    }
+
+    /**
+     * @param staleContinues   whether the stale job succeeds instead of refusing
+     * @param staleSessionId   the session id a succeeded stale job reports
+     * @param staleNamesCanary whether the succeeded stale job's output names the canary
+     * @return the run of a draft that declares the resume form
+     */
+    private StageRun runResumabilityWithStaleJob(boolean staleContinues, String staleSessionId,
+            boolean staleNamesCanary) {
+        var harness = harness();
+        var plan = ResumabilityStage.plan(harness, new ResumabilityStage.Setup(true, true));
+        var evaluators = prerequisites();
+        evaluators.put(VerificationStages.RESUMABILITY, plan.evaluator());
+        return StageRunner.run(StageRunRequest.builder()
+                .stages(List.of(VerificationStages.IDENTITY, VerificationStages.LAUNCH,
+                        VerificationStages.RESUMABILITY))
+                .consent(StageConsent.all())
+                .workers(workers(task -> {
+                    if (!VerificationStages.RESUMABILITY.equals(task.stage())) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next());
+                    }
+                    var canary = canaryOf(task);
+                    var name = task.argv().getLast();
+                    if (ResumabilityStage.HOLD_TASK.equals(name)
+                            || ResumabilityStage.RESUME_TASK.equals(name)) {
+                        return job(StageJobOutcome.SUCCEEDED, words().next() + " " + canary, SESSION_ID);
+                    }
+                    if (ResumabilityStage.STALE_TASK.equals(name) && staleContinues) {
+                        return job(StageJobOutcome.SUCCEEDED,
+                                staleNamesCanary ? words().next() + " " + canary : words().next(), staleSessionId);
+                    }
+                    return job(StageJobOutcome.FAILED, words().next());
                 }))
                 .tasks(tasks())
                 .jobGroups(Map.of(VerificationStages.RESUMABILITY, plan.jobs()))

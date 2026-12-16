@@ -52,8 +52,10 @@ missing types are proposed to `git-document-repository` as an inbox item rather 
   `readFile` — both when
   `CapabilityRefusedException` is caught locally and when a library call returns one of the reason tokens `RefusingFS`
   emits at the resolved library version — today `repository_hook` and `process_execution`; the library documents them
-  only by example, so a public enumeration is requested upstream in `git-document-repository` and
-  `JGitOperationsCapabilityTest` ties each mirrored token to a real library stimulus; pure object- and ref-store reads
+  only by example, so a public enumeration is owed in `git-document-repository` (nothing is filed there yet) and
+  `JGitOperationsCapabilityTest` ties each mirrored token to a real library stimulus; no real stimulus reaches
+  `worktreeList`, `releaseBranchReservation` and `fetchCommit`, so their prefix is proved only by a delegation test with
+  an injected collaborator; pure object- and ref-store reads
   `mergeBase`, `readTreeAt`, `blame`, `mergePreview`, `diff`, `logRange` and `captureRefWrite` start no process and
   cannot raise a capability refusal), two
   unrelated histories on `CONFLICT` (the library's own outcome for a history its in-core merger cannot reconcile), a

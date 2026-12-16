@@ -17,6 +17,14 @@ The specification sections named are the single statement of what each task buil
 . *The security audit calibration*: evidence level, severity caps, threat model, security history and removed security guards: § Security Audit Calibration.
 . *The code scanning provider* `github-code-scanning`: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows § Code Scanning Alerts as a Code Analysis Provider].
 
+Built by PLAN-CL-51 (tasks 1 and 2, in part): the finding record carries `submitted_severity`, `security` and `reading`
+with the schema-parity test re-enabled, `FindingCodec` and `FindingLedger` read and write the versioned
+`findings.jsonl`, and `FindingGrounding` checks a located finding at its `raised_at_head` over its `CommitFileReader`
+port (`FindingTest`, `FindingCodecTest`, `FindingLedgerTest`, `FindingGroundingTest`). Still owed: the adapter of the
+grounding port over `GitOperations.readFile` with `commonDir` and its wiring into the filing path
+(`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the calibration facts and cap of task 3 and the provider
+of task 4 stay unbuilt here.
+
 Left out: the finalize pipeline and the barrier (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
 
 == Trace

@@ -31,7 +31,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.architecture.DerivationMerge.DerivationMergeResult;
 import de.planmarshall.core.architecture.DerivationMerge.MergedDependencyEdge;
@@ -502,7 +503,7 @@ class DerivationMergeTest {
         }
 
         @ParameterizedTest(name = "{0} with {1} is refused")
-        @CsvSource({"RAN, ABSENT", "NOT_RUN, NONE", "NOT_DISPATCHED, NONE", "ERROR, ABSENT"})
+        @MethodSource("incoherentPairs")
         @DisplayName("refuses status and non-run reason pairs that do not cohere")
         void refusesIncoherentPairs(ResolverStatus status, NonRunReason reason) {
             var resolverId = word();
@@ -510,6 +511,21 @@ class DerivationMergeTest {
             assertThrows(IllegalArgumentException.class,
                     () -> new ResolverExecutionResult(resolverId, status, reason, null, List.of(), List.of()),
                     "An incoherent status and reason pair is refused");
+        }
+
+        private static Stream<Arguments> incoherentPairs() {
+            return Stream.of(ResolverStatus.values())
+                    .flatMap(status -> Stream.of(NonRunReason.values())
+                            .filter(reason -> !coherent(status, reason))
+                            .map(reason -> Arguments.of(status, reason)));
+        }
+
+        private static boolean coherent(ResolverStatus status, NonRunReason reason) {
+            return switch (status) {
+                case RAN, ERROR -> reason == NonRunReason.NONE;
+                case NOT_DISPATCHED -> reason == NonRunReason.DISABLED;
+                case NOT_RUN -> reason != NonRunReason.NONE && reason != NonRunReason.DISABLED;
+            };
         }
 
         @Test
@@ -538,6 +554,8 @@ class DerivationMergeTest {
             var result = merge.merge(Set.of(known),
                     List.of(ResolverExecutionResult.ran(word(), List.of(malformed, unresolved))));
             var notes = result.resolverReports().getFirst().notes();
+            var malformedNotes = notes.stream().filter(note -> note.contains("malformed")).toList();
+            var unknownModuleNotes = notes.stream().filter(note -> note.contains("unknown module")).toList();
 
             assertAll("The echoed producer text of a drop note",
                     () -> assertEquals(2, notes.size(), "Each dropped candidate yields one note"),
@@ -547,11 +565,11 @@ class DerivationMergeTest {
                                     character -> character < 0x20 || character == 0x85 || character == 0x2028
                                             || character == 0x2029)),
                             "Every drop note carries no control character"),
-                    () -> assertTrue(notes.stream().filter(note -> note.contains("malformed"))
-                                    .allMatch(note -> note.length() <= 300),
+                    () -> assertFalse(malformedNotes.isEmpty(), "A malformed-candidate note is present"),
+                    () -> assertTrue(malformedNotes.stream().allMatch(note -> note.length() <= 300),
                             "The malformed-candidate note stays bounded"),
-                    () -> assertTrue(notes.stream().filter(note -> note.contains("unknown module"))
-                                    .allMatch(note -> note.length() <= 500),
+                    () -> assertFalse(unknownModuleNotes.isEmpty(), "An unknown-module note is present"),
+                    () -> assertTrue(unknownModuleNotes.stream().allMatch(note -> note.length() <= 500),
                             "The unknown-module note stays bounded"));
         }
     }

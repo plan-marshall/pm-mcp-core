@@ -317,7 +317,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("a three-parent merge lists only paths differing from each parent")
+    @DisplayName("pins the rule as it stands: a three-parent merge lists only paths differing from each parent")
     void threeParentMergeListsOnlyPathsDifferingFromEachParent() throws Exception {
         // fixture paths for the three-parent octopus merge range
         var epicContent = text();
@@ -350,11 +350,15 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
                 () -> assertEquals(octopus, result.value().getFirst().commit().id(),
                         "octopus merge appears first in range"),
                 () -> assertEquals(List.of(PREFIX + "epic.md"), result.value().getFirst().changedPaths(),
-                        "octopus merge keeps only path differing from all"));
+                        "octopus merge keeps only path differing from all"),
+                () -> assertEquals(List.of(PREFIX + "p2.md"), changedPathsOf(result.value(), p2),
+                        "the second parent keeps its own path"),
+                () -> assertEquals(List.of(PREFIX + "p3.md"), changedPathsOf(result.value(), p3),
+                        "the third parent keeps its own path"));
     }
 
     @Test
-    @DisplayName("a commit touching two prefixes lists paths under both prefixes")
+    @DisplayName("pins the rule as it stands: a commit touching two prefixes lists paths under both prefixes")
     void commitTouchingTwoPrefixesListsPathsUnderBothPrefixes() throws Exception {
         // fixture paths for two-prefix range filtering
         var base = commited(Map.of("seed.txt", text()));
@@ -377,7 +381,7 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
     }
 
     @Test
-    @DisplayName("a root commit lists paths under the prefixes against the empty tree")
+    @DisplayName("pins the rule as it stands: a root commit lists paths under the prefixes against the empty tree")
     void rootCommitListsPathsAgainstEmptyTree() throws Exception {
         // fixture paths for root commit range filtering
         var unrelatedBase = git.open(repo).value().head();
@@ -399,6 +403,11 @@ class JGitOperationsRangeLogTest extends JGitOperationsFixtures {
 
     private GitResult<List<LoggedCommit>> range(String head, String base, List<String> prefixes, int maxCount) {
         return git.logRange(new LogRangeInput(repo, head, base, prefixes, maxCount));
+    }
+
+    private static List<String> changedPathsOf(List<LoggedCommit> commits, String id) {
+        return commits.stream().filter(entry -> entry.commit().id().equals(id)).findFirst()
+                .map(LoggedCommit::changedPaths).orElse(List.of());
     }
 
     private static List<String> ids(List<LoggedCommit> commits) {

@@ -1,0 +1,3 @@
+= Final Newline Fixture
+
+A paragraph without a final newline.

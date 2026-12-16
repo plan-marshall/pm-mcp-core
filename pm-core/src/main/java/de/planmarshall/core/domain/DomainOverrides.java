@@ -31,11 +31,14 @@ import org.jspecify.annotations.Nullable;
  * never activated for the domain ({@code disabled_profiles}). An absent file is {@link #none()}, which overrides
  * nothing; a file outside the closed schema is a {@link Refusal} and is never read as "no overrides".
  * <p>
- * The values are read here and applied by their reader: {@link #isDisabled(String)} is the one member the domain
- * detector acts on — a domain it disables is never offered — while {@link #isEnabled(String)} is the forced activation
- * the setup state machine applies, and {@link #disabledProfiles(String)} the one the profile resolution applies. The
- * accessors with a descriptor default answer the override only where it is present, so a caller never distinguishes an
- * absent override from an absent member by itself.
+ * The values are read here and applied by their reader. The domain detector applies three of them:
+ * {@link #isDisabled(String)} — a disabled domain, and a domain any link of whose additive chain is disabled, is never
+ * offered; {@link #alwaysOn(String, boolean)} — the floor, overriding the descriptor's {@code always_on}; and
+ * {@link #detectionGlobs(String, List)} — the replacement detection globs, overriding the descriptor's
+ * {@code provides_file_globs}. {@link #isEnabled(String)} is the forced activation the setup state machine applies,
+ * and {@link #disabledProfiles(String)} the one the profile resolution applies. The accessors with a descriptor default
+ * answer the override only where it is present, so a caller never distinguishes an absent override from an absent
+ * member by itself.
  *
  * @param formatVersion the file's format version, {@value #FORMAT_VERSION}
  * @param domains       the overrides keyed by domain id, in domain-id order

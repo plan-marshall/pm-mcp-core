@@ -65,6 +65,7 @@ class JGitOperationsMockCapabilityTest extends JGitOperationsFixtures {
         // stub: fetchCommit uses a plain URL into a bare cache with default uploadpack and cannot trigger RefusingFS
         RepositoryOperations repositories = EasyMock.mock(RepositoryOperations.class);
         WorktreeOperations worktrees = EasyMock.mock(WorktreeOperations.class);
+        // generated bare repository directory name with standard .git suffix
         var cache = temp.resolve(names.next() + ".git");
         var commit = commitId();
         var url = "file://" + temp.resolve(names.next() + ".git");
