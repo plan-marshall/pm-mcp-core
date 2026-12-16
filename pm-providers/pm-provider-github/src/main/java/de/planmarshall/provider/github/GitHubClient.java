@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -113,6 +114,10 @@ public final class GitHubClient {
     static final int MAX_LABEL_PAGES = 10;
     /** Page cap of the code-search read (100 matches per page, GitHub's 1000-result limit). */
     static final int MAX_SEARCH_PAGES = 10;
+    /** Page cap of a code scanning read (100 alerts, instances or analyses per page). */
+    static final int MAX_CODE_SCANNING_PAGES = 10;
+    /** The code scanning REST path below a repository. */
+    private static final String CODE_SCANNING = "/code-scanning/";
     /**
      * The media type of the code search: GitHub answers the matched {@code text_matches} segments only for it, and the
      * excerpt of a match travels there.
@@ -1337,6 +1342,228 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the organisation answer carries no full repository count");
         }
         return Result.ok(publicRepos.get() + privateRepos.get());
+    }
+
+    /**
+     * Lists the open code scanning alerts of a Git reference ({@code GET
+     * /repos/{owner}/{repo}/code-scanning/alerts?state=open&ref=...}). A repository without code scanning enabled is
+     * its own {@link CodeScanningRead.NotEnabled} answer, never an empty list; a {@code 404} saying that no analysis
+     * was found is an empty complete list. The token needs {@link GitHubOperation#CODE_SCANNING_READ}.
+     *
+     * @param owner the repository owner
+     * @param name  the repository name
+     * @param ref   the Git reference, for example {@code refs/pull/12/merge}
+     * @return the open alerts with the completeness of the read; {@code FAILED} when a page is no JSON array or an
+     *         alert lacks a required member
+     */
+    public Result<CodeScanningRead<List<CodeScanningAlert>>> codeScanningAlerts(String owner, String name,
+            String ref) {
+        if (ref.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the code scanning ref is never blank");
+        }
+        String target = REPOS + owner + "/" + name + CODE_SCANNING + "alerts?state=open&ref="
+                + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "&per_page=100";
+        PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
+        if (pages.pages().isEmpty()) {
+            return emptyOrFailure(pages.last(), List.<CodeScanningAlert>of());
+        }
+        if (!pages.last().isOk()) {
+            return failedOrNotEnabled(pages.last());
+        }
+        var alerts = new ArrayList<CodeScanningAlert>();
+        for (String page : pages.pages()) {
+            Result<List<CodeScanningAlert>> parsed = alertPage(page);
+            if (!parsed.isOk()) {
+                return parsed.asFailure();
+            }
+            alerts.addAll(Objects.requireNonNull(parsed.value()));
+        }
+        var answer = new CodeScanningRead.Available<>(List.copyOf(alerts), pages.complete());
+        return Result.ok(answer, pages.complete());
+    }
+
+    private static Result<List<CodeScanningAlert>> alertPage(String page) {
+        if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> alerts)) {
+            return Result.of(Result.Outcome.FAILED, "a code-scanning alert page is not a JSON array");
+        }
+        var parsed = new ArrayList<CodeScanningAlert>();
+        for (Object alert : alerts) {
+            Result<CodeScanningAlert> one = alertOf(alert);
+            if (!one.isOk()) {
+                return one.asFailure();
+            }
+            parsed.add(Objects.requireNonNull(one.value()));
+        }
+        return Result.ok(List.copyOf(parsed));
+    }
+
+    private static Result<CodeScanningAlert> alertOf(Object json) {
+        Optional<Integer> number = Json.string(json, MEMBER_NUMBER).flatMap(GitHubClient::count)
+                .filter(value -> value >= 1);
+        Optional<String> tool = text(json, "tool", MEMBER_NAME);
+        Optional<String> ruleId = text(json, "rule", "id");
+        Optional<String> path = text(json, "most_recent_instance", "location", "path");
+        Optional<Integer> line = Json.string(json, "most_recent_instance", "location", "start_line")
+                .flatMap(GitHubClient::count).filter(value -> value >= 1);
+        Optional<String> message = text(json, "most_recent_instance", "message", "text");
+        if (number.isEmpty() || tool.isEmpty() || ruleId.isEmpty() || path.isEmpty() || line.isEmpty()
+                || message.isEmpty()) {
+            return Result.of(Result.Outcome.FAILED,
+                    "a code-scanning alert carries no number, tool, rule id, location or message");
+        }
+        return Result.ok(CodeScanningAlert.builder().number(number.get()).tool(tool.get()).ruleId(ruleId.get())
+                .path(path.get()).line(line.get())
+                .securitySeverity(text(json, "rule", "security_severity_level").orElse(null))
+                .ruleLevel(text(json, "rule", "severity").orElse(null)).message(message.get())
+                .help(text(json, "rule", "help").orElse(null)).build());
+    }
+
+    /**
+     * Lists the instances of one code scanning alert ({@code GET
+     * /repos/{owner}/{repo}/code-scanning/alerts/{alert_number}/instances}), the read that tells an alert the pull
+     * request raised from one the base branch already has. The token needs
+     * {@link GitHubOperation#CODE_SCANNING_READ}.
+     *
+     * @param owner       the repository owner
+     * @param name        the repository name
+     * @param alertNumber the alert number, at least 1
+     * @return the instances in GitHub's order with the completeness of the read; {@code FAILED} when a page is no JSON
+     *         array or an instance lacks its ref or commit
+     */
+    public Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> codeScanningAlertInstances(String owner,
+            String name, int alertNumber) {
+        if (alertNumber < 1) {
+            return Result.of(Result.Outcome.REJECTED, "the alert number is at least 1");
+        }
+        String target = REPOS + owner + "/" + name + CODE_SCANNING + "alerts/" + alertNumber
+                + "/instances?per_page=100";
+        PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
+        if (pages.pages().isEmpty()) {
+            return emptyOrFailure(pages.last(), List.<CodeScanningAlert.Instance>of());
+        }
+        if (!pages.last().isOk()) {
+            return failedOrNotEnabled(pages.last());
+        }
+        var instances = new ArrayList<CodeScanningAlert.Instance>();
+        for (String page : pages.pages()) {
+            Result<List<CodeScanningAlert.Instance>> parsed = instancePage(page);
+            if (!parsed.isOk()) {
+                return parsed.asFailure();
+            }
+            instances.addAll(Objects.requireNonNull(parsed.value()));
+        }
+        var answer = new CodeScanningRead.Available<>(List.copyOf(instances), pages.complete());
+        return Result.ok(answer, pages.complete());
+    }
+
+    private static Result<List<CodeScanningAlert.Instance>> instancePage(String page) {
+        if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "a code-scanning instance page is not a JSON array");
+        }
+        var instances = new ArrayList<CodeScanningAlert.Instance>();
+        for (Object entry : entries) {
+            Optional<String> ref = text(entry, "ref");
+            Optional<String> commit = text(entry, "commit_sha");
+            if (ref.isEmpty() || commit.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED,
+                        "a code-scanning alert instance carries no ref or commit");
+            }
+            instances.add(new CodeScanningAlert.Instance(ref.get(), commit.get()));
+        }
+        return Result.ok(List.copyOf(instances));
+    }
+
+    /**
+     * Lists the code scanning analyses of one commit for one tool ({@code GET
+     * /repos/{owner}/{repo}/code-scanning/analyses?ref=...&tool_name=...}). A {@code 404} saying that no analysis was
+     * found is an empty complete list, not a failure. The token needs {@link GitHubOperation#CODE_SCANNING_READ}.
+     *
+     * @param owner    the repository owner
+     * @param name     the repository name
+     * @param ref      the commit or reference the analyses cover
+     * @param toolName the SARIF tool name
+     * @return the analyses with the completeness of the read; {@code FAILED} when a page is no JSON array or an
+     *         analysis lacks its tool, commit or error member
+     */
+    public Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> codeScanningAnalyses(String owner, String name,
+            String ref, String toolName) {
+        if (ref.isBlank() || toolName.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit and the tool name are never blank");
+        }
+        String target = REPOS + owner + "/" + name + CODE_SCANNING + "analyses?ref="
+                + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "&tool_name="
+                + URLEncoder.encode(toolName, StandardCharsets.UTF_8) + "&per_page=100";
+        PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
+        if (pages.pages().isEmpty()) {
+            return emptyOrFailure(pages.last(), List.<CodeScanningAlert.Analysis>of());
+        }
+        if (!pages.last().isOk()) {
+            return failedOrNotEnabled(pages.last());
+        }
+        var analyses = new ArrayList<CodeScanningAlert.Analysis>();
+        for (String page : pages.pages()) {
+            Result<List<CodeScanningAlert.Analysis>> parsed = analysisPage(page);
+            if (!parsed.isOk()) {
+                return parsed.asFailure();
+            }
+            analyses.addAll(Objects.requireNonNull(parsed.value()));
+        }
+        var answer = new CodeScanningRead.Available<>(List.copyOf(analyses), pages.complete());
+        return Result.ok(answer, pages.complete());
+    }
+
+    private static Result<List<CodeScanningAlert.Analysis>> analysisPage(String page) {
+        if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "a code-scanning analysis page is not a JSON array");
+        }
+        var analyses = new ArrayList<CodeScanningAlert.Analysis>();
+        for (Object entry : entries) {
+            Optional<String> tool = text(entry, "tool", MEMBER_NAME);
+            Optional<String> commit = text(entry, "commit_sha");
+            if (tool.isEmpty() || commit.isEmpty() || !(Json.at(entry, "error").orElse(null) instanceof String err)) {
+                return Result.of(Result.Outcome.FAILED,
+                        "a code-scanning analysis carries no tool, commit or error member");
+            }
+            analyses.add(new CodeScanningAlert.Analysis(tool.get(), commit.get(), !err.isBlank()));
+        }
+        return Result.ok(List.copyOf(analyses));
+    }
+
+    private static <T> Result<CodeScanningRead<T>> emptyOrFailure(Response response, T empty) {
+        if (codeScanningNotEnabled(response)) {
+            return Result.ok(new CodeScanningRead.NotEnabled<T>(), false);
+        }
+        if (noAnalysisFound(response)) {
+            return Result.ok(new CodeScanningRead.Available<>(empty, true), true);
+        }
+        return Result.failed(response);
+    }
+
+    private static <T> Result<CodeScanningRead<T>> failedOrNotEnabled(Response response) {
+        return codeScanningNotEnabled(response)
+                ? Result.<CodeScanningRead<T>>ok(new CodeScanningRead.NotEnabled<T>(), false)
+                : Result.failed(response);
+    }
+
+    private static boolean codeScanningNotEnabled(Response response) {
+        if (response.outcome() != Response.Outcome.HTTP_ERROR || response.status() != 403) {
+            return false;
+        }
+        String message = messageOf(response);
+        return (message.contains("advanced security") || message.contains("code scanning"))
+                && message.contains("not enabled");
+    }
+
+    private static boolean noAnalysisFound(Response response) {
+        if (response.outcome() != Response.Outcome.HTTP_ERROR || response.status() != 404) {
+            return false;
+        }
+        return messageOf(response).contains("no analysis found");
+    }
+
+    private static String messageOf(Response response) {
+        return Json.string(Json.parseOrNull(response.body()).orElse(null), "message").orElse("")
+                .toLowerCase(Locale.ROOT);
     }
 
     /**

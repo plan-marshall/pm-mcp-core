@@ -12,11 +12,15 @@ package de.planmarshall.provider.github;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,6 +83,7 @@ class GitHubClientTest {
     private String token;
     private String owner;
     private String repository;
+    private String baseUrl;
     private HttpClient http;
     private GitHubClient client;
 
@@ -96,6 +101,7 @@ class GitHubClientTest {
     void start(URIBuilder uriBuilder) {
         URI root = uriBuilder.build();
         var base = URI.create(root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/");
+        baseUrl = base.toString();
         token = "ghs_" + word();
         owner = word();
         repository = word();
@@ -576,6 +582,210 @@ class GitHubClientTest {
                     () -> assertEquals(Result.Outcome.FAILED,
                             client.postComment(owner, repository, withoutId, word()).outcome(),
                             "a post without id is a failure"));
+        }
+    }
+
+    @Nested
+    @DisplayName("code scanning reads")
+    class CodeScanningReads {
+
+        private static final String REF = "refs/pull/12/merge";
+        private static final String HEAD = "1111111111111111111111111111111111111111";
+
+        ModuleDispatcherElement getModuleDispatcher() {
+            return dispatcher();
+        }
+
+        private String encodedRef() {
+            return REF.replace("/", "%2F");
+        }
+
+        private String alertsTarget() {
+            return "/repos/" + owner + "/" + repository + "/code-scanning/alerts?state=open&ref=" + encodedRef()
+                    + "&per_page=100";
+        }
+
+        private String instancesTarget(int alertNumber) {
+            return "/repos/" + owner + "/" + repository + "/code-scanning/alerts/" + alertNumber
+                    + "/instances?per_page=100";
+        }
+
+        private String analysesTarget(String commitSha, String tool) {
+            return "/repos/" + owner + "/" + repository + "/code-scanning/analyses?ref=" + commitSha + "&tool_name="
+                    + tool + "&per_page=100";
+        }
+
+        /** The recorded code scanning fixtures are contract data: GitHub's wire shapes of the responses. */
+        private static String fixture(String name) {
+            String path = "code-scanning/" + name;
+            try (var in = GitHubClientTest.class.getResourceAsStream(path)) {
+                assertNotNull(in, "the code scanning fixture should be readable");
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException exception) {
+                throw new UncheckedIOException("the code scanning fixture should be readable", exception);
+            }
+        }
+
+        @Test
+        @DisplayName("parses the recorded alerts of two tools and an unconfigured tool")
+        void readsAlerts() {
+            on("GET", alertsTarget(), json(200, fixture("two-tools-alerts.json")));
+
+            var result = client.codeScanningAlerts(owner, repository, REF);
+
+            assertAll("the code scanning alerts",
+                    () -> assertTrue(result.isOk(), "the alerts read should succeed"),
+                    () -> assertTrue(result.complete(), "the alerts read should be complete"),
+                    () -> assertInstanceOf(CodeScanningRead.Available.class, result.value(),
+                            "the answer should carry alerts"),
+                    () -> assertEquals(9, availableAlerts(result).size(), "the fixture holds nine alerts"),
+                    () -> assertEquals(101, availableAlerts(result).getFirst().number(),
+                            "the first alert number is read"),
+                    () -> assertEquals("tool-a", availableAlerts(result).getFirst().tool(),
+                            "the tool name is read"),
+                    () -> assertEquals("java/sql-injection", availableAlerts(result).getFirst().ruleId(),
+                            "the rule id is read"),
+                    () -> assertEquals("src/main/java/App.java", availableAlerts(result).getFirst().path(),
+                            "the most recent path is read"),
+                    () -> assertEquals(42, availableAlerts(result).getFirst().line(),
+                            "the most recent line is read"),
+                    () -> assertEquals("high", availableAlerts(result).getFirst().securitySeverity(),
+                            "the security severity is read"),
+                    () -> assertEquals("error", availableAlerts(result).getFirst().ruleLevel(),
+                            "the rule level is read"),
+                    () -> assertEquals("Unsanitized input reaches SQL execution",
+                            availableAlerts(result).getFirst().message(), "the alert message is read"),
+                    () -> assertEquals("Use a prepared statement with bound parameters.",
+                            availableAlerts(result).getFirst().help(), "the rule help is read"),
+                    () -> assertEquals("critical", availableAlerts(result).get(1).securitySeverity(),
+                            "the critical security severity is read"),
+                    () -> assertNull(availableAlerts(result).get(4).securitySeverity(),
+                            "an absent security severity is null"),
+                    () -> assertEquals(BEARER + token, requests().getFirst().getHeaders().get("Authorization"),
+                            "the installation token is sent"));
+        }
+
+        private List<CodeScanningAlert> availableAlerts(
+                Result<CodeScanningRead<List<CodeScanningAlert>>> result) {
+            return ((CodeScanningRead.Available<List<CodeScanningAlert>>) result.value()).value();
+        }
+
+        @Test
+        @DisplayName("parses the recorded instances of an alert in GitHub's order")
+        void readsInstances() {
+            on("GET", instancesTarget(201), json(200, fixture("alert-201-instances.json")));
+
+            var result = client.codeScanningAlertInstances(owner, repository, 201);
+
+            assertAll("the alert instances",
+                    () -> assertTrue(result.isOk(), "the instances read should succeed"),
+                    () -> assertTrue(result.complete(), "the instances read should be complete"),
+                    () -> assertInstanceOf(CodeScanningRead.Available.class, result.value(),
+                            "the answer should carry instances"),
+                    () -> assertEquals(2, availableInstances(result).size(), "the fixture holds two instances"),
+                    () -> assertEquals("refs/heads/main", availableInstances(result).getFirst().ref(),
+                            "the first instance ref is read"),
+                    () -> assertEquals("2222222222222222222222222222222222222222",
+                            availableInstances(result).getFirst().commitSha(), "the first instance commit is read"),
+                    () -> assertEquals(REF, availableInstances(result).get(1).ref(),
+                            "the second instance ref is read"));
+        }
+
+        private List<CodeScanningAlert.Instance> availableInstances(
+                Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> result) {
+            return ((CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) result.value()).value();
+        }
+
+        @Test
+        @DisplayName("parses the recorded analyses of a commit and reports analysis errors")
+        void readsAnalyses() {
+            on("GET", analysesTarget(HEAD, "tool-a"), json(200, fixture("analyses-tool-a-head.json")));
+            on("GET", analysesTarget(HEAD, "tool-b"), json(200, fixture("analyses-tool-a-head-error.json")));
+
+            var clean = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+            var errored = client.codeScanningAnalyses(owner, repository, HEAD, "tool-b");
+
+            assertAll("the code scanning analyses",
+                    () -> assertTrue(clean.isOk(), "the analyses read should succeed"),
+                    () -> assertEquals("tool-a", availableAnalyses(clean).getFirst().tool(),
+                            "the analysis tool name is read"),
+                    () -> assertEquals(HEAD, availableAnalyses(clean).getFirst().commitSha(),
+                            "the analysis commit is read"),
+                    () -> assertFalse(availableAnalyses(clean).getFirst().errors(),
+                            "an empty error member reports no error"),
+                    () -> assertTrue(availableAnalyses(errored).getFirst().errors(),
+                            "a non-empty error member reports an error"));
+        }
+
+        private List<CodeScanningAlert.Analysis> availableAnalyses(
+                Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> result) {
+            return ((CodeScanningRead.Available<List<CodeScanningAlert.Analysis>>) result.value()).value();
+        }
+
+        @Test
+        @DisplayName("refuses a response without its required member")
+        void refusesMissingRequiredMember() {
+            on("GET", alertsTarget(), json(200, "[{\"number\":501,\"rule\":{\"id\":\"r\"},"
+                    + "\"tool\":{\"name\":\"tool-a\"},\"most_recent_instance\":{\"location\":"
+                    + "{\"path\":\"src/A.java\",\"start_line\":1}}}]"));
+            on("GET", instancesTarget(501), json(200, "[{\"ref\":\"refs/heads/main\"}]"));
+            on("GET", analysesTarget(HEAD, "tool-a"), json(200, "[{\"tool\":{\"name\":\"tool-a\"},"
+                    + "\"commit_sha\":\"" + HEAD + "\"}]"));
+
+            var alerts = client.codeScanningAlerts(owner, repository, REF);
+            var instances = client.codeScanningAlertInstances(owner, repository, 501);
+            var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+
+            assertAll("the refused code scanning reads",
+                    () -> assertEquals(Result.Outcome.FAILED, alerts.outcome(),
+                            "an alert without a message is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, instances.outcome(),
+                            "an instance without a commit is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, analyses.outcome(),
+                            "an analysis without an error member is refused"));
+        }
+
+        @Test
+        @DisplayName("distinguishes code scanning not enabled from no alerts")
+        void distinguishesNotEnabledFromEmpty() {
+            on("GET", alertsTarget(), json(403, fixture("code-scanning-not-enabled.json")));
+            on("GET", alertsTarget(), json(200, "[]"));
+            on("GET", analysesTarget(HEAD, "tool-a"),
+                    json(403, fixture("code-scanning-not-enabled.json")));
+
+            var notEnabled = client.codeScanningAlerts(owner, repository, REF);
+            var empty = client.codeScanningAlerts(owner, repository, REF);
+            var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
+
+            assertAll("the code scanning absent answers",
+                    () -> assertInstanceOf(CodeScanningRead.NotEnabled.class, notEnabled.value(),
+                            "not enabled is its own answer"),
+                    () -> assertInstanceOf(CodeScanningRead.Available.class, empty.value(),
+                            "no alerts is an available empty list"),
+                    () -> assertTrue(availableAlerts(empty).isEmpty(), "the empty list holds no alerts"),
+                    () -> assertInstanceOf(CodeScanningRead.NotEnabled.class, analyses.value(),
+                            "not enabled is its own answer for analyses"));
+        }
+
+        @Test
+        @DisplayName("reports a cut code scanning list as incomplete")
+        void reportsPageCapIncomplete() {
+            String next = baseUrl + "repos/" + owner + "/" + repository + "/code-scanning/alerts?page=2";
+            String link = "<" + next + ">; rel=\"next\"";
+            routing.on("GET", alertsTarget(), request -> response(200, "[]",
+                    Map.of("Content-Type", "application/json", "Link", link)));
+            routing.on("GET", "/repos/" + owner + "/" + repository + "/code-scanning/alerts?page=2",
+                    request -> response(200, "[]", Map.of("Content-Type", "application/json", "Link", link)));
+
+            var result = client.codeScanningAlerts(owner, repository, REF);
+
+            assertAll("the cut code scanning read",
+                    () -> assertTrue(result.isOk(), "a cut read is still an ok result"),
+                    () -> assertFalse(result.complete(), "the cut read is incomplete"),
+                    () -> assertFalse(((CodeScanningRead.Available<?>) result.value()).complete(),
+                            "the available answer reports the cut list"),
+                    () -> assertEquals(GitHubClient.MAX_CODE_SCANNING_PAGES, requests().size(),
+                            "the read stops at the page cap"));
         }
     }
 

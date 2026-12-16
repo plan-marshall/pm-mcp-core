@@ -78,7 +78,17 @@ public enum GitHubOperation {
      * {@code metadata: read}, while the other three granted reads keep {@link #GRANTED_READ}. The App's own permission
      * list already carries {@code issues: write}, so the read asks for no permission the App does not hold.
      */
-    LABELS_READ(Map.of(Permission.ISSUES, Permission.READ, Permission.METADATA, Permission.READ));
+    LABELS_READ(Map.of(Permission.ISSUES, Permission.READ, Permission.METADATA, Permission.READ)),
+    /**
+     * Reading GitHub code scanning alerts, alert instances and analyses ({@code github-code-scanning}): the read-only
+     * permission set, minted as an installation token. The credential never carries the write permission.
+     */
+    CODE_SCANNING_READ(Map.of(Permission.SECURITY_EVENTS, Permission.READ)),
+    /**
+     * Dismissing a GitHub code scanning alert ({@code github-code-scanning}): the write permission, used only by the
+     * adapter's dismissal with the operator's user access token and never by a read.
+     */
+    CODE_SCANNING_DISMISS(Map.of(Permission.SECURITY_EVENTS, Permission.WRITE));
 
     private final Map<String, String> permissions;
 
@@ -103,6 +113,7 @@ public enum GitHubOperation {
         static final String CHECKS = "checks";
         static final String STATUSES = "statuses";
         static final String ACTIONS = "actions";
+        static final String SECURITY_EVENTS = "security_events";
         static final String READ = "read";
         static final String WRITE = "write";
 
