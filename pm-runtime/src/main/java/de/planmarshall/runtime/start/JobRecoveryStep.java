@@ -260,9 +260,9 @@ public final class JobRecoveryStep implements RecoveryStep {
     }
 
     /**
-     * Settles every unsettled job of the project.
+     * Settles every unsettled job of the scope: an enrolled project or an onboarding entry.
      *
-     * @param projectId the id of the enrolled project
+     * @param projectId the id of the project or onboarding entry whose store is recovered
      * @return the jobs settled per rule and the groups terminated; a failure when the records cannot be read, an
      *         orphan note cannot be handed over or a fate cannot be recorded
      */
@@ -273,7 +273,7 @@ public final class JobRecoveryStep implements RecoveryStep {
         try {
             records = store.records();
         } catch (UncheckedIOException | StoreRefusal e) {
-            return new Outcome.Failed("the job records of project %s were not read: %s".formatted(projectId,
+            return new Outcome.Failed("the job records of %s were not read: %s".formatted(projectId,
                     e.getMessage()));
         }
         var counts = new EnumMap<Rule, Integer>(Rule.class);

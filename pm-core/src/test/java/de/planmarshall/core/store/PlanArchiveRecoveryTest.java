@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -154,6 +155,7 @@ class PlanArchiveRecoveryTest {
         Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("---------"));
         PlanArchiveRecovery.Outcome outcome;
         try {
+            assumeFalse(Files.isReadable(plans()), "this user reads a directory without the read permission");
             outcome = PlanArchiveRecovery.recover(locks, store);
         } finally {
             Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("rwx------"));

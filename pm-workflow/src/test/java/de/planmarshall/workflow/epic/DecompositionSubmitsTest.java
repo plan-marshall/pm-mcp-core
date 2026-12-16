@@ -431,6 +431,19 @@ class DecompositionSubmitsTest {
     }
 
     @Test
+    @DisplayName("staging the operator-dropped plan is refused unless the instruction names it")
+    void stageOperatorDroppedPlanIsRefused() {
+        var draft = operatorDraft("Stage something else");
+        var context = context(draft);
+
+        var refusal = refused(DecompositionSubmits.stage(draft,
+                stage(planC, planC, "The model staged the dropped plan again", FILE), context, AT));
+
+        assertEquals(DecompositionSubmits.OPERATOR_DROPPED, refusal.reason(),
+                "staging the dropped plan is refused");
+    }
+
+    @Test
     @DisplayName("an instruction naming the row and the dropped plan accepts the changes")
     void matchedControlNamesTheRowAndPlan() {
         var draft = operatorDraft("Please update " + planA + " and include " + planC);

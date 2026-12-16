@@ -579,7 +579,7 @@ class JobRecoveryStepTest {
             var outcome = step().run(PROJECT_A);
 
             var failed = assertInstanceOf(Outcome.Failed.class, outcome, "unreadable records must fail the step");
-            assertTrue(failed.reason().startsWith("the job records of project " + PROJECT_A + " were not read"),
+            assertTrue(failed.reason().startsWith("the job records of " + PROJECT_A + " were not read"),
                     "the reason must name the unread records");
         }
 
