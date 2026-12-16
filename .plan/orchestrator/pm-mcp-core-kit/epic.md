@@ -72,6 +72,15 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   engine work was found for it here, and the exhaustiveness rule it relies on (every call state routes all outcomes of the called unit) was
   not found as a validator in `pm-workflow/src/main` either (a search for `kit-intake` and for an outcome-routing check finds none), so it
   lives in `StateCatalogueDriftTest` of plan-marshall-mcp (R24). No plan here; recorded as a watch.
+- 2026-12-16 (handle-open, orchestrator, confidence 92 > threshold 70) — Watch "PLAN-CL-93 prerequisite" retired on positive account:
+  `PLAN-CL-93` is `42444d107` (#991) on `origin/main`, read with `git log` this run; the M2 constraint (catalogue digest and
+  `EffectiveConfiguration.catalogues` without a production caller) is still open in the closure epic (`pm-mcp-core-closure/epic.md`, landing of
+  PLAN-CL-93) and is carried here by PLAN-KIT-01's Standing Constraints. No plan follow-up.
+- 2026-12-16 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 60 against threshold 70) — The kit work no item
+  of the message owns (the machine registry, `roadmap.adoc:902`; the intake driver, `:903`; the levels engine, `:906`; the selection per task,
+  `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
+  Follow-up named, not staged: a second `decompose` of this epic after PLAN-KIT-01 has landed, because the registry's shape settles
+  PLAN-KIT-05 deliverable 3 (shipped items and labels). Until then PLAN-KIT-05 keeps its licence to split deliverable 3 out.
 - 2026-12-16 — `PLAN-KIT-05` is a weak merge: deliverable 3 (the default whitelist) rests on inputs two other plans build, and is licensed to
   split back out of the plan at its verify-first if they have no typed source then (re-stage by the orchestrator).
 
@@ -81,7 +90,8 @@ _None._
 
 ## Watches
 
-- RESOLVED 2026-12-16: `PLAN-CL-93` landed (#991, `42444d107`), so item 10 may start. Its shape: `core.catalogue` with `CatalogueDescriptor`,
+- DECIDED 2026-12-16 (handle-open, orchestrator, confidence 92 over threshold 70; see `## Decisions`): retired on positive account — `PLAN-CL-93`
+  landed as `42444d107` (#991, on `origin/main`), and the M2 constraint it leaves is carried by PLAN-KIT-01's Standing Constraints. `PLAN-CL-93` landed (#991, `42444d107`), so item 10 may start. Its shape: `core.catalogue` with `CatalogueDescriptor`,
   `CatalogueLoader`, `CatalogueValidator`, `EffectiveRecord`; `ReviewBotCatalogue` (pm-core) and `ProviderCatalogue` (pm-runtime) are the two
   patterns. Its Open Defect M2 stands and binds this epic: the catalogue digest in `config_hash` and `EffectiveConfiguration.catalogues` have
   no production caller, and the guards of `PM-WATCH-EXT-45` and `-47` were deleted without their tests. PLAN-KIT-01 registers its descriptor
@@ -89,11 +99,16 @@ _None._
 - `PM-WATCH-JOB-52` is carried by PLAN-KIT-01 and PLAN-KIT-02, `PM-WATCH-TOOL-30` by PLAN-KIT-03 (archive half; the git half is the providers
   epic's), `PM-WATCH-TOOL-28` by PLAN-KIT-04 (engine half; the unit half is owed outside), `PM-WATCH-STORE-68` by PLAN-KIT-05 (`ecosystems`
   half; `transcribe` is PLAN-CL-74).
-- GAP (unowned): no item of the message builds the machine's kit registry stores (`store-schemas/12-machine-stores.adoc#kit-registry`), the
+- DECIDED 2026-12-16 (handle-open, operator's answer, proposal 1; see `## Decisions`): this epic is the home of the registry, intake driver and
+  levels engine; follow-up named: a second `decompose` of this epic once PLAN-KIT-01 has landed (staging stays the operator's word).
+  GAP (unowned): no item of the message builds the machine's kit registry stores (`store-schemas/12-machine-stores.adoc#kit-registry`), the
   labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver (`kits/02-intake.adoc`) or the per-task selection
-  (`PM-WATCH-TOOL-26`). The message numbers its items 9 to 19 with 12, 13, 14 and 17 absent; they may be the home of these. Ask the
-  orchestrator of `pm-mcp-core-closure` where they went before the epic is closed; this epic's Vision names the registry and the levels, and
-  no plan builds the registry.
+  (`PM-WATCH-TOOL-26`). CORRECTED 2026-12-16 (handle-open): items 12, 13, 14 and 17 of the review are unrelated (the self-check budget key,
+  the onboarding recovery, the waiver wait, `axis_bound`), so nothing was lost in the hand-over. The gap is the review's own: its action 8
+  says Milestone 13 pulls the kit's registry, intake, ecosystems, levels and corpus topics forward "but no package of the index and no plan
+  of this epic holds them", and the operator's answer made this epic the home of items 10, 11, 15, 16, the `ecosystems` half of 9 and the
+  engine side of 18 only. The roadmap's open Milestone 13 lines for the registry (`roadmap.adoc:902`), the intake driver (`:903`), the levels
+  engine (`:906`) and the selection per task (`:907`) have no plan.
 - PLAN-KIT-04 deliverable 4 and PLAN-KIT-02 deliverable 2 add rules whose callers do not exist yet (a `tools[]` source; the worker and worktree
   end events may need a listener seam): each landing says so, so the gap is not read as shipped behaviour (the lesson of closure M2).
 - PLAN-CL-74 (closure, staged) and PLAN-KIT-05 both edit `machine-config.schema.json` and `MachineConfigurationCodec.java`; whichever lands
