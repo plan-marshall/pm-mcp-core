@@ -1,0 +1,370 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.ActivatableProfile;
+import de.planmarshall.core.domain.ApplicabilityRule;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.DomainDescriptor;
+import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.ProfileSkills;
+import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.domain.WhenPredicate;
+import de.planmarshall.core.role.corpus.JsonValue;
+
+/**
+ * The overview, module, files and which-module queries (Domain Extensions § Architecture Query Resources): every query
+ * answers a fixture project and names the provenance of its facts, a zero category count is honest only when
+ * {@code files_scanned > 0} and {@code complete: true}, a path under no module root and no claim answers the closed
+ * unattributed outcome, the language-server resolver's {@code NOT_RUN} reason appears in the overview and a read of
+ * an unenrolled project is refused.
+ */
+@EnableGeneratorController
+@DisplayName("Architecture queries: overview, module, files and which-module")
+class ArchitectureQueriesOverviewTest {
+
+    private static final String LSP_REASON = "the language-server milestone has not shipped";
+
+    private static String moduleId() {
+        return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static DiscoveredModuleFacts module(String id, String path, Set<String> buildSystems,
+            Set<String> files) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(id)
+                .path(path)
+                .packaging("jar")
+                .declaredDependencies(List.of())
+                .buildSystems(buildSystems)
+                .testDirectoryPresent(true)
+                .files(files)
+                .coordinates(Map.of())
+                .parent(null)
+                .componentRefs(List.of())
+                .descriptorHash("a".repeat(64))
+                .build();
+    }
+
+    private static DomainCatalog catalog() {
+        var descriptor = DomainDescriptor.builder()
+                .formatVersion(1)
+                .domainId("java")
+                .displayName("Java")
+                .additiveTo(null)
+                .alwaysOn(true)
+                .providesFileGlobs(List.of())
+                .skillsByProfile(Map.of(
+                        "core", new ProfileSkills(List.of("skill://pm/domain/java/core"), List.of()),
+                        "implementation", new ProfileSkills(List.of("skill://pm/domain/java/impl"),
+                                List.of("skill://pm/domain/java/optional"))))
+                .minimalProfiles(Set.of())
+                .triageSkill(null)
+                .archGate(null)
+                .applicabilityRules(List.of(ApplicabilityRule.builder()
+                        .ruleId("all")
+                        .when(WhenPredicate.builder().build())
+                        .activateProfiles(Set.of(ActivatableProfile.IMPLEMENTATION))
+                        .promoteOptionalSkillsToDefault(Set.of())
+                        .build()))
+                .techniquePreconditions(List.of())
+                .edgeResolvers(Set.of())
+                .claimPaths(List.of())
+                .domainVerbs(Set.of())
+                .build();
+        return DomainCatalog.of(List.of(descriptor));
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Answered<T> answered(QueryResult<T> result) {
+        return (QueryResult.Answered<T>) assertInstanceOf(QueryResult.Answered.class, result,
+                "The query answers a value");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Refused<T> refused(QueryResult<T> result) {
+        return (QueryResult.Refused<T>) assertInstanceOf(QueryResult.Refused.class, result,
+                "The query is refused");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.NotFound<T> notFound(QueryResult<T> result) {
+        return (QueryResult.NotFound<T>) assertInstanceOf(QueryResult.NotFound.class, result,
+                "The query answers not found");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Unattributed<T> unattributed(QueryResult<T> result) {
+        return (QueryResult.Unattributed<T>) assertInstanceOf(QueryResult.Unattributed.class, result,
+                "The query answers unattributed");
+    }
+
+    private static DerivationMerge.DerivationMergeResult derivation(Set<String> moduleIds) {
+        var merge = new DerivationMerge();
+        return merge.merge(moduleIds, List.of(
+                ResolverExecutionResult.ran("maven", List.of()),
+                ResolverExecutionResult.notRun("lsp", NonRunReason.ABSENT, LSP_REASON)));
+    }
+
+    private static BuildMapReader.Reading reading() {
+        var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+        routes.put("java", List.of(new BuildMapEntry(
+                new BuildMapRoute("services/*/src/main/*", BuildMapRole.PRODUCTION), BuildClass.COMPILE)));
+        return new BuildMapReader.Reading.Read(new BuildMap(routes));
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment) {
+        var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
+        var roots = new LinkedHashMap<String, String>();
+        for (var module : modules) {
+            roots.put(module.path(), module.moduleId());
+        }
+        var owning = OwningModule.of(roots,
+                new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
+        return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
+                .projectRoot(root)
+                .modules(modules)
+                .derivation(derivation(ids))
+                .owningModule(owning)
+                .buildMapReading(reading())
+                .fileInventorySource(source)
+                .domainCatalog(catalog())
+                .snapshotValue(new JsonValue.JsonObject(Map.of()))
+                .enrolment(enrolment)
+                .build());
+    }
+
+    @Nested
+    @DisplayName("of the overview")
+    class OverviewQuery {
+
+        @Test
+        @DisplayName("answers the inventory, active domains, resolver reports and enrichment status with provenance")
+        void answersTheOverview(@TempDir Path root) {
+            var id = moduleId();
+            var missing = moduleId();
+            var modules = List.of(module(id, id, Set.of("maven"), Set.of("src/main/java/X.java")),
+                    module(missing, missing, Set.of("maven"), Set.of()));
+            var source = FileInventorySource.of(Set.of(id + "/src/main/java/X.java"), Set.of());
+
+            var result = queries(root, modules, source, () -> true).overview();
+
+            var answered = answered(result);
+            var overview = assertInstanceOf(ArchitectureQueries.Overview.class, answered.value(),
+                    "The answer carries the overview payload");
+            assertAll("The overview states its facts",
+                    () -> assertEquals(2, overview.modules().size(), "Both modules are in the inventory"),
+                    () -> assertEquals(List.of("java"), overview.activeDomains(),
+                            "The active domain is reported"),
+                    () -> assertTrue(overview.resolverStatusReports().stream()
+                                    .anyMatch(report -> "lsp".equals(report.resolverId())
+                                            && LSP_REASON.equals(report.diagnosticMessage())),
+                            "The language-server NOT_RUN reason appears"),
+                    () -> assertEquals(2, overview.enrichment().unenriched(),
+                            "The unenriched module count is reported"),
+                    () -> assertTrue(answered.provenance().stream()
+                                    .anyMatch(entry -> "resolver_status".equals(entry.fact())),
+                            "The answer names the resolver status provenance"));
+        }
+
+        @Test
+        @DisplayName("refuses a read of a project that is not enrolled")
+        void refusesAnUnenrolledProject(@TempDir Path root) {
+            var id = moduleId();
+            var result = queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
+                    FileInventorySource.of(Set.of(), Set.of()), () -> false).overview();
+
+            var refused = refused(result);
+            assertAll("The unenrolled refusal",
+                    () -> assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, refused.code(),
+                            "The refusal carries the closed code"),
+                    () -> assertTrue(refused.reason().contains("not enrolled"),
+                            "The refusal states the project is not enrolled"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of one module")
+    class ModuleQuery {
+
+        @Test
+        @DisplayName("answers the facts, profiles, resolved skill URIs and the opaque enrichment input")
+        void answersTheModule(@TempDir Path root) throws Exception {
+            var id = moduleId();
+            var module = module(id, id, Set.of("maven"), Set.of("src/main/java/X.java"));
+            var enrichment = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
+            Files.createDirectories(enrichment.getParent());
+            Files.writeString(enrichment, "{\"format_version\": 1, \"responsibility\": \"does things\"}");
+
+            var result = queries(root, List.of(module), FileInventorySource.of(Set.of(), Set.of()), () -> true)
+                    .module(id);
+
+            var answered = answered(result);
+            var answer = assertInstanceOf(ArchitectureQueries.ModuleAnswer.class, answered.value(),
+                    "The answer carries the module facts");
+            assertAll("The module answer states its facts",
+                    () -> assertEquals(module, answer.facts(), "The discovered facts are returned"),
+                    () -> assertEquals(List.of("implementation"), answer.profiles().get("java"),
+                            "The activated profile is listed per domain"),
+                    () -> assertEquals(List.of("skill://pm/domain/java/core", "skill://pm/domain/java/impl",
+                                    "skill://pm/domain/java/optional"), answer.skillUris(),
+                            "The resolved skill URIs are listed"),
+                    () -> assertNotNull(answer.enrichment(), "The persisted enrichment is read as input"),
+                    () -> assertTrue(answered.provenance().stream()
+                                    .anyMatch(entry -> "skill_uris".equals(entry.fact())),
+                            "The answer names the skill provenance"));
+        }
+
+        @Test
+        @DisplayName("answers the closed not-found outcome for an unknown module id")
+        void answersNotFound(@TempDir Path root) {
+            var id = moduleId();
+            var unknown = moduleId();
+
+            var result = queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
+                    FileInventorySource.of(Set.of(), Set.of()), () -> true).module(unknown);
+
+            var notFound = notFound(result);
+            assertAll("The not-found outcome",
+                    () -> assertEquals(unknown, notFound.subject(), "The unknown id is named"),
+                    () -> assertFalse(notFound.provenance().isEmpty(), "The outcome names its provenance"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of the tier-0 file inventory")
+    class FilesQuery {
+
+        @Test
+        @DisplayName("reports an honest measured zero only when files were scanned and the listing is complete")
+        void reportsAnHonestZero(@TempDir Path root) {
+            var id = moduleId();
+            var source = FileInventorySource.of(Set.of(id + "/src/main/java/X.java"), Set.of(id + "/.env"));
+
+            var inventory = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), source, () -> true).files()).value();
+
+            assertAll("The honest zero of a complete non-empty listing",
+                    () -> assertEquals(1, inventory.coverage().filesScanned(), "The scanned count is reported"),
+                    () -> assertEquals(1, inventory.coverage().excluded().get("git-ignored"),
+                            "The ignored files are counted per reason"),
+                    () -> assertTrue(inventory.coverage().complete(), "The listing is complete"),
+                    () -> assertEquals("0", inventory.contentClasses().get("documentation").render(),
+                            "A zero category is a measured zero"),
+                    () -> assertEquals("1", inventory.fileTypes().get("java").render(),
+                            "The observed file type is counted"));
+        }
+
+        @Test
+        @DisplayName("renders a zero category indeterminate on an empty or incomplete listing")
+        void rendersIndeterminate(@TempDir Path root) {
+            var id = moduleId();
+            var empty = FileInventorySource.of(Set.of(), Set.of());
+            var incomplete = new FileInventorySource(Set.of(id + "/src/main/java/X.java"), Set.of(), false);
+
+            var emptyInventory = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), empty, () -> true).files()).value();
+            var incompleteInventory = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), incomplete, () -> true).files()).value();
+
+            assertAll("Indeterminate zeros on incomplete populations",
+                    () -> assertInstanceOf(FileInventory.Count.Indeterminate.class,
+                            emptyInventory.contentClasses().get("documentation"),
+                            "An empty listing answers indeterminate"),
+                    () -> assertInstanceOf(FileInventory.Count.Indeterminate.class,
+                            incompleteInventory.contentClasses().get("documentation"),
+                            "An incomplete listing answers indeterminate"),
+                    () -> assertEquals("indeterminate", emptyInventory.contentClasses().get("code").render(),
+                            "The rendered value is indeterminate"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of which-module")
+    class WhichModuleQuery {
+
+        @Test
+        @DisplayName("answers the owning module and the matching build-map route with provenance")
+        void answersOwnerAndRoute(@TempDir Path root) {
+            var id = moduleId();
+            var module = module(id, "services/" + id, Set.of("maven"), Set.of());
+            var path = "services/" + id + "/src/main/java/X.java";
+
+            var result = queries(root, List.of(module), FileInventorySource.of(Set.of(), Set.of()), () -> true)
+                    .whichModule(path);
+
+            var answered = answered(result);
+            var which = assertInstanceOf(ArchitectureQueries.WhichModule.class, answered.value(),
+                    "The answer carries owner and route");
+            assertAll("Which-module answers owner and route",
+                    () -> assertEquals(id, which.moduleId(), "The owning module is named"),
+                    () -> assertNotNull(which.buildMapClaim(), "The matching build-map route is named"),
+                    () -> assertEquals("java", which.buildMapClaim().domain(),
+                            "The claim names its build-map domain"));
+        }
+
+        @Test
+        @DisplayName("answers the closed unattributed outcome for a path no source owns")
+        void answersUnattributed(@TempDir Path root) {
+            var id = moduleId();
+            var path = "outside/" + moduleId() + "/X.java";
+
+            var result = queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
+                    FileInventorySource.of(Set.of(), Set.of()), () -> true).whichModule(path);
+
+            var unattributed = unattributed(result);
+            assertAll("The unattributed outcome",
+                    () -> assertEquals(path, unattributed.path(), "The unattributed path is echoed"),
+                    () -> assertFalse(unattributed.provenance().isEmpty(), "The answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("refuses every query of an unenrolled project")
+        void refusesUnenrolled(@TempDir Path root) {
+            var id = moduleId();
+            var result = queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
+                    FileInventorySource.of(Set.of(), Set.of()), () -> false).files();
+
+            refused(result);
+            assertThrows(NullPointerException.class, () -> new ArchitectureQueries(null),
+                    "Null inputs are refused");
+        }
+    }
+}

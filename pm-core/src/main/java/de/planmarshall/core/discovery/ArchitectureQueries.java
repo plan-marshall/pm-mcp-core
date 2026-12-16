@@ -1,0 +1,412 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.ActivatableProfile;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.ProfileSkills;
+import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.MalformedJson;
+
+/**
+ * The read-only computations behind the {@code pm://architecture/*} resources (Domain Extensions § Architecture Query
+ * Resources): the overview, one module's facts, the tier-0 file inventory, {@code which-module}, the merged graph and
+ * module neighbours, file-level neighbours, the impact closure and the drift report.
+ * <p>
+ * Every answer is a {@link QueryResult} that names the provenance of its facts and keeps the specified zero-result and
+ * error semantics: an empty result only for a population actually examined, {@link QueryResult.Indeterminate}
+ * otherwise, and a read of a project that is not enrolled is refused with the closed outcome
+ * {@link QueryResult.Refused#PROJECT_NOT_ENROLLED}. The resource routing, the URI parsing and the TOON encoding of the
+ * URIs are owed to the assembly and are not part of this class.
+ *
+ * @since 0.1
+ */
+public final class ArchitectureQueries {
+
+    /** The port the assembly answers for the enrolment check; a read of an unenrolled project is refused. */
+    @FunctionalInterface
+    public interface EnrolmentCheck {
+
+        /** @return whether the project is enrolled */
+        boolean isEnrolled();
+    }
+
+    /**
+     * The inputs of one query service: the discovered modules, the merged graph, the owning-module lookup, the build
+     * map, the file listing seam, the domain catalogue, the structural snapshot value and the enrolment port.
+     *
+     * @param projectRoot        the confined project root, read for the persisted enrichment files
+     * @param modules            the discovered module facts
+     * @param derivation         the merged Axis-C graph and its resolver status reports
+     * @param owningModule       the owning-module lookup over the module roots and the surviving path claims
+     * @param buildMapReading    the fail-closed read of the build map
+     * @param fileInventorySource the tracked and ignored paths behind the file-inventory seam
+     * @param domainCatalog      the validated domain descriptors
+     * @param snapshotValue      the {@code module_discovery} fact value the drift report compares against
+     * @param enrolment          the enrolment port
+     * @param widenedDomains     the build-map domains whose discovery job could not run; empty when none
+     * @param validatingVerbs    the validating verbs per build-map domain; empty when none
+     * @since 0.1
+     */
+    @Builder
+    public record Inputs(Path projectRoot, List<DiscoveredModuleFacts> modules,
+            DerivationMerge.DerivationMergeResult derivation, OwningModule owningModule,
+            BuildMapReader.Reading buildMapReading, FileInventorySource fileInventorySource,
+            DomainCatalog domainCatalog, JsonValue snapshotValue, EnrolmentCheck enrolment,
+            @Nullable Set<String> widenedDomains, @Nullable Map<String, List<String>> validatingVerbs) {
+
+        /**
+         * @throws NullPointerException if a required input is {@code null}
+         */
+        public Inputs {
+            Objects.requireNonNull(projectRoot, "projectRoot");
+            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
+            Objects.requireNonNull(derivation, "derivation");
+            Objects.requireNonNull(owningModule, "owningModule");
+            Objects.requireNonNull(buildMapReading, "buildMapReading");
+            Objects.requireNonNull(fileInventorySource, "fileInventorySource");
+            Objects.requireNonNull(domainCatalog, "domainCatalog");
+            Objects.requireNonNull(snapshotValue, "snapshotValue");
+            Objects.requireNonNull(enrolment, "enrolment");
+            widenedDomains = widenedDomains == null ? Set.of() : Set.copyOf(widenedDomains);
+            var verbs = new TreeMap<String, List<String>>();
+            if (validatingVerbs != null) {
+                validatingVerbs.forEach((domain, values) -> verbs.put(Objects.requireNonNull(domain, "domain"),
+                        List.copyOf(Objects.requireNonNull(values, "validating verbs of " + domain))));
+            }
+            validatingVerbs = Collections.unmodifiableMap(verbs);
+        }
+    }
+
+    /**
+     * The project-wide module inventory (Domain Extensions § Architecture Query Resources, {@code overview}).
+     *
+     * @param modules                 the discovered modules, ordered by module id
+     * @param activeDomains           the active domain ids, ordered
+     * @param resolverStatusReports   the Axis-C resolver status reports
+     * @param enrichment              the enrichment completion status
+     * @since 0.1
+     */
+    @Builder
+    public record Overview(List<ModuleSummary> modules, List<String> activeDomains,
+            List<DerivationMerge.ResolverStatusReport> resolverStatusReports, EnrichmentSummary enrichment) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Overview {
+            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
+            activeDomains = List.copyOf(Objects.requireNonNull(activeDomains, "activeDomains"));
+            resolverStatusReports = List.copyOf(
+                    Objects.requireNonNull(resolverStatusReports, "resolverStatusReports"));
+            Objects.requireNonNull(enrichment, "enrichment");
+        }
+    }
+
+    /**
+     * One module of the overview inventory.
+     *
+     * @param moduleId     the module id
+     * @param path         the repository-relative module path
+     * @param buildSystems the build systems discovery attributes to the module
+     * @since 0.1
+     */
+    public record ModuleSummary(String moduleId, String path, Set<String> buildSystems) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public ModuleSummary {
+            Objects.requireNonNull(moduleId, "moduleId");
+            Objects.requireNonNull(path, "path");
+            buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems, "buildSystems"));
+        }
+    }
+
+    /**
+     * The enrichment completion status of the overview: how many modules carry a persisted enrichment, how many are
+     * unenriched and which enrichment files were refused.
+     *
+     * @param enriched     the modules with a readable persisted enrichment
+     * @param unenriched   the modules without an enrichment file
+     * @param refused      the modules whose enrichment file was refused
+     * @param refusedFiles the refused files, each naming its module
+     * @since 0.1
+     */
+    @Builder
+    public record EnrichmentSummary(int enriched, int unenriched, int refused, List<String> refusedFiles) {
+
+        /**
+         * @throws NullPointerException     if the refused files are {@code null}
+         * @throws IllegalArgumentException if a count is negative
+         */
+        public EnrichmentSummary {
+            if (enriched < 0 || unenriched < 0 || refused < 0) {
+                throw new IllegalArgumentException("An enrichment count is not negative");
+            }
+            refusedFiles = List.copyOf(Objects.requireNonNull(refusedFiles, "refusedFiles"));
+        }
+    }
+
+    /**
+     * The facts of one module with its profiles, its resolved {@code skill://} URIs and its persisted enrichment read
+     * as an opaque input (Domain Extensions § Architecture Query Resources, {@code modules/{module_id}}).
+     *
+     * @param facts       the discovered facts of the module
+     * @param profiles    the activated profiles per applicable domain
+     * @param skillUris   the resolved {@code skill://} URIs, sorted and distinct
+     * @param enrichment  the persisted enrichment document, or {@code null} when no valid file exists
+     * @since 0.1
+     */
+    @Builder
+    public record ModuleAnswer(DiscoveredModuleFacts facts, Map<String, List<String>> profiles,
+            List<String> skillUris, @Nullable JsonValue enrichment) {
+
+        /**
+         * @throws NullPointerException if the facts, profiles or skill URIs are {@code null}
+         */
+        public ModuleAnswer {
+            Objects.requireNonNull(facts, "facts");
+            var confirmed = new TreeMap<String, List<String>>();
+            Objects.requireNonNull(profiles, "profiles").forEach((domain, values) -> confirmed.put(
+                    Objects.requireNonNull(domain, "domain"), List.copyOf(Objects.requireNonNull(values, "profiles"))));
+            profiles = Collections.unmodifiableMap(confirmed);
+            skillUris = List.copyOf(Objects.requireNonNull(skillUris, "skillUris"));
+        }
+    }
+
+    /**
+     * The answer of the {@code which-module} query (Domain Extensions § Architecture Query Resources,
+     * {@code files?path=}): the owning module and the matching build-map route.
+     *
+     * @param path         the repository-relative path as the query received it
+     * @param moduleId     the owning module id
+     * @param buildMapClaim the build-map route that claims the path, or {@code null} when none does or the map was
+     *                     refused
+     * @since 0.1
+     */
+    public record WhichModule(String path, String moduleId, RoutePrecedence.@Nullable Claim buildMapClaim) {
+
+        /**
+         * @throws NullPointerException if the path or the module id is {@code null}
+         */
+        public WhichModule {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(moduleId, "moduleId");
+        }
+    }
+
+    /** The largest persisted enrichment document the query reads, in bytes. */
+    private static final long ENRICHMENT_MAX_BYTES = 1024L * 1024;
+
+    private final Inputs inputs;
+
+    /**
+     * @param inputs the service inputs
+     * @throws NullPointerException if the inputs are {@code null}
+     */
+    public ArchitectureQueries(Inputs inputs) {
+        this.inputs = Objects.requireNonNull(inputs, "inputs");
+    }
+
+    /**
+     * Answers the project-wide overview: module inventory, active domains, resolver status reports and enrichment
+     * completion status.
+     *
+     * @return the overview, or the refusal of a read of an unenrolled project
+     */
+    public QueryResult<Overview> overview() {
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var summaries = inputs.modules().stream()
+                .sorted((left, right) -> left.moduleId().compareTo(right.moduleId()))
+                .map(module -> new ModuleSummary(module.moduleId(), module.path(),
+                        new TreeSet<>(module.buildSystems())))
+                .toList();
+        var activeDomains = activeDomains();
+        var enrichment = new int[3];
+        var refusedFiles = new ArrayList<String>();
+        for (var module : inputs.modules()) {
+            if (readEnrichment(module.moduleId()).isPresent()) {
+                enrichment[0]++;
+            } else {
+                enrichment[1]++;
+            }
+        }
+        var status = new EnrichmentSummary(enrichment[0], enrichment[1], enrichment[2], refusedFiles);
+        return new QueryResult.Answered<>(
+                new Overview(summaries, activeDomains, inputs.derivation().resolverReports(), status),
+                provenance("modules", "module_discovery", "active_domains", "domain_catalog",
+                        "resolver_status", "derivation_merge", "enrichment_status", "enrichment_files"));
+    }
+
+    /**
+     * Answers the facts of one module with its profiles, its resolved {@code skill://} URIs and its persisted
+     * enrichment.
+     *
+     * @param moduleId the module id
+     * @return the module answer, the closed not-found outcome, or the refusal of an unenrolled project
+     */
+    public QueryResult<ModuleAnswer> module(String moduleId) {
+        Objects.requireNonNull(moduleId, "moduleId");
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var found = inputs.modules().stream().filter(module -> module.moduleId().equals(moduleId)).findFirst();
+        if (found.isEmpty()) {
+            return new QueryResult.NotFound<>(moduleId, provenance("modules", "module_discovery"));
+        }
+        var module = found.get();
+        var profiles = new TreeMap<String, List<String>>();
+        var skillUris = new TreeSet<String>();
+        for (var axis : inputs.domainCatalog().domains()) {
+            var match = inputs.domainCatalog().applies(axis.domainId(), module);
+            if (!match.applicable()) {
+                continue;
+            }
+            profiles.put(axis.domainId(), match.activatedProfiles().stream().map(ActivatableProfile::wire).sorted()
+                    .toList());
+            addSkills(skillUris, axis.coreProfile());
+            for (var profile : match.activatedProfiles()) {
+                addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, module));
+            }
+        }
+        var enrichment = readEnrichment(moduleId).orElse(null);
+        var answer = ModuleAnswer.builder()
+                .facts(module)
+                .profiles(profiles)
+                .skillUris(List.copyOf(skillUris))
+                .enrichment(enrichment)
+                .build();
+        return new QueryResult.Answered<>(answer,
+                provenance("module_facts", "module_discovery", "profiles", "domain_catalog",
+                        "skill_uris", "domain_catalog", "enrichment", "enrichment_file"));
+    }
+
+    /**
+     * Answers the tier-0 file inventory of the working tree through the file-listing seam.
+     *
+     * @return the file inventory, or the refusal of a read of an unenrolled project
+     */
+    public QueryResult<FileInventory> files() {
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        return new QueryResult.Answered<>(FileInventory.of(inputs.fileInventorySource()),
+                provenance("categories", "file_listing", "coverage", "file_listing"));
+    }
+
+    /**
+     * Answers the owning module and the matching build-map route of one repository-relative path.
+     *
+     * @param path the repository-relative path
+     * @return the owner and route, the closed unattributed outcome, or the refusal of an unenrolled project
+     */
+    public QueryResult<WhichModule> whichModule(String path) {
+        Objects.requireNonNull(path, "path");
+        if (!enrolled()) {
+            return notEnrolled();
+        }
+        var owner = inputs.owningModule().owner(path);
+        if (owner.isEmpty()) {
+            return new QueryResult.Unattributed<>(path,
+                    provenance("owner", "path_attribution_merge", "module_roots", "module_discovery"));
+        }
+        RoutePrecedence.Claim claim = null;
+        var provenance = new ArrayList<QueryResult.Provenance>();
+        provenance.add(new QueryResult.Provenance("owner", "path_attribution_merge"));
+        provenance.add(new QueryResult.Provenance("owner", "module_roots"));
+        switch (inputs.buildMapReading()) {
+            case BuildMapReader.Reading.Read(var map) -> {
+                claim = new RoutePrecedence(map)
+                        .classify(PathAttributionMerge.normalizeSpelling(path)).orElse(null);
+                provenance.add(new QueryResult.Provenance("build_map_route", "build_map"));
+            }
+            case BuildMapReader.Reading.Refused ignored -> provenance.add(
+                    new QueryResult.Provenance("build_map_route", "build_map_unavailable"));
+        }
+        return new QueryResult.Answered<>(new WhichModule(path, owner.get(), claim),
+                List.copyOf(provenance));
+    }
+
+    /**
+     * @return whether the enrolment port answers that the project is enrolled
+     */
+    private boolean enrolled() {
+        return inputs.enrolment().isEnrolled();
+    }
+
+    private <T> QueryResult<T> notEnrolled() {
+        return new QueryResult.Refused<>(QueryResult.Refused.PROJECT_NOT_ENROLLED,
+                "a read of a project that is not enrolled is refused",
+                List.of(new QueryResult.Provenance("enrolment", "assembly_port")));
+    }
+
+    private List<String> activeDomains() {
+        var active = new ArrayList<String>();
+        for (var axis : inputs.domainCatalog().domains()) {
+            var applies = axis.alwaysOn() || inputs.modules().stream()
+                    .anyMatch(module -> axis.evaluateApplicability(module).applicable());
+            if (applies) {
+                active.add(axis.domainId());
+            }
+        }
+        return List.copyOf(active);
+    }
+
+    private static void addSkills(Set<String> target, ProfileSkills skills) {
+        target.addAll(skills.defaults());
+        target.addAll(skills.optionals());
+    }
+
+    private Path enrichmentFile(String moduleId) {
+        return inputs.projectRoot().resolve(".marshall/project-architecture").resolve(moduleId)
+                .resolve("enriched.json");
+    }
+
+    private Optional<JsonValue> readEnrichment(String moduleId) {
+        var file = enrichmentFile(moduleId);
+        return ConfinedFiles.readBounded(inputs.projectRoot(), file, ENRICHMENT_MAX_BYTES)
+                .flatMap(ArchitectureQueries::parseEnrichment);
+    }
+
+    private static Optional<JsonValue> parseEnrichment(byte[] content) {
+        try {
+            return Optional.of(JsonValue.parse(content));
+        } catch (MalformedJson e) {
+            return Optional.empty();
+        }
+    }
+
+    private static List<QueryResult.Provenance> provenance(String... pairs) {
+        var entries = new ArrayList<QueryResult.Provenance>();
+        for (var index = 0; index + 1 < pairs.length; index += 2) {
+            entries.add(new QueryResult.Provenance(pairs[index], pairs[index + 1]));
+        }
+        return List.copyOf(entries);
+    }
+}
