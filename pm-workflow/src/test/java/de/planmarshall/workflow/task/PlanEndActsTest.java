@@ -62,6 +62,7 @@ import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -143,7 +144,7 @@ class PlanEndActsTest {
      */
     private void expectReportOnce(String outcome, String reason) {
         EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED),
-                EasyMock.eq(de.planmarshall.core.store.ReportFrom.plan(PROJECT, PLAN)),
+                EasyMock.eq(ReportFrom.plan(PROJECT, PLAN)),
                 EasyMock.eq(Map.of("plan_id", PLAN)),
                 EasyMock.eq(Map.of("outcome", outcome, "reason", reason)),
                 EasyMock.eq(ReportKind.PLAN_ENDED.detailPath(PLAN)))).andReturn(null);
@@ -484,7 +485,7 @@ class PlanEndActsTest {
         assertAll("the release path",
                 () -> assertEquals(ScopeEnd.Result.ended(), result, "the port answers ended"),
                 () -> assertEquals(Status.CLOSED, task.status(),
-                        "protocol.endPlan ran on the release path and withdrew the task"),
+                        "protocol.endPlan withdrew the task on release"),
                 () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
                                 && "leave_open".equals(event.details().get("pull_request"))),
                         "the release records its pull-request choice too"));

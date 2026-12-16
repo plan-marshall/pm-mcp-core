@@ -11,6 +11,7 @@ package de.planmarshall.workflow.consult;
 
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,8 +53,8 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.task.CallResult;
-import de.planmarshall.workflow.task.TaskCall;
 import de.planmarshall.workflow.task.ScopeIntegrityHold;
+import de.planmarshall.workflow.task.TaskCall;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.task.TaskRefusal;
 import de.planmarshall.workflow.task.WaitAnswer;
@@ -655,7 +656,11 @@ class ConsultationServiceTest {
 
     /** @return a service whose integrity port holds exactly the given scopes */
     private ConsultationService heldService(Scope... heldScopes) {
-        ScopeIntegrityHold hold = scope -> Set.of(heldScopes).contains(scope);
+        ScopeIntegrityHold hold = createMock(ScopeIntegrityHold.class);
+        var held = Set.of(heldScopes);
+        expect(hold.isHeld(org.easymock.EasyMock.anyObject(Scope.class)))
+                .andAnswer(() -> held.contains(getCurrentArguments()[0])).anyTimes();
+        replay(hold);
         return new ConsultationService(queue, QueueTaskId::random, hold);
     }
 
