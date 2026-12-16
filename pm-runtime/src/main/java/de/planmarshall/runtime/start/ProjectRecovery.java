@@ -45,8 +45,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
- * The per-project recovery of the runtime (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc,
- * Per-Project Recovery; PM-ARCH-7). It never runs before the socket is bound: nothing is recovered at construction,
+ * The per-project recovery of the runtime and the recovery of its onboarding entries
+ * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery; PM-ARCH-7). It never
+ * runs before the socket is bound: nothing is recovered at construction,
  * only by one of two triggers.
  * <ul>
  * <li>The lazy trigger {@link #awaitRecovered(String)}, on the first call addressing a project. It waits at most the
@@ -65,7 +66,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * recorded in the outcome and stops the recovery of its project only; other projects are unaffected. The recoveries
  * run on the executor the caller supplies.
  * <p>
- * Every {@link RecoveryStep.Name} has exactly one step. The two enrolment steps, {@code ENROLMENT_INTEGRITY} and
+ * A per-project recovery carries exactly one step per {@link RecoveryStep.Name}; the recovery built by
+ * {@link #withOnboardingEntries} carries only {@link RecoveryStep.Name#JOBS_AND_WORKERS} and
+ * {@link RecoveryStep.Name#JOURNAL_ROLL_FORWARD}. The two enrolment steps, {@code ENROLMENT_INTEGRITY} and
  * {@code OWED_ENROLMENT_AUDIT}, are built from the enrolment store by {@link #withEnrolment}; a caller of a
  * constructor that leaves either out, as the step lists written before the enrolment store did, gets a seam that does
  * nothing for it, and the enrolment check then does not run. The plan-archive step, {@code PLAN_ARCHIVE}, is left out
