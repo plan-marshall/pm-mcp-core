@@ -417,8 +417,8 @@ the issue set. Each kept alert becomes a finding of the source `analysis` and th
 and `line` the most recent instance's path and start line, and `severity` mapped from the security severity
 (`critical` to `critical`, `high` to `major`, `medium` to `minor`, `low` to `info`) and else from the rule level
 (`error` to `major`, `warning` to `minor`, `note` to `info`), falling back to `info`. The alert's message is the
-summary and the rule's help the body: both are untrusted provider text, left with `screen` null for the screening that
-precedes any model.
+summary and the rule's help the body: the finding's untrusted text fields, which the server's screening that precedes
+any model covers; the provider fabricates no screen verdict (the server writes `batch_id` and `screen`).
 
 *Status.* `analysis.status` reads the analyses of the head commit for every configured tool. An analysis that reports
 errors makes the status `undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning
@@ -499,13 +499,14 @@ public key of the test key, and the expiry window. `TestKeys` holds the test key
 link:{test}/GitHubOperationTest.java[`GitHubOperationTest`]:: the permission set of every operation and the
 comment-endpoint rule, the code scanning read's `security_events: read` without a write and the dismissal class's
 `security_events: write`.
-link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`]:: the recorded code scanning fixture
-of two tools over the mock GitHub API: the missing tool's `undecidable` after CI completed and the `running` status
+link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`]:: the code scanning fixture of two
+tools (hand-authored to the REST documentation wire shapes; no live capture) over the mock GitHub API: the missing
+tool's `undecidable` after CI completed and the `running` status
 while CI is in progress or the check read incomplete, the passed and findings controls, the severity map, the
 base-branch exclusion, the ignored unconfigured tool, the second poll without a duplicate, analysis errors, code
 scanning not enabled, and the dismissal scenarios of `== The GitHub Code Scanning Provider`.
-link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded alerts of two
-tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
+link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded-shape alerts of
+two tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
 a response without a required member, the distinction of code scanning not enabled from no alerts, and a page cap
 reported incomplete.
 

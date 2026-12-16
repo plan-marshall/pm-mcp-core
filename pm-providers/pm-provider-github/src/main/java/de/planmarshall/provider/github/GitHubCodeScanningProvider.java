@@ -71,6 +71,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     private static final String MARKER_SEPARATOR = ":";
     private static final int DISMISSAL_COMMENT_MAX_LENGTH = 280;
+    private static final int ANALYSIS_REF_MAX_LENGTH = 256;
 
     private final RepositoryRef repository;
     private final List<String> tools;
@@ -220,8 +221,12 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     private AnalysisResult undecidable(FindingScope target, String marker) {
         return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(ID).target(target)
                 .status(AnalysisStatus.UNDECIDABLE).gate(null).countStatus(CountStatus.INDETERMINATE)
-                .newCodeIssueCount(null).issuesFetched(0).workPerformed(false).analysisRef(marker)
-                .observedAt(clock.instant()).build();
+                .newCodeIssueCount(null).issuesFetched(0).workPerformed(false)
+                .analysisRef(boundedMarker(marker)).observedAt(clock.instant()).build();
+    }
+
+    private static String boundedMarker(String marker) {
+        return marker.length() <= ANALYSIS_REF_MAX_LENGTH ? marker : marker.substring(0, ANALYSIS_REF_MAX_LENGTH);
     }
 
     private static boolean ciComplete(CheckRuns runs) {

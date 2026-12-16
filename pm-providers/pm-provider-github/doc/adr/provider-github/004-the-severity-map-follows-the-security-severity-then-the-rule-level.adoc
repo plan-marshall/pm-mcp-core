@@ -18,7 +18,7 @@ not the other, and a rule without a security severity still has a level.
 `major`, `medium` to `minor`, `low` to `info`. Only when no security severity is present (or it is an unrecognised
 value) does the mapping use the rule's level: `error` to `major`, `warning` to `minor`, `note` to `info`. A rule with
 neither, or with an unrecognised level (`none`), maps to `info` — the lowest severity, never a guess upward. The
-mapping is static and tested over the recorded alerts fixture for every branch and the precedence of the security
+mapping is static and tested over the hand-authored alerts fixture for every branch and the precedence of the security
 severity over the level.
 
 == Alternatives Considered

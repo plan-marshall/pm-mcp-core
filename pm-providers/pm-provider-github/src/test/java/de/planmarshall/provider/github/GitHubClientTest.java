@@ -615,7 +615,7 @@ class GitHubClientTest {
                     + tool + "&per_page=100";
         }
 
-        /** The recorded code scanning fixtures are contract data: GitHub's wire shapes of the responses. */
+        /** The fixtures are hand-authored contract data: GitHub's documented code scanning wire shapes. */
         private static String fixture(String name) {
             String path = "code-scanning/" + name;
             try (var in = GitHubClientTest.class.getResourceAsStream(path)) {
@@ -627,7 +627,7 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("parses the recorded alerts of two tools and an unconfigured tool")
+        @DisplayName("parses the recorded-shape alerts of two tools and an unconfigured tool")
         void readsAlerts() {
             on("GET", alertsTarget(), json(200, fixture("two-tools-alerts.json")));
 
@@ -671,7 +671,7 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("parses the recorded instances of an alert in GitHub's order")
+        @DisplayName("parses the recorded-shape instances of an alert in GitHub's order")
         void readsInstances() {
             on("GET", instancesTarget(201), json(200, fixture("alert-201-instances.json")));
 
@@ -697,7 +697,7 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("parses the recorded analyses of a commit and reports analysis errors")
+        @DisplayName("parses the recorded-shape analyses of a commit and reports analysis errors")
         void readsAnalyses() {
             on("GET", analysesTarget(HEAD, "tool-a"), json(200, fixture("analyses-tool-a-head.json")));
             on("GET", analysesTarget(HEAD, "tool-b"), json(200, fixture("analyses-tool-a-head-error.json")));

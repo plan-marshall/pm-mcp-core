@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  * the two severities GitHub reports for the rule.
  * <p>
  * The message and the rule's help are provider text (external text): they are carried as data only and the finding
- * keeps them in its untrusted text fields for the screening that precedes any model.
+ * keeps them in its untrusted text fields (`summary` and `body`), which the server's screening that precedes any model
+ * covers; the provider fabricates no screen verdict.
  *
  * @param number           the alert number, at least 1
  * @param tool             the name of the code scanning tool, non-blank

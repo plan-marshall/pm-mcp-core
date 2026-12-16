@@ -78,10 +78,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The {@code github-code-scanning} adapter over the recorded code scanning fixtures and a mock GitHub API.
+ * The {@code github-code-scanning} adapter over the code scanning fixtures and a mock GitHub API.
  * <p>
- * The fixture values are contract data: the pull request number {@code 12} and head commit
- * {@code 1111...1111} are the references the recorded responses name; the tool names {@code tool-a} and
+ * The fixtures are hand-authored from GitHub's code scanning REST documentation wire shapes; no live GitHub response is
+ * captured. The fixture values are contract data: the pull request number {@code 12} and head commit
+ * {@code 1111...1111} are the references the fixtures name; the tool names {@code tool-a} and
  * {@code tool-b} are the configured tools of the scenario. Owners and repository names are generated. The
  * {@link CiProvider} is an EasyMock double, the one source of the head's {@code ci.checks} answer.
  */
@@ -199,7 +200,7 @@ class GitHubCodeScanningProviderTest {
         on(target, Routing.json(status, body));
     }
 
-    /** The recorded code scanning fixtures are contract data: GitHub's wire shapes of the responses. */
+    /** The fixtures are hand-authored contract data: GitHub's documented code scanning wire shapes. */
     private static String fixture(String name) {
         String path = "code-scanning/" + name;
         try (var in = GitHubCodeScanningProviderTest.class.getResourceAsStream(path)) {
@@ -514,7 +515,7 @@ class GitHubCodeScanningProviderTest {
                             "the alert message is the summary"),
                     () -> assertEquals("Use a prepared statement with bound parameters.", first.body(),
                             "the rule help is the body"),
-                    () -> assertNull(first.screen(), "the untrusted text awaits screening"),
+                    () -> assertNull(first.screen(), "the provider leaves screening to the server"),
                     () -> assertEquals("F-101", first.findingId(), "the finding id is stable on alert number"),
                     () -> assertEquals(AT, first.createdAt(), "the finding carries the clock instant"));
         }
@@ -980,6 +981,33 @@ class GitHubCodeScanningProviderTest {
                             blankTool.getMessage(), "the blank tool refusal names the reason"),
                     () -> assertEquals("the plan id is never blank", blankPlan.getMessage(),
                             "the blank plan id refusal names the reason"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("bounds the analysis reference when many long tool names are missing")
+        void boundsTheAnalysisReference() {
+            var tools = List.of(Generators.letterStrings(120, 128).next(), Generators.letterStrings(120, 128).next(),
+                    Generators.letterStrings(120, 128).next());
+            var client = new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH);
+            var local = new GitHubCodeScanningProvider(repository, tools, client, client, ci, planId, CLOCK);
+            for (var tool : tools) {
+                onJson(analysesTarget(tool), 404, "{\"message\":\"no analysis found\"}");
+            }
+            expect(ci.checks(repository, HEAD)).andReturn(Result.ok(completedChecks()));
+            replay(ci);
+
+            var result = local.status(target());
+
+            assertAll("the bounded analysis reference",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(),
+                            "the status call is still an ok result"),
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, result.value().status(),
+                            "missing tools are undecidable"),
+                    () -> assertTrue(result.value().analysisRef().length() <= 256,
+                            "the analysis reference fits its 256 character bound"),
+                    () -> assertTrue(result.value().analysisRef().startsWith("missing-analysis:"),
+                            "the bounded reference still names the missing tools"),
                     () -> verify(ci));
         }
 

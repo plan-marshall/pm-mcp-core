@@ -5,7 +5,7 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `security-audit-and-code-sca
 
 [horizontal]
 Roadmap item:: _Implement the code analysis provider `github-code-scanning` in `pm-provider-github`_, _Refuse a model-filed finding whose file does not exist at its `raised_at_head`_, and _Implement the security audit calibration_ (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-core package `core.findings` (the `Finding` record and its codec, the grounding check at filing); pm-workflow package `workflow.finalize` (the facts and the cap of `finalize.security-audit`, the removed-guard finding of the self-review); `pm-provider-github` (the adapter `github-code-scanning`, both variants)
+Where:: pm-core package `core.findings` (the `Finding` record and its codec, the grounding check at filing); pm-workflow package `workflow.finalize` (the facts and the cap of `finalize.security-audit`, the removed-guard finding of the self-review); `pm-provider-github` (the native adapter `github-code-scanning`; the CLI vector is owed to PLAN-PV-08)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
@@ -41,4 +41,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], each with its matched controls; `PM-WATCH-PHASE-120` is retired, its guard covered by `GitHubCodeScanningProviderTest`.
-* Tests: `FindingSchemaParityTest` enabled and passing; a recorded code-scanning fixture of two tools, one without an analysis of the head commit, and a refuted alert the pull request raised.
+* Tests: `FindingSchemaParityTest` enabled and passing; a code-scanning fixture of two tools (hand-authored from GitHub's REST documentation wire shapes), one without an analysis of the head commit, and a refuted alert the pull request raised.

@@ -24,7 +24,9 @@ refused as `BELONGS_TO_OTHER_PR`, a failed or incomplete instances read as `PROV
 repository as `PROVIDER_REJECTED` — all without a `PATCH`. The dismissal body carries `state: dismissed`, the mapped
 `dismissed_reason` and a `dismissed_comment` of `plan <plan-id>: <reason>` bounded to 280 characters. `respond` delegates
 to `transmit`, which returns the `Dismissal(TransmitOutcome, TransmitReason)` record so a refused dismissal is its
-transmission outcome, never a silent success.
+transmission outcome, never a silent success. The core `FindingResponder.respond` contract is `void`; the adapter's
+public `transmit` is therefore the carrier of the `Dismissal` outcome for the assembly that wires the responder (owed
+outside this repository).
 
 == Alternatives Considered
 
