@@ -1,0 +1,471 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeader.Lifecycle;
+import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.core.store.EpicHeader.Workstream;
+import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
+import de.planmarshall.core.store.EpicQueueRow.Status;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.EpicRegisterItem.Origin;
+import de.planmarshall.core.store.EpicRegisterItem.OriginKind;
+import de.planmarshall.core.store.EpicRegisterItem.Register;
+import de.planmarshall.core.store.EpicRegisterItem.State;
+import de.planmarshall.core.store.EpicRegisterItem.Trigger;
+import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
+import de.planmarshall.core.store.EpicRegisterStore;
+import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReviewDraft;
+import de.planmarshall.core.store.ReviewDraft.Disposition;
+import de.planmarshall.core.store.ReviewDraft.DraftedRow;
+import de.planmarshall.core.store.ReviewDraft.Item;
+import de.planmarshall.core.store.ReviewDraft.Proposal;
+import de.planmarshall.core.store.ReviewDraftStore;
+import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
+import de.planmarshall.workflow.epic.ReviewCommit.Step;
+import de.planmarshall.workflow.testing.LockDoubles;
+
+/**
+ * {@link ReviewCommit} writes every disposition of a review draft to the ledger in one commit under the epic lock, in
+ * a crash-resumable order: a promoted item's queue row and section before its register record, and the draft deleted
+ * last; a promotion that fails the decomposition checks stays a disposition and {@code done} is not offered; the review
+ * is refused on an ended epic through {@link EpicActGuard}; and a model proposal without a disposition writes nothing.
+ */
+@EnableGeneratorController
+@SuppressWarnings("java:S5778")
+// each assertion builds the value under test in the assertion, by design
+@DisplayName("Review commit")
+class ReviewCommitTest {
+
+    private static final String FILE_A = "pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java";
+    private static final String FILE_B = "pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java";
+    private static final String PARSED = "### Claim Labels\n\n- OBSERVED: the item is stated";
+
+    @TempDir
+    Path base;
+
+    private String suffix;
+    private String projectId;
+    private String epicId;
+    private Instant at;
+    private Clock clock;
+    private Path ledgerDirectory;
+    private JournalScope scope;
+    private LockKey epicLock;
+    private LockManager locks;
+    private AuditSink auditSink;
+    private EpicHeaderStore headers;
+    private EpicQueueStore queue;
+    private EpicRegisterStore registerStore;
+    private EpicRegisters registers;
+    private ReviewDraftStore drafts;
+    private WorkspaceView view;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        suffix = "%d".formatted(Generators.integers(1_000, 999_999).next());
+        projectId = "project-" + suffix;
+        epicId = "epic-" + suffix;
+        at = Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+        clock = Clock.fixed(at, ZoneOffset.UTC);
+        ledgerDirectory = base.resolve("ledger").resolve(epicId);
+        Files.createDirectories(ledgerDirectory);
+        epicLock = LockKey.epic(base, projectId, epicId);
+        scope = JournalScope.epic(base, projectId, epicId);
+        Files.createDirectories(scope.pathBase());
+        locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(locks);
+        auditSink = createNiceMock(AuditSink.class);
+        replay(auditSink);
+        headers = new EpicHeaderStore(ledgerDirectory, epicLock, locks);
+        queue = new EpicQueueStore(ledgerDirectory, epicLock, locks);
+        registerStore = new EpicRegisterStore(ledgerDirectory, epicLock, locks);
+        registers = new EpicRegisters(registerStore, epicId);
+        drafts = new ReviewDraftStore(scope, locks, auditSink, clock);
+        view = new WorkspaceView(Set.of(FILE_A, FILE_B), Map.of("pm-core", "pm-core", "pm-workflow", "pm-workflow"),
+                Set.of(".marshall/local"));
+        headers.create(header(Lifecycle.ACTIVE));
+    }
+
+    private static String text(int min, int max) {
+        return Generators.letterStrings(min, max).next();
+    }
+
+    private EpicHeader header(Lifecycle lifecycle) {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(epicId)
+                .title("Epic " + epicId)
+                .createdAt(at)
+                .sources(List.of())
+                .workstreams(List.of(new Workstream("ws-one", text(5, 30), 1)))
+                .parallelizationScope(4)
+                .autoStart(true)
+                .overlapMaxFiles(0)
+                .lifecycle(lifecycle)
+                .terminalReason(lifecycle == Lifecycle.TERMINAL ? TerminalReason.COMPLETED : null)
+                .archivedAt(null)
+                .completionReview(null)
+                .build();
+    }
+
+    private String planId(String marker) {
+        return marker + "-" + suffix;
+    }
+
+    private EpicRegisterItem openFinding(String statement) {
+        return accepted(registers.submit(new EpicRegisters.Submit(Register.FINDINGS, statement,
+                List.of("PM-WF-15"), new Origin(OriginKind.OBSERVATION, null), null), at, auditSink));
+    }
+
+    private EpicRegisterItem openWatch(String planId) {
+        return accepted(registers.submit(new EpicRegisters.Submit(Register.WATCHES, text(10, 60),
+                List.of("PM-WF-15"), new Origin(OriginKind.LANDING, planId),
+                new Trigger(TriggerKind.LANDING, planId, List.of())), at, auditSink));
+    }
+
+    private static EpicRegisterItem accepted(EpicRegisters.Result result) {
+        return org.junit.jupiter.api.Assertions.assertInstanceOf(EpicRegisters.Accepted.class, result,
+                "the register result is accepted").item();
+    }
+
+    private DraftedRow draftedRow(String planId, String path) {
+        return DraftedRow.builder()
+                .planId(planId)
+                .workstreamId("ws-one")
+                .prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(path), List.of()))
+                .specSection(planId)
+                .doneWhen(text(10, 60))
+                .sectionText(PARSED)
+                .build();
+    }
+
+    private static ReviewDraft draft(Item... items) {
+        return ReviewDraft.builder().formatVersion(ReviewDraft.FORMAT_VERSION).register(Register.FINDINGS)
+                .items(List.of(items)).updatedAt(at).build();
+    }
+
+    private static Item decided(String itemId, Disposition disposition) {
+        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, "the planning rationale"),
+                disposition);
+    }
+
+    @Test
+    @DisplayName("every disposition lands in one ledger commit")
+    void everyDispositionLandsInOneLedgerCommit() {
+        var keep = openFinding(text(10, 60));
+        var drop = openFinding(text(10, 60));
+        var edit = openFinding(text(10, 60));
+        var promote = openFinding(text(10, 60));
+        var move = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var reason = text(10, 60);
+        var rewritten = text(10, 60);
+        var rule = text(1, 100);
+        var trigger = new Trigger(TriggerKind.LANDING, planId("plan-other"), List.of());
+        var draft = draft(
+                decided(keep.itemId(), Disposition.keep()),
+                decided(drop.itemId(), Disposition.drop(reason)),
+                decided(edit.itemId(), Disposition.edit(rewritten, List.of(rule))),
+                decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))),
+                decided(move.itemId(), Disposition.moveToWatches(trigger)));
+        drafts.write(draft);
+
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        var items = new LinkedHashMap<String, EpicRegisterItem>();
+        registerStore.current().items().forEach(item -> items.put(item.itemId(), item));
+        var promotedRow = queue.read(promotedPlan).orElseThrow();
+        var section = EpicSpec.read(ledgerDirectory.resolve("spec.md")).get(promotedPlan);
+        assertAll("the committed dispositions",
+                () -> assertEquals(State.KEPT, items.get(keep.itemId()).state(), "the kept item is kept"),
+                () -> assertEquals(State.DROPPED, items.get(drop.itemId()).state(), "the dropped item is dropped"),
+                () -> assertEquals(reason, items.get(drop.itemId()).dropReason(), "the drop carries the reason"),
+                () -> assertEquals(State.KEPT, items.get(edit.itemId()).state(), "the edited item is kept"),
+                () -> assertEquals(rewritten, items.get(edit.itemId()).statement(), "the statement is rewritten"),
+                () -> assertEquals(List.of(rule), items.get(edit.itemId()).rules(), "the rules are rewritten"),
+                () -> assertEquals(State.PROMOTED, items.get(promote.itemId()).state(), "the promoted item is promoted"),
+                () -> assertEquals(promotedPlan, items.get(promote.itemId()).promotedTo(),
+                        "the promoted item names its row"),
+                () -> assertEquals(Register.WATCHES, items.get(move.itemId()).register(), "the moved item is a watch"),
+                () -> assertEquals(State.KEPT, items.get(move.itemId()).state(), "the moved watch is kept"),
+                () -> assertEquals(trigger, items.get(move.itemId()).trigger(), "the watch carries its trigger"),
+                () -> assertNotNull(promotedRow, "the promoted row is staged"),
+                () -> assertEquals(Status.STAGED, promotedRow.status(), "the promoted row is staged"),
+                () -> assertEquals(draftedRow(promotedPlan, FILE_A).declaredSurface(), promotedRow.declaredSurface(),
+                        "the promoted row carries the drafted surface"),
+                () -> assertEquals(PARSED, section, "the promoted section is written"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is deleted last"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, 3, 4, 5 })
+    @DisplayName("a crash between the writes resumes to the same ledger")
+    void crashBetweenWritesResumesToSameLedger(int crashAt) throws Exception {
+        var keepText = text(10, 60);
+        var promoteText = text(10, 60);
+        var promotedPlan = planId("plan-promote");
+        var caseBase = base.resolve("case-" + crashAt);
+        var cleanLedger = caseBase.resolve("clean-ledger");
+        var crashLedger = caseBase.resolve("crash-ledger");
+        var cleanScope = JournalScope.epic(caseBase.resolve("clean-store"), projectId, epicId);
+        var crashScope = JournalScope.epic(caseBase.resolve("crash-store"), projectId, epicId);
+        for (var directory : List.of(cleanLedger, crashLedger, cleanScope.pathBase(), crashScope.pathBase())) {
+            Files.createDirectories(directory);
+        }
+        var clean = stores(cleanLedger, cleanScope);
+        var crashed = stores(crashLedger, crashScope);
+        clean.headers().create(headerFor(cleanLedger, cleanScope));
+        crashed.headers().create(headerFor(crashLedger, crashScope));
+        var cleanKeep = clean.openFinding(keepText);
+        var cleanPromote = clean.openFinding(promoteText);
+        var crashKeep = crashed.openFinding(keepText);
+        var crashPromote = crashed.openFinding(promoteText);
+        var draft = draft(
+                decided(cleanKeep.itemId(), Disposition.keep()),
+                decided(cleanPromote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        clean.drafts().write(draft);
+        crashed.drafts().write(draft);
+        new ReviewCommit(cleanLedger, cleanScope, clean.locks(), clean.audit(), clock)
+                .commit(draft, view);
+        var writes = new int[] { 0 };
+        var crashing = new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock, null,
+                step -> {
+                    writes[0]++;
+                    if (writes[0] == crashAt) {
+                        throw new CommitCrash(step);
+                    }
+                });
+        assertThrows(CommitCrash.class, () -> crashing.commit(draft, view), "the crash stops the commit");
+        new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock).commit(draft, view);
+
+        assertAll("the resumed ledger at write " + crashAt,
+                () -> assertSameLedger(cleanLedger, crashLedger),
+                () -> assertTrue(new ReviewDraftStore(crashScope, crashed.locks(), crashed.audit(), clock).read()
+                        .isEmpty(), "the draft is gone after the resume"),
+                () -> assertEquals(crashKeep.itemId(), cleanKeep.itemId(), "the crash ledger has the same ids"),
+                () -> assertEquals(crashPromote.itemId(), cleanPromote.itemId(), "the crash ledger has the same ids"));
+    }
+
+    private EpicHeader headerFor(Path ledger, JournalScope targetScope) {
+        return header(Lifecycle.ACTIVE);
+    }
+
+    private Stores stores(Path ledger, JournalScope targetScope) {
+        var storeLocks = createMock(LockManager.class);
+        expect(storeLocks.openTransaction()).andReturn(LockDoubles.holdingEverything()).anyTimes();
+        replay(storeLocks);
+        var sink = createNiceMock(AuditSink.class);
+        replay(sink);
+        var headerStore = new EpicHeaderStore(ledger, epicLock, storeLocks);
+        var queueStore = new EpicQueueStore(ledger, epicLock, storeLocks);
+        var registersStore = new EpicRegisterStore(ledger, epicLock, storeLocks);
+        var epicRegisters = new EpicRegisters(registersStore, epicId);
+        var draftStore = new ReviewDraftStore(targetScope, storeLocks, sink, clock);
+        return new Stores(at, storeLocks, sink, headerStore, queueStore, registersStore, epicRegisters, draftStore);
+    }
+
+    private record Stores(Instant at, LockManager locks, AuditSink audit, EpicHeaderStore headers,
+    EpicQueueStore queue, EpicRegisterStore registers, EpicRegisters epicRegisters, ReviewDraftStore drafts) {
+
+        EpicRegisterItem openFinding(String statement) {
+            return accepted(epicRegisters.submit(new EpicRegisters.Submit(Register.FINDINGS, statement,
+                    List.of("PM-WF-15"), new Origin(OriginKind.OBSERVATION, null), null), at(), audit()));
+        }
+    }
+
+    private void assertSameLedger(Path clean, Path crashed) throws Exception {
+        var cleanFiles = ledgerFiles(clean);
+        var crashedFiles = ledgerFiles(crashed);
+        assertEquals(cleanFiles, crashedFiles, "the same ledger files exist");
+        for (var relative : cleanFiles) {
+            assertArrayEquals(Files.readAllBytes(clean.resolve(relative)),
+                    Files.readAllBytes(crashed.resolve(relative)), "the ledgers hold the same bytes");
+        }
+    }
+
+    private static List<String> ledgerFiles(Path ledger) throws Exception {
+        var files = new ArrayList<String>();
+        try (var stream = Files.walk(ledger)) {
+            stream.filter(Files::isRegularFile).map(path -> ledger.relativize(path).toString())
+                    .filter(name -> !name.startsWith("spec.md.")).sorted().forEach(files::add);
+        }
+        return files;
+    }
+
+    @Test
+    @DisplayName("a promotion whose row fails stays a disposition and done is not offered")
+    void failedPromotionStaysADispositionAndDoneIsNotOffered() throws Exception {
+        var existingSpec = "plan-existing-" + suffix;
+        queue.create(position -> row(existingSpec, FILE_A));
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var draft = draft(decided(promote.itemId(),
+                Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+        drafts.write(draft);
+        var before = Files.exists(registerStore.store()) ? Files.readAllBytes(registerStore.store()) : null;
+
+        var findings = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock)
+                .promotionFindings(draft, view);
+        var doneOffered = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).doneOffered(draft, view);
+
+        assertAll("the failed promotion",
+                () -> assertFalse(doneOffered, "done is not offered while the row fails"),
+                () -> assertTrue(findings.stream().anyMatch(finding ->
+                        EpicStagingCheck.SURFACE_OVERLAP.equals(finding.cause())),
+                        "the finding names the surface overlap"));
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+                "the commit is refused while the promotion fails");
+        assertAll("the refused commit",
+                () -> assertTrue(refusal.getMessage().contains(EpicStagingCheck.SURFACE_OVERLAP),
+                        "the refusal names the failing check"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the item stays open in the register"),
+                () -> assertTrue(queue.read(promotedPlan).isEmpty(), "no promoted row is staged"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the disposition stays in the draft"),
+                () -> assertArrayEquals(before,
+                        Files.exists(registerStore.store()) ? Files.readAllBytes(registerStore.store()) : null,
+                        "the register is unchanged"));
+    }
+
+    @Test
+    @DisplayName("a promotion with an unparsable section fails the section parse")
+    void promotionWithUnparsableSectionFailsTheSectionParse() {
+        var promote = openFinding(text(10, 60));
+        var promotedPlan = planId("plan-promote");
+        var row = DraftedRow.builder().planId(promotedPlan).workstreamId("ws-one").prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(FILE_B), List.of())).specSection(promotedPlan)
+                .doneWhen(text(10, 60)).sectionText("The row has no claim section at all").build();
+        var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
+        drafts.write(draft);
+
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        assertAll("the section parse",
+                () -> assertFalse(commit.doneOffered(draft, view), "done is not offered for an absent claim section"),
+                () -> assertTrue(commit.promotionFindings(draft, view).stream().anyMatch(finding ->
+                        DecompositionChecks.SECTION_ABSENT.equals(finding.cause())),
+                        "the finding names the absent claim section"),
+                () -> assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                        "the commit is refused for the section"),
+                () -> assertEquals(State.OPEN, registerStore.item(promote.itemId()).orElseThrow().state(),
+                        "the item stays open after the refusal"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the disposition stays in the draft"));
+    }
+
+    @Test
+    @DisplayName("a terminal or released epic refuses the review and an active one offers it")
+    void reviewGuardAnswersOverAnEndedEpic() {
+        var active = header(Lifecycle.ACTIVE);
+        var terminal = active.terminated(TerminalReason.COMPLETED, at);
+
+        assertAll("the review guard",
+                () -> assertTrue(ReviewCommit.reviewRefusal(terminal, null).isPresent(),
+                        "a terminal epic refuses the review"),
+                () -> assertTrue(ReviewCommit.reviewRefusal(active, "released").isPresent(),
+                        "a released epic refuses the review"),
+                () -> assertTrue(ReviewCommit.reviewRefusal(active, null).isEmpty(),
+                        "an active epic offers the review"));
+    }
+
+    @Test
+    @DisplayName("a proposal without a disposition writes no register record")
+    void proposalWithoutDispositionWritesNoRegisterRecord() throws Exception {
+        var finding = openFinding(text(10, 60));
+        var before = Files.readAllBytes(registerStore.store());
+        var draft = draft(new Item(finding.itemId(), new Proposal(ReviewDraft.Proposal.Kind.KEEP,
+                "the planning rationale"), null));
+        drafts.write(draft);
+
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        assertAll("the proposal without a disposition",
+                () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
+                        "the register holds no new record"),
+                () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
+                        "the item stays open"),
+                () -> assertTrue(drafts.read().isEmpty(), "the draft is cleared after the commit"));
+    }
+
+    @Test
+    @DisplayName("a watch kept in the review stays a watch")
+    void keepsAWatchThroughTheCommit() {
+        var watch = openWatch(planId("plan-landing"));
+        var draft = draft(decided(watch.itemId(), Disposition.keep()));
+
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+
+        var kept = registerStore.item(watch.itemId()).orElseThrow();
+        assertAll("the kept watch",
+                () -> assertEquals(Register.WATCHES, kept.register(), "the kept watch stays a watch"),
+                () -> assertEquals(State.KEPT, kept.state(), "the kept watch is kept"),
+                () -> assertEquals(watch.trigger(), kept.trigger(), "the kept watch keeps its trigger"));
+    }
+
+    private EpicQueueRow row(String planId, String path) {
+        return EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION)
+                .planId(planId)
+                .ordinal("PLAN-" + planId)
+                .position(0)
+                .workstreamId("ws-one")
+                .status(Status.STAGED)
+                .prerequisites(List.of())
+                .declaredSurface(new DeclaredSurface(List.of(path), List.of()))
+                .specSection(planId)
+                .doneWhen(text(10, 60))
+                .stagedAt(at)
+                .updatedAt(at)
+                .build();
+    }
+}
