@@ -69,14 +69,13 @@ import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The {@code github-code-scanning} adapter over the recorded code scanning fixtures and a mock GitHub API.
@@ -394,7 +393,7 @@ class GitHubCodeScanningProviderTest {
                     () -> assertTrue(result.value().stream().noneMatch(f -> "201".equals(issueKey(f))),
                             "the base-branch alert is absent from the issues"),
                     () -> assertTrue(requests().stream().noneMatch(
-                            request -> request.getTarget().contains("/alerts/301/instances")),
+                                    request -> request.getTarget().contains("/alerts/301/instances")),
                             "the unconfigured tool alert reads no instances"),
                     () -> assertEquals(List.of("101", "102", "103", "104", "105", "106", "107"),
                             result.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
@@ -555,7 +554,7 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals("Bearer " + writeToken, request.getHeaders().get("Authorization"),
                             "the dismissal uses the user access token client"),
                     () -> assertTrue(requests().stream().allMatch(
-                            read -> ("Bearer " + readToken).equals(read.getHeaders().get("Authorization"))),
+                                    read -> ("Bearer " + readToken).equals(read.getHeaders().get("Authorization"))),
                             "the instances read uses the installation token client"),
                     () -> assertEquals("dismissed", Json.string(body, "state").orElse(null),
                             "the body dismisses the alert"),
