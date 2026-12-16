@@ -120,6 +120,20 @@ _None._
   reasons. The detection rules run with the module discovery (`core.discovery`, architecture epic), so that decompose aligns the record's
   shape with that epic's plans first. Touches a staged spec of this epic only indirectly: PLAN-KIT-05 deliverable 3 reads detected
   technologies from a source that does not exist yet (its HYPOTHESIS at the verify-first), which this watch makes visible.
+- OBSERVED 2026-12-16 (inbox `skill-poisoning-ingestion-2026-12-16-001`, ingestion of the CVERC skill-poisoning report; operator-routed): at
+  level 2 of the kit intake the server marks every absolute address (a scheme followed by `://`, bare in prose or inside code) that level 1
+  leaves in a skill's cleaned text as a span with the reason `absolute_url`; a skill with such a span is `suspicious` whatever the screener's
+  verdict, the flag is computed on every intake and never read from the verdict cache, and its spans are shown beside the screener's
+  (`kits/02-intake.adoc#kit-intake`, `model-work/07-untrusted-text-screening.adoc#kit-screening`, `PM-WATCH-TOOL-31`). Verified 2026-12-16 at
+  `origin/main`: no Java source mentions the kit intake or `absolute_url`; `IngestionValidator.java:73` builds its `commonmark` parser without
+  the autolink extension and checks only a `Link` node (`checkLink`, `:117`), which is the gap the flag closes; `Topic.java` has no `kit-item`
+  member yet (PLAN-KIT-04 deliverable 3). DECISION (orchestrator, confidence 80, reversible): it does not join PLAN-KIT-04. The scan is a pure
+  function over cleaned text, but its only caller is `kit-intake.screen`, which does not exist, and the guard of `PM-WATCH-TOOL-31` needs the
+  intake's screener stub and verdict cache; building the scan alone would add a rule with no caller (the lesson of closure M2), and PLAN-KIT-04
+  works in `pm-workflow` and `pm-core` while the scan belongs to the `pm-runtime` ingest side. It goes to the plan that builds level 2 in the
+  second `decompose` of the GAP watch, which carries `PM-WATCH-TOOL-31`. The `kit-intake.screen` route (a `clean` verdict with a flag span goes
+  to `kit-intake.suspicious`) is unit text of plan-marshall-mcp, owed outside with item 18 (R24). The `kit-item` corpus items with the dropper
+  shapes as matched pairs belong to plan-marshall-mcp `test/model/verification/` (no orchestrator epic there; they stay on the roadmap item).
 - PLAN-KIT-04 deliverable 4 and PLAN-KIT-02 deliverable 2 add rules whose callers do not exist yet (a `tools[]` source; the worker and worktree
   end events may need a listener seam): each landing says so, so the gap is not read as shipped behaviour (the lesson of closure M2).
 - PLAN-CL-74 (closure, staged) and PLAN-KIT-05 both edit `machine-config.schema.json` and `MachineConfigurationCodec.java`; whichever lands
