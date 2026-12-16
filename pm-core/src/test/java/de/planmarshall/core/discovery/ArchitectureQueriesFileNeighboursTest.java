@@ -37,6 +37,7 @@ import de.planmarshall.core.domain.DomainCatalog;
 import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.domain.ResolverStatus;
 import de.planmarshall.core.role.corpus.JsonValue;
 
 /**
@@ -72,11 +73,6 @@ class ArchitectureQueriesFileNeighboursTest {
 
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results) {
-        return queries(root, modules, results, Set.of());
-    }
-
-    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
-            List<ResolverExecutionResult> results, Set<String> widenedDomains) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
@@ -91,7 +87,6 @@ class ArchitectureQueriesFileNeighboursTest {
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(() -> true)
-                .widenedDomains(widenedDomains)
                 .build());
     }
 
@@ -223,18 +218,21 @@ class ArchitectureQueriesFileNeighboursTest {
             var modules = List.of(
                     module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
                     module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")));
-            var results = List.of(ResolverExecutionResult.ran("maven",
-                    List.of(new RawEdge(firstId, secondId, null))));
-
-            var neighbours = answered(queries(root, modules, results, Set.of("maven"))
+            var results = List.of(
+                    ResolverExecutionResult.ran("project-script", List.of(new RawEdge(firstId, secondId, null))),
+                    ResolverExecutionResult.notRun("maven", NonRunReason.FAILED_TO_START,
+                            "the maven discovery job could not run"));
+            var neighbours = answered(queries(root, modules, results)
                     .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
 
             var indeterminate = indeterminate(neighbours.adjacentModules());
             assertAll("Unknown owning-module edges make adjacency indeterminate",
                     () -> assertEquals(FileNeighbours.MODULE_EDGES_UNKNOWN_REASON, indeterminate.reason(),
                             "The adjacency names the unknown-edges reason"),
-                    () -> assertFalse(indeterminate.resolverReports().isEmpty(),
-                            "The adjacency carries the resolver status reports"));
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "maven".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.NOT_RUN),
+                            "The adjacency carries the not-run resolver report"));
         }
 
         @Test

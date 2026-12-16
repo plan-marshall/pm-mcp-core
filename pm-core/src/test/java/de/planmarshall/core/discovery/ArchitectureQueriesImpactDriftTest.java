@@ -249,8 +249,14 @@ class ArchitectureQueriesImpactDriftTest {
                     (JsonObject) snapshotValue(current);
             var moduleValue = (JsonObject) ((JsonList) base.get("modules").orElseThrow()).elements().getFirst();
             var members = new LinkedHashMap<>(moduleValue.members());
+            var jobValue = new JsonObject(Map.of(
+                    "cache_key", new JsonString("a".repeat(64)),
+                    "outcome", new JsonString("ran"),
+                    "reported", new JsonValue.JsonBoolean(true),
+                    "plugins", new JsonList(List.of(new JsonString("org.example:plugin")))));
             members.put("job_facts", new JsonObject(Map.of("maven.modules",
-                    new JsonObject(Map.of("job_id", new JsonString("b-0000000000000000"))))));
+                    new JsonObject(Map.of("job_id", new JsonString("b-0000000000000000"),
+                            "value", jobValue)))));
             var snapshotMembers = new LinkedHashMap<>(base.members());
             snapshotMembers.put("modules", new JsonList(List.of(new JsonObject(members))));
             var valueWithJobFacts = new JsonObject(snapshotMembers);

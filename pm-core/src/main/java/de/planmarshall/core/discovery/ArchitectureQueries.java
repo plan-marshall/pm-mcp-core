@@ -386,8 +386,7 @@ public final class ArchitectureQueries {
             return new QueryResult.NotFound<>(owner.get(),
                     provenance("owning_module", "module_discovery"));
         }
-        return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.widenedDomains(),
-                inputs.derivation().resolverReports());
+        return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.derivation().resolverReports());
     }
 
     /**

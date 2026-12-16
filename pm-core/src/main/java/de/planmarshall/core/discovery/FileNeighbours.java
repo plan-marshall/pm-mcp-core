@@ -14,12 +14,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.architecture.DerivationMerge.ResolverStatusReport;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.ResolverStatus;
 
 /**
  * The file-level neighbours of one repository-relative file (Domain Extensions § Architecture Query Resources,
@@ -32,7 +32,10 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
  * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
  * files carry it; otherwise the pair is {@code none}. Where the module graph is {@code indeterminate} (two or more
- * modules with zero edges), the adjacent-modules part is {@code indeterminate}, never an empty set.
+ * modules with zero edges) or the owning module's edges are unknown (for a build system of the module no Axis-C resolver
+ * report says {@code RAN}, the signal of a discovery job that could not run), the adjacent-modules part is
+ * {@link QueryResult.Indeterminate}, never an empty set, with the reason {@link #MODULE_EDGES_UNKNOWN_REASON} or the
+ * graph's empty-graph reason and the resolver status reports.
  *
  * @param path             the repository-relative file path
  * @param owningModule     the descriptor of the file's owning module
@@ -104,34 +107,30 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     /**
      * Resolves the file-level neighbours of one attributed path.
      *
-     * @param path           the repository-relative file path
-     * @param module         the owning module's discovered facts
-     * @param graph          the merged module graph
-     * @param byId           the discovered modules keyed by module id
-     * @param widenedDomains the build-map domains whose discovery job could not run
+     * @param path            the repository-relative file path
+     * @param module          the owning module's discovered facts
+     * @param graph           the merged module graph
+     * @param byId            the discovered modules keyed by module id
      * @param resolverReports the Axis-C resolver status reports
      * @return the neighbours
      */
     public static QueryResult<FileNeighbours> resolve(String path, DiscoveredModuleFacts module, ModuleGraph graph,
-            Map<String, DiscoveredModuleFacts> byId, Set<String> widenedDomains,
-            List<ResolverStatusReport> resolverReports) {
+            Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(module, "module");
         Objects.requireNonNull(graph, "graph");
         Objects.requireNonNull(byId, "byId");
-        Objects.requireNonNull(widenedDomains, "widenedDomains");
         Objects.requireNonNull(resolverReports, "resolverReports");
         var paired = pairedFile(path, module).orElse(null);
         var descriptor = new ModuleDescriptor(module.moduleId(), module.path());
-        var adjacent = adjacent(module, graph, byId, widenedDomains, resolverReports);
+        var adjacent = adjacent(module, graph, byId, resolverReports);
         return new QueryResult.Answered<>(new FileNeighbours(path, descriptor, paired, adjacent), provenance());
     }
 
     @SuppressWarnings("unchecked") // the graph's answer carries a List<ModuleGraph.Neighbour>, read as an Object
     private static QueryResult<List<AdjacentModule>> adjacent(DiscoveredModuleFacts module, ModuleGraph graph,
-            Map<String, DiscoveredModuleFacts> byId, Set<String> widenedDomains,
-            List<ResolverStatusReport> resolverReports) {
-        if (module.buildSystems().stream().anyMatch(widenedDomains::contains)) {
+            Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
+        if (edgesUnknown(module, resolverReports)) {
             return new QueryResult.Indeterminate<>(MODULE_EDGES_UNKNOWN_REASON, provenance(), resolverReports);
         }
         var result = graph.adjacentModules(module.moduleId());
@@ -156,6 +155,17 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
             case QueryResult.Refused<?>(var code, var reason, var provenance) ->
                 new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
         };
+    }
+
+    private static boolean edgesUnknown(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
+        for (var buildSystem : module.buildSystems()) {
+            var report = resolverReports.stream().filter(candidate -> candidate.resolverId().equals(buildSystem))
+                    .findFirst();
+            if (report.isEmpty() || report.get().status() != ResolverStatus.RAN) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module) {

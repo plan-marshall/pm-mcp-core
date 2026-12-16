@@ -293,8 +293,9 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
   `src/test/<language>` or `src/integrationTest/<language>`; `none` when the paired file is absent from the module's
   discovered files), the `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph
-  (adjacent modules indeterminate where the graph is indeterminate or the owning module's build system is in
-  `widenedDomains`, its discovery job could not run). No import scanner runs and no content search.
+  (adjacent modules indeterminate where the graph is indeterminate or the owning module's edges are unknown: for a
+  build system of the module no Axis-C resolver report says `RAN`, the signal of a discovery job that could not run).
+  No import scanner runs and no content search.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
