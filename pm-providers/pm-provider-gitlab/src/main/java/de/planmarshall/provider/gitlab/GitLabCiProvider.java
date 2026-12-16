@@ -405,8 +405,7 @@ public final class GitLabCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
         // GitLab's source_branch filter matches the branch name only, so the entries are narrowed by the source
-        // project's owner namespace read from source_project_id (compared without regard to case, as GitLab's namespaces
-        // are case-insensitive): unattributed rows fail closed and mark incomplete
+        // project's owner namespace read from source_project_id: unattributed rows fail closed and mark incomplete
         String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
         Result<List<GitLabClient.MergeRequestRow>> rows = client(repository).mergeRequests(headBranch);
         if (!rows.isOk()) {
