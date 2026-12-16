@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -32,8 +33,10 @@ import de.planmarshall.core.domain.ResolverStatus;
  * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
  * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
  * files carry it; otherwise the pair is {@code none}. Where the module graph is {@code indeterminate} (two or more
- * modules with zero edges) or the owning module's edges are unknown (for a build system of the module no Axis-C resolver
- * report says {@code RAN}, the signal of a discovery job that could not run), the adjacent-modules part is
+ * modules with zero edges) or the owning module's edges are unknown (for a build system of the module its Axis-C
+ * resolver has no {@code RAN} report — the {@code markdown} resolver for {@code marshall-plugin}, the
+ * {@code documentation} and {@code markdown} resolvers for {@code documentation}, the build system's own resolver for
+ * the others — the signal of a discovery job that could not run), the adjacent-modules part is
  * {@link QueryResult.Indeterminate}, never an empty set, with the reason {@link #MODULE_EDGES_UNKNOWN_REASON} or the
  * graph's empty-graph reason and the resolver status reports.
  *
@@ -49,6 +52,11 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     /** The reason stated when the owning module's edges are unknown because its discovery job could not run. */
     public static final String MODULE_EDGES_UNKNOWN_REASON = "module_edges_unknown";
+
+    /** The Axis-C resolver ids that derive the edges of one build system. */
+    private static final Map<String, Set<String>> BUILD_SYSTEM_RESOLVERS = Map.of("maven", Set.of("maven"),
+            "gradle", Set.of("gradle"), "npm", Set.of("npm"), "pyproject", Set.of("pyproject"),
+            "documentation", Set.of("documentation", "markdown"), "marshall-plugin", Set.of("markdown"));
 
     /**
      * @throws NullPointerException if a required member is {@code null}
@@ -159,10 +167,16 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     private static boolean edgesUnknown(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
         for (var buildSystem : module.buildSystems()) {
-            var report = resolverReports.stream().filter(candidate -> candidate.resolverId().equals(buildSystem))
-                    .findFirst();
-            if (report.isEmpty() || report.get().status() != ResolverStatus.RAN) {
+            var resolverIds = BUILD_SYSTEM_RESOLVERS.getOrDefault(buildSystem, Set.of());
+            if (resolverIds.isEmpty()) {
                 return true;
+            }
+            for (var resolverId : resolverIds) {
+                var report = resolverReports.stream().filter(candidate -> candidate.resolverId().equals(resolverId))
+                        .findFirst();
+                if (report.isEmpty() || report.get().status() != ResolverStatus.RAN) {
+                    return true;
+                }
             }
         }
         return false;

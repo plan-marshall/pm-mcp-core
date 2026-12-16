@@ -250,6 +250,29 @@ class ArchitectureQueriesFileNeighboursTest {
         }
 
         @Test
+        @DisplayName("answers the adjacency of a marshall-plugin module through the markdown resolver")
+        void answersMarshallPluginAdjacency(@TempDir Path root) {
+            var pluginId = moduleId();
+            var targetId = moduleId();
+            var pluginPath = "plugins/" + pluginId;
+            var targetPath = "plugins/" + targetId;
+            var modules = List.of(
+                    module(pluginId, pluginPath, Set.of("marshall-plugin"), Set.of("README.md")),
+                    module(targetId, targetPath, Set.of("documentation"), Set.of("README.md")));
+            var results = List.of(ResolverExecutionResult.ran("markdown",
+                    List.of(new RawEdge(pluginId, targetId, null))));
+
+            var neighbours = answered(queries(root, modules, results)
+                    .fileNeighbours(pluginPath + "/README.md")).value();
+            var adjacent = answered(neighbours.adjacentModules()).value();
+
+            assertAll("A marshall-plugin module's edges come from the markdown resolver",
+                    () -> assertEquals(1, adjacent.size(), "The plugin module has one adjacent module"),
+                    () -> assertEquals(targetId, adjacent.getFirst().moduleId(),
+                            "The component reference target is the adjacent module"));
+        }
+
+        @Test
         @DisplayName("makes the adjacent-modules part indeterminate over an empty multi-module graph")
         void makesAdjacencyIndeterminate(@TempDir Path root) {
             var firstId = moduleId();

@@ -62,9 +62,9 @@ single-module zero-edge case is the only empty edge set, and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminate` asserts the file-level neighbours of a file over an
 empty multi-module graph are `indeterminate`, never an empty set, and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminateForUnknownEdges` asserts the same when the owning
-module's build system has no `RAN` resolver report (its discovery job could not run). Remaining (owed to the assembly
-and the planning phases, R24): the end-to-end `pm://architecture/graph` resource test, not resolver counts, and the
-light gate's `deep` routing on an indeterminate graph.
+module's build system has no `RAN` report from its Axis-C resolver (its discovery job could not run). Remaining (owed
+to the assembly and the planning phases, R24): the end-to-end `pm://architecture/graph` resource test, not resolver
+counts, and the light gate's `deep` routing on an indeterminate graph.
 Fixture:: markdown 24, maven 0, python 5 edges → merged 0; 12 modules, all roots and leaves.
 Source:: plan-marshall code-intelligence-substrate epic F2 and F4, WS-02 charter.
 
