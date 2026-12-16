@@ -49,7 +49,7 @@ class ConfigFileKindPinTest {
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, and for {@code finding-record.schema.json} in place under version 1.
      */
-    private static final String PIN = "31def3080a718a9cf34960d4b3d67950f348916f2ff92d31835f3b3582d41ef3";
+    private static final String PIN = "ef3c70b348c447eed572031e9e5aff1e5bf841f23e804f40885326d5d8fd86d7";
 
     private static final int COUNT = 73;
 

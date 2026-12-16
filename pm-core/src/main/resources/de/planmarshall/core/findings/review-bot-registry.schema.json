@@ -48,7 +48,7 @@
     "attempt_ceiling": { "type": "integer", "minimum": 1, "maximum": 12, "default": 6, "description": "Maximum triggers per (repository, pr_number, bot_kind); compiled default 6 (timeouts.adoc, Review-Bot Rate Windows)." },
     "actionable_content_markers": { "type": "array", "items": { "type": "string" } },
     "contentless_review_markers": { "type": "array", "items": { "type": "string" } },
-    "footer_patterns": { "type": "array", "items": { "type": "string" }, "description": "Disclosure footers the ingestion validator removes from the bot's text before the signal test; the validator consumer is owed to plan-marshall-mcp." },
+    "footer_patterns": { "type": "array", "items": { "type": "string" }, "description": "Disclosure footers: removal is not implemented yet; the ingestion validator consumer is owed to plan-marshall-mcp." },
     "ignore_patterns": { "type": "array", "items": { "type": "string" } },
     "severity_map": { "type": "object", "additionalProperties": { "type": "string" } },
     "config_verdicts": {
