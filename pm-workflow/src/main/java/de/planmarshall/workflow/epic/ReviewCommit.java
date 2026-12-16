@@ -305,8 +305,10 @@ public final class ReviewCommit {
      *
      * @param draft the review draft
      * @param view  the workspace the declared surfaces resolve against
-     * @throws IllegalStateException if the epic has ended, a promotion fails, or a disposition is refused
-     * @throws StoreRefusal          if the epic header cannot be read
+     * @throws IllegalArgumentException if a disposition's free text carries a hidden character
+     * @throws IllegalStateException    if the epic has ended, a promotion fails, an item is unknown, or a disposition
+     *                                  is refused
+     * @throws StoreRefusal             if the epic header cannot be read
      */
     public void commit(ReviewDraft draft, WorkspaceView view) {
         Objects.requireNonNull(draft, "draft");

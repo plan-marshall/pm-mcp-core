@@ -21,13 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +47,7 @@ import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.testing.LockDoubles;
@@ -332,6 +334,32 @@ class EpicRegistersTest {
                 () -> assertFalse(newFindings.stream().anyMatch(item -> item.itemId().equals(earlier.itemId())),
                         "the older open finding is not new after the move"),
                 () -> assertEquals(1, registers.newFindingsCount(), "the count ignores the older finding"));
+    }
+
+    @Test
+    @DisplayName("a torn tail without its newline is not a committed disposition")
+    void tornTailDispositionIsNotCommitted() {
+        var t0 = instant();
+        var t1 = t0.plusSeconds(60);
+        var open = submitFinding(new Origin(OriginKind.OBSERVATION, null), t0);
+        var torn = EpicRegisterItem.builder().formatVersion(EpicRegisterItem.FORMAT_VERSION)
+                .itemId("EI-2").register(Register.FINDINGS).statement(text(10, 60)).rules(RULES)
+                .origin(new Origin(OriginKind.OBSERVATION, null)).state(State.KEPT)
+                .openedAt(t0).updatedAt(t1).build();
+        appendWithoutNewline(EpicRegisterItemCodec.write(torn));
+
+        var newFindings = registers.newFindings();
+
+        assertEquals(List.of(open.itemId()), newFindings.stream().map(EpicRegisterItem::itemId).toList(),
+                "the torn tail record is ignored as a disposition");
+    }
+
+    private void appendWithoutNewline(byte[] record) {
+        try {
+            Files.write(store.store(), record, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

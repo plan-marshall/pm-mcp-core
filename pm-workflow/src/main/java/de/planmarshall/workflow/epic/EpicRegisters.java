@@ -9,10 +9,6 @@
  */
 package de.planmarshall.workflow.epic;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,9 +32,9 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
 import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
+import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
-import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.text.HiddenCharacters;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -118,7 +114,8 @@ public final class EpicRegisters implements NeedsOperatorSource {
      *                    its append
      * @param epicLock    the epic's lock key
      * @throws NullPointerException     if a value is {@code null}
-     * @throws IllegalArgumentException if the epic id is outside its grammar or the key is not an epic lock
+     * @throws IllegalArgumentException if the epic id is outside its grammar, the key is not an epic lock, or the
+     *                                  key belongs to another epic
      */
     public EpicRegisters(EpicRegisterStore store, String epicId, LockManager lockManager, LockKey epicLock) {
         this.store = Objects.requireNonNull(store, "store");
@@ -459,32 +456,20 @@ public final class EpicRegisters implements NeedsOperatorSource {
     /**
      * The last committed disposition is the greatest {@code updated_at} of any record in a state other than
      * {@code open} over the append-only register log, not only the current records: a kept item later turned into an
-     * open finding keeps its earlier disposition in the history.
+     * open finding keeps its earlier disposition in the history. The complete lines are split and decoded by the
+     * store substrate ({@link JsonlStoreFile#snapshot()}, so a torn tail without its newline is no record) with the
+     * register item codec, the same decoding {@link EpicRegisterStore#current()} applies.
      */
     private Optional<Instant> lastCommittedDisposition() {
         var file = store.store();
-        if (Files.notExists(file)) {
-            return Optional.empty();
-        }
-        try {
-            return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                    .filter(line -> !line.isBlank())
-                    .map(line -> recordOf(file, line))
-                    .flatMap(Optional::stream)
-                    .filter(item -> item.state() != State.OPEN)
-                    .map(EpicRegisterItem::updatedAt)
-                    .max(Comparator.naturalOrder());
-        } catch (IOException e) {
-            throw new UncheckedIOException("The register cannot be read: " + file, e);
-        }
-    }
-
-    private static Optional<EpicRegisterItem> recordOf(java.nio.file.Path file, String line) {
-        try {
-            return Optional.of(EpicRegisterItemCodec.read(file, line.getBytes(StandardCharsets.UTF_8)));
-        } catch (StoreRefusal _) {
-            return Optional.empty();
-        }
+        var content = new JsonlStoreFile(file, epicLock).snapshot();
+        return content.decode(EpicRegisterItem.FORMAT_VERSION, bytes -> EpicRegisterItemCodec.read(file, bytes))
+                .stream()
+                .filter(entry -> entry instanceof JsonlStoreFile.Accepted<EpicRegisterItem>)
+                .map(entry -> ((JsonlStoreFile.Accepted<EpicRegisterItem>) entry).value())
+                .filter(item -> item.state() != State.OPEN)
+                .map(EpicRegisterItem::updatedAt)
+                .max(Comparator.naturalOrder());
     }
 
     /** @return the number of {@link #newFindings()} */

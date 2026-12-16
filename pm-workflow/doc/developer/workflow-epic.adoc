@@ -283,8 +283,8 @@ trigger. `watchFired(TriggerEvent)` is the `BooleanSupplier` value `EpicNextWork
 `base_advanced` trigger with no paths or one whose path equals a changed path or is its directory prefix.
 
 `newFindings` is the open findings whose `updated_at` is after the last committed disposition (the greatest `updated_at`
-of the current records in a state other than `open`; every open finding while none exists). A watch turned into an open
-finding keeps its `opened_at`, so its updating record is the moment it became open. `EpicRegisters` implements
+of any record in a state other than `open` over the append-only register log; every open finding while none exists). A
+watch turned into an open finding keeps its `opened_at`, so its updating record is the moment it became open. `EpicRegisters` implements
 `NeedsOperatorSource` for the kind `findings`: one entry carrying the count and the address
 `/api/v1/epics/{epic_id}/registers/findings/items/{item_id}` of the first new finding while the count is above zero, and
 no entry at zero. A register write is refused when its lock is not the epic's, so a plan's scope cannot write one. Tests:
