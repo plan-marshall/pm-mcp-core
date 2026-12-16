@@ -72,7 +72,8 @@ every instance on drain and stop, and after a runtime crash when its `stdin` clo
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java` (read; changed only by the narrowest seam)
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/WorkerEgressProxy.java` (read; changed only by the narrowest seam)
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
-- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/` (new; one test class per type and the fixture server under `src/test/resources/upstream-fixture/`)
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/` (new; one test class per type; the fixture server lives under `pm-runtime/src/test/resources/upstream-fixture/`)
+- HYPOTHESIS: `pm-runtime/src/test/resources/upstream-fixture/` (new; the fixture MCP server that exits on `stdin` end)
 - HYPOTHESIS: `pm-runtime/src/it/java/de/planmarshall/runtime/upstream/UpstreamServerIT.java` (new; the integration profile's layout decided at the verify-first)
 - OBSERVED: `pm-runtime/doc/developer/runtime-job.adoc` [append]
 - HYPOTHESIS: `pm-runtime/doc/developer/runtime-upstream.adoc` (new)
