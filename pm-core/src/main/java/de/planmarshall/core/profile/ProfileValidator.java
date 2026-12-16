@@ -233,7 +233,7 @@ public class ProfileValidator {
 
     private static final Set<String> HEADLESS = Set.of(NAME_EXECUTABLE, NAME_INSTALL_LOCATIONS, NAME_INSTALL_HINT, NAME_AUTH_PROBE,
             NAME_MODELS_PROBE, NAME_WEIGHTS_PROBE, NAME_MODEL_TIERS, NAME_SUPPORTED_VERSIONS, NAME_UPDATE_EVIDENCE, NAME_AGENT_MODE,
-            "argv", NAME_MCP_CONFIG, NAME_INLINE_SETTINGS, NAME_CLASSES, "env", NAME_CAPABILITIES, NAME_OUTPUT, NAME_USAGE,
+            "argv", NAME_MCP_CONFIG, NAME_CLASSES, "env", NAME_CAPABILITIES, NAME_OUTPUT, NAME_USAGE,
             NAME_EVENTS, NAME_ENDPOINTS, NAME_WRITABLE_PATHS, NAME_DATA_HOME, NAME_TOOL_RESULT_LIMIT_CHARS,
             NAME_RESOURCE_TOOLS, NAME_SESSION_RESIDUE, NAME_RESUMABILITY);
 
@@ -246,7 +246,7 @@ public class ProfileValidator {
      * {@code pm-api} cannot carry {@code readable_paths} until that repository ships it (the deviation is pinned by
      * {@code HarnessProfileSchemaParityTest}).
      */
-    static final Set<String> HEADLESS_OPTIONAL_UNTIL_API_SHIPS = Set.of(NAME_READABLE_PATHS);
+    static final Set<String> HEADLESS_OPTIONAL_UNTIL_API_SHIPS = Set.of(NAME_READABLE_PATHS, NAME_INLINE_SETTINGS);
 
     private static final Set<String> CAPABILITIES = Set.of(NAME_RESULT_SCHEMA, NAME_EPHEMERAL, "usage_fields", "cost_field",
             "exit_reliable", "project_settings_control", "extension_isolation");
@@ -648,7 +648,8 @@ public class ProfileValidator {
             launchArguments(required(headless, pointer, "argv"), pointer + PTR_ARGV, "argv", SLOTS);
             var mcpConfig = required(headless, pointer, NAME_MCP_CONFIG);
             var exclusive = mcpConfig(mcpConfig, pointer + "/mcp_config");
-            inlineSettings(required(headless, pointer, NAME_INLINE_SETTINGS), pointer + "/" + NAME_INLINE_SETTINGS);
+            optional(headless, NAME_INLINE_SETTINGS)
+                    .ifPresent(settings -> inlineSettings(settings, pointer + "/" + NAME_INLINE_SETTINGS));
             classes(required(headless, pointer, NAME_CLASSES), pointer + "/classes", exclusive, headless, pointer);
             environment(required(headless, pointer, "env"), pointer + "/env");
             capabilities(required(headless, pointer, NAME_CAPABILITIES), pointer + "/capabilities");
