@@ -637,6 +637,40 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("does not generate a section id for the document header")
+        void documentHeaderDoesNotReserveGeneratedId(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), "= Intro\n\n== Intro\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_intro[section]
+                    xref:target.adoc#_intro_2[wrong]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The document header",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The section keeps the first generated id"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "The document header reserved no second id"));
+        }
+
+        @Test
+        @DisplayName("checks a target containing a closing bracket before its attribute list")
+        void closingBracketInTargetIsStillChecked(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "See link:missing]file.txt[x].\n");
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The bracketed target",
+                    () -> assertEquals(1, findings.size(), "The missing target is still reported"),
+                    () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
+                            "The missing target keeps the target rule"),
+                    () -> assertTrue(findings.getFirst().message().contains("missing]file.txt"),
+                            "The finding names the target as written"));
+        }
+
+        @Test
         @DisplayName("skips a language-tagged backtick listing fence whole")
         void languageTaggedBacktickFenceIsSkipped(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """

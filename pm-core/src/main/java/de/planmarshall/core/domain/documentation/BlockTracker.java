@@ -41,6 +41,11 @@ final class BlockTracker {
         return open && marker == '`';
     }
 
+    /** @return whether the scan is inside a literal or listing block whose trailing whitespace stays verbatim */
+    boolean literalOrListing() {
+        return open && (marker == '-' || marker == '.' || marker == '`');
+    }
+
     /**
      * Consumes one raw line and reports whether it toggled a block boundary.
      *

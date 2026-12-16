@@ -96,7 +96,7 @@ public final class DomainNarrowing {
     private static List<DomainMatch> rowsFor(DomainDetector detector, DomainDetection detected, DomainDetection evidence,
             String domainId, Collection<String> deliverablePaths) {
         var evidenceRows = evidence.matchesOf(domainId);
-        if (!evidenceRows.isEmpty()) {
+        if (evidenceRows.stream().anyMatch(DomainMatch::matched)) {
             return evidenceRows;
         }
         if (matchesDeliverables(detector, domainId, deliverablePaths)) {
@@ -105,7 +105,7 @@ public final class DomainNarrowing {
         if (!detected.overProvisioned() && hasEvidence(detected, domainId)) {
             return detected.matchesOf(domainId).stream().filter(DomainMatch::matched).toList();
         }
-        return List.of();
+        return evidenceRows;
     }
 
     private static List<DomainMatch> deliverableEvidence(DomainDetector detector, String domainId,

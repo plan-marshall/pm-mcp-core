@@ -372,6 +372,22 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("keeps the detected evidence row when no deliverables are declared")
+        void emptyDeliverablesKeepDetectedEvidenceRow() {
+            var detector = detector(withFloor());
+            var detected = detector.detect(List.of("src/plan/one.adoc", "src/plan/two.adoc"), List.of());
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of());
+
+            assertAll("The unmatched empty deliverables",
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The detected matched row is preserved instead of a zero row"),
+                    () -> assertFalse(narrowed.floorOnly(),
+                            "The evidenced domain is no floor-only set"));
+        }
+
+        @Test
         @DisplayName("does not keep a disabled domain the deliverable paths match")
         void disabledDomainIsNotKeptOnDeliverableEvidence() {
             var overrides = new DomainOverrides(DomainOverrides.FORMAT_VERSION,

@@ -9,8 +9,10 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 import lombok.experimental.UtilityClass;
 
@@ -156,7 +158,7 @@ public final class AsciidocFormatter {
             var text = line.text();
             var insideBefore = blocks.inside();
             var toggled = blocks.toggled(text);
-            if (insideBefore && !toggled) {
+            if (insideBefore && !toggled && blocks.literalOrListing()) {
                 continue;
             }
             var end = text.length();
@@ -357,52 +359,49 @@ public final class AsciidocFormatter {
     /** Tracks the compound delimited blocks whose closing delimiter needs no preceding blank line. */
     private static final class CompoundBlocks {
 
-        private char marker;
-        private int length;
-        private boolean open;
+        private final Deque<CompoundDelimiter> stack = new ArrayDeque<>();
 
         private boolean inside() {
-            return open;
+            return !stack.isEmpty();
         }
 
         private boolean closes(String rawLine) {
-            if (!open) {
-                return false;
-            }
-            var stripped = rawLine.stripTrailing();
-            return !stripped.isEmpty() && stripped.charAt(0) == marker
-                    && runLength(stripped, marker) == stripped.length() && stripped.length() == length;
+            var top = stack.peek();
+            return top != null && matches(rawLine.stripTrailing(), top);
         }
 
         private void toggled(String rawLine) {
             var stripped = rawLine.stripTrailing();
-            if (open) {
-                if (closes(rawLine)) {
-                    open = false;
-                    marker = 0;
-                    length = 0;
-                }
+            var top = stack.peek();
+            if (top != null && matches(stripped, top)) {
+                stack.pop();
                 return;
             }
+            var opener = opener(stripped);
+            if (opener != null) {
+                stack.push(opener);
+            }
+        }
+
+        private static boolean matches(String stripped, CompoundDelimiter delimiter) {
+            return stripped.length() == delimiter.length() && !stripped.isEmpty()
+                    && stripped.charAt(0) == delimiter.marker()
+                    && runLength(stripped, delimiter.marker()) == stripped.length();
+        }
+
+        private static CompoundDelimiter opener(String stripped) {
             if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
-                return;
+                return null;
             }
             if ("--".equals(stripped)) {
-                marker = '-';
-                length = 2;
-                open = true;
-                return;
+                return new CompoundDelimiter('-', 2);
             }
             var candidate = stripped.charAt(0);
             if (candidate != '=' && candidate != '*' && candidate != '_') {
-                return;
+                return null;
             }
             var run = runLength(stripped, candidate);
-            if (run == stripped.length() && run >= 4) {
-                marker = candidate;
-                length = run;
-                open = true;
-            }
+            return run == stripped.length() && run >= 4 ? new CompoundDelimiter(candidate, run) : null;
         }
 
         private static int runLength(String text, char character) {
@@ -412,5 +411,8 @@ public final class AsciidocFormatter {
             }
             return run;
         }
+    }
+
+    private record CompoundDelimiter(char marker, int length) {
     }
 }

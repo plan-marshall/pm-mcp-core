@@ -327,6 +327,7 @@ public final class AsciidocLinkChecker {
             return List.of();
         }
         var prefix = macroPrefix(kind);
+        var nextOpen = nextOpenPositions(raw);
         var targets = new ArrayList<String>();
         var index = 0;
         while (index < lastClose) {
@@ -334,7 +335,7 @@ public final class AsciidocLinkChecker {
             if (at < 0 || at >= lastClose) {
                 return targets;
             }
-            var step = macroStep(raw, kind, prefix, at, lastClose);
+            var step = macroStep(raw, kind, prefix, at, lastClose, nextOpen);
             var target = step.target();
             if (target != null) {
                 targets.add(target);
@@ -342,6 +343,19 @@ public final class AsciidocLinkChecker {
             index = step.nextIndex();
         }
         return targets;
+    }
+
+    private static int[] nextOpenPositions(String raw) {
+        var positions = new int[raw.length() + 1];
+        positions[raw.length()] = -1;
+        var next = -1;
+        for (int index = raw.length() - 1; index >= 0; index--) {
+            if (raw.charAt(index) == '[') {
+                next = index;
+            }
+            positions[index] = next;
+        }
+        return positions;
     }
 
     private static String macroPrefix(String kind) {
@@ -353,7 +367,8 @@ public final class AsciidocLinkChecker {
         };
     }
 
-    private static MacroStep macroStep(String raw, String kind, String prefix, int at, int lastClose) {
+    private static MacroStep macroStep(String raw, String kind, String prefix, int at, int lastClose,
+            int[] nextOpen) {
         if (!macroBoundary(raw, at, kind)) {
             return new MacroStep(at + 1, null);
         }
@@ -364,12 +379,9 @@ public final class AsciidocLinkChecker {
         if (targetStart >= lastClose || !isTargetStart(raw.charAt(targetStart))) {
             return new MacroStep(at + 1, null);
         }
-        var open = targetStart;
-        while (open < lastClose && raw.charAt(open) != '[' && raw.charAt(open) != ']') {
-            open++;
-        }
-        if (open >= lastClose || raw.charAt(open) == ']') {
-            return new MacroStep(open < raw.length() ? open + 1 : lastClose, null);
+        var open = nextOpen[targetStart];
+        if (open < 0 || open >= lastClose) {
+            return new MacroStep(lastClose, null);
         }
         var close = raw.indexOf(']', open + 1);
         if (close < 0) {
@@ -552,7 +564,7 @@ public final class AsciidocLinkChecker {
             var title = heading.group(1).strip();
             anchors.add(title);
             anchors.add(title.toLowerCase(Locale.ROOT));
-            if (!explicitBlockId && !pendingExplicitId) {
+            if (!explicitBlockId && !pendingExplicitId && !isDocumentHeader(stripped)) {
                 anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
             }
             return false;
@@ -570,6 +582,14 @@ public final class AsciidocLinkChecker {
         return stripped.startsWith("[") && stripped.endsWith("]")
                 || stripped.length() > 1 && stripped.charAt(0) == '.'
                         && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
+    }
+
+    private static boolean isDocumentHeader(String stripped) {
+        var marker = 0;
+        while (marker < stripped.length() && stripped.charAt(marker) == '=') {
+            marker++;
+        }
+        return marker == 1;
     }
 
     private static String uniqueSectionId(String base, Set<String> usedIds, Map<String, Integer> nextSuffixes) {

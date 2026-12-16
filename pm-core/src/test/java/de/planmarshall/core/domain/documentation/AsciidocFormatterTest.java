@@ -137,6 +137,32 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("strips trailing whitespace inside comment and passthrough blocks")
+        void trailingWhitespaceInCommentAndPassthroughBlocksIsStripped() {
+            var source = "////\ncomment  \n////\n++++\npass  \n++++\n";
+            var result = AsciidocFormatter.format(source, "comments.adoc");
+            var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
+
+            assertAll("The comment and passthrough content",
+                    () -> assertEquals("////\ncomment\n////\n++++\npass\n++++\n", result.text(),
+                            "Trailing whitespace is stripped in comment and passthrough"),
+                    () -> assertEquals(2, trailing.size(), "Both changed lines are reported"),
+                    () -> assertEquals(List.of(2, 5), trailing.stream().map(DocumentFinding::line).toList(),
+                            "The findings name the changed lines"));
+        }
+
+        @Test
+        @DisplayName("does not insert a blank before a nested compound closer")
+        void nestedCompoundClosersAreProtected() {
+            var source = "====\n****\ntext\n****\n====\n";
+            var result = AsciidocFormatter.format(source, "nested.adoc");
+
+            assertAll("The nested compound block",
+                    () -> assertTrue(result.findings().isEmpty(), "The nested close needs no blank line"),
+                    () -> assertEquals(source, result.text(), "The nested block is unchanged"));
+        }
+
+        @Test
         @DisplayName("keeps listing content out of the outer list context")
         void listingContentDoesNotLeakListContext() {
             var source = "```\n* x\n```\ntext\n* next\n";
