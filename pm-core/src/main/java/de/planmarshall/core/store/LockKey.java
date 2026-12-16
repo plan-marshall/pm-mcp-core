@@ -298,6 +298,15 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
 
     /**
      * @param base the base directory of the runtime
+     * @return the key of the lock of the catalogue level files of the machine and of every project, with their
+     *         sidecars, {@code locks/catalogues.lock}
+     */
+    public static LockKey catalogues(Path base) {
+        return ofMachineStore(base, "catalogues");
+    }
+
+    /**
+     * @param base the base directory of the runtime
      * @return the key of the lock of the role assignments of the machine and its projects
      */
     public static LockKey roleAssignments(Path base) {

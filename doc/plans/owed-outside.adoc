@@ -23,6 +23,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
+|The served `catalogues[]` and the catalogue act routes
+|PLAN-CL-93 (deliverable 1)
+|Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The native-binary catalogue test
+|PLAN-CL-93 (deliverable 1), hub `PM-WATCH-MOD-9`
+|The `pm-e2e` native-binary test that loads every shipped catalogue once (including `catalogues/review-bots.json` and `catalogues/providers.json`).
+|`plan-marshall-mcp` (`pm-e2e`)
+|none
+
 |The assembly halves of the entry points
 |`owner-register.md` E1 (Op2)
 |The assembly halves of PLAN-106's D1 to D4: the entry points `submit:refine`, the light `submit:outline`, the re-planning, and the phase-owned parts. The library half is on `main` with no production caller.
@@ -1005,6 +1017,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 [cols="2,2,4,3,2",options="header"]
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
+
+|The `pm-operator catalogue` verbs and the web app's catalogue settings
+|PLAN-CL-93 (deliverable 1), `PM-WATCH-CLI-33`
+|`pm-operator catalogue show|set|unset|enable|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`.
+|`pm-mcp-clients`
+|`catalogues`
+
+|The machine profile-set reader
+|PLAN-CL-93 (deliverable 4), `PM-WATCH-CLIENT-24`
+|The machine profile-set reader of `pm-api`/the clients, reading the shipped profiles through `META-INF/pm-api/profiles.index`.
+|`pm-mcp-clients`
+|`catalogues`
 
 |The Forgejo issue source
 |staged `PLAN-PV-05` (forgejo-provider)

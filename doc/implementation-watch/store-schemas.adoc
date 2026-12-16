@@ -894,35 +894,8 @@ Source:: Article analysis `data-contracts-executable-governance` of plan-marshal
 
 == Review-Bot Registry Record and Catalogue Level Files
 
-[#PM-WATCH-STORE-66]
-=== PM-WATCH-STORE-66: A catalogue file edited outside the operator's acts is not applied
-
-Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
-Hazard:: A machine or project catalogue file that holds a member deciding what runs on the host or where data goes (a
-build template, a wrapper, a server template's argument vector, a provider origin) is edited outside the operator's
-acts, for example by a shell of the operator's user, and applied: a build runs a changed argument vector or a token
-reaches a new origin. Applying the valid part of a file whose sidecar fails, or checking the sidecar only once, leaves
-the edit in force.
-Guard:: Fixture: a sealed file edited without its sidecar; the next computation of the effective catalogue leaves the
-whole file unused and the lower level's records in force, reports `catalogue_tampered`, and writes one `security`
-audit record; the act that writes the file again restores it. Matched controls: a file that holds only review-bot trust
-members carries no sidecar and is applied; a file written by the act verifies.
-Source:: design review.
-
-[#PM-WATCH-STORE-67]
-=== PM-WATCH-STORE-67: An operator-added review-bot record stays inside its bounds
-
-Anchor:: link:../specification/store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas § Review-Bot Registry Record] (Bounds),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
-Hazard:: A review-bot record a level adds carries a free-text `trigger_token`, so the server posts any text as the
-operator on a pull request; an `attempt_ceiling` or `rate_interval_seconds` without a maximum lets one record trigger a
-bot without end or park a review for days.
-Guard:: Table test of the mention form for `trigger_token` and each value of `trigger_verbs`: a newline, a second
-mention, a link, and a 65-character value are refused, `@coderabbitai full review` is accepted. `attempt_ceiling` `12`
-and `rate_interval_seconds` `86400` are accepted, `13` and `86401` refuse the record with `catalogue_record_invalid`,
-and the record of the level below stays in force.
-Source:: design review.
+The sealed level files, their `catalogue_tampered` refusal and the review-bot record bounds are covered by
+`CatalogueLoaderTest` and `ReviewBotCatalogueTest`.
 
 == Machine Configuration Store (`<PM_MCP_BASE>/machine-config.json`)
 
