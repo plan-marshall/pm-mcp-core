@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -163,7 +164,7 @@ class EnrolmentCheckTest {
             var causes = new ArrayList<WorkflowStatus.Integrity>();
             var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
                     AuditSinkDoubles.capturing(events), causes::add);
-            Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, true)));
+            Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, false)));
 
             assertThrows(StoreRefusal.class, () -> {
                 try (var transaction = locks.openTransaction()) {
@@ -177,8 +178,7 @@ class EnrolmentCheckTest {
                             "the cause kind is the enrolment tamper"),
                     () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
                             "the cause names the enrolment file"),
-                    () -> assertFalse(causes.getFirst().recordedDigest().equals(causes.getFirst().currentDigest()),
-                            "the recorded and current digests differ"));
+                    () -> assertNotEquals(causes.getFirst().recordedDigest(), causes.getFirst().currentDigest(), "the recorded and current digests differ"));
         }
 
         @Test

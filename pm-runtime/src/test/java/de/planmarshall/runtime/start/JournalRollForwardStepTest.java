@@ -189,7 +189,7 @@ class JournalRollForwardStepTest {
 
         var outcome = run(planA);
 
-        var report = assertInstanceOf(Outcome.Done.class, outcome, "the step stays done").report();
+        var report = assertInstanceOf(Outcome.Done.class, outcome, "the step stays done after the raise").report();
         var condition = new WorkflowStatusStore(planA).read().flatMap(WorkflowStatus::condition).orElseThrow();
         assertAll(
                 () -> assertEquals("integrity_breach", condition.kind(), "the breach is the raised condition"),
@@ -209,7 +209,7 @@ class JournalRollForwardStepTest {
 
         var outcome = run(planA);
 
-        assertInstanceOf(Outcome.Done.class, outcome, "the step stays done");
+        assertInstanceOf(Outcome.Done.class, outcome, "the step stays done after the raise");
         assertTrue(new WorkflowStatusStore(planA).read().flatMap(WorkflowStatus::condition).isEmpty(),
                 "a matching scope carries no condition");
     }

@@ -211,6 +211,6 @@ class HoldTest {
                 Arrays.stream(HoldKind.values()).map(HoldKind::wireName).toList(),
                 "the kind wire names are the closed list");
         assertEquals(Map.of(), base(HoldKind.OVERDUE, Hold.Cause.NO_CHANGE).build().facts(),
-                "an overdue hold builds before its derivation exists (PLAN-CL-19)");
+                "an overdue hold builds before PLAN-CL-19 derives it");
     }
 }
