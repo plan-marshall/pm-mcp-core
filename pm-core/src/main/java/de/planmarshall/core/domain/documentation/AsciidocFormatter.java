@@ -9,9 +9,12 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
@@ -19,11 +22,15 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 
 /**
  * The compiled, pure {@code asciidoc.format} house-rule formatter (Domain Extensions § Documentation Domain Verbs): a
- * closed list of four rules — no trailing whitespace ({@code format.trailing-whitespace}), exactly one newline at the
- * end of a file ({@code format.final-newline}), a blank line between a paragraph and a following list, table or
- * delimited block ({@code format.blank-line}), and no tab indentation outside literal blocks
- * ({@code format.tab-indent}). Every changed line is a finding with its {@code format.<rule>} key; the formatter
- * writes no file and the {@code check} form returns the findings without the formatted text.
+ * closed list of five rules — no trailing whitespace outside literal or listing blocks
+ * ({@code format.trailing-whitespace}), exactly one newline at the end of a file ({@code format.final-newline}), a
+ * blank line between a paragraph and a following list, table or delimited block ({@code format.blank-line}), no tab
+ * indentation outside literal blocks ({@code format.tab-indent}), and no CRLF or lone CR line ending
+ * ({@code format.line-ending}). Every changed content line is a finding with its {@code format.<rule>} key, while a
+ * CRLF or lone CR file yields one {@code format.line-ending} finding naming the first line; the formatter writes no
+ * file and the {@code check} form returns the findings without the formatted text. A clean file is returned unchanged,
+ * including block titles, compound blocks and wrapped list items, and a literal or listing block keeps its trailing
+ * whitespace verbatim.
  *
  * @since 0.1
  */
@@ -34,6 +41,7 @@ public final class AsciidocFormatter {
     static final String RULE_FINAL_NEWLINE = "format.final-newline";
     static final String RULE_BLANK_LINE = "format.blank-line";
     static final String RULE_TAB_INDENT = "format.tab-indent";
+    static final String RULE_LINE_ENDING = "format.line-ending";
 
     private static final String REPEATED_DELIMITER_CHARACTERS = "-.=*_+/";
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
@@ -69,6 +77,7 @@ public final class AsciidocFormatter {
         if (text.isEmpty()) {
             return new FormatResult("", List.of());
         }
+        addLineEndingFinding(text, file, findings);
         var input = text.replace("\r\n", "\n").replace('\r', '\n');
         var content = contentLines(input);
         if (content.isEmpty()) {
@@ -76,6 +85,8 @@ public final class AsciidocFormatter {
                 findings.add(new DocumentFinding(file, 1, Severity.WARNING, RULE_FINAL_NEWLINE,
                         "the file must end with exactly one newline"));
             }
+            findings.sort(Comparator.comparing(DocumentFinding::line, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(DocumentFinding::rule));
             return new FormatResult("\n", List.copyOf(findings));
         }
         stripTrailingWhitespace(content, file, findings);
@@ -111,6 +122,21 @@ public final class AsciidocFormatter {
         return new Findings(format(text, file).findings());
     }
 
+    private static void addLineEndingFinding(String text, String file, List<DocumentFinding> findings) {
+        var line = 1;
+        for (int index = 0; index < text.length(); index++) {
+            var character = text.charAt(index);
+            if (character == '\r') {
+                findings.add(new DocumentFinding(file, line, Severity.WARNING, RULE_LINE_ENDING,
+                        "the file uses CRLF or CR line endings"));
+                return;
+            }
+            if (character == '\n') {
+                line++;
+            }
+        }
+    }
+
     private static List<Line> contentLines(String text) {
         if (text.isEmpty()) {
             return new ArrayList<>();
@@ -128,8 +154,14 @@ public final class AsciidocFormatter {
     }
 
     private static void stripTrailingWhitespace(List<Line> content, String file, List<DocumentFinding> findings) {
+        var blocks = new BlockTracker();
         for (var line : content) {
             var text = line.text();
+            var insideBefore = blocks.inside();
+            var toggled = blocks.toggled(text);
+            if (insideBefore && !toggled && blocks.literalOrListing()) {
+                continue;
+            }
             var end = text.length();
             while (end > 0 && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t')) {
                 end--;
@@ -143,9 +175,9 @@ public final class AsciidocFormatter {
     }
 
     private static void replaceTabIndentation(List<Line> content, String file, List<DocumentFinding> findings) {
-        var blocks = new LiteralBlocks();
+        var blocks = new BlockTracker();
         for (var line : content) {
-            var toggled = blocks.toggled(line.text().strip());
+            var toggled = blocks.toggled(line.text());
             if (!toggled && !blocks.inside()) {
                 var text = line.text();
                 var end = 0;
@@ -163,14 +195,27 @@ public final class AsciidocFormatter {
     }
 
     private static void insertBlankLines(List<Line> content, String file, List<DocumentFinding> findings) {
-        var blocks = new LiteralBlocks();
+        var blocks = new BlockTracker();
+        var compound = new CompoundBlocks();
         var expanded = new ArrayList<Line>();
+        var listContext = false;
         for (int index = 0; index < content.size(); index++) {
             var current = content.get(index);
+            var currentText = current.text();
             expanded.add(current);
-            var toggled = blocks.toggled(current.text().strip());
-            if (!toggled && !blocks.inside() && index + 1 < content.size()
-                    && isParagraph(current.text()) && startsBlock(content.get(index + 1).text())) {
+            var toggled = blocks.toggled(currentText);
+            var eligible = !toggled && !blocks.inside();
+            if (eligible) {
+                compound.toggled(currentText);
+            }
+            var continuation = false;
+            if (eligible) {
+                continuation = isContinuation(listContext, currentText);
+                listContext = nextListContext(listContext, currentText);
+            } else {
+                listContext = false;
+            }
+            if (needsBlankLine(toggled, blocks, compound, content, index, continuation, currentText)) {
                 var next = content.get(index + 1);
                 expanded.add(new Line("", next.line()));
                 findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
@@ -181,10 +226,40 @@ public final class AsciidocFormatter {
         content.addAll(expanded);
     }
 
+    private static boolean isContinuation(boolean listContext, String currentText) {
+        var stripped = currentText.strip();
+        return listContext && !stripped.isEmpty() && !startsBlock(currentText) && !isBlockTitle(stripped)
+                && isParagraph(currentText);
+    }
+
+    private static boolean nextListContext(boolean listContext, String currentText) {
+        var stripped = currentText.strip();
+        if (stripped.isEmpty()) {
+            return false;
+        }
+        return isListItem(currentText) || listContext && isParagraph(currentText);
+    }
+
+    private static boolean needsBlankLine(boolean toggled, BlockTracker blocks, CompoundBlocks compound,
+            List<Line> content, int index, boolean continuation, String currentText) {
+        if (toggled || blocks.inside() || index + 1 >= content.size()) {
+            return false;
+        }
+        var nextText = content.get(index + 1).text();
+        var closingCompound = compound.inside() && compound.closes(nextText);
+        return isParagraph(currentText) && startsBlock(nextText) && !closingCompound
+                && !(continuation && isListItem(nextText));
+    }
+
     private static boolean isParagraph(String line) {
         var stripped = line.strip();
-        return !(stripped.isEmpty() || startsBlock(line) || stripped.startsWith("[") || stripped.startsWith(":")
-                || stripped.startsWith("//") || stripped.startsWith("=") || stripped.startsWith("|"));
+        return !(stripped.isEmpty() || startsBlock(line) || isBlockTitle(stripped) || stripped.startsWith("[")
+                || stripped.startsWith(":") || stripped.startsWith("//") || stripped.startsWith("=")
+                || stripped.startsWith("|"));
+    }
+
+    private static boolean isBlockTitle(String stripped) {
+        return stripped.length() > 1 && stripped.charAt(0) == '.' && !Character.isWhitespace(stripped.charAt(1));
     }
 
     private static boolean startsBlock(String line) {
@@ -195,10 +270,16 @@ public final class AsciidocFormatter {
         if ("--".equals(stripped)) {
             return true;
         }
-        if (stripped.length() < 4) {
+        if (stripped.length() < 3) {
             return false;
         }
         var first = stripped.charAt(0);
+        if (first == '`') {
+            return allSame(stripped, '`', 0);
+        }
+        if (stripped.length() < 4) {
+            return false;
+        }
         if (REPEATED_DELIMITER_CHARACTERS.indexOf(first) >= 0) {
             return allSame(stripped, first, 0);
         }
@@ -282,41 +363,53 @@ public final class AsciidocFormatter {
         }
     }
 
-    /** Tracks whether the scan is inside a delimited literal-style block whose content tabs are kept. */
-    private static final class LiteralBlocks {
+    /** Tracks the compound delimited blocks whose closing delimiter needs no preceding blank line. */
+    private static final class CompoundBlocks {
 
-        private char marker;
-        private int length;
-        private boolean open;
+        private final Deque<CompoundDelimiter> stack = new ArrayDeque<>();
 
         private boolean inside() {
-            return open;
+            return !stack.isEmpty();
         }
 
-        private boolean toggled(String stripped) {
-            if (open) {
-                if (!stripped.isEmpty() && stripped.charAt(0) == marker
-                        && runLength(stripped, marker) == stripped.length() && stripped.length() == length) {
-                    open = false;
-                    marker = 0;
-                    length = 0;
-                    return true;
-                }
-                return false;
+        private boolean closes(String rawLine) {
+            var top = stack.peek();
+            return top != null && matches(rawLine.stripTrailing(), top);
+        }
+
+        private void toggled(String rawLine) {
+            var stripped = rawLine.stripTrailing();
+            var top = stack.peek();
+            if (top != null && matches(stripped, top)) {
+                stack.pop();
+                return;
             }
-            if (stripped.isEmpty()) {
-                return false;
+            var opener = opener(stripped);
+            if (opener.isPresent()) {
+                stack.push(opener.get());
+            }
+        }
+
+        private static boolean matches(String stripped, CompoundDelimiter delimiter) {
+            return stripped.length() == delimiter.length()
+                    && stripped.charAt(0) == delimiter.marker()
+                    && runLength(stripped, delimiter.marker()) == stripped.length();
+        }
+
+        private static Optional<CompoundDelimiter> opener(String stripped) {
+            if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
+                return Optional.empty();
+            }
+            if ("--".equals(stripped)) {
+                return Optional.of(new CompoundDelimiter('-', 2));
             }
             var candidate = stripped.charAt(0);
-            var run = runLength(stripped, candidate);
-            if (run != stripped.length() || run < 4
-                    || candidate != '-' && candidate != '.' && candidate != '+' && candidate != '/') {
-                return false;
+            if (candidate != '=' && candidate != '*' && candidate != '_') {
+                return Optional.empty();
             }
-            marker = candidate;
-            length = run;
-            open = true;
-            return true;
+            var run = runLength(stripped, candidate);
+            return run == stripped.length() && run >= 4
+                    ? Optional.of(new CompoundDelimiter(candidate, run)) : Optional.empty();
         }
 
         private static int runLength(String text, char character) {
@@ -326,5 +419,8 @@ public final class AsciidocFormatter {
             }
             return run;
         }
+    }
+
+    private record CompoundDelimiter(char marker, int length) {
     }
 }

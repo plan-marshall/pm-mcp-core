@@ -201,8 +201,9 @@ The values of the two axes are records of this package:
   workspace: the root, the discovered facts of its modules, the per-module parsed discovery job facts (module id to
   `<build system>.<template>` or bare template name to `DiscoveryJobOutput`) and the recorded outputs of the enrolled
   `edge_resolver` project-script jobs; it never carries the `core.discovery` snapshot, which imports this package and
-  would make the reverse import a cycle. The two-argument constructor answers a context without job facts or script
-  outputs; ADR core-architecture/003 records the widened body and the purity decision.
+  would make the reverse import a cycle. A builder that omits `jobFacts` or `edgeResolverJobs` answers empty
+  collections, and the canonical constructor accepts them as `null` the same way; both components carry `@Nullable`
+  under `@NullMarked`. ADR core-architecture/003 records the widened body and the purity decision.
 * `ResolverException` and `AttributorException` are the specification's checked producer failures; the merges fold them
   into a report and let the siblings contribute.
 
@@ -212,13 +213,16 @@ adapter has nothing to suppress.
 
 == Bounded Reads, Sanitised Notes and Discovery Output
 
-`BoundedDocumentRead` is the one confined, size-bounded read of the cross-reference resolvers (ADR core-domain/007):
-it confines a document to the repository root through `PathConfinement`, accepts at most 1 MiB of strict UTF-8 and
-reads with `readNBytes(MAX_BYTES + 1)` so a document one byte over the limit is refused without being read whole. Its
-sealed result is `Document(text)`, `Oversized(limitBytes)` or `Unreadable(reason)`. The resolvers skip an oversized
-document with one bounded note naming it, and report an unreadable or non-UTF-8 anchor target as an unreadable anchor
-target rather than as an anchor that does not resolve. A repository root that is not a directory and a documentation
-module directory that is missing or escapes the root answer `NOT_RUN` with `ABSENT` and a reason, never `RAN` with zero
+`BoundedDocumentRead` is the one confined, size-bounded read of the cross-reference resolvers and the documentation
+verbs (ADR core-domain/007): it confines a document to the workspace roots through `PathConfinement`, accepts at most
+1 MiB of strict UTF-8 and reads with `readNBytes(MAX_BYTES + 1)` so a document one byte over the limit is refused
+without being read whole; the package-private stream seam lets a test hand a strict stream double to the path-level
+read. Its sealed result is the public `Result` with the public permitted records `Document(text)`,
+`Oversized(limitBytes)` and `Unreadable(reason)`, so a caller outside `core.domain` such as the documentation verbs
+can match on it. The resolvers skip an oversized document with one bounded note naming it, report an unreadable or
+non-UTF-8 anchor target as an unreadable anchor target and an oversized anchor target as an oversized anchor target
+rather than as an anchor that does not resolve. A repository root that is not a directory and a documentation module
+directory that is missing or escapes the root answer `NOT_RUN` with `ABSENT` and a reason, never `RAN` with zero
 edges.
 
 `DiagnosticText` is the one sanitiser of every text a resolver takes from outside before it enters a note or a
@@ -273,9 +277,13 @@ top candidates. A domain is kept when it is the always-on floor or recorded, whe
 offers it, when at least one deliverable path matches its detection globs whether or not the detector offers it at the
 top score (a domain with at least one deliverable path that matches it is a domain a deliverable needs; the
 specification is silent on a domain below the top score), or when the detection carried evidence for it and was not
-over-provisioned. The provenance rows of a retained domain are the deliverable evidence of that domain beside the
-plan's recorded rows. The result carries `over_provisioned_resolve` exactly where the deliverables' footprint supports
-no selection — so a deliverables' footprint that matches nothing leaves the set marked, never looking like a selection.
+over-provisioned; `DomainDetector.globMatches(domainId, paths)` is the one glob-count function both the detector and
+the narrowing call, and it answers zero for a disabled domain or one whose additive chain has a disabled link. The
+provenance rows of a retained domain are the deliverable evidence of that domain beside the plan's recorded rows; a
+domain kept only on the non-over-provisioned detection evidence carries its detected matched evidence row, so a
+non-floor domain kept on evidence never leaves a floor-only result marked. The result carries
+`over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables'
+footprint that matches nothing leaves the set marked, never looking like a selection.
 
 `DomainOverridesReader.read(projectRoot, catalogue)` reads `.marshall/config/domains.json` through the package's bounded
 tree reader and the closed schema `config-domains.schema.json`: `enabled` (forced activation, and `false` disables),
@@ -403,29 +411,58 @@ package and the finding shape and states the alternatives that were not taken.
 
 `AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
-(`asciidoc.anchor`, covering explicit `[#id]` and `[[id]]` anchors and the `_`-prefixed section ids Asciidoctor
-derives), a `link:`, `image::` or `include::` target missing from or outside the project root (`asciidoc.target`) and
-an attribute reference neither defined in the document nor a built-in attribute (`asciidoc.attribute`); a document
-that cannot be read as UTF-8 yields an `asciidoc.unreadable` error finding. Every target path is confined through
-`PathConfinement`, never by a second check; external `http`/`https` targets are skipped and never fetched.
+(`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
+Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
+space and `.` removed, space, `.` and `-` translated to `_`, a run squeezed to one and the `_` prefix, so `Pre-1.0
+Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`, and a repeated heading takes the
+next free `_<n>` suffix such as `_intro_2`), a `link:`, `image::` or
+`include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
+refused by confinement because it lies outside the roots or through a failed canonicalization (such as a denied probe)
+reported as the warning `asciidoc.target-outside-roots` naming the target as written, never opened and with no
+existence check after the refusal, while a missing inside target, an unparseable path or a `..` after a missing
+component stays the target error, and an attribute reference neither defined in the document nor a built-in attribute
+(`asciidoc.attribute`). The
+built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
+`copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are absent). The checked document and anchor
+targets are read through `BoundedDocumentRead` confined by `PathConfinement`; an oversized document yields one
+`asciidoc.unreadable` error naming the limit, an oversized anchor target is reported as `oversized` rather than
+`unreadable` here and in `CrossRefDocuments`, every finding message passes `DiagnosticText` and stays single-line and
+bounded without an absolute path from an I/O message, and `data:` is an external prefix so a `data:` image is no
+missing target. The macro
+patterns are linear in the line length, require a word boundary before `xref:` and `image:`, reject a whitespace
+target and skip an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
+0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and a three-backtick
+fence is a listing block whose `{attr}` and macros are not checked. Every target path is confined through
+`PathConfinement`, never by a second check; external `http`/`https`/`data` targets are skipped and never fetched.
 
 `AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed
-house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line` and `format.tab-indent`.
-Every changed line is a warning finding with its rule; literal blocks keep their tabs. `AsciidocFormatter.check(text,
-file)` is the `check` form: it returns the findings outcome and no formatted text, and writes nothing.
+house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
+`format.line-ending`. Every changed content line is a warning finding with its rule; literal and listing blocks keep
+their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending` finding per
+changed file naming the first line, and `format` and `check` report the same findings. A clean file is returned
+unchanged: a
+block title (`.Steps`, `.Table title`) is no paragraph, no blank line is inserted before the closing delimiter of a
+compound block (`====`, `****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
+`AsciidocFormatter.check(text, file)` is the `check` form: it returns the findings outcome and no formatted text, and
+writes nothing.
 
 `AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,
-`<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null <file>`, from the enrolled Ruby interpreter and
-`asciidoctor` host tool, carrying their absolute paths and SHA-256 digests and never using the script's shebang. When
-either tool is not enrolled it returns `Missing` with a `CapabilityMissing` outcome whose detail names
-`pm-operator project add`. `AsciidoctorDiagnostics.parse(stderr, exitCode)` turns the four forms of
-`asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` (with and without the `line <n>` part) into findings with
-rule `asciidoctor`, and a non-zero exit without a parsable line into `FailedUnparsed`; `validate(enrolment, file,
-stderr, exitCode)` answers `CapabilityMissing` first, so a verb behind an unavailable host tool never reports a
-synthetic pass while the two compiled verbs still report on the same file.
+`<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null -- <file>`, from the enrolled Ruby interpreter and
+`asciidoctor` host tool, carrying their absolute paths and SHA-256 digests and never using the script's shebang. A
+relative executable path of the interpreter or the script is refused as `CapabilityMissing`, and the `--` marker pins a
+file whose name starts with `-` as a positional argument. When either tool is not enrolled it returns `Missing` with a
+`CapabilityMissing` outcome whose detail names `pm-operator project add`. `AsciidoctorDiagnostics.parse(stderr,
+exitCode, file)` turns the forms of `asciidoctor: WARNING|ERROR: <file>: line <n>: <message>` and
+`asciidoctor: WARNING|ERROR: <file>: <message>` into findings with rule `asciidoctor` (and the same forms without a
+file prefix into findings without a line), names the file parameter rather than a segment guessed from the message,
+turns a recognised diagnostic line whose body has no `: ` separator into a finding with rule `asciidoc.unparsed`,
+bounds and sanitises every message through `DiagnosticText`, reports a non-zero exit without a parsable line as
+`FailedUnparsed`, and reports an exit code other than 0 and 1 as `FailedUnparsed` naming the code even beside parsed
+lines. `validate(enrolment, file, stderr, exitCode)` answers `CapabilityMissing` first, so a verb behind an unavailable
+host tool never reports a synthetic pass while the two compiled verbs still report on the same file.
 
 Fixtures live below `pm-core/src/test/resources/asciidoc/`: `links/` holds the clean, broken and target documents of
-`AsciidocLinkCheckerTest` and `format/` the four rule fixtures and the clean control of `AsciidocFormatterTest`.
+`AsciidocLinkCheckerTest` and `format/` the rule fixtures and the clean control of `AsciidocFormatterTest`.
 `AsciidoctorInvocationTest` and `AsciidoctorDiagnosticsTest` build an enrolment through `CoreGenerators` and feed the
 diagnostic lines and an exit code as fixtures, so no test depends on a host `asciidoctor`. The primitive registration,
 the confined job that writes the worktree for `asciidoc.format` and the job run of `asciidoc.validate` are owed

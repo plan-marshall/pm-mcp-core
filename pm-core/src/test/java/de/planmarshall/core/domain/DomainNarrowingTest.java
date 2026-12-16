@@ -314,16 +314,98 @@ class DomainNarrowingTest {
         @Test
         @DisplayName("keeps a domain with evidence outside the deliverables when the detection is not over-provisioned")
         void keepsDomainWithEvidenceOutsideDeliverables() {
-            var detector = detector(twoDomains());
+            var detector = detector(withFloor());
             var detected = detector.detect(List.of("src/plan/one.adoc", "src/plan/two.adoc"), List.of());
             var narrowed = DomainNarrowing.narrow(detected, detector, List.of("src/main/java/Gate.py"));
 
             assertAll("The non-over-provisioned detection",
                     () -> assertFalse(detected.overProvisioned(), "The detection is not over-provisioned"),
-                    () -> assertEquals(List.of(DOCUMENTATION), detected.domains(),
-                            "The detection offers the evidenced domain"),
+                    () -> assertEquals(List.of(DOCUMENTATION, MARSHALL_PLUGIN), detected.domains(),
+                            "The detection offers the evidenced domain and the floor"),
+                    () -> assertEquals(List.of(DOCUMENTATION, MARSHALL_PLUGIN), narrowed.domains(),
+                            "The evidenced domain survives unmatched deliverables"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The evidenced domain carries its matched evidence row"),
+                    () -> assertFalse(narrowed.floorOnly(), "An evidenced domain is no floor-only set"));
+        }
+
+        @Test
+        @DisplayName("preserves the detected evidence rows and their sources on the narrowed domain")
+        void preservesDetectedEvidenceRowsAndSources() {
+            var catalogue = DomainCatalog.of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of("src/plan/*.adoc")),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var detector = detector(catalogue);
+            var detected = detector.detect(List.of("src/plan/one.adoc"),
+                    List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)));
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The preserved evidence rows",
                     () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
-                            "The evidenced domain survives unmatched deliverables"));
+                            "The evidenced domain survives"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 1),
+                                    new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The original detected rows keep their sources and counts"),
+                    () -> assertFalse(narrowed.floorOnly(), "An evidenced domain is no floor-only set"));
+        }
+
+        @Test
+        @DisplayName("keeps narrative evidence of a domain without detection globs")
+        void keepsNarrativeEvidenceWithoutGlobs() {
+            var catalogue = DomainCatalog.of(List.of(
+                    descriptor(DOCUMENTATION, false, List.of()),
+                    descriptor(PYTHON, false, List.of("**/*.py"))));
+            var detector = detector(catalogue);
+            var detected = detector.detect(List.of(), List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)));
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The narrative evidence without globs",
+                    () -> assertEquals(List.of(DOCUMENTATION), narrowed.domains(),
+                            "The narrative domain survives"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.NARRATIVE, 2)),
+                            narrowed.matchesOf(DOCUMENTATION), "The narrative row is preserved"),
+                    () -> assertFalse(narrowed.floorOnly(), "The narrative evidence is matched"));
+        }
+
+        @Test
+        @DisplayName("keeps the detected evidence row when no deliverables are declared")
+        void emptyDeliverablesKeepDetectedEvidenceRow() {
+            var detector = detector(withFloor());
+            var detected = detector.detect(List.of("src/plan/one.adoc", "src/plan/two.adoc"), List.of());
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of());
+
+            assertAll("The unmatched empty deliverables",
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.GLOB, 2)),
+                            narrowed.matchesOf(DOCUMENTATION),
+                            "The detected matched row is preserved instead of a zero row"),
+                    () -> assertFalse(narrowed.floorOnly(),
+                            "The evidenced domain is no floor-only set"));
+        }
+
+        @Test
+        @DisplayName("does not keep a disabled domain the deliverable paths match")
+        void disabledDomainIsNotKeptOnDeliverableEvidence() {
+            var overrides = new DomainOverrides(DomainOverrides.FORMAT_VERSION,
+                    Map.of(DOCUMENTATION, DomainOverrides.Override.builder()
+                            .enabled(false)
+                            .disabledProfiles(Set.of())
+                            .build()));
+            var plainDetector = detector(twoDomains());
+            var detected = plainDetector.detect(List.of(), List.of());
+            var restrictedDetector = new DomainDetector(twoDomains(), overrides);
+
+            var narrowed = DomainNarrowing.narrow(detected, restrictedDetector, List.of("doc/guide.adoc"));
+
+            assertAll("The disabled domain",
+                    () -> assertEquals(List.of(PYTHON), narrowed.domains(),
+                            "The disabled domain is not kept by a deliverable path match"),
+                    () -> assertTrue(narrowed.matchesOf(DOCUMENTATION).isEmpty(),
+                            "The disabled domain leaves no row behind"));
         }
 
         @Test

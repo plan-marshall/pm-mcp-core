@@ -12,6 +12,7 @@ package de.planmarshall.core.domain;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -225,6 +226,24 @@ class DomainOverridesReaderTest {
                     () -> assertEquals(Reason.UNREADABLE, refusal.outcome(), "The oversized stream is unreadable"),
                     () -> assertTrue(refusal.detail().contains("override file"),
                             "The refusal names the override file"));
+            verify(stream);
+        }
+
+        @Test
+        @DisplayName("the path-level read drives a strict stream double through readNBytes")
+        void pathLevelReadUsesReadNBytes() throws Exception {
+            InputStream stream = createMock(InputStream.class);
+            var content = new byte[]{'{', '}'};
+            expect(stream.readNBytes(DescriptorReader.MAX_BYTES + 1)).andReturn(content);
+            stream.close();
+            expectLastCall();
+            replay(stream);
+
+            var read = DomainOverridesReader.read(Path.of("domains.json"), path -> stream);
+
+            assertAll("The path-level bounded read",
+                    () -> assertEquals(2, read.length, "The strict stream content is returned"),
+                    () -> assertEquals((byte) '{', read[0], "The first byte is preserved"));
             verify(stream);
         }
     }

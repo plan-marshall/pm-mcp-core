@@ -60,7 +60,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 class DerivationMergeTest {
 
     private static final WorkspaceDiscoveryContext CONTEXT =
-            new WorkspaceDiscoveryContext(Path.of("."), List.of());
+            new WorkspaceDiscoveryContext(Path.of("."), List.of(), Map.of(), List.of());
 
     private final DerivationMerge merge = new DerivationMerge();
 
