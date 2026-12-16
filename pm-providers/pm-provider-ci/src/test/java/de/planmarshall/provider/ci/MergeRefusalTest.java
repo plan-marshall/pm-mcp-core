@@ -94,8 +94,8 @@ class MergeRefusalTest {
         assertAll("the table's statuses",
                 () -> assertEquals(Set.of(405, 422), MergeRefusal.statuses(MergeRefusal.GITHUB),
                         "GitHub's table names its refusal statuses"),
-                () -> assertEquals(Set.of(400, 405, 406, 422), MergeRefusal.statuses(MergeRefusal.GITLAB),
-                        "GitLab's table names its refusal statuses"));
+                () -> assertEquals(Set.of(400, 405, 406), MergeRefusal.statuses(MergeRefusal.GITLAB),
+                        "GitLab's table names its non-ambiguous statuses"));
         for (MergeRefusal.Row row : MergeRefusal.rows()) {
             assertEquals(Optional.of(row.refusal()),
                     MergeRefusal.bySignature(row.forge(), row.status(), "prefix " + row.fragment() + " suffix"),

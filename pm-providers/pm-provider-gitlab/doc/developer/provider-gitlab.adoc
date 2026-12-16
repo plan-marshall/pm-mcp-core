@@ -216,9 +216,11 @@ reads, the enqueue and the membership stay available. A `200` is
 `Accepted`; `merge_commit_sha` is optional, because a fast-forward or auto-merge project returns none, and an answer that
 names neither a commit nor one of the states `merged`, `locked` or `opened` is `FAILED`. The request sends
 `squash: true` for a `SQUASH` merge and `false` otherwise, so an optional-squash project applies the requested shape. `400`, `405`,
-`406`, `409` and `422` are `Refused` with their status and `message`; a moved head (`409`) is `HEAD_MOVED`, a table row
-decides the rest, and an ambiguous `405` or `422` is re-read once through the merge request's `detailed_merge_status`
-and `state`.
+`406`, `409` and `422` are `Refused` with their status and `message`; a `409` — GitLab's `SHA does not match HEAD of
+source branch` — is `HEAD_MOVED`, a table row decides the rest, and an ambiguous `405` or `422` is re-read once through
+the merge request's `detailed_merge_status` and `state`. GitLab's `422` `Branch cannot be merged` is a general merge
+failure and carries no table row: it is never assumed a conflict, and `conflict` is returned only when GitLab reports
+`conflict`.
 
 *The enqueue.* `POST .../merge_trains/merge_requests/{iid}` with the expected `sha`. The accepted call is never the
 answer on its own: the adapter reads the target branch's active cars (`GET .../merge_trains/{branch}?scope=active`, the
@@ -234,7 +236,9 @@ without a train is the confirmed absence.
 `detailed_merge_status` maps `need_rebase` to `behind`, `conflict` to `conflict`, `draft_status` to `draft`, the running
 statuses (`ci_still_running`, `status_checks_must_pass`, `external_status_checks`) to `checks_pending`, `ci_must_pass`
 to `checks_failed`, `not_approved` and `requested_changes` to `review_required`, and the blocked statuses to `blocked`;
-the merge request's state decides `closed` and `merged`. `checking`, `preparing`, `approvals_syncing` and `mergeable`
+the merge request's state decides `closed` and `merged`; a failed follow-up read leaves the refusal `unknown`. Every
+GitLab `422` carries no row and takes that follow-up read, so `conflict` is returned only when GitLab reports
+`conflict`. `checking`, `preparing`, `approvals_syncing` and `mergeable`
 are `unknown`, and so are the rest of the catalogue's statuses that name no refusal, because they precede or confirm an
 answer rather than name a refusal. The disabled merge train is
 `queue_required` where the merge is refused and `blocked` where the merge-train add is refused (module ADR

@@ -680,13 +680,14 @@ of the table, because the first matching row wins.
 |GitLab |400, 405 |`merge trains are not enabled` |`queue_required`, `blocked` on the enqueue (ADR 019)
 |GitLab |405 |`not allowed to merge` |`blocked`
 |GitLab |406 |`cannot be merged`, `conflict` |`conflict`
-|GitLab |422 |`cannot be merged` |`conflict`
 |GitLab |400 |`not mergeable` |`blocked`
 |===
 
 A refusal status whose text no row matches is re-read once and classified from the pull request's state: GitHub's
 `mergeStateStatus`, `state`, `reviewDecision` and the head commit's `statusCheckRollup` state (the observation
-document), GitLab's `detailed_merge_status` and `state`. A GitHub `BLOCKED` merge state is `review_required` for
+document), GitLab's `detailed_merge_status` and `state`. GitLab's `422` carries no row and is never assumed a conflict:
+the follow-up read classifies it, so `conflict` is returned only when GitLab reports `conflict`. A GitHub `BLOCKED`
+merge state is `review_required` for
 `REVIEW_REQUIRED`, `checks_pending` for a `PENDING` or `EXPECTED` rollup, `checks_failed` for `FAILURE` or `ERROR`, and
 `blocked` with neither; `queue_required` stays the table row's alone, so the read adds no branch-rules request. The
 not-mergeable outcomes of the merge and of the enqueue carry the member, so `finalize.merge-refused` routes by the

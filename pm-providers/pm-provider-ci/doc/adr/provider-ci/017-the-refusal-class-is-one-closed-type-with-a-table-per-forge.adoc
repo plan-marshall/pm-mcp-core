@@ -67,7 +67,6 @@ by the walk; it falls to `unknown` until its row is corrected.
 |`gitlab` |406 |`cannot be merged` |`conflict`
 |`gitlab` |406 |`conflict` |`conflict`
 |`gitlab` |400 |`not mergeable` |`blocked`
-|`gitlab` |422 |`cannot be merged` |`conflict`
 |===
 
 The order of a forge's rows is part of the table: the first matching row wins. The `is failing` row precedes the
@@ -77,7 +76,11 @@ The table's one recorded row is GitLab's `400` disabled merge train, which `GitL
 train's add. Every other row is an assumption, listed under Consequences.
 
 `409` is not a row of either forge's table: a moved head is the `head_moved` member of the outcome, not a refusal of
-the class.
+the class. GitLab documents the merge call's `409` as `SHA does not match HEAD of source branch`, which is that
+moved-head outcome.
+
+GitLab's `422` carries no row either: every GitLab `422` takes the one follow-up read of the merge request and is
+classified by its detailed merge status, so a conflict is `conflict` only when GitLab says so.
 
 The `merge trains are not enabled` row is `queue_required` in the table, and the call gives that member its meaning
 (ADR 019). On the merge call it says the base requires the queue, and the dispatch enqueues. On the enqueue call the
@@ -123,13 +126,14 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 
 == Consequences
 
-* Every refusal status a client answers has a row; a new status is a change of the table and of the client together,
-  caught by the table-walk test. A reworded message at a covered status is not caught: it falls to `unknown` until the
-  row is corrected.
+* Every non-ambiguous refusal status a client answers has a row; GitLab's `422` is the ambiguous status without one
+  and takes the follow-up read. A new status is a change of the table and of the client together, caught by the
+  table-walk test. A reworded message at a covered status is not caught: it falls to `unknown` until the row is
+  corrected.
 * The rows whose text no recorded response shows are assumptions: every GitHub row — `is failing`, `required status
   check`, `is expected`, `review required`, `approving review`, `draft`, `merge queue` and `not allowed` at `405`, and
   `not allowed` at `422` —, GitLab's `405` disabled merge train, its `405` `not allowed to merge`, its `406` `cannot be
-  merged` and `conflict`, its `422` `cannot be merged` and its `400` `not mergeable` rows, and the GitHub GraphQL
+  merged` and `conflict` and its `400` `not mergeable` rows, and the GitHub GraphQL
   enqueue's head-moved texts (`head branch was modified`, `expected head oid`), which `enqueueHeadMoved` exercises
   with the REST `409` sentence rather than with a recorded GraphQL body. A live forge that words a row differently
   falls to `unknown`, which is safe (not waivable, not retried) but loses the specific routing until the row is

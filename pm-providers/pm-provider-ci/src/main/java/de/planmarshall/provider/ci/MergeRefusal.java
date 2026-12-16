@@ -145,14 +145,14 @@ public enum MergeRefusal {
         rows.add(new Row(GITHUB, 405, "not allowed", METHOD_NOT_ALLOWED));
         rows.add(new Row(GITHUB, 422, "not allowed", METHOD_NOT_ALLOWED));
         // GitLab's REST merge and merge-train refusal bodies. The disabled merge train's 400 body is a recorded
-        // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class.
+        // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class. A
+        // GitLab 422 carries no row: the one follow-up read of the merge request's detailed merge status decides it.
         rows.add(new Row(GITLAB, 405, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 405, "not allowed to merge", BLOCKED));
         rows.add(new Row(GITLAB, 406, "cannot be merged", CONFLICT));
         rows.add(new Row(GITLAB, 406, "conflict", CONFLICT));
         rows.add(new Row(GITLAB, 400, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 400, "not mergeable", BLOCKED));
-        rows.add(new Row(GITLAB, 422, "cannot be merged", CONFLICT));
         return List.copyOf(rows);
     }
 }
