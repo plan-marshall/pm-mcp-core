@@ -75,9 +75,10 @@ class MachineConfigurationSchemaParityTest {
         expected.add("providers");
 
         assertEquals(expected, names(created.keySet()), "The providers follow the required members");
-        assertEquals(Arrays.stream(Provider.values()).map(Provider::wireName).toList(),
-                names(SchemaResource.array(SchemaResource.object(providers.get("propertyNames")).get("enum"))),
-                "The provider keys are the schema's closed list");
+        var propertyNames = SchemaResource.object(providers.get("propertyNames"));
+        assertAll("The provider keys are bounded by provider_id grammar",
+                () -> assertFalse(propertyNames.containsKey("enum"), "the schema no longer fixes the five names"),
+                () -> assertTrue(propertyNames.containsKey("pattern"), "the provider keys carry a pattern"));
         assertAll(
                 () -> assertEquals(Boolean.TRUE, written.get("available"), "The provider is recorded available"),
                 () -> assertEquals("cli", written.get("variant"), "The written variant is the cli one"),

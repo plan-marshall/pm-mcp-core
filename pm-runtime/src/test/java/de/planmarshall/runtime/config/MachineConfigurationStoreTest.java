@@ -313,7 +313,11 @@ class MachineConfigurationStoreTest {
 
     /** @return every provider the machine configures with a cli variant, at run time, so no name list can go stale */
     static Stream<Provider> providersWithACliVariant() {
-        return Arrays.stream(Provider.values()).filter(Provider::hasCliVariant);
+        return allProviders().filter(Provider::hasCliVariant);
+    }
+
+    private static Stream<Provider> allProviders() {
+        return ProviderCatalogue.shipped().records().stream().map(Provider::from);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -327,8 +331,8 @@ class MachineConfigurationStoreTest {
         assertAll(
                 () -> assertTrue(refused.getMessage().contains("'" + provider.wireName() + "'"),
                         "the refusal names its own provider"),
-                () -> assertTrue(Arrays.stream(Provider.values())
-                                .filter(other -> other != provider)
+                () -> assertTrue(allProviders()
+                                .filter(other -> !other.equals(provider))
                                 .noneMatch(other -> refused.getMessage()
                                         .contains("'" + other.wireName() + "'")),
                         "the refusal names no other provider"));

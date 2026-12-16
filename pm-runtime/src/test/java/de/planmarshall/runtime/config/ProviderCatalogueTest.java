@@ -1,0 +1,196 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.config;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The provider records and their reader (Domain Extensions § Providers): the five shipped records carry what the enum
+ * carried, a second GitLab instance as a machine-level record is accepted, a record naming no implementation and a key
+ * naming no record are refused, the codec round trip holds, and the schema matches the validator.
+ */
+@EnableGeneratorController
+@DisplayName("Provider catalogue")
+class ProviderCatalogueTest {
+
+    private static final String PROFILES_SCHEMA = "de/planmarshall/runtime/config/provider-v1.schema.json";
+
+    @Test
+    @DisplayName("the five shipped records carry what the enum carried")
+    void fiveShippedRecordsCarryTheEnumValues(@TempDir Path base) {
+        var catalogue = ProviderCatalogue.load(base, null, null, null);
+
+        assertAll("The five shipped records carry the enum values",
+                () -> assertEquals(List.of("forgejo", "git", "github", "gitlab", "sonar"), catalogue.keys(),
+                        "the five provider ids are shipped"),
+                () -> assertEquals("git", ProviderCatalogue.require(catalogue, "git").cliVariant(),
+                        "git has the git CLI variant"),
+                () -> assertEquals("gh", ProviderCatalogue.require(catalogue, "github").cliVariant(),
+                        "github has the gh CLI variant"),
+                () -> assertEquals("glab", ProviderCatalogue.require(catalogue, "gitlab").cliVariant(),
+                        "gitlab has the glab CLI variant"),
+                () -> assertNull(ProviderCatalogue.require(catalogue, "forgejo").cliVariant(),
+                        "forgejo has no CLI variant"),
+                () -> assertNull(ProviderCatalogue.require(catalogue, "sonar").cliVariant(),
+                        "sonar has no CLI variant"),
+                () -> assertTrue(ProviderCatalogue.require(catalogue, "github").hasCliVariant(),
+                        "github reports that it has a CLI variant"),
+                () -> assertFalse(ProviderCatalogue.require(catalogue, "sonar").hasCliVariant(),
+                        "sonar reports that it has no CLI variant"));
+    }
+
+    @Test
+    @DisplayName("a second GitLab instance as a machine-level record is accepted")
+    void aSecondGitLabInstanceIsAccepted(@TempDir Path base) throws Exception {
+        var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+        writeMachineLevel(base, secret, """
+                {"format_version":1,"revision":1,"records":[
+                  {"provider_id":"gitlab-work","implementation":"gitlab","cli_variant":"glab",
+                   "origins":["gitlab.example.com"],"display_name":"GitLab Work"}
+                ]}""");
+
+        var catalogue = ProviderCatalogue.load(base, null, secret, null);
+        var record = ProviderCatalogue.require(catalogue, "gitlab-work");
+
+        assertAll("The second GitLab instance is accepted",
+                () -> assertEquals("gitlab", record.implementation(), "the implementation is gitlab"),
+                () -> assertEquals("gitlab-work", record.wireName(), "the wire name is the provider_id"),
+                () -> assertEquals(List.of("gitlab.example.com"), record.origins(),
+                        "the origins name the second instance host"),
+                () -> assertEquals("gitlab", ProviderCatalogue.require(catalogue, "gitlab").implementation(),
+                        "the shipped gitlab record stays in force"));
+    }
+
+    @Test
+    @DisplayName("a record naming no implementation is refused")
+    void aRecordWithoutImplementationIsRefused(@TempDir Path base) throws Exception {
+        var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+        writeMachineLevel(base, secret, """
+                {"format_version":1,"revision":1,"records":[
+                  {"provider_id":"gitlab-work","cli_variant":"glab",
+                   "origins":["gitlab.example.com"],"display_name":"GitLab Work"}
+                ]}""");
+
+        var catalogue = ProviderCatalogue.load(base, null, secret, null);
+
+        assertAll("The record without implementation is refused",
+                () -> assertTrue(catalogue.record("gitlab-work").isEmpty(), "the incomplete record is absent"),
+                () -> assertFalse(catalogue.refused().isEmpty(), "the refusal is reported with its finding"));
+    }
+
+    @Test
+    @DisplayName("a providers key naming no record is refused by the codec")
+    void aProvidersKeyNamingNoRecordIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+        var document = """
+                {"format_version":1,"revision":1,"max_build_slots":2,"lsp_idle_timeout_seconds":900,
+                 "providers":{"%s":{"available":false}}}
+                """.formatted(key).getBytes(StandardCharsets.UTF_8);
+        var file = base.resolve("machine-config.json");
+
+        var thrown = assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(file, document),
+                "the unknown provider_id is refused");
+
+        assertTrue(thrown.getMessage().contains("unknown_catalogue_record"),
+                "the refusal carries the catalogue finding");
+    }
+
+    @Test
+    @DisplayName("an integrations key naming no record is refused with its finding")
+    void anIntegrationsKeyNamingNoRecordIsRefused(@TempDir Path base) {
+        var catalogue = ProviderCatalogue.load(base, null, null, null);
+        var key = Generators.letterStrings(4, 10).next().toLowerCase(java.util.Locale.ROOT);
+
+        var findings = ProviderCatalogue.checkIntegrations(catalogue,
+                de.planmarshall.core.profile.JsonDocument.parse(
+                        "{\"%s\":{\"credential_key\":\"k\"}}".formatted(key).getBytes(StandardCharsets.UTF_8),
+                        "integrations"));
+
+        assertAll("The unknown integrations key is refused",
+                () -> assertEquals(1, findings.size(), "one finding is reported"),
+                () -> assertEquals(Code.UNKNOWN_CATALOGUE_RECORD, findings.getFirst().code(),
+                        "the finding is unknown_catalogue_record"));
+    }
+
+    @Test
+    @DisplayName("the codec round trip keeps the provider records by provider_id")
+    void codecRoundTrip(@TempDir Path base) {
+        var defaults = new ProviderDefaults(java.util.Map.of(Provider.GITHUB,
+                ProviderDefault.verified(new VerificationResult(true, java.time.Instant.EPOCH,
+                        List.of(new VerificationResult.Check("origin", true))), ProviderVariant.CLI)
+                        .withCredentialKey("github")));
+        var file = base.resolve("machine-config.json");
+        var written = MachineConfigurationCodec.create(defaults);
+
+        var read = MachineConfigurationCodec.read(file, written);
+
+        assertAll("The codec round trip holds",
+                () -> assertTrue(read.providers().available(Provider.GITHUB), "github stays available"),
+                () -> assertEquals("github", read.providers().providers().keySet().iterator().next().providerId(),
+                        "the key is the provider_id"),
+                () -> assertEquals("github", read.providers().of("github").orElseThrow().credentialKey(),
+                        "the credential key survives the round trip"));
+    }
+
+    @Test
+    @DisplayName("the provider schema matches the validator and the shipped records")
+    void schemaParity(@TempDir Path base) {
+        var schema = SchemaResource.load(PROFILES_SCHEMA);
+        var properties = SchemaResource.object(schema.get("properties"));
+        var catalogue = ProviderCatalogue.load(base, null, null, null);
+
+        assertAll("The provider schema matches its records",
+                () -> assertEquals(Set.of("provider_id", "implementation", "cli_variant", "origins", "display_name",
+                        "enabled"), properties.keySet(), "the schema declares the closed member set"),
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"), "the record schema is closed"),
+                () -> assertTrue(catalogue.refused().isEmpty(), "every shipped record validates"),
+                () -> assertTrue(catalogue.records().stream().allMatch(record -> record.members().containsKey(
+                        "provider_id")), "every effective record carries its provider_id"));
+    }
+
+    private static void writeMachineLevel(Path base, SecretKey key, String content) throws Exception {
+        var directory = Files.createDirectories(base.resolve("catalogues"));
+        var file = directory.resolve("providers.json");
+        var bytes = content.getBytes(StandardCharsets.UTF_8);
+        Files.write(file, bytes);
+        var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        var hmac = HexFormat.of().formatHex(mac.doFinal(bytes));
+        Files.writeString(file.resolveSibling("providers.json.hmac"),
+                "{\"format_version\":1,\"size\":%d,\"sha256\":\"%s\",\"hmac\":\"%s\"}"
+                        .formatted(bytes.length, sha, hmac));
+    }
+}

@@ -29,8 +29,8 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -508,7 +508,7 @@ public class MachineConfigurationCodec {
         }
 
         private void copyProviders(JsonParser parser, JsonGenerator generator) throws IOException {
-            var read = providers(parser);
+            var read = providers(parser, file);
             providers = read;
             if (replacement != null) {
                 writeProviders(generator, replacement);
@@ -699,14 +699,17 @@ public class MachineConfigurationCodec {
                     .orElseThrow(() -> unreadable("not a documents mode: " + wireName));
         }
 
-        private static ProviderDefaults providers(JsonParser parser) throws IOException {
+        private static ProviderDefaults providers(JsonParser parser, java.nio.file.Path file) throws IOException {
             requireObject(parser, FIELD_PROVIDERS);
-            var defaults = new EnumMap<Provider, ProviderDefault>(Provider.class);
+            var base = file.getParent();
+            var catalogue = ProviderCatalogue.load(base == null ? java.nio.file.Path.of(".") : base, null, null, null);
+            var defaults = new LinkedHashMap<Provider, ProviderDefault>();
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var key = nextField(parser, seen);
-                var provider = Provider.of(key)
-                        .orElseThrow(() -> unreadable("not a provider of the machine: " + key));
+                var provider = ProviderCatalogue.find(catalogue, key)
+                        .orElseThrow(() -> unreadable(
+                                "unknown_catalogue_record: provider_id '" + key + "' names no provider record"));
                 defaults.put(provider, providerDefault(parser, provider));
             }
             try {
@@ -720,8 +723,8 @@ public class MachineConfigurationCodec {
             requireObject(parser, provider.wireName());
             var seen = new HashSet<String>();
             @Nullable Boolean available = null;
-            Optional<ProviderVariant> variant = Optional.empty();
-            Optional<String> credentialKey = Optional.empty();
+            java.util.Optional<ProviderVariant> variant = java.util.Optional.empty();
+            java.util.Optional<String> credentialKey = java.util.Optional.empty();
             @Nullable VerificationResult verification = null;
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);

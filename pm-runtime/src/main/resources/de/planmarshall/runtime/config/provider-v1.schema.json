@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/provider-v1.json",
+  "title": "ProviderRecord",
+  "description": "One record of the effective provider catalogue: a provider_id naming an implementation of the closed compiled set, its CLI variant, its origins and its display name.",
+  "type": "object",
+  "required": ["provider_id", "implementation", "cli_variant", "origins", "display_name"],
+  "additionalProperties": false,
+  "properties": {
+    "provider_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "The key; the id the operator values and ci_provider name." },
+    "implementation": { "type": "string", "enum": ["git", "github", "gitlab", "forgejo", "sonar"], "description": "An id of the closed compiled set of provider implementations." },
+    "cli_variant": { "type": ["string", "null"], "enum": ["git", "gh", "glab", null], "description": "The host tool of the provider's CLI variant, or null for a provider without one." },
+    "origins": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" }, "description": "The origins of the provider's remote host; a remote of one of these origins derives this provider." },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The name shown in both clients." },
+    "enabled": { "type": "boolean", "default": true, "description": "The reserved switch of the record contract." }
+  }
+}
