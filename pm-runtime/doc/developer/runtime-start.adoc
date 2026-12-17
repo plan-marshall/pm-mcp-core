@@ -353,15 +353,17 @@ the hold presented is answered `released` and never run. The acts:
   metadata differs from what was shown (the presented parts and any other part of the baseline that changed since the
   hold was shown, or a part that appeared), passes the shown digests to the `GitBaseline` seam which compares them
   under the baseline's lock before writing (answering stale without a write when they differ), and clears only the
-  exact cause on every plan it matches. The enrolment and git resolutions hold a resolution guard across validation,
-  the baseline move and the cause clear; a repeated act whose presented cause was already cleared answers with the
-  hold as it stands. An act clears only its own cause. When the last cause goes,
+  exact cause on every plan it matches and any git-metadata cause recorded against an older baseline than the accepted
+  one, while keeping a cause recorded against the accepted baseline. The enrolment and git resolutions hold a
+  resolution guard shared across `HoldActs` instances of the JVM for the project across validation, the baseline move
+  and the cause clear; a repeated act whose presented cause was already cleared answers with the hold as it stands. An act clears only its own cause. When the last cause goes,
   the release appends its one `integrity_hold` wait row (from the condition's `raised_at` to the release) through
   `MetricsStore.append` in the transaction of the release.
 * every hold of a plan or an epic also offers the scope's cancel: a plan through the plan half of `ScopeEnd`
   (`cancelPlan`), which checks the presented hold precondition and classifies the outcome with `PlanOutcome.classify`
   (or the task protocol's) under the end transaction's lock — `aborted` under an integrity hold, `abandoned` for a
-  paused plan, `cancelled` otherwise — refusing `hold_changed` when the hold no longer stands; an epic through the
+  paused plan, `cancelled` otherwise — refusing `hold_changed` when the hold no longer stands, while a breach raised
+  under the end lock of a cancel presented from another hold proceeds and ends the plan `aborted`; an epic through the
   epic half, its integrity hold naming the direct entry into `epic.aborted` (`TerminalReason.ABORTED`).
 
 A hold that ends hands the report `plan.hold_released` once: a hold that clears by itself (a stall resolved, a

@@ -308,12 +308,16 @@ public final class PlanEndActs implements ScopeEnd {
             return false;
         }
         var callPath = status.callStack().stream().map(WorkflowStatus.CallFrame::callerStateId).toList();
+        var breach = status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()));
         if ("integrity_hold".equals(hold.holdKind())) {
-            return status.condition()
-                    .filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
-                    .map(condition -> hold.holdId().equals("integrity_hold:" + status.scopeType().wireName() + ":"
-                            + status.scopeId() + ":" + condition.raisedAt().toEpochMilli()))
-                    .orElse(false);
+            return breach.map(condition -> hold.holdId().equals("integrity_hold:"
+                    + status.scopeType().wireName() + ":" + status.scopeId() + ":"
+                    + condition.raisedAt().toEpochMilli())).orElse(false);
+        }
+        if (breach.isPresent()) {
+            // a breach raised after the preflight is a stronger hold of the same scope: the cancel proceeds and
+            // classifies the plan aborted under the end lock instead of refusing stale authority
+            return true;
         }
         if (!hold.state().equals(status.state()) || !hold.callPath().equals(callPath)
                 || !Objects.equals(hold.instanceVersion(), status.instanceVersion())) {

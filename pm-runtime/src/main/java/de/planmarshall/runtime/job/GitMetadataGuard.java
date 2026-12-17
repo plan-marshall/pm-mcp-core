@@ -236,6 +236,36 @@ public final class GitMetadataGuard {
     }
 
     /**
+     * Moves the baseline to the metadata as it is now only when the live digests still equal {@code shown}, compared
+     * under the guard's monitor and the baseline store's lock; when they differ, nothing is written and {@code false}
+     * is answered. The deferred assembly adapter implements the {@code HoldActs.GitBaseline} seam over this
+     * compare-and-write operation.
+     *
+     * @param projectRoot the canonical enrolled project root
+     * @param store       the project's baseline store
+     * @param shown       the digests the operator was shown and confirmed
+     * @return {@code true} if the baseline was written, {@code false} if the metadata changed since shown or the
+     *         store could not be written
+     */
+    public boolean rebaseline(Path projectRoot, GitMetadataBaselineStore store, SortedMap<String, String> shown) {
+        var key = key(projectRoot);
+        Objects.requireNonNull(store, STORE);
+        Objects.requireNonNull(shown, "shown");
+        var written = new boolean[1];
+        synchronized (monitor(key)) {
+            locked(key, store, () -> {
+                var current = GitMetadataDigest.of(key);
+                if (!current.equals(shown)) {
+                    return;
+                }
+                write(key, store, GitMetadataBaseline.of(current));
+                written[0] = true;
+            });
+        }
+        return written[0];
+    }
+
+    /**
      * Moves the baseline over the parts a legitimate server {@code git} job changed, and over those only (ADR
      * {@code runtime-job/026}). The caller advances only after a job whose pre-check read {@link Unchanged} and that
      * ended {@code succeeded}.

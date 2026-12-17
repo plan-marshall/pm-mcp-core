@@ -247,10 +247,26 @@ public final class HoldActs {
     private final ReportSink reports;
     private final EnrolmentRebaseline enrolments;
     private final GitBaseline gitBaseline;
-    /** Serializes the integrity resolutions that release the scope lock before their baseline move and cause clear. */
-    private final Object resolutionGuard = new Object();
+    /**
+     * Serializes the integrity resolutions that release the scope lock before their baseline move and cause clear,
+     * shared by every instance of this JVM (two instances for one project serialize on the same monitor).
+     */
+    private static final Object[] RESOLUTION_GUARDS = createResolutionGuards();
     /** Release reports whose hand-off failed; retried on the next act and kept independent of the hold. */
     private final Map<String, PendingReport> pendingReports = new ConcurrentHashMap<>();
+
+    private static Object[] createResolutionGuards() {
+        var guards = new Object[64];
+        for (var index = 0; index < guards.length; index++) {
+            guards[index] = new Object();
+        }
+        return guards;
+    }
+
+    private Object resolutionGuard() {
+        var seed = base.toAbsolutePath().normalize() + "|" + projectId;
+        return RESOLUTION_GUARDS[Math.floorMod(seed.hashCode(), RESOLUTION_GUARDS.length)];
+    }
 
     /** One {@code plan.hold_released} report whose hand-off failed and is retried later. */
     private record PendingReport(ReportFrom from, Map<String, String> subjectArgs, Map<String, String> bodyArgs) {
@@ -553,12 +569,12 @@ public final class HoldActs {
         }
         var held = cause.get();
         if (IntegrityKind.ENROLMENT_TAMPERED.wireName().equals(held.kind())) {
-            synchronized (resolutionGuard) {
+            synchronized (resolutionGuard()) {
                 if (!carries(scopeOf(presented), held)) {
                     return new Routed(answerAfter(presented), false, false);
                 }
                 enrolments.rebaseline();
-                return clearRouted(request, presented, held, List.of(scopeOf(presented)));
+                return clearRouted(request, presented, held, List.of(scopeOf(presented)), null);
             }
         }
         var scope = scopeOf(presented);
@@ -584,7 +600,7 @@ public final class HoldActs {
             }
             var alsoRaised = mismatches.stream().map(IntegrityBreachRaise::storeTampered).toList();
             var cleared = clearCause(transaction, scope, held, request.at(), owedAudit(request, presented),
-                    alsoRaised);
+                    alsoRaised, null);
             audited = cleared.changed();
             acted = cleared.changed();
             outcome = acted ? new Outcome.Released() : answerAfter(presented);
@@ -603,7 +619,7 @@ public final class HoldActs {
             return new Routed(refused("cause_not_carried", "the hold carries no git metadata cause"), false);
         }
         var held = cause.get();
-        synchronized (resolutionGuard) {
+        synchronized (resolutionGuard()) {
             // cause membership first: an already-cleared git cause with another cause standing is stale, never a
             // digest refusal (round 4 minor)
             if (!carries(scopeOf(presented), held)) {
@@ -620,7 +636,7 @@ public final class HoldActs {
                 return new Routed(refused(REBASELINE_STALE,
                         "the git metadata changed before the baseline was written"), false);
             }
-            return clearRouted(request, presented, held, rebaselineScopes(presented));
+            return clearRouted(request, presented, held, rebaselineScopes(presented), current);
         }
     }
 
@@ -672,7 +688,7 @@ public final class HoldActs {
      * repeated; a failed report never stops the sweep and stays pending for the next act.
      */
     private Routed clearRouted(ActRequest request, Hold presented, WorkflowStatus.Integrity cause,
-            List<JournalScope> scopes) {
+            List<JournalScope> scopes, @Nullable SortedMap<String, String> acceptedGitBaseline) {
         var audited = false;
         var acted = false;
         var presentedScope = scopeOf(presented);
@@ -694,7 +710,7 @@ public final class HoldActs {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 cleared = clearCause(transaction, scope, cause, request.at(),
-                        owe ? owedAudit(request, presented) : null, List.of());
+                        owe ? owedAudit(request, presented) : null, List.of(), acceptedGitBaseline);
             }
             acted |= cleared.changed();
             audited |= cleared.changed() && owe;
@@ -736,7 +752,8 @@ public final class HoldActs {
      * @return whether the stored status changed, whether the hold was thereby released, and the scope's state
      */
     private Clear clearCause(LockTransaction transaction, JournalScope scope, WorkflowStatus.Integrity cause,
-            Instant at, @Nullable Supplier<AuditEvent> owedAudit, List<WorkflowStatus.Integrity> alsoRaised) {
+            Instant at, @Nullable Supplier<AuditEvent> owedAudit, List<WorkflowStatus.Integrity> alsoRaised,
+            @Nullable SortedMap<String, String> acceptedGitBaseline) {
         JournalRecovery.recover(transaction, scope, audit);
         var store = new WorkflowStatusStore(scope);
         var found = store.read();
@@ -750,7 +767,8 @@ public final class HoldActs {
         }
         var held = condition.get();
         var remaining = new ArrayList<>(held.integrities().stream()
-                .filter(carried -> !carried.equals(cause))
+                .filter(carried -> !carried.equals(cause)
+                        && !(acceptedGitBaseline != null && supersededGitCause(carried, acceptedGitBaseline)))
                 .toList());
         if (remaining.size() == held.integrities().size()) {
             return Clear.NONE;
@@ -773,6 +791,24 @@ public final class HoldActs {
         }
         write.commit();
         return new Clear(true, updatedCauses.isEmpty(), status.state());
+    }
+
+    /**
+     * @return whether a git-metadata cause was recorded against an older baseline than the one the rebaseline
+     *         accepted, so the accepted baseline supersedes its evidence; a cause already recorded against the
+     *         accepted baseline is a later mismatch and is kept
+     */
+    private static boolean supersededGitCause(WorkflowStatus.Integrity carried,
+            SortedMap<String, String> acceptedBaseline) {
+        if (!GIT_METADATA_CHANGED.equals(carried.kind())) {
+            return false;
+        }
+        for (var part : carried.parts()) {
+            if (!Objects.equals(part.recordedDigest(), acceptedBaseline.get(part.path()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Refreshes a cause of the same kind and store in place, or adds it once, as the raiser merges causes. */

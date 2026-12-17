@@ -524,6 +524,19 @@ class PlanEndActsTest {
     }
 
     @Test
+    @DisplayName("a stalled cancel whose plan caught an integrity breach under the end lock ends aborted")
+    void stalledHoldCancelAfterIntegrityRaiseAborts() {
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var result = acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        assertEquals(ScopeEnd.Result.ended(), result, "the newly held plan ends aborted");
+        verify(reports);
+    }
+
+    @Test
     @DisplayName("a hold-conditioned cancel of a running plan classifies it cancelled")
     void holdCancelOfRunningPlanIsCancelled() {
         writeStatus(status(RUNNING_PHASE, null, null, null));

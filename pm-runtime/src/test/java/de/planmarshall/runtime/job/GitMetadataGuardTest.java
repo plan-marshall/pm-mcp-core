@@ -32,6 +32,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -296,6 +297,33 @@ class GitMetadataGuardTest {
                 () -> assertEquals(new GitMetadataGuard.Unchanged(), new GitMetadataGuard().verify(root, store),
                         "a second guard agrees with the stored state"),
                 () -> assertTrue(stored.parts().containsKey(".git/config"), "the new config is the stored one"));
+    }
+
+    @Test
+    @DisplayName("Should compare and write the baseline against the confirmed digests under the lock")
+    void shouldCompareAndWriteOnlyTheConfirmedDigests() throws Exception {
+        var root = repository();
+        var store = store();
+        var guard = new GitMetadataGuard();
+        guard.record(root, store);
+        var before = store.read().orElseThrow().parts();
+        Files.writeString(root.resolve(".git/config"), "[core]\n\tfsmonitor = attacker\n");
+        var current = guard.currentDigests(root);
+        var stale = new TreeMap<>(current);
+        stale.put(".git/config", before.get(".git/config"));
+
+        var refused = guard.rebaseline(root, store, stale);
+        var afterRefusal = store.read().orElseThrow().parts();
+        var written = guard.rebaseline(root, store, current);
+        var afterWrite = store.read().orElseThrow().parts();
+
+        assertAll("the compare-and-write baseline",
+                () -> assertFalse(refused, "a changed snapshot is refused without a write"),
+                () -> assertEquals(before, afterRefusal, "the stored baseline stays after the refusal"),
+                () -> assertTrue(written, "the confirmed snapshot is written"),
+                () -> assertEquals(current, afterWrite, "the stored baseline is the confirmed snapshot"),
+                () -> assertEquals(new GitMetadataGuard.Unchanged(), guard.verify(root, store),
+                        "the confirmed state compares unchanged"));
     }
 
     @Test

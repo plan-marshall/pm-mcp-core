@@ -37,6 +37,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -637,6 +641,86 @@ class HoldActsTest {
                 () -> assertTrue(conditionOf(otherScope).isEmpty(), "the other plan is cleared despite the failure"),
                 () -> assertTrue(conditionOf(thirdScope).isEmpty(), "the sweep reaches every plan"),
                 () -> assertTrue(calls.get() >= 4, "the pending report is retried on the next act"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("rebaseline clears a different superseded git cause of another plan")
+    void rebaselineClearsSupersededDifferentCause() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var shown = new TreeMap<>(Map.of("config", "1".repeat(64)));
+        expect(git.currentDigests()).andReturn(shown).once();
+        expect(git.baselineDigests()).andReturn(new TreeMap<>(Map.of("config", "0".repeat(64)))).once();
+        expect(git.withheld()).andReturn(false).once();
+        expect(git.rebaseline(eq(shown))).andReturn(true).once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).times(2);
+        var superseded = WorkflowStatus.Integrity.builder()
+                .kind("git_metadata_changed")
+                .parts(List.of(new WorkflowStatus.Integrity.GitPart("config", "2".repeat(64), "3".repeat(64), null)))
+                .build();
+        var acts = storeActs(git, enrol);
+        var scope = commitBreachedPlan(PLAN, List.of(gitCause()), null);
+        var otherScope = commitBreachedPlan(OTHER_PLAN, List.of(superseded), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol, reports);
+
+        var outcome = acts.act(integrityRequest(hold, "rebaseline", Map.of(), true));
+
+        assertAll(
+                () -> assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the presented plan released"),
+                () -> assertTrue(conditionOf(scope).isEmpty(), "the presented plan is cleared"),
+                () -> assertTrue(conditionOf(otherScope).isEmpty(),
+                        "the cause recorded against the older baseline is superseded and cleared"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("two HoldActs instances serialize their integrity resolution on one shared guard")
+    void resolutionGuardIsSharedAcrossInstances() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var shown = new TreeMap<>(Map.of("config", "1".repeat(64)));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        expect(git.currentDigests()).andReturn(shown).once();
+        expect(git.baselineDigests()).andReturn(new TreeMap<>(Map.of("config", "0".repeat(64)))).once();
+        expect(git.withheld()).andReturn(false).once();
+        expect(git.rebaseline(eq(shown))).andAnswer(() -> {
+            entered.countDown();
+            if (!release.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the concurrent test timed out");
+            }
+            return true;
+        }).once();
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
+        var firstActs = storeActs(git, enrol);
+        var secondActs = new HoldActs(base, PROJECT_ID, storeLocks, AuditSinkDoubles.capturing(),
+                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports, enrol, git);
+        commitBreachedPlan(PLAN, List.of(gitCause()), null);
+        var hold = firstActs.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol, reports);
+
+        var first = CompletableFuture.supplyAsync(
+                () -> firstActs.act(integrityRequest(hold, "rebaseline", Map.of(), true)));
+        assertTrue(entered.await(5, TimeUnit.SECONDS), "the first instance reaches the seam");
+        var secondStarted = new CountDownLatch(1);
+        var second = CompletableFuture.supplyAsync(() -> {
+            secondStarted.countDown();
+            return secondActs.act(integrityRequest(hold, "rebaseline", Map.of(), true));
+        });
+        assertTrue(secondStarted.await(5, TimeUnit.SECONDS), "the second instance starts");
+        assertThrows(TimeoutException.class, () -> second.get(200, TimeUnit.MILLISECONDS),
+                "the second instance waits on the shared guard");
+        release.countDown();
+
+        assertAll(
+                () -> assertInstanceOf(HoldActs.Outcome.Released.class, first.get(5, TimeUnit.SECONDS),
+                        "the first resolution releases the hold"),
+                () -> assertInstanceOf(HoldActs.Outcome.Released.class, second.get(5, TimeUnit.SECONDS),
+                        "the second resolution answers released without rebaselining again"));
         verify(git, enrol);
     }
 

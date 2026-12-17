@@ -93,3 +93,9 @@ task Holds and their acts.
   reservation so the detector can report.
 * A hold no longer presented but with its hold still standing answers with the hold as it stands (a refreshed cause)
   rather than `released`; an unrecoverable journal refuses the cancel distinctly from an absent status.
+* Resolution follow-up: the resolution guard is shared by every `HoldActs` instance of the JVM for the same project; a
+  project-wide rebaseline also clears a git-metadata cause recorded against an older baseline than the accepted one (so
+  a concurrent publisher's older evidence cannot re-hold a plan), while a cause already recorded against the accepted
+  baseline is kept; a cancel whose plan caught an integrity breach under the end lock proceeds and ends `aborted` instead
+  of refusing stale authority; `GitMetadataGuard.rebaseline(projectRoot, store, shown)` is the compare-and-write
+  operation the deferred adapter uses to enforce the seam's confirmed snapshot under the guard and store locks.
