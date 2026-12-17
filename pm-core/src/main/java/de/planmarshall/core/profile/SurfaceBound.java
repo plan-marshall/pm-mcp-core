@@ -164,7 +164,7 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
      */
     @Builder
     public record Derivation(SurfaceDistribution distribution, String lengthRule, String shapeRule,
-            DescriptionShapeRule rule) {
+    DescriptionShapeRule rule) {
 
         /** refuses an absent distribution, naming rule or a blank rule. */
         public Derivation {
