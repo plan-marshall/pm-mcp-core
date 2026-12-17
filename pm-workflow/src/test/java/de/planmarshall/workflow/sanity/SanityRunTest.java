@@ -226,14 +226,17 @@ class SanityRunTest {
                         "the contributed step resolves by its id"),
                 () -> assertEquals(List.of(contributed), registry.ordered(List.of("ext-team-check")),
                         "the unit order resolves the contributed step"));
+        var duplicateSteps = List.of(stepWithId("markers"), stepWithId("markers"));
+        var invalidIdSteps = List.of(stepWithId("Not A Step Id"));
+        var unregisteredStepIds = List.of("no-such-step");
         assertAll("Registration refuses bad ids",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SanityStepRegistry(List.of(stepWithId("markers"), stepWithId("markers"))),
+                        () -> new SanityStepRegistry(duplicateSteps),
                         "a duplicate step id is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SanityStepRegistry(List.of(stepWithId("Not A Step Id"))),
+                        () -> new SanityStepRegistry(invalidIdSteps),
                         "an unknown step id is refused at registration"),
-                () -> assertThrows(IllegalArgumentException.class, () -> registry.ordered(List.of("no-such-step")),
+                () -> assertThrows(IllegalArgumentException.class, () -> registry.ordered(unregisteredStepIds),
                         "an unregistered step id is refused"));
     }
 

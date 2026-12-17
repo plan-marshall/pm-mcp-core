@@ -58,7 +58,7 @@ class MarkersStepTest {
     }
 
     static Stream<Arguments> markers() {
-        return expectedMarkers().stream().map(marker -> Arguments.of(marker));
+        return expectedMarkers().stream().map(Arguments::of);
     }
 
     @Test

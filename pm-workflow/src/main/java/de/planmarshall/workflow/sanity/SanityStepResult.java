@@ -35,13 +35,15 @@ import org.jspecify.annotations.Nullable;
 @Builder
 public record SanityStepResult(String step, State state, List<SanityItem> items, @Nullable String cause) {
 
+    private static final String ITEMS_WIRE_NAME = "items";
+
     /**
      * @throws NullPointerException if a required component is {@code null}
      */
     public SanityStepResult {
         Objects.requireNonNull(step, "step");
         Objects.requireNonNull(state, "state");
-        items = List.copyOf(Objects.requireNonNull(items, "items"));
+        items = List.copyOf(Objects.requireNonNull(items, ITEMS_WIRE_NAME));
     }
 
     /**
@@ -55,7 +57,7 @@ public record SanityStepResult(String step, State state, List<SanityItem> items,
         CLEAN("clean"),
 
         /** The step found one or more items. */
-        ITEMS("items"),
+        ITEMS(ITEMS_WIRE_NAME),
 
         /** The step could not read what it needs; never clean. */
         INDETERMINATE("indeterminate");
@@ -94,7 +96,7 @@ public record SanityStepResult(String step, State state, List<SanityItem> items,
      * @return an items result
      */
     public static SanityStepResult items(String step, List<SanityItem> items) {
-        Objects.requireNonNull(items, "items");
+        Objects.requireNonNull(items, ITEMS_WIRE_NAME);
         return SanityStepResult.builder().step(step).state(items.isEmpty() ? State.CLEAN : State.ITEMS)
                 .items(items).build();
     }

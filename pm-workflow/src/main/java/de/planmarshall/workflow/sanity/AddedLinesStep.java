@@ -49,7 +49,7 @@ import lombok.Builder;
 public final class AddedLinesStep implements SanityStep {
 
     /** The step id. */
-    public static final String ID = "added-lines";
+    public static final String STEP_ID = "added-lines";
 
     /** The item kind of a hidden-character occurrence. */
     public static final String KIND_HIDDEN_CHARACTERS = "hidden_characters";
@@ -99,24 +99,31 @@ public final class AddedLinesStep implements SanityStep {
      * {@code xoxb-}, {@code xoxp-}, {@code xoxa-}, {@code xoxr-} and {@code xoxs-} 20 characters of alphanumerics and
      * hyphen.
      */
+    private static final String GITHUB_TOKEN = "github_token";
+    private static final String SLACK_TOKEN = "slack_token";
+    private static final String EXAMPLE = "example";
+    private static final String ALPHANUMERIC = "A-Za-z0-9";
+    private static final String ALPHANUMERIC_HYPHEN = "A-Za-z0-9-";
+    private static final String ALPHANUMERIC_UNDERSCORE_HYPHEN = "A-Za-z0-9_-";
+
     public static final List<ProviderPrefix> PROVIDER_PREFIXES = List.of(
-            new ProviderPrefix("github_token", "ghp_", 36, "A-Za-z0-9"),
-            new ProviderPrefix("github_token", "gho_", 36, "A-Za-z0-9"),
-            new ProviderPrefix("github_token", "ghu_", 36, "A-Za-z0-9"),
-            new ProviderPrefix("github_token", "ghs_", 36, "A-Za-z0-9"),
-            new ProviderPrefix("github_token", "ghr_", 36, "A-Za-z0-9"),
+            new ProviderPrefix(GITHUB_TOKEN, "ghp_", 36, ALPHANUMERIC),
+            new ProviderPrefix(GITHUB_TOKEN, "gho_", 36, ALPHANUMERIC),
+            new ProviderPrefix(GITHUB_TOKEN, "ghu_", 36, ALPHANUMERIC),
+            new ProviderPrefix(GITHUB_TOKEN, "ghs_", 36, ALPHANUMERIC),
+            new ProviderPrefix(GITHUB_TOKEN, "ghr_", 36, ALPHANUMERIC),
             new ProviderPrefix("github_fine_grained_pat", "github_pat_", 82, "A-Za-z0-9_"),
-            new ProviderPrefix("gitlab_pat", "glpat-", 20, "A-Za-z0-9_-"),
-            new ProviderPrefix("anthropic_key", "sk-ant-", 40, "A-Za-z0-9_-"),
+            new ProviderPrefix("gitlab_pat", "glpat-", 20, ALPHANUMERIC_UNDERSCORE_HYPHEN),
+            new ProviderPrefix("anthropic_key", "sk-ant-", 40, ALPHANUMERIC_UNDERSCORE_HYPHEN),
             new ProviderPrefix("aws_access_key_id", "AKIA", 16, "A-Z0-9"),
             new ProviderPrefix("aws_temporary_access_key_id", "ASIA", 16, "A-Z0-9"),
-            new ProviderPrefix("npm_token", "npm_", 36, "A-Za-z0-9"),
-            new ProviderPrefix("google_api_key", "AIza", 35, "A-Za-z0-9_-"),
-            new ProviderPrefix("slack_token", "xoxb-", 20, "A-Za-z0-9-"),
-            new ProviderPrefix("slack_token", "xoxp-", 20, "A-Za-z0-9-"),
-            new ProviderPrefix("slack_token", "xoxa-", 20, "A-Za-z0-9-"),
-            new ProviderPrefix("slack_token", "xoxr-", 20, "A-Za-z0-9-"),
-            new ProviderPrefix("slack_token", "xoxs-", 20, "A-Za-z0-9-"));
+            new ProviderPrefix("npm_token", "npm_", 36, ALPHANUMERIC),
+            new ProviderPrefix("google_api_key", "AIza", 35, ALPHANUMERIC_UNDERSCORE_HYPHEN),
+            new ProviderPrefix(SLACK_TOKEN, "xoxb-", 20, ALPHANUMERIC_HYPHEN),
+            new ProviderPrefix(SLACK_TOKEN, "xoxp-", 20, ALPHANUMERIC_HYPHEN),
+            new ProviderPrefix(SLACK_TOKEN, "xoxa-", 20, ALPHANUMERIC_HYPHEN),
+            new ProviderPrefix(SLACK_TOKEN, "xoxr-", 20, ALPHANUMERIC_HYPHEN),
+            new ProviderPrefix(SLACK_TOKEN, "xoxs-", 20, ALPHANUMERIC_HYPHEN));
 
     /**
      * The documented example values of the pattern table (AWS's own {@code AKIAIOSFODNN7EXAMPLE} among them), which
@@ -124,16 +131,16 @@ public final class AddedLinesStep implements SanityStep {
      */
     public static final Set<String> DOCUMENTED_EXAMPLES = Set.of(
             "AKIAIOSFODNN7EXAMPLE",
-            "ghp_exampleexampleexampleexampleexamplea",
-            "github_pat_" + "example".repeat(12),
-            "glpat-exampleexampleexample",
-            "sk-ant-" + "example".repeat(6),
-            "npm_" + "example".repeat(5) + "a",
-            "AIza" + "example".repeat(5),
-            "xoxb-exampleexampleexample");
+            "ghp_" + EXAMPLE.repeat(5) + "a",
+            "github_pat_" + EXAMPLE.repeat(12),
+            "glpat-" + EXAMPLE.repeat(3),
+            "sk-ant-" + EXAMPLE.repeat(6),
+            "npm_" + EXAMPLE.repeat(5) + "a",
+            "AIza" + EXAMPLE.repeat(5),
+            "xoxb-" + EXAMPLE.repeat(3));
 
     private static final Pattern PEM_PRIVATE_KEY_HEADER = Pattern.compile(
-            "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----");
+            "-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----");
 
     private static final List<CompiledPrefix> COMPILED_PREFIXES = compile();
 
@@ -151,20 +158,27 @@ public final class AddedLinesStep implements SanityStep {
 
     @Override
     public String id() {
-        return ID;
+        return STEP_ID;
     }
 
     @Override
     public SanityStepResult run(SanityRun.Input input) {
         Objects.requireNonNull(input, "input");
         if (!input.git().readable()) {
-            return SanityStepResult.indeterminate(ID, input.git().unreadable());
+            return SanityStepResult.indeterminate(STEP_ID, input.git().unreadable());
         }
         if (input.readUntrustedText() && input.instructionRules() == null) {
-            return SanityStepResult.indeterminate(ID,
+            return SanityStepResult.indeterminate(STEP_ID,
                     "the instruction-rule port is missing for a plan that read untrusted text");
         }
         var items = new LinkedHashMap<String, SanityItem>();
+        markAddedLines(items, input);
+        markCommits(items, input);
+        return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
+                : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
+    }
+
+    private static void markAddedLines(LinkedHashMap<String, SanityItem> items, SanityRun.Input input) {
         for (var file : input.git().files()) {
             for (var line : file.lines()) {
                 addHiddenCharacters(items, file.path(), line);
@@ -173,6 +187,9 @@ public final class AddedLinesStep implements SanityStep {
                 }
             }
         }
+    }
+
+    private static void markCommits(LinkedHashMap<String, SanityItem> items, SanityRun.Input input) {
         for (var commit : input.git().commits()) {
             for (var file : commit.files()) {
                 for (var line : file.lines()) {
@@ -184,8 +201,6 @@ public final class AddedLinesStep implements SanityStep {
             addCredentialShaped(items, input, commit.message(), "commit message of " + commit.commit(),
                     "message:" + commit.commit() + ":" + SanityRun.digest(commit.message()));
         }
-        return items.isEmpty() ? SanityStepResult.clean(ID)
-                : SanityStepResult.items(ID, List.copyOf(items.values()));
     }
 
     private static final int ZERO_WIDTH_JOINER = 0x200D;
@@ -202,7 +217,7 @@ public final class AddedLinesStep implements SanityStep {
         for (var occurrence : occurrences) {
             named.add("U+%04X at %d".formatted(occurrence.codePoint(), occurrence.position()));
         }
-        var item = SanityItem.of(ID, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()),
+        var item = SanityItem.of(STEP_ID, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()),
                 KIND_HIDDEN_CHARACTERS, path + ":" + line.line() + " " + String.join(", ", named), false);
         items.putIfAbsent(item.key(), item);
     }
@@ -246,7 +261,7 @@ public final class AddedLinesStep implements SanityStep {
             if (rule == null) {
                 continue;
             }
-            var item = SanityItem.of(ID,
+            var item = SanityItem.of(STEP_ID,
                     "model-instruction:" + path + ":" + SanityRun.digest(line.text()) + ":" + rule,
                     KIND_MODEL_INSTRUCTION, rule + " in " + path + ":" + line.line(), false);
             items.putIfAbsent(item.key(), item);
@@ -286,8 +301,8 @@ public final class AddedLinesStep implements SanityStep {
 
     private static void addCredentialItem(LinkedHashMap<String, SanityItem> items, String patternName,
             String location, String identity) {
-        var item = SanityItem.of(ID, "credential-shaped:" + patternName + ":" + identity, KIND_CREDENTIAL_SHAPED,
-                patternName + " in " + location, false);
+        var item = SanityItem.of(STEP_ID, "credential-shaped:" + patternName + ":" + identity,
+                KIND_CREDENTIAL_SHAPED, patternName + " in " + location, false);
         items.putIfAbsent(item.key(), item);
     }
 }

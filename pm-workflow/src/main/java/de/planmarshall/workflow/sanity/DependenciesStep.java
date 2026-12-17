@@ -39,7 +39,7 @@ import de.planmarshall.core.store.SanityTeamFiles;
 public final class DependenciesStep implements SanityStep {
 
     /** The step id. */
-    public static final String ID = "dependencies";
+    public static final String STEP_ID = "dependencies";
 
     /** The item kind of a resolved coordinate the baseline does not hold. */
     public static final String KIND_ADDED = "dependency_added";
@@ -49,34 +49,43 @@ public final class DependenciesStep implements SanityStep {
 
     @Override
     public String id() {
-        return ID;
+        return STEP_ID;
     }
 
     @Override
     public SanityStepResult run(SanityRun.Input input) {
         Objects.requireNonNull(input, "input");
         if (input.dependencyListing() == null) {
-            return SanityStepResult.indeterminate(ID, "no offline dependency listing port is configured");
+            return SanityStepResult.indeterminate(STEP_ID, "no offline dependency listing port is configured");
         }
         var listing = input.dependencyListing().list();
         if (listing == null) {
-            return SanityStepResult.indeterminate(ID, "the offline listing returned nothing");
+            return SanityStepResult.indeterminate(STEP_ID, "the offline listing returned nothing");
         }
         if (!listing.readable()) {
-            return SanityStepResult.indeterminate(ID, listing.failure());
+            return SanityStepResult.indeterminate(STEP_ID, listing.failure());
         }
         var items = new TreeMap<String, SanityItem>();
+        var listedModules = listedByModule(listing);
+        addAddedItems(items, input.baseline(), listedModules);
+        addRemovedItems(items, input.baseline(), listedModules);
+        return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
+                : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
+    }
+
+    private static TreeMap<String, List<SanityRun.ListedCoordinate>> listedByModule(SanityRun.Listing listing) {
         var listedModules = new TreeMap<String, List<SanityRun.ListedCoordinate>>();
         for (var moduleListing : listing.modules()) {
             listedModules.merge(moduleListing.module(), moduleListing.coordinates(), DependenciesStep::concatListed);
         }
+        return listedModules;
+    }
+
+    private static void addAddedItems(TreeMap<String, SanityItem> items, SanityTeamFiles.Dependencies baseline,
+            TreeMap<String, List<SanityRun.ListedCoordinate>> listedModules) {
         for (var entry : listedModules.entrySet()) {
             var module = entry.getKey();
-            var baselineKeys = new TreeSet<String>();
-            for (var coordinate : input.baseline().coordinates(module)) {
-                baselineKeys.add(key(coordinate.group(), coordinate.artifact(), coordinate.version(),
-                        coordinate.scope()));
-            }
+            var baselineKeys = baselineKeys(baseline, module);
             for (var coordinate : entry.getValue()) {
                 if (!baselineKeys.contains(key(coordinate.group(), coordinate.artifact(), coordinate.version(),
                         coordinate.scope()))) {
@@ -84,13 +93,21 @@ public final class DependenciesStep implements SanityStep {
                 }
             }
         }
-        for (var entry : new TreeMap<>(input.baseline().modules()).entrySet()) {
+    }
+
+    private static TreeSet<String> baselineKeys(SanityTeamFiles.Dependencies baseline, String module) {
+        var keys = new TreeSet<String>();
+        for (var coordinate : baseline.coordinates(module)) {
+            keys.add(key(coordinate.group(), coordinate.artifact(), coordinate.version(), coordinate.scope()));
+        }
+        return keys;
+    }
+
+    private static void addRemovedItems(TreeMap<String, SanityItem> items, SanityTeamFiles.Dependencies baseline,
+            TreeMap<String, List<SanityRun.ListedCoordinate>> listedModules) {
+        for (var entry : new TreeMap<>(baseline.modules()).entrySet()) {
             var module = entry.getKey();
-            var listedKeys = new TreeSet<String>();
-            for (var coordinate : listedModules.getOrDefault(module, List.of())) {
-                listedKeys.add(key(coordinate.group(), coordinate.artifact(), coordinate.version(),
-                        coordinate.scope()));
-            }
+            var listedKeys = listedKeys(listedModules.getOrDefault(module, List.of()));
             for (var coordinate : entry.getValue()) {
                 if (!listedKeys.contains(key(coordinate.group(), coordinate.artifact(), coordinate.version(),
                         coordinate.scope()))) {
@@ -98,8 +115,14 @@ public final class DependenciesStep implements SanityStep {
                 }
             }
         }
-        return items.isEmpty() ? SanityStepResult.clean(ID)
-                : SanityStepResult.items(ID, List.copyOf(items.values()));
+    }
+
+    private static TreeSet<String> listedKeys(List<SanityRun.ListedCoordinate> coordinates) {
+        var keys = new TreeSet<String>();
+        for (var coordinate : coordinates) {
+            keys.add(key(coordinate.group(), coordinate.artifact(), coordinate.version(), coordinate.scope()));
+        }
+        return keys;
     }
 
     /**
@@ -159,14 +182,14 @@ public final class DependenciesStep implements SanityStep {
             var scope = coordinate.scope().isEmpty() ? "" : " (" + coordinate.scope() + ")";
             evidence = module + " " + coordinate.id() + ":" + coordinate.version() + kind + scope + " added";
         }
-        var item = SanityItem.of(ID, identity, KIND_ADDED, evidence, true, group);
+        var item = SanityItem.of(STEP_ID, identity, KIND_ADDED, evidence, true, group);
         items.putIfAbsent(item.key(), item);
     }
 
     private static void addRemoved(TreeMap<String, SanityItem> items, String module,
             SanityTeamFiles.Coordinate coordinate) {
         var coordinateKey = key(coordinate.group(), coordinate.artifact(), coordinate.version(), coordinate.scope());
-        var item = SanityItem.of(ID, "removed:" + module + ":" + coordinateKey, KIND_REMOVED,
+        var item = SanityItem.of(STEP_ID, "removed:" + module + ":" + coordinateKey, KIND_REMOVED,
                 module + " " + coordinate.id() + ":" + coordinate.version() + " removed", true);
         items.putIfAbsent(item.key(), item);
     }

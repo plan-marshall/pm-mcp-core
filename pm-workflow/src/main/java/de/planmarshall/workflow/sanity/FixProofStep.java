@@ -22,6 +22,7 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 import de.planmarshall.core.store.OutlineRecord;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code fix-proof} step of the sanity check over the change ledger (Phase Workflows § Sanity Check, Steps,
@@ -43,7 +44,7 @@ import de.planmarshall.core.store.OutlineRecord;
 public final class FixProofStep implements SanityStep {
 
     /** The step id. */
-    public static final String ID = "fix-proof";
+    public static final String STEP_ID = "fix-proof";
 
     /** The item kind of a fix criterion without a proving red run. */
     public static final String KIND_FIX_RED_MISSING = "fix_red_missing";
@@ -58,20 +59,20 @@ public final class FixProofStep implements SanityStep {
 
     @Override
     public String id() {
-        return ID;
+        return STEP_ID;
     }
 
     @Override
     public SanityStepResult run(SanityRun.Input input) {
         Objects.requireNonNull(input, "input");
         if (!input.ledger().readable()) {
-            return SanityStepResult.indeterminate(ID, input.ledger().unreadable());
+            return SanityStepResult.indeterminate(STEP_ID, input.ledger().unreadable());
         }
         if (input.intent() == null) {
-            return SanityStepResult.indeterminate(ID, "the intent record is missing");
+            return SanityStepResult.indeterminate(STEP_ID, "the intent record is missing");
         }
         if (input.outline() == null) {
-            return SanityStepResult.indeterminate(ID, "the outline record is missing");
+            return SanityStepResult.indeterminate(STEP_ID, "the outline record is missing");
         }
         var rows = input.ledger().rows();
         var lastGreen = lastGreenIndex(rows);
@@ -81,13 +82,13 @@ public final class FixProofStep implements SanityStep {
                 continue;
             }
             if (!hasProvingRedRun(rows, lastGreen, criterion.id(), input.outline())) {
-                var item = SanityItem.of(ID, "fix-red-missing:" + criterion.id(), KIND_FIX_RED_MISSING,
+                var item = SanityItem.of(STEP_ID, "fix-red-missing:" + criterion.id(), KIND_FIX_RED_MISSING,
                         criterion.id() + " has no proving red run for a deliverable that satisfies it", false);
                 items.putIfAbsent(item.key(), item);
             }
         }
-        return items.isEmpty() ? SanityStepResult.clean(ID)
-                : SanityStepResult.items(ID, List.copyOf(items.values()));
+        return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
+                : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
     }
 
     private static int lastGreenIndex(List<ChangeLedgerRecord> rows) {
@@ -107,29 +108,34 @@ public final class FixProofStep implements SanityStep {
         }
         var greenDigests = digests(rows.get(lastGreenIndex));
         for (var index = 0; index < lastGreenIndex; index++) {
-            var row = rows.get(index);
-            if (row.kind() != Kind.BUILD || row.outcome() != Outcome.FAILED) {
-                continue;
+            if (provesCriterion(rows.get(index), criterionId, outline, greenDigests)) {
+                return true;
             }
-            if (!satisfiedBy(row.deliverableId(), criterionId, outline)) {
-                continue;
-            }
-            for (var failedTest : row.failedTests()) {
-                for (var testFile : row.testFiles()) {
-                    if (!failedTest.startsWith(testFile.path() + ":")) {
-                        continue;
-                    }
-                    var greenDigest = greenDigests.get(testFile.path());
-                    if (greenDigest != null && greenDigest.equals(testFile.diffDigest())) {
-                        return true;
-                    }
+        }
+        return false;
+    }
+
+    private static boolean provesCriterion(ChangeLedgerRecord row, String criterionId, OutlineRecord outline,
+            Map<String, String> greenDigests) {
+        return row.kind() == Kind.BUILD && row.outcome() == Outcome.FAILED
+                && satisfiedBy(row.deliverableId(), criterionId, outline)
+                && hasUnchangedFailedTest(row, greenDigests);
+    }
+
+    private static boolean hasUnchangedFailedTest(ChangeLedgerRecord row, Map<String, String> greenDigests) {
+        for (var failedTest : row.failedTests()) {
+            for (var testFile : row.testFiles()) {
+                var greenDigest = greenDigests.get(testFile.path());
+                if (failedTest.startsWith(testFile.path() + ":") && greenDigest != null
+                        && greenDigest.equals(testFile.diffDigest())) {
+                    return true;
                 }
             }
         }
         return false;
     }
 
-    private static boolean satisfiedBy(String deliverableId, String criterionId, OutlineRecord outline) {
+    private static boolean satisfiedBy(@Nullable String deliverableId, String criterionId, OutlineRecord outline) {
         if (deliverableId == null) {
             return false;
         }
@@ -137,8 +143,8 @@ public final class FixProofStep implements SanityStep {
         if (!matcher.matches()) {
             return false;
         }
-        var number = Integer.parseInt(matcher.group(1));
-        return outline.deliverable(number).map(deliverable -> deliverable.satisfies(criterionId)).orElse(false);
+        return outline.deliverable(Integer.parseInt(matcher.group(1)))
+                .map(deliverable -> deliverable.satisfies(criterionId)).orElse(false);
     }
 
     private static Map<String, String> digests(ChangeLedgerRecord row) {

@@ -30,7 +30,7 @@ import java.util.Set;
 public final class MarkersStep implements SanityStep {
 
     /** The step id. */
-    public static final String ID = "markers";
+    public static final String STEP_ID = "markers";
 
     /** The item kind of a marker occurrence. */
     public static final String KIND = "marker";
@@ -49,14 +49,14 @@ public final class MarkersStep implements SanityStep {
 
     @Override
     public String id() {
-        return ID;
+        return STEP_ID;
     }
 
     @Override
     public SanityStepResult run(SanityRun.Input input) {
         Objects.requireNonNull(input, "input");
         if (!input.git().readable()) {
-            return SanityStepResult.indeterminate(ID, input.git().unreadable());
+            return SanityStepResult.indeterminate(STEP_ID, input.git().unreadable());
         }
         var items = new LinkedHashMap<String, SanityItem>();
         for (var file : input.git().files()) {
@@ -65,15 +65,15 @@ public final class MarkersStep implements SanityStep {
                     if (input.markers().accepts(marker) || !occurs(marker, line.text())) {
                         continue;
                     }
-                    var item = SanityItem.of(ID,
+                    var item = SanityItem.of(STEP_ID,
                             "marker:" + file.path() + ":" + marker + ":" + SanityRun.digest(line.text()), KIND,
                             file.path() + ":" + line.line() + " " + marker, true);
                     items.putIfAbsent(item.key(), item);
                 }
             }
         }
-        return items.isEmpty() ? SanityStepResult.clean(ID)
-                : SanityStepResult.items(ID, List.copyOf(items.values()));
+        return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
+                : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
     }
 
     /**

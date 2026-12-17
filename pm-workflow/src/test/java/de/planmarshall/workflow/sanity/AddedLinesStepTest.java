@@ -277,7 +277,7 @@ class AddedLinesStepTest {
     }
 
     static Stream<Arguments> providerPrefixes() {
-        return expectedProviderPrefixes().stream().map(entry -> Arguments.of(entry));
+        return expectedProviderPrefixes().stream().map(Arguments::of);
     }
 
     @Test

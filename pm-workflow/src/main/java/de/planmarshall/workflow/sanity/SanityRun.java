@@ -48,6 +48,8 @@ public class SanityRun {
     /** The compiled server-rule retry budget: two retries of a bounded server rule (Timeouts & Budgets § Server-Rule Retry Budget). */
     public static final int SERVER_RULE_RETRY_BUDGET = 2;
 
+    private static final String REASON = "reason";
+
     /**
      * The state of a run.
      *
@@ -243,7 +245,7 @@ public class SanityRun {
          * @return an unreadable git input
          */
         public static GitInput unreadable(String reason) {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON);
             return new GitInput(List.of(), List.of(), reason);
         }
 
@@ -274,7 +276,7 @@ public class SanityRun {
          * @return an unreadable ledger input
          */
         public static LedgerInput unreadable(String reason) {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON);
             return new LedgerInput(List.of(), reason);
         }
 
@@ -355,7 +357,7 @@ public class SanityRun {
          * @return a failed listing
          */
         public static Listing failed(String reason) {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON);
             return new Listing(List.of(), reason);
         }
 
@@ -473,6 +475,22 @@ public class SanityRun {
     public static Result run(List<SanityStep> steps, Input input) {
         Objects.requireNonNull(steps, "steps");
         Objects.requireNonNull(input, "input");
+        var executed = execute(steps, input);
+        var filtered = filterDecided(executed.results(), input);
+        var cause = indeterminateCause(filtered);
+        if (cause.isPresent()) {
+            return Result.builder().state(State.INDETERMINATE).stepResults(filtered).question(List.of())
+                    .cause(cause.get()).retriesUsed(executed.retriesUsed()).build();
+        }
+        var question = question(filtered);
+        return Result.builder().state(question.isEmpty() ? State.CLEAN : State.ITEMS).stepResults(filtered)
+                .question(question).retriesUsed(executed.retriesUsed()).build();
+    }
+
+    private record Executed(List<SanityStepResult> results, int retriesUsed) {
+    }
+
+    private static Executed execute(List<SanityStep> steps, Input input) {
         var results = new ArrayList<SanityStepResult>();
         for (var step : steps) {
             Objects.requireNonNull(step, "steps[]");
@@ -487,29 +505,35 @@ public class SanityRun {
             }
             retriesUsed++;
         }
+        return new Executed(List.copyOf(results), retriesUsed);
+    }
+
+    private static List<SanityStepResult> filterDecided(List<SanityStepResult> results, Input input) {
         var filtered = new ArrayList<SanityStepResult>();
         for (var result : results) {
-            var remaining = result.items().stream().filter(item -> !decided(input, item)).toList();
-            var state = result.state();
-            if (state == SanityStepResult.State.ITEMS && remaining.isEmpty()) {
-                state = SanityStepResult.State.CLEAN;
-            }
-            filtered.add(SanityStepResult.builder().step(result.step()).state(state).items(remaining)
-                    .cause(result.cause()).build());
+            filtered.add(filterDecided(result, input));
         }
-        var cause = indeterminateCause(filtered);
-        if (cause.isPresent()) {
-            return Result.builder().state(State.INDETERMINATE).stepResults(filtered).question(List.of())
-                    .cause(cause.get()).retriesUsed(retriesUsed).build();
+        return List.copyOf(filtered);
+    }
+
+    private static SanityStepResult filterDecided(SanityStepResult result, Input input) {
+        var remaining = result.items().stream().filter(item -> !decided(input, item)).toList();
+        var state = result.state();
+        if (state == SanityStepResult.State.ITEMS && remaining.isEmpty()) {
+            state = SanityStepResult.State.CLEAN;
         }
+        return SanityStepResult.builder().step(result.step()).state(state).items(remaining)
+                .cause(result.cause()).build();
+    }
+
+    private static List<QuestionGroup> question(List<SanityStepResult> filtered) {
         var question = new ArrayList<QuestionGroup>();
         for (var result : filtered) {
             if (!result.items().isEmpty()) {
                 question.add(new QuestionGroup(result.step(), result.items()));
             }
         }
-        return Result.builder().state(question.isEmpty() ? State.CLEAN : State.ITEMS).stepResults(filtered)
-                .question(question).retriesUsed(retriesUsed).build();
+        return List.copyOf(question);
     }
 
     private static Optional<String> indeterminateCause(List<SanityStepResult> results) {

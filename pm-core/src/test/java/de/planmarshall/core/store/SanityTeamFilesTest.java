@@ -138,7 +138,7 @@ class SanityTeamFilesTest {
 
     @Test
     @DisplayName("the serialized documents satisfy their closed schemas")
-    void serializedDocumentsSatisfyTheirSchemas(@TempDir Path root) {
+    void serializedDocumentsSatisfyTheirSchemas() {
         var baseline = new SanityTeamFiles.Dependencies(Map.of(word(),
                 List.of(SanityTeamFiles.Coordinate.builder().group("com.example").artifact("lib").version("1.0.0")
                         .scope("compile").build())));
@@ -317,12 +317,13 @@ class SanityTeamFilesTest {
     @Test
     @DisplayName("a blank coordinate or accepted marker is refused by the value types")
     void blankValuesAreRefused() {
+        var coordinateBuilder = SanityTeamFiles.Coordinate.builder().group("").artifact("a").version("1").scope("");
+        var blankMarkers = Set.of("");
         assertAll("Blank values are refused",
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> SanityTeamFiles.Coordinate.builder().group("").artifact("a").version("1").scope("")
-                                .build(), "a blank coordinate group is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SanityTeamFiles.Markers(Set.of("")), "a blank accepted marker is refused"));
+                () -> assertThrows(IllegalArgumentException.class, coordinateBuilder::build,
+                        "a blank coordinate group is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new SanityTeamFiles.Markers(blankMarkers),
+                        "a blank accepted marker is refused"));
     }
 
     @Test
@@ -332,10 +333,11 @@ class SanityTeamFilesTest {
         var directory = root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY);
         Files.createDirectories(directory.getParent());
         Files.createSymbolicLink(directory, outside);
+        var markers = new SanityTeamFiles.Markers(Set.of("TODO"));
 
         assertAll("The writer refuses an outside directory",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SanityTeamFiles.writeMarkers(root, new SanityTeamFiles.Markers(Set.of("TODO"))),
+                        () -> SanityTeamFiles.writeMarkers(root, markers),
                         "the writer refuses an outside directory"),
                 () -> assertFalse(Files.exists(outside.resolve(SanityTeamFiles.MARKERS_FILE)),
                         "nothing is written outside the root"));
@@ -346,10 +348,11 @@ class SanityTeamFilesTest {
     @DisplayName("the writer refuses a marshall directory symlinked outside the project root")
     void writerRefusesOutsideMarshallDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
         Files.createSymbolicLink(root.resolve(".marshall"), outside);
+        var markers = new SanityTeamFiles.Markers(Set.of("TODO"));
 
         assertAll("The writer refuses an outside marshall directory",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SanityTeamFiles.writeMarkers(root, new SanityTeamFiles.Markers(Set.of("TODO"))),
+                        () -> SanityTeamFiles.writeMarkers(root, markers),
                         "the writer refuses an outside marshall directory"),
                 () -> assertFalse(Files.exists(outside.resolve("sanity")),
                         "nothing is created outside the root"));

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -130,6 +131,9 @@ public class SanityTeamFiles {
     private static final String ARTIFACT = "artifact";
     private static final String VERSION = "version";
     private static final String SCOPE = "scope";
+    private static final String PARAM_DEPENDENCIES = "dependencies";
+    private static final String PARAM_MARKERS = "markers";
+    private static final String PARAM_PROJECT_ROOT = "projectRoot";
 
     private static final Set<String> DEPENDENCIES_ROOT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, MODULES);
     private static final Set<String> MODULE_MEMBERS = Set.of(COORDINATES);
@@ -325,7 +329,7 @@ public class SanityTeamFiles {
              * @throws NullPointerException if the baseline is {@code null}
              */
             public Present {
-                Objects.requireNonNull(dependencies, "dependencies");
+                Objects.requireNonNull(dependencies, PARAM_DEPENDENCIES);
             }
         }
 
@@ -374,7 +378,7 @@ public class SanityTeamFiles {
              * @throws NullPointerException if the markers are {@code null}
              */
             public Present {
-                Objects.requireNonNull(markers, "markers");
+                Objects.requireNonNull(markers, PARAM_MARKERS);
             }
         }
 
@@ -402,7 +406,7 @@ public class SanityTeamFiles {
      * @return absent, present with the baseline, or refused
      */
     public static DependenciesReading readDependencies(Path projectRoot) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
+        Objects.requireNonNull(projectRoot, PARAM_PROJECT_ROOT);
         var relative = RELATIVE_DIRECTORY + "/" + DEPENDENCIES_FILE;
         var loaded = load(projectRoot, relative);
         return switch (loaded) {
@@ -419,7 +423,7 @@ public class SanityTeamFiles {
      * @return absent, present with the accepted markers, or refused
      */
     public static MarkersReading readMarkers(Path projectRoot) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
+        Objects.requireNonNull(projectRoot, PARAM_PROJECT_ROOT);
         var relative = RELATIVE_DIRECTORY + "/" + MARKERS_FILE;
         var loaded = load(projectRoot, relative);
         return switch (loaded) {
@@ -438,7 +442,7 @@ public class SanityTeamFiles {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void writeDependencies(Path projectRoot, Dependencies dependencies) {
-        Objects.requireNonNull(dependencies, "dependencies");
+        Objects.requireNonNull(dependencies, PARAM_DEPENDENCIES);
         write(projectRoot, DEPENDENCIES_FILE, serializeDependencies(dependencies));
     }
 
@@ -450,7 +454,7 @@ public class SanityTeamFiles {
      * @throws UncheckedIOException if the file cannot be written
      */
     public static void writeMarkers(Path projectRoot, Markers markers) {
-        Objects.requireNonNull(markers, "markers");
+        Objects.requireNonNull(markers, PARAM_MARKERS);
         write(projectRoot, MARKERS_FILE, serializeMarkers(markers));
     }
 
@@ -461,7 +465,7 @@ public class SanityTeamFiles {
      * @return the JSON text ending in a newline
      */
     public static String serializeDependencies(Dependencies dependencies) {
-        Objects.requireNonNull(dependencies, "dependencies");
+        Objects.requireNonNull(dependencies, PARAM_DEPENDENCIES);
         var modules = new LinkedHashMap<String, JsonValue>();
         for (var entry : new TreeMap<>(dependencies.modules()).entrySet()) {
             var coordinates = new ArrayList<JsonValue>();
@@ -490,7 +494,7 @@ public class SanityTeamFiles {
      * @return the JSON text ending in a newline
      */
     public static String serializeMarkers(Markers markers) {
-        Objects.requireNonNull(markers, "markers");
+        Objects.requireNonNull(markers, PARAM_MARKERS);
         var accepted = new ArrayList<JsonValue>();
         for (var marker : new TreeSet<>(markers.accepted())) {
             accepted.add(new JsonString(marker));
@@ -513,6 +517,21 @@ public class SanityTeamFiles {
         }
 
         record Content(byte[] bytes) implements Loaded {
+
+            @Override
+            public boolean equals(Object other) {
+                return other instanceof Content(var that) && Arrays.equals(bytes, that);
+            }
+
+            @Override
+            public int hashCode() {
+                return Arrays.hashCode(bytes);
+            }
+
+            @Override
+            public String toString() {
+                return "Content" + Arrays.toString(bytes);
+            }
         }
     }
 
@@ -602,30 +621,34 @@ public class SanityTeamFiles {
     private record ModuleResult(List<Coordinate> coordinates, Optional<Refusal> refusal) {
     }
 
+    private static String moduleLabel(String moduleName) {
+        return "module '" + moduleName + "'";
+    }
+
     private static ModuleResult parseModule(String relative, String moduleName, JsonValue value) {
         if (!(value instanceof JsonObject(var members))) {
             return new ModuleResult(List.of(), Optional.of(
-                    new Refusal(relative, WRONG_MEMBER_TYPE, "module '" + moduleName + "' is not an object")));
+                    new Refusal(relative, WRONG_MEMBER_TYPE, moduleLabel(moduleName) + " is not an object")));
         }
-        var undeclared = undeclared(relative, members, MODULE_MEMBERS, "module '" + moduleName + "'");
+        var undeclared = undeclared(relative, members, MODULE_MEMBERS, moduleLabel(moduleName));
         if (undeclared.isPresent()) {
             return new ModuleResult(List.of(), undeclared);
         }
         if (!members.containsKey(COORDINATES)) {
             return new ModuleResult(List.of(), Optional.of(
-                    new Refusal(relative, MISSING_MEMBER, "module '" + moduleName + "' carries no coordinates")));
+                    new Refusal(relative, MISSING_MEMBER, moduleLabel(moduleName) + " carries no coordinates")));
         }
         if (!(members.get(COORDINATES) instanceof JsonList(var elements))) {
             return new ModuleResult(List.of(), Optional.of(
-                    new Refusal(relative, WRONG_MEMBER_TYPE, "coordinates of module '" + moduleName
-                            + "' is not an array")));
+                    new Refusal(relative, WRONG_MEMBER_TYPE, "coordinates of " + moduleLabel(moduleName)
+                            + " is not an array")));
         }
         var coordinates = new ArrayList<Coordinate>();
         for (var element : elements) {
             if (!(element instanceof JsonObject(var coordinateMembers))) {
                 return new ModuleResult(List.of(), Optional.of(
-                        new Refusal(relative, WRONG_MEMBER_TYPE, "a coordinate of module '" + moduleName
-                                + "' is not an object")));
+                        new Refusal(relative, WRONG_MEMBER_TYPE, "a coordinate of " + moduleLabel(moduleName)
+                                + " is not an object")));
             }
             var result = parseCoordinate(relative, coordinateMembers);
             if (result instanceof CoordinateResult.Refused(var refusal)) {
@@ -737,7 +760,7 @@ public class SanityTeamFiles {
     }
 
     private static void write(Path projectRoot, String fileName, String content) {
-        Objects.requireNonNull(projectRoot, "projectRoot");
+        Objects.requireNonNull(projectRoot, PARAM_PROJECT_ROOT);
         var directory = projectRoot.resolve(RELATIVE_DIRECTORY);
         var marshall = projectRoot.resolve(".marshall");
         try {
