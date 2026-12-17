@@ -63,7 +63,7 @@ class ConfigFileKindPinTest {
      * version 1 per PLAN-CL-18 (ADR core-store/123), and for the architecture enrichment schema
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
      */
-    private static final String PIN = "be3d9f6010a443c746690ee794948a23b0271db3e7be8aef6f523bea438330c8";
+    private static final String PIN = "be3d9f6010a443c746690ee794948a23b0271db3e7be8aef5f523bea438330c8";
 
     private static final int COUNT = 72;
 
