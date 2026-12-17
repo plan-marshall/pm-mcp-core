@@ -1688,9 +1688,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             // The failure can be a PID the protocol refuses, a failed signal call (ProcessGroupSignals), or an error of
-            // the primitive; this last-resort catch and the one of the descendant audit below are recorded in ADR 035
-            // class (c) and listed under
-            // PLAN-V2-94 (its residue)
+            // the primitive; this last-resort catch is recorded in ADR 035 class (c). The descendant audit below is
+            // not this catch's pair: its catch is narrowed to UncheckedIOException because AuditSink.append declares
+            // that failure only (ADR 035, PLAN-CL-52).
             LOGGER.warn(e, WARN.JOB_TERMINATION_FAILED, jobId, e.getMessage());
         } finally {
             if (!reached) {
