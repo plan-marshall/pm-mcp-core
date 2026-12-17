@@ -680,13 +680,15 @@ population is module-level only: the logs carry no compiled-source inventory, so
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
 `FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
-(operator decision 2026-12-14): Maven -> POM project name; Gradle -> last project segment; Jest and pytest -> first path
-segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no module facts; the
-settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to `PopulationCheck.evaluate` as the
-footprint, which stays a plain comparison of labels. Underivable labels (for example a missing Maven name or missing test
-path), unmatchable path labels (`.`, `..`, an absolute path's first directory, a Windows path), or two projects resolving
-to one label (`:a:core` and `:b:core`) yield `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent
-`MISSING_MODULES`. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
+(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
+removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
+Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
+receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
+`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
+missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
+(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
+`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
+project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
 like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
 population, and returns `UNKNOWN` whenever `population` is `Unknown`.
 
@@ -888,8 +890,9 @@ excerpt via `UnparsedEvidence`, checks `ExcerptValidator`, and drops the excerpt
 hit data (`FileLines.empty()`) so an Istanbul summary alone yields `no_line_data`. `UncoveredChanges.join`
 intersects `CoverageLineRecords` with a `ChangedLineSet`, resolving exact paths or unique `/` suffix matches (for
 example JaCoCo package paths), merging contiguous uncovered lines into `[start, end]` ranges, and failing closed to
-`not_derived` (`file_not_reported`, `no_line_data`, `stale_report`, or the default `not_computed`) when a required
-source file cannot be joined.
+`not_derived` (`file_not_reported`, `no_line_data`, or `stale_report`) when a required source file cannot be joined;
+`GateFacts.derive` defaults the member to `not_derived` with the closed reason `not_computed` until the settlement's join
+replaces it.
 `GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's

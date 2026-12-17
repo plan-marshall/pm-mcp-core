@@ -49,11 +49,12 @@ outline had to reuse it for the examined population or record here why the popul
   `Unknown` regardless of footprint).
 * *`FootprintLabels.resolve(modules)` (settlement mapping helper) maps footprint discovery facts to parser labels
   (operator decision 2026-12-14).* The settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resolved
-  labels to `PopulationCheck.evaluate`: Maven -> POM project name; Gradle -> last project segment; Jest and pytest ->
-  first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no
+  labels to `PopulationCheck.evaluate`: Maven -> POM project name; Gradle -> the full project path with the leading
+  colon removed (`:a:core` -> `a:core`, `:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`); Jest and
+  pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no
   module facts. Underivable labels, unmatchable path artifacts (`.`, `..`, an absolute path's first directory,
-  a Windows path), or two projects colliding on one label (for example `:a:core` and `:b:core`) yield
-  `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`.
+  a Windows path), or colliding labels (two Jest packages under `packages/`) yield `Resolution.Unknown` /
+  `Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`.
 * *Each parser reads the module labels its own log prints only when compilation or test execution actually occurred.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows, gated by evidence that the run compiled or tested code (`Compiling N source file` or compiler
@@ -173,5 +174,5 @@ outline had to reuse it for the examined population or record here why the popul
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 and 5]; link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[§ Untracked Side State]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#side-state-bound[Timeouts & Budgets § Untracked side state bound]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The examined population and § The untracked side state]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Git contract: `GitOperations.status` with its `ignored` set and `WorktreeStatusReader` of `provider-git` (PLAN-PV-01)
