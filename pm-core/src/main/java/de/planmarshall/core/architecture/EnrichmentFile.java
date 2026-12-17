@@ -323,8 +323,8 @@ public final class EnrichmentFile {
         var name = relative.getName(index);
         if (index == relative.getNameCount() - 1) {
             try (var channel = directory.newByteChannel(name,
-                    Set.<OpenOption>of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
-                    var stream = Channels.newInputStream(channel)) {
+                         Set.<OpenOption>of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+                 var stream = Channels.newInputStream(channel)) {
                 return stream.readNBytes((int) Math.min(MAX_BYTES + 1, Integer.MAX_VALUE));
             }
         }
@@ -493,7 +493,7 @@ public final class EnrichmentFile {
 
     @Builder
     private record SchemaShape(Set<String> members, List<String> required, Set<String> stringMembers,
-            Set<String> packageMembers, List<String> packageRequired, Set<String> purposes) {
+    Set<String> packageMembers, List<String> packageRequired, Set<String> purposes) {
 
         static SchemaShape load() {
             try (var stream = EnrichmentFile.class.getClassLoader().getResourceAsStream(SCHEMA)) {
@@ -527,7 +527,7 @@ public final class EnrichmentFile {
         private static boolean isStringProperty(JsonValue value) {
             return value instanceof JsonObject property
                     && property.get(SCHEMA_TYPE).filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                            .map(JsonString::value).filter(SCHEMA_STRING::equals).isPresent();
+                    .map(JsonString::value).filter(SCHEMA_STRING::equals).isPresent();
         }
 
         private static JsonObject object(JsonValue value, String name) {
