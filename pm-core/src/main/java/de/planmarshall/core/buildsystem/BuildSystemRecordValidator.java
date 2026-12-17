@@ -72,7 +72,7 @@ public class BuildSystemRecordValidator {
     private static final Set<String> CLASSIFY_MEMBERS = Set.of("glob", "role", "build_class");
 
     /** The build-system-id grammar of the identifier registry. */
-    public static final String BUILD_SYSTEM_ID_PATTERN = "^[a-z][a-z0-9_]{0,31}$";
+    public static final String BUILD_SYSTEM_ID_PATTERN = "^[a-z][a-z0-9_-]{0,31}$";
 
     /** The served-domain grammar, the domain-id grammar. */
     public static final String SERVED_DOMAIN_PATTERN = RoleName.PATTERN.pattern();

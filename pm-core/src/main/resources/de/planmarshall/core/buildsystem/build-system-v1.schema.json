@@ -31,7 +31,7 @@
   "properties": {
     "build_system_id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$",
       "description": "The key; the wire name of build_systems in a module record and of the build-map domain key."
     },
     "served_domain": {

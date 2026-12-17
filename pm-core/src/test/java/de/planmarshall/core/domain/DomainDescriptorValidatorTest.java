@@ -735,6 +735,36 @@ class DomainDescriptorValidatorTest {
     }
 
     @Test
+    @DisplayName("a compiled arch-gate id outside the handed registry is refused")
+    void handedArchGateRegistryWithoutCompiledEngineRefused() {
+        var registries = DomainDescriptorRegistries.builder()
+                .skills(REGISTRIES.skills())
+                .domainVerbs(REGISTRIES.domainVerbs())
+                .edgeResolvers(REGISTRIES.edgeResolvers())
+                .archGateEngines(Set.of("pmd"))
+                .buildSystems(REGISTRIES.buildSystems())
+                .languageServers(REGISTRIES.languageServers())
+                .build();
+
+        var refusal = assertThrows(DomainDescriptorRefusal.class,
+                () -> DomainDescriptorValidator.validate(fixture(FULL).getBytes(UTF_8), "full.json", registries),
+                "The arch-gate engine outside the handed registry is refused");
+        assertRefused(refusal, "full.json", "arch_gate", Outcome.UNKNOWN_IMPLEMENTATION);
+    }
+
+    @Test
+    @DisplayName("the marshall-plugin build system is accepted by the id grammar")
+    void marshallPluginBuildSystemValidates() {
+        var document = mutated(FULL, "\"build_system\": \"maven\"",
+                "\"build_system\": \"marshall-plugin\"");
+
+        var descriptor = validate(document, "full.json");
+
+        assertEquals("marshall-plugin", descriptor.techniquePreconditions().getFirst().when().buildSystem(),
+                "The marshall-plugin build system is carried");
+    }
+
+    @Test
     @DisplayName("an optional skill without any technology is refused naming the skill")
     void optionalSkillWithoutTechnologyRefused() {
         var document = mutated(JAVA, "\"java-cdi\": {\"technology\": \"java-cdi\"}", "\"java-cdi\": {}");

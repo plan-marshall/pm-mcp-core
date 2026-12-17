@@ -140,7 +140,7 @@ class DomainDescriptorSchemaParityTest {
         assertAll(
                 () -> assertEquals(DomainDescriptorValidator.IMPLEMENTATION_ID_PATTERN,
                         member(id, "pattern"), "The id grammar is the schema's"),
-                () -> assertEquals("^[a-z][a-z0-9_]{0,31}$", member(buildSystemId, "pattern"),
+                () -> assertEquals("^[a-z][a-z0-9_-]{0,31}$", member(buildSystemId, "pattern"),
                         "The build-system id grammar is the schema's"),
                 () -> assertEquals("#/$defs/buildSystemId", member(buildSystem, "$ref"),
                         "build_system references the build-system grammar"),

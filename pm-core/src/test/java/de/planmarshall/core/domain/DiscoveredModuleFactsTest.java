@@ -156,6 +156,9 @@ class DiscoveredModuleFactsTest {
                 () -> assertEquals("array", buildSystems.get("type"), "The member is an array"),
                 () -> assertEquals(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
                         items.get("pattern"), "The array carries the build-system id grammar"),
+                () -> assertTrue(java.util.regex.Pattern.matches(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
+                                "marshall-plugin"),
+                        "The grammar accepts the compiled hyphenated id"),
                 () -> assertFalse(items.containsKey("enum"), "No closed enumeration binds the ids"));
     }
 }

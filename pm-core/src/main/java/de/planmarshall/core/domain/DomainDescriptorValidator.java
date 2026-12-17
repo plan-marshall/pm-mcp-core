@@ -586,7 +586,7 @@ public class DomainDescriptorValidator {
                         .formatted(NAME_ENGINE, value));
             }
             var engine = ARCH_GATE_ENGINE_BY_WIRE.get(value);
-            if (engine == null) {
+            if (engine == null || !registries.archGateEngines().contains(value)) {
                 throw DomainDescriptorRefusal.unknownImplementation(document, pointer,
                         "'%s' names the unknown implementation id '%s'".formatted(NAME_ENGINE, value));
             }
