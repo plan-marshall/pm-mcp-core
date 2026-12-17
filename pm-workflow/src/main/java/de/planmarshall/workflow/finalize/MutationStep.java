@@ -450,10 +450,11 @@ public final class MutationStep {
          */
         public String methodTarget() {
             var name = methodName == null ? "" : methodName;
-            var shown = signature != null && !signature.isBlank()
-                    ? signature.startsWith(name) ? signature : name + signature
-                    : name;
-            return className + "#" + shown;
+            if (signature != null && !signature.isBlank()) {
+                var shown = signature.startsWith(name) ? signature : name + signature;
+                return className + "#" + shown;
+            }
+            return className + "#" + name;
         }
     }
 
