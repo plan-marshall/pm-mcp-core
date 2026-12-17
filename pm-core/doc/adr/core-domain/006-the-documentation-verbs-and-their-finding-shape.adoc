@@ -55,13 +55,20 @@ The hardening decisions of PLAN-AR-16 are:
   and never carries an absolute path from an I/O message; `data:` is an external prefix, so a `data:` image is no
   missing target.
 * *Asciidoctor's section id.* `AsciidocLinkChecker.sectionId` derives the heading id as Asciidoctor's
-  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`): lower case,
+  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`), verified
+  against a real Asciidoctor 2.0.26 run recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
   every character outside letters, digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the
-  separator `_`, a run squeezed to one, a trailing separator removed, and the result prefixed with `_`. `Pre-1.0 Notes`
-  gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis` and `Intro.` gives `_intro`; a repeated
-  heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order,
-  a heading with an explicit ID and the document header (`= Title`) get no generated ID. The same function serves the
-  heading anchors `extractAnchors` records.
+  separator `_`, every run of `_` (translated or already present) squeezed to one, a trailing `_` removed, and the
+  result prefixed with `_` only when it does not already begin with `_`. The recorded titles give `_private fields` →
+  `_private_fields`, `a__b` → `_a_b`, `Foo_ Bar` → `_foo_bar`, `Pre-1.0 Notes` → `_pre_1_0_notes`,
+  `Three-Layer Analysis` → `_three_layer_analysis` and `Intro.` → `_intro`; a repeated heading takes the next free
+  `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order, a heading with an explicit
+  ID and the document header (`= Title`) get no generated ID. The same function serves the heading anchors
+  `extractAnchors` records. The verb derives the id with Asciidoctor's default id settings and from the literal title:
+  the document attributes `idprefix`, `idseparator` and `sectids` and attribute references inside a heading title
+  (`== The {product} guide`) are outside its scope, so a document that sets `:idseparator: -` (or another `idprefix`,
+  or unsets `sectids`) or whose heading carries an attribute reference gets an id different from Asciidoctor's and can
+  be reported as a false `asciidoc.anchor` error; reading those attributes is left to a later plan.
 * *Bounded, non-backtracking macros and the `--` marker.* Every pattern of the checker is linear in the line length —
   the macro scanner, the `anchor:` macro scan and the HTML-tag scan of the section id — and the macro scanner requires a
   word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the

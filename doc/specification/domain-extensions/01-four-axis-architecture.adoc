@@ -125,9 +125,12 @@ denied probe, for example) is the warning `asciidoc.target-outside-roots`, namin
 opened or existence-checked after the refusal, while a missing target inside the roots, an unparseable path or a `..`
 after a missing component stays the error `asciidoc.target`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
 heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, digits, `_`,
-`-`, space and `.` removed, then space, `.` and `-` translated to the separator `_` and a run squeezed to one, prefixed
-with `_` (`Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` → `_three_layer_analysis`), and a repeated heading
-takes the next free `_<n>` suffix (`_intro`, `_intro_2`). External `http`,
+`-`, space and `.` removed, then space, `.` and `-` translated to the separator `_`, every run of `_` squeezed to one, a
+trailing `_` removed, and the result prefixed with `_` only when it does not already begin with `_` (`_private fields`
+→ `_private_fields`, `Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` → `_three_layer_analysis`), and a
+repeated heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`). The document attributes `idprefix`,
+`idseparator` and `sectids` and attribute references in a heading title are outside the checker's scope (ADR
+core-domain/006). External `http`,
 `https`, `mailto`, `ftp` and `data` targets are never fetched. The checked document and every anchor target are
 confined through `PathConfinement` and bounded to 1 MiB through `BoundedDocumentRead`; every finding message is
 single-line and bounded by `DiagnosticText`.

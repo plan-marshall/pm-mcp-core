@@ -578,3 +578,16 @@ Fixture:: `plan-marshall` tracks 25 fixture descriptors below `test/` (its `pypr
 `testpaths = ["test"]`; Maven, Gradle and npm fixture reactors among them) and ignores `.opencode/package.json`;
 `ModuleDiscovery.SKIPPED_DIRECTORIES` and `BUILD_OUTPUT_DIRECTORIES` held neither as of `f1b26ec95`.
 Source:: ingestion of `git-pkgs/brief`, whose detection takes no evidence from fixture, vendored or ignored paths.
+
+[#PM-WATCH-EXT-50]
+=== PM-WATCH-EXT-50: The link checker derives heading ids with Asciidoctor's default settings from the literal title
+
+Anchor:: link:../specification/domain-extensions/01-four-axis-architecture.adoc#documentation-domain-verbs[Domain Extensions § Documentation Domain Verbs]
+Hazard:: A document that sets `:idprefix:` or `:idseparator:` (for example `:idseparator: -`), unsets `:sectids:`, or
+whose heading carries an attribute reference (`== The {product} guide`), has an Asciidoctor section id different from
+the one the checker derives from the literal title with the default settings, so a valid anchor is reported as
+`asciidoc.anchor`.
+Guard:: Named as outside the verb's scope in ADR core-domain/006; no test covers the attribute-dependent ids because
+reading the document attributes is not built. The false anchor error for such a document remains until a later plan
+reads the attributes.
+Source:: PLAN-AR-17 deliverable 2(b).

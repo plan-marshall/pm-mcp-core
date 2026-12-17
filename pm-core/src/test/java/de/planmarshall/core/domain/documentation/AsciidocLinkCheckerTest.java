@@ -28,12 +28,16 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.BoundedDocumentRead;
 import de.planmarshall.core.domain.DiagnosticText;
@@ -75,6 +79,29 @@ class AsciidocLinkCheckerTest {
         var outcome = AsciidocLinkChecker.check(roots(directory), directory.resolve(file));
         var findings = assertInstanceOf(Findings.class, outcome, "The checker ends with findings");
         return findings.findings();
+    }
+
+    static Stream<Arguments> recordedSectionIds() throws Exception {
+        var url = Objects.requireNonNull(AsciidocLinkCheckerTest.class.getResource("/asciidoc/section-ids.tsv"),
+                "the recorded Asciidoctor section ids must be on the test classpath");
+        return Files.readAllLines(Path.of(url.toURI()), UTF_8).stream()
+                .filter(line -> !line.startsWith("#"))
+                .filter(line -> !line.isBlank())
+                .map(line -> line.split("\t", -1))
+                .map(parts -> Arguments.of(parts[0], parts[1]));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @MethodSource("recordedSectionIds")
+    @DisplayName("derives the recorded Asciidoctor section id for each fixture title")
+    void sectionIdAgreesWithRecordedAsciidoctorOutput(String title, String expected) {
+        var anchors = AsciidocLinkChecker.extractAnchors("= Doc\n\n== " + title + "\n");
+
+        assertAll("The recorded Asciidoctor section id",
+                () -> assertEquals(expected, AsciidocLinkChecker.sectionId(title),
+                        "The section id matches the recorded Asciidoctor output"),
+                () -> assertTrue(anchors.contains(expected),
+                        "The heading records the recorded Asciidoctor section id"));
     }
 
     private static DocumentFinding finding(List<DocumentFinding> findings, int line) {

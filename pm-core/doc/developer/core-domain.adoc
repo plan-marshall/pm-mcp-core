@@ -413,9 +413,13 @@ package and the finding shape and states the alternatives that were not taken.
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
 Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
-space and `.` removed, space, `.` and `-` translated to `_`, a run squeezed to one and the `_` prefix, so `Pre-1.0
-Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`, and a repeated heading takes the
-next free `_<n>` suffix such as `_intro_2`), a `link:`, `image::` or
+space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a trailing `_` removed,
+and the `_` prefix only when the id does not already begin with `_`, so `_private fields` gives `_private_fields`,
+`a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes` gives `_pre_1_0_notes`, `Three-Layer Analysis`
+gives `_three_layer_analysis` and `Intro.` gives `_intro`, as a real Asciidoctor 2.0.26 run recorded in
+`pm-core/src/test/resources/asciidoc/section-ids.tsv` confirms; a repeated heading takes the next free `_<n>` suffix
+such as `_intro_2`; the document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a
+heading title are outside the checker's scope, as ADR core-domain/006 records), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 refused by confinement because it lies outside the roots or through a failed canonicalization (such as a denied probe)
 reported as the warning `asciidoc.target-outside-roots` naming the target as written, never opened and with no
