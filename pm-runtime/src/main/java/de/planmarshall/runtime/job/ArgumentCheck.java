@@ -42,7 +42,7 @@ import de.planmarshall.runtime.job.VerifiedJob.TemplateSource;
  * <ul>
  * <li>A build job takes the template enrolled for its build system and verb
  * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template the caller's
- * {@link DefaultTemplates} supplies (source {@code compiled_default}); without either the job is refused as
+ * {@link DefaultTemplates} supplies (source {@code release}); without either the job is refused as
  * {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}} substituted,
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
  * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group.</li>
@@ -168,7 +168,7 @@ class ArgumentCheck {
                 return refused(Reason.VERB_NOT_SUPPORTED, "the verb %s of %s has neither an enrolled nor a default template"
                         .formatted(verb, buildSystem.wireName()));
             }
-            source = TemplateSource.COMPILED_DEFAULT;
+            source = TemplateSource.RELEASE;
             template = fallback.get();
         }
         if (module != null) {

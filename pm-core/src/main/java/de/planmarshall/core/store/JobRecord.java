@@ -91,6 +91,8 @@ import org.jspecify.annotations.Nullable;
  * @param clampedValues           the configured values the job used clamped; empty when none
  * @param gateFacts               the gate coverage facts, a JSON object as raw text, kept unchanged; {@code null} for
  *                                every job but a build job with a gate result
+ * @param templateSource          the source of the argument template of a build job; {@code null} for a job that is no
+ *                                build job
  * @since 0.1
  */
 @With
@@ -103,7 +105,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
 @Nullable Egress egress, @Nullable GitMetadata gitMetadata, @Nullable Integer outcomeRow,
 @Nullable String refusalReason, boolean cancelBeforeGroup,
 @Nullable SelfReportContradiction selfReportContradiction, List<ClampedValue> clampedValues,
-@Nullable String gateFacts) {
+@Nullable String gateFacts, @Nullable TemplateSource templateSource) {
 
     /** The format version of a job record that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -599,6 +601,40 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
             Objects.requireNonNull(source, "source");
             requireSingleJsonValue(configured, "clamped_values.configured", "number or string",
                     EnumSet.of(JsonToken.VALUE_STRING, JsonToken.VALUE_NUMBER_INT, JsonToken.VALUE_NUMBER_FLOAT));
+        }
+    }
+
+    /**
+     * Where the argument template of a build job came from: the project's enrolment or the level of the build-system
+     * record that supplied the default.
+     *
+     * @since 0.1
+     */
+    public enum TemplateSource {
+        /** The template enrolled for the build system and verb. */
+        ENROLLED("enrolled"),
+        /** The default template of the shipped build-system record. */
+        RELEASE("release"),
+        /** The default template of a machine-level build-system record. */
+        MACHINE("machine");
+
+        private final String wireName;
+
+        TemplateSource(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the value in a record */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a value in a record
+         * @return the value of that name; empty if no value has it
+         */
+        public static Optional<TemplateSource> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
 

@@ -164,8 +164,8 @@ class VerifyNotResolveAdversarialTest {
             assertAll(
                     () -> assertEquals(List.of(fixture.root.resolve(MVNW).toString(), "verify", "-pl",
                             fixture.module), job.argv(), "the argv is the wrapper and the template"),
-                    () -> assertEquals(TemplateSource.COMPILED_DEFAULT, job.templateSource(),
-                            "the template source is compiled_default"));
+                    () -> assertEquals(TemplateSource.RELEASE, job.templateSource(),
+                            "the template source is release"));
         }
     }
 

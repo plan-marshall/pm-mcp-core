@@ -35,9 +35,12 @@ import org.junit.jupiter.api.Test;
  * <p>
  * In-place format-version-1 changes covered by this pin:
  * <ul>
- * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
- * place under {@code format_version: 1} per standing rule R13 — decided by ADR
- * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} and
+ * the build job's {@code template_source} in place under {@code format_version: 1} per standing rule R13 — decided by
+ * ADR {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc} and PLAN-AR-15
+ * deliverable 3; {@code de/planmarshall/core/store/fact-module-discovery.schema.json} replaces the closed
+ * {@code build_systems} enumeration by the id grammar and {@code de/planmarshall/core/buildsystem/build-system-v1.schema.json}
+ * is added at version 1 by PLAN-AR-15 deliverable 2.</li>
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
  * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
@@ -60,11 +63,13 @@ class ConfigFileKindPinTest {
      * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, and for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
+     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
+     * {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened, and
+     * {@code job-record.schema.json} ({@code template_source}) changed in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "20467a0ce17fedaf55fd1c09b76951895cf39e2eae690b2f940119d998bc7055";
+    private static final String PIN = "b340890c3ba07d9b4f9bafd00d1f6a17ab4d1bc306c19566ee9e251d7c21544a";
 
-    private static final int COUNT = 72;
+    private static final int COUNT = 73;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);

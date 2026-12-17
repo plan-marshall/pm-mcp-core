@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/job-record.json",
   "title": "JobRecord",
   "type": "object",
-  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts"],
+  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts", "template_source"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -224,7 +224,8 @@
           }
         }
       }
-    }
+    },
+    "template_source": { "type": ["string", "null"], "enum": ["enrolled", "release", "machine", null], "description": "The source of the argument template of a build job: enrolled for a template of the project's enrolment, or the level of the build-system record that supplied the default template, release or machine; null for a job that is no build job." }
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string" }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "egress": { "type": "null" }, "git_metadata": { "type": "null" } } } },

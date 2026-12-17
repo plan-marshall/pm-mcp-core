@@ -396,15 +396,15 @@ class ArgumentCheckTest {
         }
 
         @Test
-        @DisplayName("the default is used when none is enrolled and is recorded as compiled_default")
+        @DisplayName("the default is used when none is enrolled and is recorded as release")
         void defaultWhenNoneEnrolled() {
             var arguments = passed(maven("test", module));
 
             assertAll(
                     () -> assertEquals(List.of("test", "-pl", module, "-am"), arguments.arguments(),
                             "the default template fills the module group"),
-                    () -> assertEquals(TemplateSource.COMPILED_DEFAULT, arguments.source(),
-                            "the template source is compiled_default"));
+                    () -> assertEquals(TemplateSource.RELEASE, arguments.source(),
+                            "the template source is release"));
         }
 
         @Test
@@ -414,8 +414,22 @@ class ArgumentCheckTest {
 
             assertAll(
                     () -> assertEquals(List.of("test"), arguments.arguments(), "the npm default template is used"),
-                    () -> assertEquals(TemplateSource.COMPILED_DEFAULT, arguments.source(),
-                            "the npm template source is compiled_default"));
+                    () -> assertEquals(TemplateSource.RELEASE, arguments.source(),
+                            "the npm template source is release"));
+        }
+
+        @Test
+        @DisplayName("the machine template source is in the closed set and no code path sets it here")
+        void machineSourceIsNeverSetByThisCode() {
+            assertAll(
+                    () -> assertEquals("enrolled", TemplateSource.ENROLLED.code(),
+                            "The enrolled source carries its wire name"),
+                    () -> assertEquals("release", TemplateSource.RELEASE.code(),
+                            "The release source carries its wire name"),
+                    () -> assertEquals("machine", TemplateSource.MACHINE.code(),
+                            "The machine source is in the closed set"),
+                    () -> assertEquals(TemplateSource.RELEASE, passed(maven("test", module)).source(),
+                            "The default fallback is the release level"));
         }
 
         @Test

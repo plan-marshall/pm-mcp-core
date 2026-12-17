@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
@@ -41,5 +42,14 @@ class BuildLogParsersTest {
     @DisplayName("an unknown id is absent and never a default parser")
     void unknownIdIsAbsent() {
         assertFalse(PARSERS.find("ant").isPresent(), "An unknown parser id has no default parser");
+    }
+
+    @Test
+    @DisplayName("an unknown id is refused by its name")
+    void unknownIdIsRefusedByName() {
+        var refusal = assertThrows(IllegalArgumentException.class, () -> PARSERS.require("ant"),
+                "The unknown parser id is refused");
+
+        assertTrue(refusal.getMessage().contains("ant"), "The refusal names the unknown parser id");
     }
 }

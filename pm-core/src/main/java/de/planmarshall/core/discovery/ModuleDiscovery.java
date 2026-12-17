@@ -96,9 +96,22 @@ public final class ModuleDiscovery {
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
-    /** The descriptor file names the crawl reads, mapped to the build system each attributes. */
-    private static final Map<String, String> DESCRIPTORS = Map.of(POM, MAVEN, SETTINGS_GRADLE, GRADLE,
-            SETTINGS_GRADLE_KTS, GRADLE, PACKAGE_JSON, NPM, PYPROJECT, PYPROJECT_SYSTEM);
+    /** The build-system records of the shipped catalogue. */
+    private static final de.planmarshall.core.buildsystem.BuildSystemRecords RECORDS =
+            de.planmarshall.core.buildsystem.BuildSystemRecords.compiled();
+
+    /** The descriptor file names the crawl reads, mapped to the build system each attributes, from the records. */
+    private static final Map<String, String> DESCRIPTORS = descriptorBuildSystems();
+
+    private static Map<String, String> descriptorBuildSystems() {
+        var descriptors = new LinkedHashMap<String, String>();
+        for (var record : RECORDS.records()) {
+            for (var classifyGlob : record.classifyGlobs()) {
+                descriptors.putIfAbsent(classifyGlob.glob(), record.buildSystemId());
+            }
+        }
+        return Map.copyOf(descriptors);
+    }
 
     /** The directories a crawl never descends into: version control and plan state. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
@@ -291,7 +304,7 @@ public final class ModuleDiscovery {
         for (var entry : readable.entrySet()) {
             var descriptor = descriptors.get(entry.getKey());
             try {
-                COMPILED_PARSERS.find(buildSystem(descriptor.name()))
+                parserFor(buildSystem(descriptor.name()))
                         .ifPresent(parser -> parser.reactorMembers(root, descriptor, entry.getValue(), members,
                                 descriptors.values(), diagnostics));
             } catch (DescriptorParseException e) {
@@ -396,7 +409,7 @@ public final class ModuleDiscovery {
 
     private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
             Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
-        var parser = COMPILED_PARSERS.find(buildSystem(name));
+        var parser = parserFor(buildSystem(name));
         if (parser.isEmpty()) {
             return;
         }
@@ -406,6 +419,11 @@ public final class ModuleDiscovery {
             diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
             fallback(root, descriptor.getParent(), modules, buildSystem(name), path, content);
         }
+    }
+
+    private static java.util.Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
+        return RECORDS.find(buildSystemId)
+                .flatMap(record -> COMPILED_PARSERS.find(record.discovery()));
     }
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {

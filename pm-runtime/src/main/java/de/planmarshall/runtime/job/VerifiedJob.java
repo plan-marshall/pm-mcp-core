@@ -46,8 +46,10 @@ JobRequest.@Nullable Value projectScriptArguments, ProjectEnrolment enrolment) {
     public enum TemplateSource {
         /** The template enrolled for the build system and verb. */
         ENROLLED("enrolled"),
-        /** The default template the caller supplied, because none is enrolled. */
-        COMPILED_DEFAULT("compiled_default");
+        /** The default template of the shipped build-system record. */
+        RELEASE("release"),
+        /** The default template of a machine-level build-system record; the level merge of PLAN-CL-93 sets it. */
+        MACHINE("machine");
 
         private final String code;
 
