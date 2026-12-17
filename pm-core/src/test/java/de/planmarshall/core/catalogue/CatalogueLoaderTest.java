@@ -24,6 +24,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +41,7 @@ import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.config.ConfigFileReader;
 import de.planmarshall.core.config.ConfigHash;
 import de.planmarshall.core.config.EffectiveConfigurationResolver;
+import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.LockKey;
@@ -51,7 +53,8 @@ import de.planmarshall.core.store.LockLevel;
  * and its HMAC sidecar, the digest in {@code config_hash}, the lock key and the published view.
  */
 @EnableGeneratorController
-@SuppressWarnings({"java:S6213", "java:S1130"}) // the specification calls every catalogue entry a record
+@SuppressWarnings({"java:S6213", "java:S1130"})
+// the specification calls every catalogue entry a record
 @DisplayName("Catalogue mechanism")
 class CatalogueLoaderTest {
 
@@ -83,7 +86,7 @@ class CatalogueLoaderTest {
     }
 
     private static JsonNode releaseRecord(String key, String name, long count) {
-        return JsonDocument.parse(String.format(java.util.Locale.ROOT, """
+        return JsonDocument.parse(String.format(Locale.ROOT, """
                 {"bot_kind":"%s","implementation":"one-impl","name":"%s","count":%d,"tags":["a","b"]}
                 """, key, name, count).getBytes(StandardCharsets.UTF_8), "release");
     }
@@ -108,7 +111,7 @@ class CatalogueLoaderTest {
     }
 
     private static String toJson(JsonNode node) {
-        return de.planmarshall.core.profile.CanonicalJson.write(node);
+        return CanonicalJson.write(node);
     }
 
     private static CatalogueRequest request(Path base, String projectId, CatalogueDescriptor descriptor,
@@ -292,7 +295,7 @@ class CatalogueLoaderTest {
         mac.init(key);
         var hmac = HexFormat.of().formatHex(mac.doFinal(bytes));
         Files.writeString(file.resolveSibling(file.getFileName() + ".hmac"),
-                String.format(java.util.Locale.ROOT,
+                String.format(Locale.ROOT,
                         "{\"format_version\":1,\"size\":%d,\"sha256\":\"%s\",\"hmac\":\"%s\"}",
                         bytes.length, sha, hmac));
     }

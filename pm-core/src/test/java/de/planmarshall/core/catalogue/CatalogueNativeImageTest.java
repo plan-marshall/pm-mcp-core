@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +37,7 @@ class CatalogueNativeImageTest {
 
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
-    void everyShippedCatalogueIsRegistered() throws IOException {
+    void everyShippedCatalogueIsRegistered() throws Exception {
         var root = Path.of(CATALOGUES);
         assertTrue(Files.isDirectory(root), "The module ships a catalogues directory");
         var resources = new ArrayList<String>();
@@ -47,7 +48,7 @@ class CatalogueNativeImageTest {
         var included = includes();
         var missing = new ArrayList<String>();
         for (var resource : resources) {
-            if (included.stream().noneMatch(pattern -> java.util.regex.Pattern.compile(pattern).matcher(resource)
+            if (included.stream().noneMatch(pattern -> Pattern.compile(pattern).matcher(resource)
                     .matches())) {
                 missing.add(resource);
             }

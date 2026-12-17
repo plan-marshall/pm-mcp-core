@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.config.CompiledDefaults;
+import de.planmarshall.core.config.EffectiveConfigKeys;
 
 /**
  * The members and enumeration values the merged specification dropped are absent from their schema files, and the
@@ -402,14 +404,14 @@ class RemovedSchemaMembersTest {
                             "upstream_mcp should be absent"),
                     () -> assertTrue(properties(local).containsKey("plan_defaults"),
                             "plan_defaults should stay declared"),
-                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
-                            .find("project.review.bot_registry").isEmpty(),
+                    () -> assertTrue(EffectiveConfigKeys
+                                    .find("project.review.bot_registry").isEmpty(),
                             "the bot registry key should be absent"),
-                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
-                            .find("local-config.upstream_mcp").isEmpty(),
+                    () -> assertTrue(EffectiveConfigKeys
+                                    .find("local-config.upstream_mcp").isEmpty(),
                             "the upstream_mcp key should be absent"),
-                    () -> assertTrue(de.planmarshall.core.config.CompiledDefaults
-                            .row("local-config.upstream_mcp.servers.*.connect_timeout_seconds").isEmpty(),
+                    () -> assertTrue(CompiledDefaults
+                                    .row("local-config.upstream_mcp.servers.*.connect_timeout_seconds").isEmpty(),
                             "the upstream timeout default should be absent"));
         }
     }
