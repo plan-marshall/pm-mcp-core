@@ -490,9 +490,14 @@ class JobSettlementTest {
                             "the job-private directory runs after any earlier failure"));
         }
 
+        static Stream<Name> earlierSteps() {
+            return Arrays.stream(Name.values())
+                    .filter(name -> name.ordinal() > Name.FATE.ordinal()
+                            && name.ordinal() < Name.SLOT_RELEASE.ordinal());
+        }
+
         @ParameterizedTest(name = "failed {0}")
-        @EnumSource(value = Name.class, names = {"WORKER_QUEUE_TASK", "METRICS_ROW", "CHANGE_LEDGER_ROW",
-                "TIMING_OBSERVATION"})
+        @MethodSource("earlierSteps")
         @DisplayName("each earlier step failure through the replacement seam still releases the slot")
         void earlierStepFailureStillReleasesTheSlot(Name earlier) {
             var report = JobSettlement.of(records, lockManager, Map.of(earlier, failing(earlier)))

@@ -250,9 +250,14 @@ public final class JobRecoveryStep implements RecoveryStep {
                     .endedAt(clock.instant()).signal(handling.signal()).childWallMs(null).build();
             var report = JobSettlement.of(store, lockManager).settle(new SettlementStep.Settled(settled,
                     slots.of(job).orElse(null)));
-            if (report.stoppedAt().isPresent()) {
-                return new Outcome.Failed("job %s was not settled, the settlement stopped at %s: %s".formatted(
-                        job.jobId(), report.stoppedAt().get(), report.steps().getLast().outcome()));
+            var failed = report.steps().stream()
+                    .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed).findFirst();
+            if (failed.isPresent()) {
+                return new Outcome.Failed("job %s was not settled; the failed steps are %s: %s".formatted(
+                        job.jobId(), report.failedSteps(), report.steps().stream()
+                                .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed)
+                                .map(step -> step.name() + "=" + step.outcome())
+                                .toList()));
             }
             counts.merge(rule, 1, Integer::sum);
             if (job.kind() == JobId.Kind.LLM) {
