@@ -13,8 +13,8 @@ Accepted
 
 The Module Structure Specification names a service interface `JobRunner` among the service interfaces of `pm-core`
 that `pm-runtime` implements. It did not exist. The engine port `JobStarter` of `core.spi` did: it starts the job of a
-`job` state of the workflow for a `StartRequest(scopeId, stateId, primitiveId)`, answers `Started` or `Refused`, and
-names four job kinds. The work package `job-runner` left open whether the runner implements `JobStarter` alone or
+`job` state of the workflow for a `StartRequest` (at that time `(scopeId, stateId, primitiveId)`; the argument map is
+ADR `core-spi/024`), answers `Started` or `Refused`, and names four job kinds. The work package `job-runner` left open whether the runner implements `JobStarter` alone or
 `JobRunner` is created, and where.
 
 A job runner of the runtime has to do more than the port: start a job of every kind outside a workflow state, start a

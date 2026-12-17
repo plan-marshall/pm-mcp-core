@@ -47,7 +47,7 @@ class CompositionRulesTest {
 
     private static final List<String> SHIPPED_RULE_IDS = List.of("land-lane", "adopt-lane", "local-only",
             "merge-by-operator", "posture-minimal", "posture-standard", "posture-default-off", "analysis-provider-unconfigured",
-            "no-code-delta", "post-run-returned", "post-run-handed-back",
+            "no-code-delta", "no-production-delta", "post-run-returned", "post-run-handed-back",
             "post-run-empty-harvest");
 
     /**
@@ -88,7 +88,7 @@ class CompositionRulesTest {
             }
 
             assertAll(
-                    () -> assertEquals("4", rules.revision(), "the shipped file declares revision four"),
+                    () -> assertEquals("6", rules.revision(), "the shipped file declares revision six"),
                     () -> assertTrue(rules.digest().matches("[0-9a-f]{64}"),
                             "the digest is 64 lower-case hex digits"),
                     () -> assertEquals(PlanFacts.sha256(bytes), rules.digest(),
@@ -202,6 +202,46 @@ class CompositionRulesTest {
         }
 
         @Test
+        @DisplayName("ships the no-production-delta rule over the realized footprint, pruning the mutation step")
+        void noProductionDeltaRule() {
+            var rules = loaded(CompositionRules.shipped()).rules().stream()
+                    .filter(rule -> rule.prunes().stream()
+                            .anyMatch(prune -> prune.reason() == PruneReason.NO_PRODUCTION_DELTA)).toList();
+
+            assertEquals(1, rules.size(), "exactly one shipped rule prunes no_production_delta");
+            var rule = rules.getFirst();
+            var testsAndDocuments = PlanFacts.builder().realizedFootprint(
+                    List.of("doc/guide.adoc", "pm-core/src/test/java/ExampleTest.java")).build();
+            var production = PlanFacts.builder().realizedFootprint(
+                    List.of("doc/guide.adoc", "pm-core/src/main/java/Example.java")).build();
+            var gradleScript = PlanFacts.builder().realizedFootprint(List.of("build.gradle")).build();
+            var tsxTestSuffix = PlanFacts.builder().realizedFootprint(List.of("src/App.test.tsx")).build();
+            var tsTestSuffix = PlanFacts.builder().realizedFootprint(List.of("src/App.test.ts")).build();
+            assertAll(
+                    () -> assertEquals("no-production-delta", rule.id(), "the rule id names the reason"),
+                    () -> assertEquals(PlanFacts.REALIZED_FOOTPRINT_FACT, rule.when().fact(),
+                            "the rule reads the realized footprint"),
+                    () -> assertEquals(List.of(new CompositionRule.Prune(PrunedElement.Kind.STEP,
+                                    "default:mutation", PruneReason.NO_PRODUCTION_DELTA)), rule.prunes(),
+                            "the rule prunes only the mutation step"),
+                    () -> assertEquals(List.of(), rule.bindings(), "the rule binds no argument"),
+                    () -> assertTrue(rule.when().holds(testsAndDocuments),
+                            "a tests-and-documents footprint holds the rule"),
+                    () -> assertFalse(rule.when().holds(production),
+                            "a production file does not hold the rule"),
+                    () -> assertFalse(rule.when().holds(gradleScript),
+                            "a Gradle build script counts as production source"),
+                    () -> assertFalse(rule.when().holds(tsxTestSuffix),
+                            "a test-suffix variant outside the list keeps the step"),
+                    () -> assertTrue(rule.when().holds(tsTestSuffix),
+                            "a listed test suffix is exempt from production source"),
+                    () -> assertFalse(rule.when().holds(PlanFacts.builder().build()),
+                            "an absent footprint does not hold the rule"),
+                    () -> assertFalse(rule.when().holds(PlanFacts.builder().realizedFootprint(List.of()).build()),
+                            "an empty footprint does not hold the rule"));
+        }
+
+        @Test
         @DisplayName("prunes a floor-immune step only for local-only runs, adopt and the post-run-only forms")
         void floorImmunity() {
             var floorPrunes = loaded(CompositionRules.shipped()).rules().stream()
@@ -225,7 +265,7 @@ class CompositionRulesTest {
                                 "**.js", "**.mjs", "**.cjs", "**.jsx", "**.ts", "**.tsx", "**.py", "**.sh",
                                 "pom.xml", "**/pom.xml", "package.json", "**/package.json", "pyproject.toml",
                                 "**/pyproject.toml", "Dockerfile", "**/Dockerfile", "Containerfile",
-                                "**/Containerfile")),
+                                "**/Containerfile"), List.of()),
                         List.of("default:finalize-step-simplify", "default:adr-propose")));
     }
 
@@ -260,8 +300,30 @@ class CompositionRulesTest {
                             List.of(), List.of()),
                     new CompositionRule("c", new CompositionRule.Empty("derived.push_remote"), List.of(), List.of()),
                     new CompositionRule("d", new CompositionRule.Unset("integrations.sonar"), List.of(), List.of()),
-                    new CompositionRule("e", new CompositionRule.Disjoint("realized_footprint", List.of("**/*.java")),
-                            List.of(), List.of())), rules, "every condition and literal kind reads back");
+                    new CompositionRule("e", new CompositionRule.Disjoint("realized_footprint", List.of("**/*.java"),
+                            List.of()), List.of(), List.of())), rules, "every condition and literal kind reads back");
+        }
+
+        @Test
+        @DisplayName("a disjoint object with an except list exempts a path matching an except glob")
+        void disjointWithExcept() {
+            var rules = loaded(file("""
+                    {"id": "f", "when": {"fact": "realized_footprint", "disjoint":
+                        {"globs": ["**/*.java"], "except": ["**/src/test/**"]}}, "then": {}}""")).rules();
+            var condition = rules.getFirst().when();
+            var testsOnly = PlanFacts.builder().realizedFootprint(
+                    List.of("doc/guide.adoc", "pm-core/src/test/java/ExampleTest.java")).build();
+            var production = PlanFacts.builder().realizedFootprint(
+                    List.of("pm-core/src/main/java/Example.java")).build();
+
+            assertAll(
+                    () -> assertInstanceOf(CompositionRule.Disjoint.class, condition,
+                            "the condition loads as a disjoint condition"),
+                    () -> assertEquals(List.of("**/*.java"),
+                            ((CompositionRule.Disjoint) condition).globs(),
+                            "the condition keeps its glob list"),
+                    () -> assertTrue(condition.holds(testsOnly), "a test source is exempt from the disjointness"),
+                    () -> assertFalse(condition.holds(production), "a production source is not exempt"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -480,7 +542,18 @@ class CompositionRulesTest {
                         Refusal.MALFORMED, "value"),
                 refusal("a binding value that is no literal", rule("""
                         "then": {"bind": [{"call_site": "*", "argument": "actions", "value": {"a": 1}}]}"""),
-                        Refusal.MALFORMED, "value"));
+                        Refusal.MALFORMED, "value"),
+                refusal("a disjoint object without globs", file2("""
+                        {"id": "r", "when": {"fact": "realized_footprint", "disjoint": {"except": []}},
+                         "then": {}}"""), Refusal.MALFORMED, "globs"),
+                refusal("a disjoint object with an undeclared member", file2("""
+                        {"id": "r", "when": {"fact": "realized_footprint",
+                         "disjoint": {"globs": ["**.java"], "extra": []}}, "then": {}}"""),
+                        Refusal.MALFORMED, "extra"),
+                refusal("a disjoint except that is no array", file2("""
+                        {"id": "r", "when": {"fact": "realized_footprint",
+                         "disjoint": {"globs": ["**.java"], "except": "**/src/test/**"}}, "then": {}}"""),
+                        Refusal.MALFORMED, "'except'"));
     }
 
     private static Arguments refusal(String name, String content, Refusal refusal, String detailPart) {

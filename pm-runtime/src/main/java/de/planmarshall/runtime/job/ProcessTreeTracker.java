@@ -186,7 +186,8 @@ public final class ProcessTreeTracker {
      * process that started at another instant was reused: the sweep does not select it, and the JDK's destroy refuses a
      * PID that moved before its own check. A reuse between that check and its {@code kill(2)} is the residual window
      * ADR 017 records as accepted. A signal that throws for one member leaves the others signalled, the escalation run
-     * and that member reported as a survivor when it is still alive.
+     * and that member reported as a survivor when it is still alive. A runtime fault of the process table or the clock
+     * propagates to the caller; the runner logs it and still settles the job.
      *
      * @return the members still alive after the {@code SIGKILL}, with their executables; empty when the sweep ended them
      */

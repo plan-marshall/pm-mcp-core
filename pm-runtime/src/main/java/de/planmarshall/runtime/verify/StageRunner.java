@@ -440,7 +440,7 @@ public final class StageRunner {
                     if (failure == null) {
                         failure = e;
                     } else {
-                        failure.addSuppressed(e);
+                        suppress(failure, e);
                     }
                 }
             }
@@ -520,15 +520,15 @@ public final class StageRunner {
                 if (!job.endObserved()) {
                     state.retain(stage, name);
                     if (primary != null) {
-                        primary.addSuppressed(retainedNote());
+                        suppress(primary, retainedNote());
                     } else {
-                        e.addSuppressed(retainedNote());
+                        suppress(e, retainedNote());
                     }
                 }
                 if (primary == null) {
                     throw e;
                 }
-                primary.addSuppressed(e);
+                suppress(primary, e);
                 return;
             }
             if (!endRead && !job.endObserved()) {
@@ -536,13 +536,19 @@ public final class StageRunner {
                 // and records the stage not_run with a reason naming the unsettled job.
                 state.retain(stage, name);
                 if (primary != null) {
-                    primary.addSuppressed(retainedNote());
+                    suppress(primary, retainedNote());
                 }
             }
         }
 
         private IllegalStateException retainedNote() {
             return new IllegalStateException("The probe workspace was retained: " + workspace.root());
+        }
+    }
+
+    private static void suppress(Throwable primary, Throwable secondary) {
+        if (primary != secondary) {
+            primary.addSuppressed(secondary);
         }
     }
 

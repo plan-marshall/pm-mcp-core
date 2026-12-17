@@ -67,6 +67,7 @@ public class FindingCodec {
     private static final String FIELD_FORMAT_VERSION = "format_version";
     private static final String FIELD_FINDING_ID = "finding_id";
     private static final String FIELD_SOURCE = "source";
+    private static final String FIELD_FINDING_TYPE = "finding_type";
     private static final String FIELD_PROVIDER = "provider";
     private static final String FIELD_CI_FAILURE = "ci_failure";
     private static final String FIELD_PHASE = "phase";
@@ -139,14 +140,14 @@ public class FindingCodec {
 
     /** The members of the ledger record, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_FINDING_ID, FIELD_SOURCE,
-            FIELD_PROVIDER, FIELD_CI_FAILURE, FIELD_PHASE, FIELD_QUEUE_TASK_ID, FIELD_BATCH_ID, FIELD_SCREEN,
-            FIELD_REQUIREMENT_REFS, FIELD_SEVERITY, FIELD_SUBMITTED_SEVERITY, FIELD_SECURITY, FIELD_BLOCKING,
-            FIELD_STATUS, FIELD_RULE_ID, FIELD_DOMAIN, FIELD_DISPOSITION, FIELD_SUPPRESS_REASON, FIELD_INTRODUCED_BY,
-            FIELD_RESOLUTION, FIELD_SCOPE_CLASS, FIELD_CARRIED_TO, FIELD_FILE_PATH, FIELD_LINE, FIELD_SUMMARY,
-            FIELD_BODY, FIELD_AUTHOR, FIELD_BOT_KIND, FIELD_RAISED_AT_HEAD, FIELD_READING, FIELD_REVIEWED_COMMIT_SHA,
-            FIELD_EDIT_MARKER, FIELD_EVIDENCE, FIELD_PROVIDER_REF, FIELD_DISPOSITION_RATIONALE, FIELD_TRANSMIT_OUTCOME,
-            FIELD_TRANSMIT_REASON, FIELD_TRANSMIT_DISPOSITION, FIELD_RESPONDED_AT, FIELD_RESOLVE_STATE,
-            FIELD_CREATED_AT, FIELD_UPDATED_AT);
+            FIELD_FINDING_TYPE, FIELD_PROVIDER, FIELD_CI_FAILURE, FIELD_PHASE, FIELD_QUEUE_TASK_ID, FIELD_BATCH_ID,
+            FIELD_SCREEN, FIELD_REQUIREMENT_REFS, FIELD_SEVERITY, FIELD_SUBMITTED_SEVERITY, FIELD_SECURITY,
+            FIELD_BLOCKING, FIELD_STATUS, FIELD_RULE_ID, FIELD_DOMAIN, FIELD_DISPOSITION, FIELD_SUPPRESS_REASON,
+            FIELD_INTRODUCED_BY, FIELD_RESOLUTION, FIELD_SCOPE_CLASS, FIELD_CARRIED_TO, FIELD_FILE_PATH, FIELD_LINE,
+            FIELD_SUMMARY, FIELD_BODY, FIELD_AUTHOR, FIELD_BOT_KIND, FIELD_RAISED_AT_HEAD, FIELD_READING,
+            FIELD_REVIEWED_COMMIT_SHA, FIELD_EDIT_MARKER, FIELD_EVIDENCE, FIELD_PROVIDER_REF,
+            FIELD_DISPOSITION_RATIONALE, FIELD_TRANSMIT_OUTCOME, FIELD_TRANSMIT_REASON, FIELD_TRANSMIT_DISPOSITION,
+            FIELD_RESPONDED_AT, FIELD_RESOLVE_STATE, FIELD_CREATED_AT, FIELD_UPDATED_AT);
 
     /** The members the schema requires at the top level. */
     public static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, FIELD_FINDING_ID, FIELD_SOURCE,
@@ -164,6 +165,7 @@ public class FindingCodec {
             generator.writeNumberField(FIELD_FORMAT_VERSION, finding.formatVersion());
             generator.writeStringField(FIELD_FINDING_ID, finding.findingId());
             generator.writeStringField(FIELD_SOURCE, finding.source().wireName());
+            writeNullableWire(generator, FIELD_FINDING_TYPE, finding.findingType(), FindingType::wireName);
             writeNullableString(generator, FIELD_PROVIDER, finding.provider());
             writeCiFailure(generator, finding.ciFailure());
             writeNullableWire(generator, FIELD_PHASE, finding.phase(), FindingPhase::wireName);
@@ -271,6 +273,8 @@ public class FindingCodec {
         switch (field) {
             case FIELD_FINDING_ID -> builder.findingId(string(parser, field));
             case FIELD_SOURCE -> builder.source(wireValue(parser, field, FindingSourceKind::fromWireName));
+            case FIELD_FINDING_TYPE -> builder.findingType(
+                    nullableWireValue(parser, field, FindingType::fromWireName).orElse(null));
             case FIELD_PROVIDER -> builder.provider(nullableString(parser, field).orElse(null));
             case FIELD_PHASE -> builder.phase(
                     nullableWireValue(parser, field, FindingPhase::fromWireName).orElse(null));

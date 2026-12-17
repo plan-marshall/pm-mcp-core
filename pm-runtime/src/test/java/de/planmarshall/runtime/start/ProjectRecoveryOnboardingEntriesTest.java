@@ -264,6 +264,21 @@ class ProjectRecoveryOnboardingEntriesTest {
 
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a symbolic-link base is followed when listing onboarding entries")
+    void symbolicLinkBaseIsFollowed() throws Exception {
+        var real = base.resolve("real");
+        var linked = base.resolve("linked");
+        var entryId = entryId();
+        Files.createDirectories(real.resolve("onboardings").resolve(entryId));
+        Files.createSymbolicLink(linked, real);
+
+        var ids = OnboardingEntries.of(linked).entryIds();
+
+        assertEquals(List.of(entryId), ids, "the linked base's entries are listed");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a symbolic link in place of a job-private directory keeps its target")
     void symlinkedJobPrivateDirectoryIsKept() throws Exception {
         var entryId = entryId();

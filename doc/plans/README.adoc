@@ -329,9 +329,9 @@ The register of everything this repository owes to, or waits for from, another r
 |Milestone 8
 
 |link:finalize-prune-and-land-files.adoc[`finalize-prune-and-land-files`]
-|The `no_production_delta` prune of the mutation step on the event `realized` (the event composed by `phase-sub-workflows`; the `no_code_delta` prune built by no package of this index), the hand-over `default:land-files` in the default roster, and rule 1 of the pipeline validator per composed instance; outside the window: starts when its milestone is planned
-|`open`
-|`phase-sub-workflows` (the composition of `realized` entering `execute.verify-sweep`)
+|The `no_production_delta` prune of the mutation step on the event `realized` (the event composed by `phase-sub-workflows`; the `no_code_delta` prune is built by `workflow.plan`), the hand-over `default:land-files` in the default roster, and rule 1 of the pipeline validator per composed instance; outside the window: starts when its milestone is planned
+|`blocked` — recipient `plan-marshall-mcp` (the default roster entry `default:land-files` and the unit text of the state `finalize.land-files`), as `owed-outside.adoc` records
+|`phase-sub-workflows` (the composition of `realized` entering `execute.verify-sweep`); `plan-marshall-mcp` (`default-units-and-drift-tests`)
 |Milestone 10
 
 |link:commit-boundary.adoc[`commit-boundary`]
