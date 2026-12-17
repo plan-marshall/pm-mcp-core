@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import de.planmarshall.core.build.BuildRowMembers;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.DiagnosticPaths;
 import de.planmarshall.core.build.FootprintLabels;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GateFactsWriter;
@@ -95,6 +97,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      *
      * @param gateKind                 the gate notation the row proves
      * @param worktreeSha              the gate's working-tree digest
+     * @param worktreeRoot             the root of the worktree the diagnostics were read in
+     * @param baseWorktreeRoot         the root of the baseline worktree the base diagnostics were read in, or
+     *                                 {@code null} when they share the plan worktree root (or are already relative)
      * @param proofSource              the proof source of a baseline-red row
      * @param mergeBase                the 40-hex merge base
      * @param baseCommit               the 40-hex base commit whose result proved the failures
@@ -116,6 +121,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     public record GateInput(
     String gateKind,
     String worktreeSha,
+    Path worktreeRoot,
+    @Nullable Path baseWorktreeRoot,
     ProofSource proofSource,
     String mergeBase,
     String baseCommit,
@@ -138,6 +145,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         public GateInput {
             Objects.requireNonNull(gateKind, "gateKind");
             Objects.requireNonNull(worktreeSha, "worktreeSha");
+            Objects.requireNonNull(worktreeRoot, "worktreeRoot");
             Objects.requireNonNull(proofSource, "proofSource");
             Objects.requireNonNull(mergeBase, "mergeBase");
             Objects.requireNonNull(baseCommit, "baseCommit");
@@ -247,9 +255,17 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     private Outcome stampRed(JobRecord job, GateInput input) {
+        var planDiagnostics = input.parsedBuild().diagnostics().stream()
+                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, input.worktreeRoot()).diagnostic())
+                .toList();
+        var baseRoot = input.baseWorktreeRoot() != null ? input.baseWorktreeRoot() : input.worktreeRoot();
+        @Nullable List<Diagnostic> baseDiagnostics = input.baseDiagnostics() == null ? null
+                : input.baseDiagnostics().stream()
+                        .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, baseRoot).diagnostic())
+                        .toList();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
-                .planDiagnostics(input.parsedBuild().diagnostics())
-                .baseDiagnostics(input.baseDiagnostics())
+                .planDiagnostics(planDiagnostics)
+                .baseDiagnostics(baseDiagnostics)
                 .coverageFailures(input.coverageFailures())
                 .build());
         var factsText = String.join("; ", verdict.facts());

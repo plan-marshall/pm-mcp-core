@@ -153,7 +153,7 @@ class ChangeLedgerRowStepTest {
 
     private ChangeLedgerRowStep.GateInput.GateInputBuilder inputBuilder(ParsedBuild parsed) {
         return ChangeLedgerRowStep.GateInput.builder().gateKind(gateKind).worktreeSha(digest())
-                .proofSource(ProofSource.CI_BASE_RESULT).mergeBase(commit()).baseCommit(commit())
+                .worktreeRoot(base).proofSource(ProofSource.CI_BASE_RESULT).mergeBase(commit()).baseCommit(commit())
                 .parsedBuild(parsed).baseFacts(baseFacts())
                 .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).ignoredPaths(List.of())
                 .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
