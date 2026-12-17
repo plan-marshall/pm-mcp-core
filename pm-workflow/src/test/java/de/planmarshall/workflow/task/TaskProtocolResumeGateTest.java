@@ -264,7 +264,7 @@ class TaskProtocolResumeGateTest {
         assertAll(
                 () -> assertEquals(delivered, first.answers(), "the first offer carries the answer"),
                 () -> assertEquals(delivered, repeated.answers(),
-                        "the repeated offer keeps the carried answer until acknowledgement"),
+                        "the repeated offer keeps the carried answer"),
                 () -> assertEquals(OTHER, repeated.task().queueTaskId(), "the same task stays offered"));
     }
 
