@@ -331,6 +331,10 @@ class ChangeLedgerTest {
                     .worktreeShaVersion(1).recordedAt(recordedAt)
                     .baseline(new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
                             ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
+            var mismatchedBaselineGate = ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).gateKind("verify").recordedAt(recordedAt)
+                    .baseline(new ChangeLedgerRecord.Baseline("compile", COMMIT, COMMIT,
+                            ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
 
             assertAll("A malformed row member is refused",
                     () -> assertThrows(IllegalArgumentException.class, badSha::build,
@@ -346,7 +350,9 @@ class ChangeLedgerTest {
                     () -> assertThrows(IllegalArgumentException.class, badDuration::build,
                             "A negative duration is refused"),
                     () -> assertThrows(IllegalArgumentException.class, baselineOnAnotherKind::build,
-                            "Only a baseline-red row may carry a baseline"));
+                            "Only a baseline-red row may carry a baseline"),
+                    () -> assertThrows(IllegalArgumentException.class, mismatchedBaselineGate::build,
+                            "A baseline-red row refuses a proof for another gate"));
         }
 
         @Test

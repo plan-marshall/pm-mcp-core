@@ -215,6 +215,10 @@ public class FreshnessGate {
 
     private static FreshnessVerdict evaluateBaselineRed(Input input, ChangeLedgerRecord latest,
             Set<String> requiredModules, boolean explicitScope) {
+        if (latest.baseline() == null || latest.gateKind() == null
+                || !latest.gateKind().equals(latest.baseline().gateKind())) {
+            return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+        }
         if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
             return FreshnessVerdict.undecidable();
         }

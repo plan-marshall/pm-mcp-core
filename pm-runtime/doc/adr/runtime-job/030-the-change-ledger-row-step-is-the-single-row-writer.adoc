@@ -29,8 +29,9 @@ passing whole-tree gate with `GateCoverage.COMPLETE` and measured evidence gets 
 succeeded row for the same gate, tree and head is not stamped again), an all-baseline red gets its `baseline_red` row
 through `BaselineRedRow` for the same `worktree_sha` and completes done with `assurance_verdict: degraded`, and a red
 not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same `worktree_sha`
-and gate, never a `baseline_red` row; a later passing run stamps a fresh succeeded row over it. A store failure is
-`Outcome.Failed`. The step is the single row writer; neither
+and gate, never a `baseline_red` row; a later passing run stamps a fresh succeeded row over it. Measured failing tests
+that no baseline-proven test diagnostic covers withhold baseline attribution and stamp the failed `build` row. A store
+failure is `Outcome.Failed`. The step is the single row writer; neither
 the pure derivations nor another settlement step stamps the row.
 
 == Alternatives Considered

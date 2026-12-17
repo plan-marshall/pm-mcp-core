@@ -46,9 +46,9 @@ construction and by the codec. The schema enforces the non-build refusal, non-bl
 repeated-path-different-digest rule is carried by the record and codec. Rows written before the change keep their
 meaning at `820d9a5c` for every valid combination.
 
-The build row also carries the build-only member `modules`, the module scope of the run (empty for a whole-tree run);
-it is refused on other kinds and bounded like the other path lists, and `FreshnessGate` accepts a module-scoped row
-only for a footprint it covers.
+The `modules` member carries the module scope of the run on every `build` and `baseline_red` row (empty for a
+whole-tree run); it is refused on every other kind and bounded like the other path lists, and `FreshnessGate` accepts
+a module-scoped row only for a footprint it covers.
 
 == Source
 

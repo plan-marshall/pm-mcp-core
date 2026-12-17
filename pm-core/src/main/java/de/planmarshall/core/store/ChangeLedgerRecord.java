@@ -461,6 +461,11 @@ Instant recordedAt) {
         if ((kind == Kind.BASELINE_RED) != (baseline != null)) {
             throw new IllegalArgumentException("'baseline' is set exactly for the kind 'baseline_red'");
         }
+        if (kind == Kind.BASELINE_RED && !Objects.equals(gateKind, baseline.gateKind())) {
+            throw new IllegalArgumentException(
+                    "A 'baseline_red' row's 'gate_kind' must match 'baseline.gate_kind': " + gateKind + " != "
+                            + baseline.gateKind());
+        }
         if (kind == Kind.TASK_DIFF && taskId == null) {
             throw new IllegalArgumentException("A 'task_diff' row carries its 'task_id'");
         }

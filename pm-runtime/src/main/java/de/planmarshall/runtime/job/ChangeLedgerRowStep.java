@@ -26,6 +26,7 @@ import de.planmarshall.core.build.BaselineVerdict;
 import de.planmarshall.core.build.BaselineVerdictEngine;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
@@ -66,9 +67,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
  * passing whole-tree gate with complete coverage gets its fresh {@code build} row once (never twice), an all-baseline
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
- * assurance verdict, and a red that is not provably baseline-only records its plan-caused remainder and a failed
- * {@code build} row for the same {@code worktree_sha} and gate without a baseline row. A store failure it can name
- * is a {@link Outcome.Failed}.
+ * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
+ * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
+ * {@code worktree_sha} and gate without a baseline row. A store failure it can name is a {@link Outcome.Failed}.
  *
  * @since 0.1
  */
@@ -336,6 +337,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                     + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
+        if (unattributedFailingTests(input, verdict)) {
+            boolean stamped = appendFailedRow(input);
+            return new Outcome.Done("gate_facts persisted; measured failing tests are not covered by baseline "
+                    + "diagnostics; failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
+                    + " recorded without a baseline_red row; " + factsText);
+        }
         var latest = latestGateRow(ledgerRows(), input.gateKind());
         var modules = input.derived().modules();
         boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
@@ -372,6 +379,21 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .recordedAt(Instant.now(clock)).build();
         append(row);
         return true;
+    }
+
+    private static boolean unattributedFailingTests(GateInput input, BaselineVerdict verdict) {
+        if (!(input.parsedBuild().testCounts() instanceof TestCounts.Measured measured) || measured.failed() <= 0) {
+            return false;
+        }
+        long provenBaselineTests = verdict.baseline().stream()
+                .filter(diagnostic -> diagnostic.category() == Category.TEST_FAILURE)
+                .filter(diagnostic -> !isTestCountSummary(diagnostic))
+                .count();
+        return provenBaselineTests < measured.failed();
+    }
+
+    private static boolean isTestCountSummary(Diagnostic diagnostic) {
+        return diagnostic.file() == null && diagnostic.message().startsWith("Tests run:");
     }
 
     private static String baselineDebtReport(BaselineVerdict verdict) {

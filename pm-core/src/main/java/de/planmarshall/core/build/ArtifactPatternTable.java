@@ -37,8 +37,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The table is deliberately narrow: an entry that would hide a file a worker created defeats the check, so {@code tmp},
  * {@code out}, {@code bin}, {@code logs} and {@code coverage} are not entries until a family owns them (ADR
- * {@code core-build/019}). Every entry is pinned by a test that derives its cases from {@link #entries()}, so a new
- * entry cannot be added silently.
+ * {@code core-build/019}). The tests cover the matching behavior for every entry derived from {@link #entries()};
+ * adding an entry remains a reviewed decision of the ADR, not an approval the tests grant.
  *
  * @since 0.1
  */

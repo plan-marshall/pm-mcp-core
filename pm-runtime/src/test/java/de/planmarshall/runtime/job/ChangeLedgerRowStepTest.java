@@ -46,6 +46,7 @@ import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
+import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
@@ -179,6 +180,12 @@ class ChangeLedgerRowStepTest {
                 de.planmarshall.core.build.ExaminedPopulation.of(List.of("Core Engine")));
     }
 
+    private static ParsedBuild failedWithMeasuredFailures(List<Diagnostic> diagnostics, int failed) {
+        return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false,
+                new TestCounts.Measured(0, failed, 0, failed, null), false, List.of(),
+                ExaminedPopulation.of(List.of("Core Engine")));
+    }
+
     private Outcome settle(ChangeLedgerRowStep step, Fate fate) {
         seedRunningJob();
         var settlement = JobSettlement.of(records, lockManager, Map.of(SettlementStep.Name.CHANGE_LEDGER_ROW, step));
@@ -243,6 +250,68 @@ class ChangeLedgerRowStepTest {
                         "the matching failure is baseline"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline_debt: 1"),
                         "one debt finding per module"));
+    }
+
+    @Test
+    @DisplayName("measured failing tests without baseline-proven test diagnostics withhold baseline_red")
+    void unattributedFailingTestsWithholdBaselineRed() {
+        var compileFailure = diagnostic();
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(compileFailure), 1))
+                .baseDiagnostics(List.of(compileFailure)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("unattributed failing tests",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the recorded row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("measured failing tests are not covered by baseline diagnostics"),
+                        "the report names the unattributed failing tests"));
+    }
+
+    @Test
+    @DisplayName("a count-summary diagnostic on the base does not cover measured failing tests")
+    void countSummaryDiagnosticDoesNotCoverFailingTests() {
+        var summary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(summary), 1))
+                .baseDiagnostics(List.of(summary)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("count summary is not a failing-test proof",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the recorded row is a failed build row"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("measured failing tests are not covered by baseline diagnostics"),
+                        "the report names the uncovered failing tests"));
+    }
+
+    @Test
+    @DisplayName("measured failing tests proven on the base keep the baseline_red row")
+    void baselineProvenFailingTestsWriteBaselineRed() {
+        var failedTest = new Diagnostic("src/AppTest.java", 12, null, "expected: <true> but was: <false>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(failedTest), 1))
+                .baseDiagnostics(List.of(failedTest)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("baseline-proven failing tests",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("assurance_verdict: degraded"),
+                        "the report names the degraded assurance verdict"));
     }
 
     @Test

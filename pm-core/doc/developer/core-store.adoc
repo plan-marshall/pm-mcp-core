@@ -1835,9 +1835,10 @@ two `test_files` rows naming one path whatever their digests. The record and cod
 `change-ledger-record.schema.json` enforces the non-blank patterns, the build-only refusal and `uniqueItems` for
 identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/121`), and
 `ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
-beside the schema. A build row also records `modules`, the module scope of the run (empty for a whole-tree run and
-every other kind); the freshness gate accepts a module-scoped row only for a required footprint it covers, while a
-whole-tree row covers every footprint.
+beside the schema. A `build` or `baseline_red` row also records `modules`, the module scope of the run (empty for a
+whole-tree run and every other kind); the freshness gate accepts a module-scoped row only for a required footprint it
+covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
+`baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 `settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
 — with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
