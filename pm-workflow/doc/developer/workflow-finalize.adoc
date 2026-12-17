@@ -129,7 +129,8 @@ Step). `MutationStep` is a pure step decision over recorded values:
   `no_viable_mutant`, `timed_out` (never counted as killed) and `excluded` naming the setting; known exclusions are
   listed even when the changed members cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration
   signature so overloads sharing a name match their own method run; when either side names no signature, class and
-  method name match. An underivable member
+  method name match. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`,
+  the finding and the rendered section. An underivable member
   set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list, and files
   no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and

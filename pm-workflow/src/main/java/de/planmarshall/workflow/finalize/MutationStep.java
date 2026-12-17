@@ -419,16 +419,19 @@ public final class MutationStep {
      * @param kind       the kind of the entry
      * @param className  the class of the target; {@code null} for the {@code not_derived} marker
      * @param methodName the method of the target; {@code null} for a class-level entry
-     * @param line       the line of a timed-out mutant; {@code null} otherwise
+     * @param line       the line of a timed-out mutant, or the start line of a changed method for {@code no_mutant} and
+     *                   {@code no_viable_mutant}; {@code null} otherwise
      * @param mutator    the mutator of a timed-out mutant; {@code null} otherwise
      * @param setting    the configuration setting of an exclusion; {@code null} otherwise
      * @param reason     the reason the changed members could not be derived; {@code null} unless the kind is
      *                   {@link NotMutatedKind#NOT_DERIVED}
+     * @param signature  the declaration signature of a changed method when known; {@code null} otherwise
      * @since 0.1
      */
     @Builder
     public record NotMutated(NotMutatedKind kind, @Nullable String className, @Nullable String methodName,
-    @Nullable Integer line, @Nullable String mutator, @Nullable String setting, @Nullable String reason) {
+    @Nullable Integer line, @Nullable String mutator, @Nullable String setting, @Nullable String reason,
+    @Nullable String signature) {
 
         /**
          * @throws NullPointerException if the kind is {@code null}, or a class name is {@code null} for a kind other
@@ -439,6 +442,18 @@ public final class MutationStep {
             if (kind != NotMutatedKind.NOT_DERIVED) {
                 Objects.requireNonNull(className, CLASS_NAME);
             }
+        }
+
+        /**
+         * @return the method target: {@code className#signature} when a signature is known, else
+         *         {@code className#methodName}
+         */
+        public String methodTarget() {
+            var name = methodName == null ? "" : methodName;
+            var shown = signature != null && !signature.isBlank()
+                    ? signature.startsWith(name) ? signature : name + signature
+                    : name;
+            return className + "#" + shown;
         }
     }
 
@@ -657,6 +672,8 @@ public final class MutationStep {
                 .kind(kind)
                 .className(member.className())
                 .methodName(member.methodName())
+                .line(member.startLine())
+                .signature(member.signature())
                 .build();
     }
 
@@ -719,7 +736,7 @@ public final class MutationStep {
     private static String summaryOf(NotMutated entry) {
         return switch (entry.kind()) {
             case NO_MUTANT, NO_VIABLE_MUTANT -> "not_mutated (" + entry.kind().wireName() + "): "
-                    + entry.className() + "#" + entry.methodName();
+                    + entry.methodTarget();
             case TIMED_OUT -> "not_mutated (timed_out): " + entry.className() + ":" + entry.line()
                     + " (" + entry.mutator() + ")";
             case EXCLUDED -> "not_mutated (excluded): " + entry.className()

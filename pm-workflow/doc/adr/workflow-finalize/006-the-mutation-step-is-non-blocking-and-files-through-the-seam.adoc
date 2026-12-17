@@ -39,7 +39,9 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
    tool's killed count is reduced by the timed-out count), and a changed class or method the project's mutation
    configuration excluded is `excluded`, naming the setting; known exclusions are listed even when the changed members
    cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration signature so overloads sharing a
-   method name match their own method run; when either side names no signature, class and method name match. Where the
+   method name match their own method run; when either side names no signature, class and method name match. A
+   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`, the finding and the
+   rendered section. Where the
    changed members cannot be derived (no language server, incomplete index), the result carries a `NOT_DERIVED` marker
    entry (`not_mutated: not_derived`) with its reason, never an empty list, and files no finding for the marker.
 5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving mutant

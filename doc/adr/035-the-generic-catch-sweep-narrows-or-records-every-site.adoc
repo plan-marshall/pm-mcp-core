@@ -138,8 +138,9 @@ resolution closed for a malformed `PATH` entry; it is not in the table because i
   entry; any other runtime fault of the path conversion propagates. A malformed entry (a NUL on the test fixture, or a
   platform-invalid entry) reached before a match therefore aborts the git configuration listing with no rows, which the
   caller treats as unreadable.
-* The `CLAUDE.md` bullet that forbade a generic catch is gone; the rule stays enforced by the `java-core` standard, the
-  OpenRewrite recipe and Sonar S1181, and review plus this ADR remain the record.
+* The `CLAUDE.md` bullet that forbade a generic catch is gone; the `java-core` standard states the rule, the OpenRewrite
+  recipe and Sonar S1181 mark catches for review rather than failing the build, and review plus this ADR remain the
+  gate and record.
 * A future generic catch must be classified here; the next author sees the deviation in review.
 
 == Source

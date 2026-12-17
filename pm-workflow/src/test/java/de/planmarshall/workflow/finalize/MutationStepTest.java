@@ -404,9 +404,17 @@ class MutationStepTest {
                 () -> assertEquals(1, result.notMutated().size(), "the uncovered overload is listed once"),
                 () -> assertEquals(NotMutatedKind.NO_MUTANT, result.notMutated().getFirst().kind(),
                         "the second overload has no mutant"),
+                () -> assertEquals(secondSignature, result.notMutated().getFirst().signature(),
+                        "the uncovered overload keeps its signature"),
+                () -> assertEquals(11, result.notMutated().getFirst().line(),
+                        "the uncovered overload keeps its start line"),
                 () -> assertEquals(1, filed.size(), "the uncovered overload files one finding"),
+                () -> assertTrue(filed.getFirst().summary().contains(secondSignature),
+                        "the finding summary names the uncovered overload"),
                 () -> assertTrue(SurvivingMutantsSection.render(result).isPresent(),
-                        "the section is rendered for the uncovered overload"));
+                        "the section is rendered for the uncovered overload"),
+                () -> assertTrue(SurvivingMutantsSection.render(result).orElseThrow().contains(secondSignature),
+                        "the section names the uncovered overload"));
     }
 
     @Test
