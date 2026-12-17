@@ -154,7 +154,7 @@ public final class AddedLinesStep implements SanityStep {
         var compiled = new ArrayList<CompiledPrefix>();
         for (var entry : PROVIDER_PREFIXES) {
             compiled.add(new CompiledPrefix(entry.name(), Pattern.compile(
-                    Pattern.quote(entry.prefix()) + "[" + entry.alphabet() + "]{" + entry.length() + "}")));
+                    Pattern.quote(entry.prefix()) + "[" + entry.alphabet() + "]{" + entry.length() + ",}")));
         }
         return List.copyOf(compiled);
     }
@@ -316,7 +316,7 @@ public final class AddedLinesStep implements SanityStep {
         for (var compiled : COMPILED_PREFIXES) {
             var matcher = compiled.pattern().matcher(text);
             while (matcher.find()) {
-                if (isDocumentedExample(text, matcher.start())) {
+                if (DOCUMENTED_EXAMPLES.contains(matcher.group())) {
                     continue;
                 }
                 addCredentialItem(items, compiled.name(), location, identity);
@@ -331,15 +331,6 @@ public final class AddedLinesStep implements SanityStep {
                 addCredentialItem(items, PATTERN_REDACTION_REGISTRY, location, identity);
             }
         }
-    }
-
-    private static boolean isDocumentedExample(String text, int start) {
-        for (var example : DOCUMENTED_EXAMPLES) {
-            if (text.startsWith(example, start)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void addCredentialItem(LinkedHashMap<String, SanityItem> items, String patternName,

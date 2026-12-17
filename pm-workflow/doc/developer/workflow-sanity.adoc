@@ -119,12 +119,14 @@ Team Files] and link:../../../pm-core/doc/adr/core-store/125-the-sanity-team-fil
 `SurfacerSelection.select(registered, aspects, detectedDomains, footprintContentClasses)` takes the domains detected
 over the realized change as a value (`domain-detect` is `PLAN-AR-07`), never the plan's recorded domains.
 `RegisteredSurfacer` declares a domain, the content classes it covers and its detectors; `RegisteredAspect` is keyed by
-its domain and aspect name. The selection records `reviewed` (at least one applicable surfacer ran), `not_covered` (a
-surfacer is registered for a detected domain and none applies; reason `zero_detectors` or `no_covered_content_class`
-with the uncovered classes) or `not_run` (no surfacer registered for any detected domain; reason `no_domain_surfacer`).
-`cleanOrPassed()` is true only for `reviewed`. `contentClassOf` maps `*.adoc` to its own class `asciidoc`, never
-`other`, and `contentClassesOf` derives the classes of a footprint. The results are a pure function of the inputs, so a
-re-round at an unchanged `HEAD` is the same.
+its domain and aspect name. The selection records `reviewed` (at least one applicable surfacer is selected), `not_covered` (a surfacer is
+registered for a detected domain and none applies; reason `zero_detectors` or `no_covered_content_class` with the
+uncovered classes) or `not_run` (no surfacer registered for any detected domain; reason `no_domain_surfacer`).
+`cleanOrPassed()` is true only for `reviewed`. These are selection outcomes: the caller must run the selected surfacers
+and receive the model's verdict before recording a completed review, and `cleanOrPassed()` on the selection does not
+prove that execution occurred. `contentClassOf` maps `*.adoc` to its own class `asciidoc`, never `other`, and
+`contentClassesOf` derives the classes of a footprint. The results are a pure function of the inputs, so a re-round at
+an unchanged `HEAD` is the same.
 
 == Tests
 

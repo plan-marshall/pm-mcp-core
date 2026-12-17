@@ -390,6 +390,26 @@ class FixProofStepTest {
     }
 
     @Test
+    @DisplayName("a located test failure whose message mentions another class keeps its explicit path")
+    void explicitDiagnosticPathWinsOverMessage() {
+        var declared = "tests/test_a.js";
+        var changed = "src/test/java/b/FooTest.java";
+        var parsed = ParsedBuild.builder()
+                .diagnostics(List.of(Diagnostic.builder().file(declared)
+                        .message("expected b.FooTest.fails:42 mismatch").category(Category.TEST_FAILURE)
+                        .severity(Severity.ERROR).build()))
+                .status(BuildStatus.FAILURE).successMarker(false).noTestsRan(false).skippedTests(List.of())
+                .examinedPopulation(ExaminedPopulation.unknown()).build();
+        var precedence = new RoutePrecedence(new BuildMap(Map.of("java", List.of(
+                new BuildMapEntry(new BuildMapRoute("*/src/test/*", BuildMapRole.TEST), BuildClass.MODULE_TESTS)))));
+        var derived = BuildRowMembers.derive("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", List.of(),
+                Map.of(changed, "@@ -1 +1 @@\n+assertTrue(true);\n"), precedence, parsed);
+
+        assertEquals(List.of(declared + ":expected b.FooTest.fails:42 mismatch"), derived.failedTests(),
+                "the explicit diagnostic path is preserved");
+    }
+
+    @Test
     @DisplayName("a new criterion or a fix verified by inspection owes no red run")
     void nonTestFixCriteriaOweNothing() {
         var rows = List.of(buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));

@@ -43,7 +43,8 @@ import org.jspecify.annotations.Nullable;
  * inputs, so a re-round at an unchanged {@code HEAD} records the same outcome and reason. AsciiDoc paths
  * ({@code *.adoc}) form their own content class {@code asciidoc}, never {@code other}; a footprint whose paths all
  * fall in {@code other} has no applicable surfacer, and a mixed footprint keeps its uncovered classes beside an
- * applicable surfacer.
+ * applicable surfacer. The selection is a plan for execution: the caller runs the applicable surfacers and records the
+ * model's verdict before a round counts as reviewed, and {@link Selection#cleanOrPassed()} proves no execution.
  *
  * @since 0.1
  */

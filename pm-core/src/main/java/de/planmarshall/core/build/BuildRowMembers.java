@@ -40,10 +40,11 @@ import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
  * values; no {@code git} command runs here. Each test file identified by {@link BuildMapRole#TEST} carries the
  * lower-case SHA-256 hex digest of the plan's own diff of that file. Failed test identities are extracted from
  * {@link Category#TEST_FAILURE} diagnostics as {@code "<file>:<message>"} when a file is present or {@code "<message>"}
- * otherwise, preserving first-seen order without duplicates; a test failure whose message names a package-qualified
- * test class is resolved to its repository-relative test path when exactly one test file of the row matches it, so the
- * identity names the same test file the row's {@code test_files} records. A class file name without its package never
- * resolves to a changed test, because a failure of an unrelated class with the same simple name must not prove a fix.
+ * otherwise, preserving first-seen order without duplicates; an explicit repository-relative path in the diagnostic is
+ * preserved, while a class-only file name resolves through a package-qualified test class in the message to its
+ * repository-relative test path when exactly one test file of the row matches it. A class-only diagnostic without a
+ * package never resolves to a changed test, because a failure of an unrelated class with the same simple name must not
+ * prove a fix.
  *
  * @since 0.1
  */
@@ -179,8 +180,7 @@ public class BuildRowMembers {
 
     private static String resolveTestPath(Diagnostic diagnostic, List<TestFile> testFiles) {
         var file = Objects.requireNonNull(diagnostic.file(), "file");
-        var candidate = qualifiedTestFile(diagnostic.message())
-                .or(() -> file.contains("/") ? Optional.of(file) : Optional.empty());
+        var candidate = file.contains("/") ? Optional.of(file) : qualifiedTestFile(diagnostic.message());
         if (candidate.isPresent()) {
             var target = candidate.get();
             var matches = testFiles.stream().map(TestFile::path)

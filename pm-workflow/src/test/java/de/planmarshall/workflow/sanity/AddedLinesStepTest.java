@@ -403,6 +403,46 @@ class AddedLinesStepTest {
     }
 
     @Test
+    @DisplayName("a long variable-length provider token in a path is fully redacted")
+    void longProviderTokenInPathIsFullyRedacted() {
+        var token = "sk-ant-" + "A".repeat(80);
+        var commit = new CommitAdditions("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                List.of(new FileAdditions("dir/" + token + "/a.txt",
+                        List.of(new AddedLine(1, "token " + token)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of()));
+
+        assertAll("The complete long token is redacted",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the long provider token is an item"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.key().contains(token)),
+                        "the item key never carries the token"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(token)),
+                        "the item evidence never carries the token"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains("A".repeat(40))),
+                        "the item evidence carries no token suffix"));
+    }
+
+    @Test
+    @DisplayName("a token extending a documented example is an item")
+    void extendedDocumentedExampleIsAnItem() {
+        var token = "sk-ant-" + "example".repeat(6) + "QQQQ";
+        var commit = new CommitAdditions("cccccccccccccccccccccccccccccccccccccccc",
+                List.of(new FileAdditions("a.txt", List.of(new AddedLine(1, token)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of()));
+
+        assertAll("The extended example is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the extended example token is an item"),
+                () -> assertEquals(1, result.items().size(), "one extended example token gives one item"),
+                () -> assertTrue(result.items().getFirst().evidence().contains("anthropic_key"),
+                        "the evidence names the provider pattern"));
+    }
+
+    @Test
     @DisplayName("an unreadable git input is indeterminate")
     void unreadableGitInputIsIndeterminate() {
         var result = new AddedLinesStep().run(input(GitInput.unreadable("git failed"), false, null, List.of()));
