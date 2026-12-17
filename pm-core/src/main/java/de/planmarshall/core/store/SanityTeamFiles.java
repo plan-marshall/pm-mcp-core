@@ -50,8 +50,9 @@ import de.planmarshall.core.role.corpus.MalformedJson;
  * Each file has its own closed schema in {@code de/planmarshall/core/store/} ({@link #DEPENDENCIES_SCHEMA} and
  * {@link #MARKERS_SCHEMA}) and the reader mirrors it: an absent file holds nothing, a valid one yields the typed value,
  * and an invalid one is refused {@code config_invalid} naming the file, the closed rule and the detail. The reader never
- * throws a schema error and never reads a path outside the project root. The writer replaces the file atomically and
- * only ever writes a document its own reader accepts.
+ * throws a schema error and never reads a path outside the project root. The writer replaces the file atomically,
+ * stays inside the project root (a `.marshall/sanity` directory resolving outside it is refused) and only ever writes
+ * a document its own reader accepts (its value types refuse a blank coordinate or marker).
  * <p>
  * Both are team files of consequence class {@code refuse_lifecycle}: an invalid file refuses the project's lifecycle
  * until it is repaired by a commit, like every team file of the configuration file kinds table.
@@ -180,13 +181,17 @@ public class SanityTeamFiles {
     public record Coordinate(String group, String artifact, String version, String scope) {
 
         /**
-         * @throws NullPointerException if a component is {@code null}
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if group, artifact or version is empty
          */
         public Coordinate {
             Objects.requireNonNull(group, GROUP);
             Objects.requireNonNull(artifact, ARTIFACT);
             Objects.requireNonNull(version, VERSION);
             Objects.requireNonNull(scope, SCOPE);
+            if (group.isEmpty() || artifact.isEmpty() || version.isEmpty()) {
+                throw new IllegalArgumentException("a coordinate's group, artifact and version are non-empty");
+            }
         }
 
         /** @return the coordinate identity {@code group:artifact} */
@@ -239,10 +244,17 @@ public class SanityTeamFiles {
     public record Markers(Set<String> accepted) {
 
         /**
-         * @throws NullPointerException if the set is {@code null}
+         * @throws NullPointerException     if the set or an entry is {@code null}
+         * @throws IllegalArgumentException if an accepted marker is empty
          */
         public Markers {
-            accepted = Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(accepted, ACCEPTED)));
+            Objects.requireNonNull(accepted, ACCEPTED);
+            for (var marker : accepted) {
+                if (marker == null || marker.isEmpty()) {
+                    throw new IllegalArgumentException("an accepted marker is a non-empty literal");
+                }
+            }
+            accepted = Collections.unmodifiableSet(new TreeSet<>(accepted));
         }
 
         /** @return a marker file that accepts none */
@@ -727,22 +739,36 @@ public class SanityTeamFiles {
         Objects.requireNonNull(projectRoot, "projectRoot");
         var directory = projectRoot.resolve(RELATIVE_DIRECTORY);
         try {
+            var canonicalRoot = projectRoot.toRealPath();
+            if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(directory)) {
+                checkInside(canonicalRoot, directory);
+            }
             Files.createDirectories(directory);
-            var temporary = Files.createTempFile(directory, fileName, ".tmp");
+            var canonicalDirectory = directory.toRealPath();
+            checkInside(canonicalRoot, canonicalDirectory);
+            var temporary = Files.createTempFile(canonicalDirectory, fileName, ".tmp");
             try {
                 Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.WRITE,
                         StandardOpenOption.TRUNCATE_EXISTING);
                 try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                     channel.force(true);
                 }
-                Files.move(temporary, directory.resolve(fileName), StandardCopyOption.ATOMIC_MOVE,
+                Files.move(temporary, canonicalDirectory.resolve(fileName), StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
-                SyncedFiles.forceDirectory(directory);
+                SyncedFiles.forceDirectory(canonicalDirectory);
             } finally {
                 Files.deleteIfExists(temporary);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Sanity team file cannot be written: " + directory.resolve(fileName), e);
+        }
+    }
+
+    private static void checkInside(Path canonicalRoot, Path directory) throws IOException {
+        var canonical = directory.toRealPath();
+        if (!canonical.startsWith(canonicalRoot)) {
+            throw new IllegalArgumentException(
+                    "the sanity team-file directory lies outside the project root: " + directory);
         }
     }
 }

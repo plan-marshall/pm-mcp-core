@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -311,5 +312,32 @@ class SanityTeamFilesTest {
                         "the markers kind refuses the lifecycle"),
                 () -> assertFalse(SanityTeamFiles.Kind.DEPENDENCIES.fileName().isBlank(),
                         "the dependencies kind names its file"));
+    }
+
+    @Test
+    @DisplayName("a blank coordinate or accepted marker is refused by the value types")
+    void blankValuesAreRefused() {
+        assertAll("Blank values are refused",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SanityTeamFiles.Coordinate.builder().group("").artifact("a").version("1").scope("")
+                                .build(), "a blank coordinate group is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SanityTeamFiles.Markers(Set.of("")), "a blank accepted marker is refused"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the writer refuses a sanity directory symlinked outside the project root")
+    void writerRefusesOutsideDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+        var directory = root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY);
+        Files.createDirectories(directory.getParent());
+        Files.createSymbolicLink(directory, outside);
+
+        assertAll("The writer refuses an outside directory",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SanityTeamFiles.writeMarkers(root, new SanityTeamFiles.Markers(Set.of("TODO"))),
+                        "the writer refuses an outside directory"),
+                () -> assertFalse(Files.exists(outside.resolve(SanityTeamFiles.MARKERS_FILE)),
+                        "nothing is written outside the root"));
     }
 }

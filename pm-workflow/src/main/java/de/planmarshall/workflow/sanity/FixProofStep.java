@@ -14,24 +14,29 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
+import de.planmarshall.core.store.OutlineRecord;
 
 /**
  * The {@code fix-proof} step of the sanity check over the change ledger (Phase Workflows § Sanity Check, Steps,
- * {@code fix-proof}): for every {@code fix} criterion verified by {@code test}, the criterion's red run must exist in
- * the change ledger.
+ * {@code fix-proof}): for every {@code fix} criterion verified by {@code test}, the criterion's own red run must exist
+ * in the change ledger.
  * <p>
- * A red run is a build row that ended {@code failed} before the last green run of the plan, with at least one failed
- * test of its listed test files, the file's diff digest unchanged between the red run and the green one. A compile
- * error, a {@code failed_unparsed} run, a red run only in other files or a test changed between the two runs proves
- * nothing: the step yields a {@code fix_red_missing} item keyed by the criterion. The items go in a task of their own
- * that runs first ({@link #TASK_ORDER}) and commits nothing ({@link #COMMITS_NOTHING}); the step itself is read-only
- * over the ledger. An unreadable ledger is {@code indeterminate}, never clean.
+ * A red run for a criterion is a build row that ended {@code failed} before the last green run of the plan, run by a
+ * task of a deliverable whose {@code satisfies} names the criterion (the row's {@code deliverable_id} names a
+ * deliverable of the outline record, {@code D<n>}, {@code D-<n>} or {@code <n>}), with at least one failed test of its
+ * listed test files, the file's diff digest unchanged between the red run and the green one. A compile error, a
+ * {@code failed_unparsed} run, a red run only in other files, a red run of another criterion's deliverable or a test
+ * changed between the two runs proves nothing: the step yields a {@code fix_red_missing} item keyed by the criterion.
+ * The items go in a task of their own that runs first ({@link #TASK_ORDER}) and commits nothing
+ * ({@link #COMMITS_NOTHING}); the step itself is read-only over the ledger. An unreadable ledger, a missing intent
+ * record or a missing outline record is {@code indeterminate}, never clean.
  *
  * @since 0.1
  */
@@ -49,6 +54,8 @@ public final class FixProofStep implements SanityStep {
     /** The {@code fix_red_missing} task commits nothing; its revert of the production change stays uncommitted. */
     public static final boolean COMMITS_NOTHING = true;
 
+    private static final Pattern DELIVERABLE_ID = Pattern.compile("^D?-?(\\d{1,2})$");
+
     @Override
     public String id() {
         return ID;
@@ -61,7 +68,10 @@ public final class FixProofStep implements SanityStep {
             return SanityStepResult.indeterminate(ID, input.ledger().unreadable());
         }
         if (input.intent() == null) {
-            return SanityStepResult.clean(ID);
+            return SanityStepResult.indeterminate(ID, "the intent record is missing");
+        }
+        if (input.outline() == null) {
+            return SanityStepResult.indeterminate(ID, "the outline record is missing");
         }
         var rows = input.ledger().rows();
         var lastGreen = lastGreenIndex(rows);
@@ -70,9 +80,9 @@ public final class FixProofStep implements SanityStep {
             if (criterion.kind() != CriterionKind.FIX || criterion.verifiedBy() != VerifiedBy.TEST) {
                 continue;
             }
-            if (!hasProvingRedRun(rows, lastGreen)) {
+            if (!hasProvingRedRun(rows, lastGreen, criterion.id(), input.outline())) {
                 var item = SanityItem.of(ID, "fix-red-missing:" + criterion.id(), KIND_FIX_RED_MISSING,
-                        criterion.id() + " has no proving red run in the change ledger", false);
+                        criterion.id() + " has no proving red run for a deliverable that satisfies it", false);
                 items.putIfAbsent(item.key(), item);
             }
         }
@@ -90,7 +100,8 @@ public final class FixProofStep implements SanityStep {
         return -1;
     }
 
-    private static boolean hasProvingRedRun(List<ChangeLedgerRecord> rows, int lastGreenIndex) {
+    private static boolean hasProvingRedRun(List<ChangeLedgerRecord> rows, int lastGreenIndex, String criterionId,
+            OutlineRecord outline) {
         if (lastGreenIndex < 0) {
             return false;
         }
@@ -98,6 +109,9 @@ public final class FixProofStep implements SanityStep {
         for (var index = 0; index < lastGreenIndex; index++) {
             var row = rows.get(index);
             if (row.kind() != Kind.BUILD || row.outcome() != Outcome.FAILED) {
+                continue;
+            }
+            if (!satisfiedBy(row.deliverableId(), criterionId, outline)) {
                 continue;
             }
             for (var failedTest : row.failedTests()) {
@@ -113,6 +127,18 @@ public final class FixProofStep implements SanityStep {
             }
         }
         return false;
+    }
+
+    private static boolean satisfiedBy(String deliverableId, String criterionId, OutlineRecord outline) {
+        if (deliverableId == null) {
+            return false;
+        }
+        var matcher = DELIVERABLE_ID.matcher(deliverableId);
+        if (!matcher.matches()) {
+            return false;
+        }
+        var number = Integer.parseInt(matcher.group(1));
+        return outline.deliverable(number).map(deliverable -> deliverable.satisfies(criterionId)).orElse(false);
     }
 
     private static Map<String, String> digests(ChangeLedgerRecord row) {

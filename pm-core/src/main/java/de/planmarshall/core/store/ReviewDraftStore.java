@@ -37,7 +37,8 @@ import de.planmarshall.core.text.LedgerTextCheck;
  * <p>
  * Every free text of the draft — the proposal rationales, the disposition's reason, statement and rules, the drafted
  * row's texts and declared surface and the trigger's paths — is checked against the hidden-character table
- * ({@link HiddenCharacters}) before one byte is written; a text carrying one is refused naming its field.
+ * ({@link LedgerTextCheck}, the hidden-character table with no exception) before one byte is written; a text carrying
+ * one is refused naming its field.
  *
  * @since 0.1
  */

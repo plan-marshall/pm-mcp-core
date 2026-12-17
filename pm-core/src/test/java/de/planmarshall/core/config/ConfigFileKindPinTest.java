@@ -71,7 +71,7 @@ class ConfigFileKindPinTest {
      * for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
      * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
      */
-    private static final String PIN = "2ee8fa0254450d44d1391f236bee7fb06a530dab1d8a362697e9cb319168d5d7";
+    private static final String PIN = "71713638c22a04c749d7d97417e3cd51f901fefc9ee948a34572d08c7f28e1a7";
 
     private static final int COUNT = 74;
 

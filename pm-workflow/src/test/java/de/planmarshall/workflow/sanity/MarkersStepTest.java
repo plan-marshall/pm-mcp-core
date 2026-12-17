@@ -49,8 +49,22 @@ class MarkersStepTest {
                 .redactionValues(List.of()).build();
     }
 
+    private static List<String> expectedMarkers() {
+        // The literal list of Phase Workflows § Sanity Check, Steps (`markers`), with the 2026-12-16 addition.
+        return List.of("TODO", "FIXME", "@SuppressWarnings", "NOSONAR", "noinspection", "noqa", "type: ignore",
+                "pylint: disable", "eslint-disable", "@ts-ignore", "@ts-expect-error", "@Disabled", "@Ignore",
+                "pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip", "it.skip", "test.skip",
+                "describe.skip", "xit(", "xdescribe(", "it.only", "test.only", "describe.only", "fit(", "fdescribe(");
+    }
+
     static Stream<Arguments> markers() {
-        return MarkersStep.MARKERS.stream().map(marker -> Arguments.of(marker));
+        return expectedMarkers().stream().map(marker -> Arguments.of(marker));
+    }
+
+    @Test
+    @DisplayName("the step's marker list is the specification's literal list")
+    void markerListMatchesSpecification() {
+        assertEquals(MarkersStep.MARKERS, expectedMarkers(), "the marker list matches the specification");
     }
 
     @ParameterizedTest

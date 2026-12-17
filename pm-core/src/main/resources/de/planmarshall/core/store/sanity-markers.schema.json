@@ -10,7 +10,7 @@
     "format_version": { "type": "integer", "const": 1 },
     "accepted": {
       "type": "array",
-      "description": "The accepted marker kinds; each is one literal of the markers step's list.",
+      "description": "The accepted marker literals; an open list of non-empty strings (a value that matches no occurrence of the markers step has no effect).",
       "items": { "type": "string", "minLength": 1 }
     }
   }

@@ -26,8 +26,9 @@ import de.planmarshall.core.store.SanityTeamFiles;
  * The step reads the offline listing through the {@link SanityRun.DependencyListing} port as values: per module the
  * resolved coordinates with their versions, each direct or transitive (a transitive one names the direct dependency
  * that brings it) and each a dependency or a build plugin. A coordinate with its version that the baseline does not
- * hold for that module is an item of kind {@code dependency_added} (a transitive one grouped under its direct
- * dependency, so one entry per direct dependency with its transitive ones below it); a coordinate the baseline holds
+ * hold for that module is an item of kind {@code dependency_added}; a transitive item carries the direct dependency
+ * that brings it in its {@code group}, so the operator reads one entry per direct dependency with its transitive items
+ * below it. A coordinate the baseline holds
  * and the build no longer resolves is an item of kind {@code dependency_removed}. A changed version is a removed and an
  * added coordinate of the same module and scope. Every item supports {@code accept_kind}: the server's write on the
  * operator's act turns the listing into the baseline ({@link #accepted(SanityRun.Listing)}) for the plan's own commit.
@@ -146,17 +147,19 @@ public final class DependenciesStep implements SanityStep {
         var coordinateKey = key(coordinate.group(), coordinate.artifact(), coordinate.version(), coordinate.scope());
         String identity;
         String evidence;
+        String group = null;
         if (coordinate.broughtBy() != null) {
             identity = "added:" + module + ":" + coordinate.broughtBy() + ":" + coordinateKey;
             evidence = module + " " + coordinate.id() + ":" + coordinate.version() + " via "
                     + coordinate.broughtBy() + " added";
+            group = coordinate.broughtBy();
         } else {
             identity = "added:" + module + ":" + coordinateKey;
             var kind = coordinate.plugin() ? " build plugin" : "";
             var scope = coordinate.scope().isEmpty() ? "" : " (" + coordinate.scope() + ")";
             evidence = module + " " + coordinate.id() + ":" + coordinate.version() + kind + scope + " added";
         }
-        var item = SanityItem.of(ID, identity, KIND_ADDED, evidence, true);
+        var item = SanityItem.of(ID, identity, KIND_ADDED, evidence, true, group);
         items.putIfAbsent(item.key(), item);
     }
 

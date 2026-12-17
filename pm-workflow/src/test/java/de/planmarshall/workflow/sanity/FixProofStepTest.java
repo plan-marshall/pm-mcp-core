@@ -11,6 +11,7 @@ package de.planmarshall.workflow.sanity;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -29,6 +30,7 @@ import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
+import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
@@ -36,9 +38,11 @@ import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
 
 /**
  * The {@code fix-proof} step over the change ledger (Phase Workflows § Sanity Check, Steps, {@code fix-proof}): a red
- * run before the last green run proves the fix when a failed test of a listed test file has an unchanged diff digest; a
- * test changed between the runs, no red run, a red run of another test and a red run after the green one each leave a
- * {@code fix_red_missing} item; an unreadable ledger is {@code indeterminate}.
+ * run before the last green run proves a criterion when it belongs to a deliverable whose {@code satisfies} names the
+ * criterion and a failed test of a listed test file has an unchanged diff digest; a test changed between the runs, no
+ * red run, a red run of another test, a red run of another criterion's deliverable and a red run after the green one
+ * each leave a {@code fix_red_missing} item; an unreadable ledger or a missing intent or outline is
+ * {@code indeterminate}.
  */
 @EnableGeneratorController
 @DisplayName("The fix-proof sanity-check step")
@@ -56,25 +60,59 @@ class FixProofStepTest {
                         .verifiedBy(fixVerifiedBy).build(),
                 Criterion.builder().id("AC-2").text("The unchanged behaviour stays").kind(CriterionKind.UNCHANGED)
                         .verifiedBy(VerifiedBy.TEST).build());
+        return intentOf(criteria, fixKind == CriterionKind.FIX);
+    }
+
+    private static IntentRecord twoFixCriteria() {
+        var criteria = List.of(
+                Criterion.builder().id("AC-1").text("The first defect is gone now").kind(CriterionKind.FIX)
+                        .verifiedBy(VerifiedBy.TEST).build(),
+                Criterion.builder().id("AC-3").text("The second defect is gone now").kind(CriterionKind.FIX)
+                        .verifiedBy(VerifiedBy.TEST).build(),
+                Criterion.builder().id("AC-2").text("The unchanged behaviour stays").kind(CriterionKind.UNCHANGED)
+                        .verifiedBy(VerifiedBy.TEST).build());
+        return intentOf(criteria, true);
+    }
+
+    private static IntentRecord intentOf(List<Criterion> criteria, boolean carriesFix) {
         return IntentRecord.builder().why("A reported defect needs its fix proven")
                 .goal("The fixed behaviour holds").criteria(criteria)
-                .currentBehaviour(fixKind == CriterionKind.FIX
-                        ? "WHEN bad input arrives THEN THE system refuses it" : null)
+                .currentBehaviour(carriesFix ? "WHEN bad input arrives THEN THE system refuses it" : null)
                 .nonGoals(List.of()).constraints(List.of()).choices(List.of()).assumptions(List.of())
                 .openQuestions(List.of()).deferred(List.of())
                 .sourceClaims(List.of(new SourceClaim("the reported defect", "AC-1", null))).build();
     }
 
-    private static ChangeLedgerRecord buildRow(Outcome outcome, List<TestFile> testFiles, List<String> failedTests) {
-        return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(outcome).testFiles(testFiles)
-                .failedTests(failedTests).recordedAt(Instant.EPOCH).build();
+    private static OutlineRecord.Deliverable deliverable(int number, String satisfies) {
+        return OutlineRecord.Deliverable.builder().number(number).title("The deliverable title")
+                .intentGloss("does the deliverable work").changeType(OutlineRecord.ChangeType.FEATURE)
+                .executionMode(OutlineRecord.ExecutionMode.AUTOMATED).domain("core").module("pm-core")
+                .depends(List.of()).designNotes(null).profiles(List.of(OutlineRecord.Profile.IMPLEMENTATION))
+                .affectedFiles(List.of()).changePerFile("changes the behaviour of the file").verification(List.of())
+                .satisfies(List.of(satisfies)).build();
     }
 
-    private static SanityRun.Input input(IntentRecord intent, List<ChangeLedgerRecord> rows) {
+    private static OutlineRecord outline(OutlineRecord.Deliverable... deliverables) {
+        return new OutlineRecord("A summary of the solution text", null, List.of(deliverables));
+    }
+
+    private static ChangeLedgerRecord buildRow(String deliverableId, Outcome outcome, List<TestFile> testFiles,
+            List<String> failedTests) {
+        return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(outcome).testFiles(testFiles)
+                .failedTests(failedTests).deliverableId(deliverableId).recordedAt(Instant.EPOCH).build();
+    }
+
+    private static ChangeLedgerRecord buildRow(Outcome outcome, List<TestFile> testFiles, List<String> failedTests) {
+        return buildRow("D1", outcome, testFiles, failedTests);
+    }
+
+    private static SanityRun.Input input(IntentRecord intent, OutlineRecord outline,
+            List<ChangeLedgerRecord> rows) {
         return Input.builder().git(new GitInput(List.of(), List.of(), null))
                 .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
-                .ledger(new LedgerInput(rows, null)).intent(intent).redactionValues(List.of()).build();
+                .ledger(new LedgerInput(rows, null)).intent(intent).outline(outline).redactionValues(List.of())
+                .build();
     }
 
     @Test
@@ -85,7 +123,8 @@ class FixProofStepTest {
                         List.of(TEST_FILE + ":expected 1 but was 2")),
                 buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
 
-        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), rows));
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
 
         assertAll("The proving red run closes the criterion",
                 () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "the proving red run closes it"),
@@ -100,7 +139,8 @@ class FixProofStepTest {
                         List.of(TEST_FILE + ":expected 1 but was 2")),
                 buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_B)), List.of()));
 
-        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), rows));
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
 
         assertAll("The changed test leaves the item open",
                 () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the changed test does not prove"),
@@ -117,7 +157,8 @@ class FixProofStepTest {
     void noRedRunGivesItem() {
         var rows = List.of(buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
 
-        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), rows));
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
 
         assertEquals(SanityStepResult.State.ITEMS, result.state(), "no red run leaves the item open");
     }
@@ -130,7 +171,8 @@ class FixProofStepTest {
                         List.of(OTHER_FILE + ":the other test failed")),
                 buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
 
-        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), rows));
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
 
         assertEquals(SanityStepResult.State.ITEMS, result.state(), "a red run of another test proves nothing");
     }
@@ -146,9 +188,11 @@ class FixProofStepTest {
                 buildRow(Outcome.FAILED_UNPARSED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
                         List.of(TEST_FILE + ":expected 1 but was 2")),
                 buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
+        var outline = outline(deliverable(1, "AC-1"));
+        var intent = intent(CriterionKind.FIX, VerifiedBy.TEST);
 
-        var afterGreenResult = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), afterGreen));
-        var unparsedResult = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST), unparsed));
+        var afterGreenResult = new FixProofStep().run(input(intent, outline, afterGreen));
+        var unparsedResult = new FixProofStep().run(input(intent, outline, unparsed));
 
         assertAll("Neither red run proves the fix",
                 () -> assertEquals(SanityStepResult.State.ITEMS, afterGreenResult.state(),
@@ -158,12 +202,57 @@ class FixProofStepTest {
     }
 
     @Test
+    @DisplayName("another fix criterion's deliverable does not prove the criterion")
+    void anotherCriteriaRedRunDoesNotProve() {
+        var rows = List.of(
+                buildRow("D1", Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow("D2", Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
+        var outline = outline(deliverable(1, "AC-1"), deliverable(2, "AC-3"));
+
+        var result = new FixProofStep().run(input(twoFixCriteria(), outline, rows));
+
+        assertAll("Only the other criterion stays open",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "only the other criterion stays open"),
+                () -> assertEquals(1, result.items().size(), "AC-1 is closed by deliverable one"),
+                () -> assertFalse(result.items().getFirst().key().contains("AC-1"),
+                        "AC-1 is closed by deliverable one"),
+                () -> assertTrue(result.items().getFirst().key().contains("AC-3"),
+                        "AC-3 has no proving red run"));
+    }
+
+    @Test
+    @DisplayName("a red run of a deliverable that does not satisfy the criterion or names none proves nothing")
+    void deliverableNotSatisfyingDoesNotProve() {
+        var rows = List.of(
+                buildRow("D1", Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
+        List<ChangeLedgerRecord> noDeliverableRows = List.of(
+                buildRow((String) null, Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
+        var wrongDeliverable = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-2")), rows));
+        var noDeliverable = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), noDeliverableRows));
+
+        assertAll("Both non-qualifying runs prove nothing",
+                () -> assertEquals(SanityStepResult.State.ITEMS, wrongDeliverable.state(),
+                        "a deliverable that does not satisfy proves nothing"),
+                () -> assertEquals(SanityStepResult.State.ITEMS, noDeliverable.state(),
+                        "a row without a deliverable proves nothing"));
+    }
+
+    @Test
     @DisplayName("an unreadable change ledger is indeterminate")
     void unreadableLedgerIsIndeterminate() {
         var input = Input.builder().git(new GitInput(List.of(), List.of(), null))
                 .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
                 .ledger(LedgerInput.unreadable("ledger unreadable"))
-                .intent(intent(CriterionKind.FIX, VerifiedBy.TEST)).redactionValues(List.of()).build();
+                .intent(intent(CriterionKind.FIX, VerifiedBy.TEST)).outline(outline(deliverable(1, "AC-1")))
+                .redactionValues(List.of()).build();
 
         var result = new FixProofStep().run(input);
 
@@ -174,11 +263,32 @@ class FixProofStepTest {
     }
 
     @Test
+    @DisplayName("a missing intent or outline record is indeterminate")
+    void missingIntentOrOutlineIsIndeterminate() {
+        List<ChangeLedgerRecord> rows = List.of();
+        var intent = intent(CriterionKind.FIX, VerifiedBy.TEST);
+        var outline = outline(deliverable(1, "AC-1"));
+
+        var missingIntent = new FixProofStep().run(input(null, outline, rows));
+        var missingOutline = new FixProofStep().run(input(intent, null, rows));
+
+        assertAll("A missing record is indeterminate",
+                () -> assertEquals(SanityStepResult.State.INDETERMINATE, missingIntent.state(),
+                        "a missing intent is indeterminate"),
+                () -> assertEquals(SanityStepResult.State.INDETERMINATE, missingOutline.state(),
+                        "a missing outline is indeterminate"),
+                () -> assertTrue(missingIntent.cause().contains("intent"),
+                        "the cause names the missing record"));
+    }
+
+    @Test
     @DisplayName("a new criterion or a fix verified by inspection owes no red run")
     void nonTestFixCriteriaOweNothing() {
         var rows = List.of(buildRow(Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()));
-        var newCriterion = new FixProofStep().run(input(intent(CriterionKind.NEW, VerifiedBy.TEST), rows));
-        var inspection = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.INSPECTION), rows));
+        var outline = outline(deliverable(1, "AC-1"));
+        var newCriterion = new FixProofStep().run(input(intent(CriterionKind.NEW, VerifiedBy.TEST), outline, rows));
+        var inspection = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.INSPECTION), outline,
+                rows));
 
         assertAll("Non-test-fix criteria owe nothing",
                 () -> assertEquals(SanityStepResult.State.CLEAN, newCriterion.state(),

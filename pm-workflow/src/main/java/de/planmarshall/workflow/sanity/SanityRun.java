@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.SanityTeamFiles;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -227,7 +228,6 @@ public class SanityRun {
      * @param unreadable why the git input could not be read; {@code null} when it is readable
      * @since 0.1
      */
-    @Builder
     public record GitInput(List<FileAdditions> files, List<CommitAdditions> commits, @Nullable String unreadable) {
 
         /**
@@ -376,6 +376,7 @@ public class SanityRun {
      * @param dependencyListing  the offline-listing port; {@code null} when no listing was requested
      * @param ledger            the change-ledger input
      * @param intent            the plan's intent record, or {@code null}
+     * @param outline           the plan's outline record (the deliverables' {@code satisfies}), or {@code null}
      * @param redactionValues   the exact values of the redaction registry
      * @param decisions         the decided-once lookup, or {@code null} when no decision is recorded
      * @since 0.1
@@ -384,7 +385,7 @@ public class SanityRun {
     public record Input(GitInput git, SanityTeamFiles.Dependencies baseline, SanityTeamFiles.Markers markers,
     boolean readUntrustedText, @Nullable InstructionRules instructionRules,
     @Nullable DependencyListing dependencyListing, LedgerInput ledger, @Nullable IntentRecord intent,
-    List<String> redactionValues, @Nullable ItemDecisions decisions) {
+    @Nullable OutlineRecord outline, List<String> redactionValues, @Nullable ItemDecisions decisions) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}

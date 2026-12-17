@@ -18,8 +18,9 @@ to `plan-marshall-mcp`.
 
 `SanityItem` is one item a step found: its `step` id, its stable `key` (`<step>:<identity>`, never a line number), its
 closed `kind` (`marker`, `hidden_characters`, `model_instruction`, `credential_shaped`, `dependency_added`,
-`dependency_removed`, `fix_red_missing`), its evidence and whether the step supports `accept_kind`. `SanityItem.of`
-builds the key from the step id and an identity. The evidence names file and line, commit or coordinate and never
+`dependency_removed`, `fix_red_missing`), its evidence, whether the step supports `accept_kind` and the optional
+`group`. `SanityItem.of` builds the key from the step id and an identity; a transitive dependency item carries the
+direct dependency that brings it in its `group`. The evidence names file and line, commit or coordinate and never
 carries a credential's value.
 
 `SanityStepResult` is `clean`, `items` or `indeterminate`, with the items and, for an indeterminate step, its cause.
@@ -56,8 +57,9 @@ clean. Otherwise `ItemDecisions` filters an item answered `accept` or `accept_ki
 
 |`dependencies`
 |`DependenciesStep` compares `DependencyListing.list()` per module with `SanityTeamFiles.Dependencies`: a coordinate
-the baseline does not hold is a `dependency_added` item (a transitive one names the direct dependency that brings it and
-groups under it), a baseline coordinate the build no longer resolves is `dependency_removed`. A changed version is a
+the baseline does not hold is a `dependency_added` item. A transitive item carries the direct dependency that brings it
+in its `group` (and names it in its evidence), so the operator reads one entry per direct dependency with its transitive
+items below it. A baseline coordinate the build no longer resolves is `dependency_removed`. A changed version is a
 removed and an added item of the same module and scope. `accepted(listing)` turns the listing into the baseline the
 server writes on the operator's `accept_kind`. A failed listing or a missing port is `indeterminate`.
 
@@ -69,10 +71,13 @@ are no item. Each occurrence is a `marker` item keyed by file, marker and the SH
 supporting `accept_kind`.
 
 |`added-lines`
-|`AddedLinesStep` runs the three stages. Hidden characters: `LedgerTextCheck.hiddenOccurrences` (the `HiddenCharacters`
-table with the emoji-sequence exception), a byte-order mark at the start of a file exempt; one `hidden_characters` item
-per affected line naming the code points and positions. Instructions to a model: the `InstructionRules` port over the
-NFKC copy of each added line, only when the plan read untrusted text; a `model_instruction` item naming the rule.
+|`AddedLinesStep` runs the three stages. Hidden characters: the `HiddenCharacters` table (the same table the ledger text
+check applies, with the sanity check's own exceptions): a variation selector after an emoji base or a zero-width joiner
+(`U+200D`) between emoji bases is no item, and a byte-order mark at the start of a file is exempt; one
+`hidden_characters` item per affected line naming the code points and positions. The ledger's free text keeps the
+table's refusal with no exception (`LedgerTextCheck`, `PM-WATCH-DISP-73`). Instructions to a model: the
+`InstructionRules` port over the NFKC copy of each added line, only when the plan read untrusted text; a
+`model_instruction` item naming the rule.
 Credential-shaped values: the lines each commit adds and each commit message, scanned for a token of the compiled
 `PROVIDER_PREFIXES` table (each prefix with its length and alphabet), a PEM private-key header and the exact values of
 the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. The
@@ -80,11 +85,13 @@ the redaction registry; a `credential_shaped` item naming the pattern and the lo
 port is `indeterminate`.
 
 |`fix-proof`
-|`FixProofStep` checks every `fix` criterion verified by `test` of the intent record for a proving red run in the
-change ledger: a `build` row that ended `failed` before the last green run, with at least one failed test of a listed
-test file whose diff digest is unchanged in the green row. Where none exists it yields a `fix_red_missing` item keyed
-by the criterion. The items go in a task of their own that runs first (`TASK_ORDER`) and commits nothing
-(`COMMITS_NOTHING`). An unreadable ledger is `indeterminate`.
+|`FixProofStep` checks every `fix` criterion verified by `test` of the intent record for its own proving red run in the
+change ledger: a `build` row that ended `failed` before the last green run, run by a task of a deliverable whose
+`satisfies` names the criterion (the row's `deliverable_id` names a deliverable of the `OutlineRecord`, `D<n>`,
+`D-<n>` or `<n>`), with at least one failed test of a listed test file whose diff digest is unchanged in the green row.
+Where none exists it yields a `fix_red_missing` item keyed by the criterion. The items go in a task of their own that
+runs first (`TASK_ORDER`) and commits nothing (`COMMITS_NOTHING`). An unreadable ledger or a missing intent or outline
+record is `indeterminate`.
 |===
 
 == The Team Files
@@ -112,12 +119,14 @@ re-round at an unchanged `HEAD` is the same.
 
 `SanityRunTest` covers key stability across a line shift, the decided-item filter and the fix-answered item, the
 unreadable input and retry budget, the question grouping and the registry. `MarkersStepTest` covers every marker
-literal, the accepted kind and the negative controls. `AddedLinesStepTest` covers every hidden-character class with
-its controls, the instruction rules and the credential stage across commits. `DependenciesStepTest` covers added direct
-and transitive coordinates, removed ones, plugins, changed versions, the accepted baseline and a failing listing.
-`FixProofStepTest` covers the proving red run, the changed test, no red run, another test's red run, the unreadable
-ledger and the non-test-fix controls. `SurfacerSelectionTest` covers the three outcomes with their reasons, AsciiDoc
-as its own class and the round invariance.
+literal of the specification's literal fixture list, the accepted kind and the negative controls. `AddedLinesStepTest`
+covers every hidden-character class with its controls, the independent provider-prefix table fixture, the instruction
+rules and the credential stage across commits. `DependenciesStepTest` covers added direct and transitive coordinates
+grouped under the direct dependency, removed ones, plugins, changed versions, the accepted baseline and a failing
+listing. `FixProofStepTest` covers the proving red run, the changed test, no red run, another test's red run, another
+criterion's deliverable, the unreadable ledger, a missing intent or outline and the non-test-fix controls.
+`SurfacerSelectionTest` covers the three outcomes with their reasons, AsciiDoc as its own class and the round
+invariance.
 
 == Specification Tracing
 

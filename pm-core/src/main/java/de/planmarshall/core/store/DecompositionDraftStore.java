@@ -32,7 +32,8 @@ import de.planmarshall.core.text.LedgerTextCheck;
  * of the scope. A read takes no lock: an absent file is an empty result, an unreadable one a {@link StoreRefusal}.
  * <p>
  * Every free text of the draft — including the declared surfaces — is checked against the hidden-character table
- * ({@link HiddenCharacters}) before one byte is written; a text carrying one is refused naming its field and position.
+ * ({@link LedgerTextCheck}, the hidden-character table with no exception) before one byte is written; a text carrying
+ * one is refused naming its field and position.
  *
  * @since 0.1
  */

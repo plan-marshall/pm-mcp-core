@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.text;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,20 +17,21 @@ import lombok.experimental.UtilityClass;
 
 /**
  * The hidden-character check of the ledger's free text (Model Work § Epic Coordination, No hidden character in the
- * ledger; Phase Workflows § Sanity Check, Steps, {@code added-lines}; I8): the one code-point predicate the
- * {@code added-lines} step uses over a plan's added lines and the {@code pm-core} writers of the epic ledger apply
- * before a model's free text becomes a record.
+ * ledger; Phase Workflows § Sanity Check, Steps, {@code added-lines}; I8): the {@code pm-core} writers of the epic
+ * ledger apply it before a model's free text becomes a record.
  * <p>
- * The table is {@link HiddenCharacters}, with the emoji-sequence exception the sanity check states: a variation
- * selector and a zero-width joiner ({@code U+200D}) inside an emoji sequence is no hidden character. A variation
- * selector is inside an emoji sequence when the preceding code point is an emoji base; a zero-width joiner when both
- * its neighbours are. Every other occurrence of the table stays a hidden character, so a lone zero-width joiner or
- * variation selector is still refused.
+ * The table is {@link HiddenCharacters} with no exception: the ledger reaches the default branch through the epic
+ * landing and every later decomposition reads it as part of the trusted checkout, so every code point of the table is
+ * refused — including U+200D and the variation selectors (the operator's decision of 2026-12-14, proposal A, recorded in
+ * {@code PM-WATCH-DISP-73}: an emoji sequence joined by U+200D is refused with {@code hidden_characters}; the ASCII
+ * {@code \u200D} escape is accepted because it is not the code point). The {@code added-lines} sanity step keeps the
+ * emoji-sequence and byte-order-mark exceptions the sanity check states; those apply to a plan's added lines, never to
+ * the ledger's free text.
  * <p>
  * {@link #check(String, String)} answers the refusal of a text: the code {@code invalid_link_args}, the detail code
  * {@code hidden_characters}, the field the text belongs to and the position of the first occurrence in code points.
- * {@link #requireClean(String, String)} is the same check for a writer that throws; it writes the refusal no later
- * than before the first byte is written, so nothing is written when a text is refused.
+ * {@link #requireClean(String, String)} is the same check for a writer that throws; it runs no later than before the
+ * first byte is written, so nothing is written when a text is refused.
  *
  * @since 0.1
  */
@@ -43,9 +43,6 @@ public class LedgerTextCheck {
 
     /** The detail code and the finding name of a text holding a hidden character. */
     public static final String HIDDEN_CHARACTERS = "hidden_characters";
-
-    /** The zero-width joiner code point, an emoji-sequence joiner inside an emoji sequence. */
-    private static final int ZERO_WIDTH_JOINER = 0x200D;
 
     /**
      * One refusal of a ledger text.
@@ -77,29 +74,18 @@ public class LedgerTextCheck {
     }
 
     /**
-     * The hidden-character predicate of the ledger text: every occurrence of the hidden-character table except a
-     * variation selector or a zero-width joiner inside an emoji sequence.
+     * The hidden characters of the table, every class with no exception.
      *
      * @param text a text
-     * @return every hidden character under the predicate, in order
+     * @return every hidden character, in order
      */
     public static List<HiddenCharacters.Occurrence> hiddenOccurrences(String text) {
         Objects.requireNonNull(text, "text");
-        var occurrences = HiddenCharacters.detect(text);
-        if (occurrences.isEmpty()) {
-            return List.of();
-        }
-        var hidden = new ArrayList<HiddenCharacters.Occurrence>();
-        for (var occurrence : occurrences) {
-            if (!insideEmojiSequence(text, occurrence)) {
-                hidden.add(occurrence);
-            }
-        }
-        return List.copyOf(hidden);
+        return HiddenCharacters.detect(text);
     }
 
     /**
-     * Checks a text for hidden characters under the ledger predicate.
+     * Checks a text for hidden characters of the table.
      *
      * @param field the field the text belongs to
      * @param text  the text
@@ -129,32 +115,5 @@ public class LedgerTextCheck {
             throw new IllegalArgumentException(refusal.message());
         });
         return text;
-    }
-
-    private static boolean insideEmojiSequence(String text, HiddenCharacters.Occurrence occurrence) {
-        var variationSelector = occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR;
-        var joiner = occurrence.codePoint() == ZERO_WIDTH_JOINER;
-        if (!variationSelector && !joiner) {
-            return false;
-        }
-        var position = occurrence.position();
-        if (position == 0) {
-            return false;
-        }
-        var previous = text.codePointBefore(text.offsetByCodePoints(0, position));
-        if (!joiner) {
-            return isEmojiBase(previous);
-        }
-        var length = text.codePointCount(0, text.length());
-        if (position + 1 >= length) {
-            return false;
-        }
-        var next = text.codePointAt(text.offsetByCodePoints(0, position + 1));
-        return isEmojiBase(previous) && isEmojiBase(next);
-    }
-
-    private static boolean isEmojiBase(int codePoint) {
-        return Character.isEmoji(codePoint) || Character.isExtendedPictographic(codePoint)
-                || Character.isEmojiModifierBase(codePoint) || Character.isEmojiPresentation(codePoint);
     }
 }

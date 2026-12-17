@@ -18,7 +18,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import de.planmarshall.core.text.HiddenCharacters;
-import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 
 /**
@@ -27,11 +26,12 @@ import lombok.Builder;
  * <p>
  * The step runs three stages over the values of the run's git {@link SanityRun.Input}:
  * <ul>
- * <li><em>Hidden characters</em>: the table of {@code HiddenCharacters} through the one code-point predicate of
- * {@link LedgerTextCheck}, detected and never removed; a variation selector or zero-width joiner inside an emoji
- * sequence and a byte-order mark at the start of a file are no item, and an escape sequence spelling a code point in
- * source text is no occurrence. Each added line that holds one is one item of kind {@code hidden_characters}, naming
- * the code points and their positions.</li>
+ * <li><em>Hidden characters</em>: the table of {@code HiddenCharacters} (the same table the ledger text check uses),
+ * detected and never removed; a variation selector or zero-width joiner inside an emoji sequence and a byte-order mark
+ * at the start of a file are no item, and an escape sequence spelling a code point in source text is no occurrence.
+ * Each added line that holds one is one item of kind {@code hidden_characters}, naming the code points and their
+ * positions. The ledger's free text keeps the table's full refusal with no exception ({@code LedgerTextCheck}); the
+ * emoji-sequence exception belongs to the sanity check's added lines alone.</li>
  * <li><em>Instructions to a model</em>: the instruction-rule table over the NFKC copy of each added line through the
  * {@link SanityRun.InstructionRules} port, run only in a plan that read untrusted text. A hit is an item of kind
  * {@code model_instruction} naming the rule.</li>
@@ -188,9 +188,12 @@ public final class AddedLinesStep implements SanityStep {
                 : SanityStepResult.items(ID, List.copyOf(items.values()));
     }
 
+    private static final int ZERO_WIDTH_JOINER = 0x200D;
+
     private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, String path,
             SanityRun.AddedLine line) {
-        var occurrences = LedgerTextCheck.hiddenOccurrences(line.text()).stream()
+        var occurrences = HiddenCharacters.detect(line.text()).stream()
+                .filter(occurrence -> !insideEmojiSequence(line.text(), occurrence))
                 .filter(occurrence -> !isFileStartByteOrderMark(line, occurrence)).toList();
         if (occurrences.isEmpty()) {
             return;
@@ -202,6 +205,33 @@ public final class AddedLinesStep implements SanityStep {
         var item = SanityItem.of(ID, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()),
                 KIND_HIDDEN_CHARACTERS, path + ":" + line.line() + " " + String.join(", ", named), false);
         items.putIfAbsent(item.key(), item);
+    }
+
+    private static boolean insideEmojiSequence(String text, HiddenCharacters.Occurrence occurrence) {
+        var variationSelector = occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR;
+        var joiner = occurrence.codePoint() == ZERO_WIDTH_JOINER;
+        if (!variationSelector && !joiner) {
+            return false;
+        }
+        var position = occurrence.position();
+        if (position == 0) {
+            return false;
+        }
+        var previous = text.codePointBefore(text.offsetByCodePoints(0, position));
+        if (!joiner) {
+            return isEmojiBase(previous);
+        }
+        var length = text.codePointCount(0, text.length());
+        if (position + 1 >= length) {
+            return false;
+        }
+        var next = text.codePointAt(text.offsetByCodePoints(0, position + 1));
+        return isEmojiBase(previous) && isEmojiBase(next);
+    }
+
+    private static boolean isEmojiBase(int codePoint) {
+        return Character.isEmoji(codePoint) || Character.isExtendedPictographic(codePoint)
+                || Character.isEmojiModifierBase(codePoint) || Character.isEmojiPresentation(codePoint);
     }
 
     private static boolean isFileStartByteOrderMark(SanityRun.AddedLine line,

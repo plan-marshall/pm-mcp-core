@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -82,11 +83,13 @@ class DependenciesStepTest {
                         item.kind())), "both items are dependency_added"),
                 () -> assertTrue(result.items().stream().allMatch(SanityItem::acceptKind),
                         "every dependency item supports accept_kind"),
-                () -> assertTrue(result.items().stream().anyMatch(item -> item.key()
-                                .contains(":com.example:direct:")),
-                        "the transitive key groups under its direct one"),
+                () -> assertEquals(List.of("com.example:direct"),
+                        result.items().stream().map(SanityItem::group).filter(Objects::nonNull).toList(),
+                        "the transitive item carries its direct group"),
                 () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence()
-                        .contains("via com.example:direct")), "the transitive item groups under its direct one"));
+                        .contains("via com.example:direct")), "the transitive item groups under its direct one"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("direct:1.0.0")
+                        && item.group() == null), "the direct item carries no group"));
     }
 
     @Test

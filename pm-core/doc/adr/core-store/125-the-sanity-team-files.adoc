@@ -25,7 +25,9 @@ that check free text for hidden characters; the sanity-check team-file stores ha
   `sanity-markers.schema.json`), pinned with the other `pm-core` schemas.
 * The reader mirrors the schema: an absent file reads absent and holds nothing; a valid file reads as the typed value;
   an invalid one is refused `config_invalid` naming the file, the closed rule and the detail. The writer serializes
-  deterministically (sorted modules, coordinates and markers) and replaces the file atomically.
+  deterministically (sorted modules, coordinates and markers), replaces the file atomically, stays inside the project
+  root (a `.marshall/sanity` directory resolving outside it is refused) and its value types refuse blank coordinates or
+  markers, so it writes only documents its reader accepts.
 * Both kinds carry `ConfigConsequenceClass.REFUSE_LIFECYCLE`, like every team file, and the population test of
   `PM-WATCH-EXT-43` (`ConfigConsequenceClassTest`) lists them.
 * The `accept_kind` write of the server turns the offline listing into the baseline (`DependenciesStep.accepted`), so

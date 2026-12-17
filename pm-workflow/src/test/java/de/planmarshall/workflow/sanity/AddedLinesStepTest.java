@@ -254,8 +254,37 @@ class AddedLinesStepTest {
                         "the evidence names the pattern"));
     }
 
+    private static List<ProviderPrefix> expectedProviderPrefixes() {
+        // The compiled provider-prefix table of AddedLinesStep: prefix, length and alphabet; contract fixture.
+        return List.of(
+                new ProviderPrefix("github_token", "ghp_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("github_token", "gho_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("github_token", "ghu_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("github_token", "ghs_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("github_token", "ghr_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("github_fine_grained_pat", "github_pat_", 82, "A-Za-z0-9_"),
+                new ProviderPrefix("gitlab_pat", "glpat-", 20, "A-Za-z0-9_-"),
+                new ProviderPrefix("anthropic_key", "sk-ant-", 40, "A-Za-z0-9_-"),
+                new ProviderPrefix("aws_access_key_id", "AKIA", 16, "A-Z0-9"),
+                new ProviderPrefix("aws_temporary_access_key_id", "ASIA", 16, "A-Z0-9"),
+                new ProviderPrefix("npm_token", "npm_", 36, "A-Za-z0-9"),
+                new ProviderPrefix("google_api_key", "AIza", 35, "A-Za-z0-9_-"),
+                new ProviderPrefix("slack_token", "xoxb-", 20, "A-Za-z0-9-"),
+                new ProviderPrefix("slack_token", "xoxp-", 20, "A-Za-z0-9-"),
+                new ProviderPrefix("slack_token", "xoxa-", 20, "A-Za-z0-9-"),
+                new ProviderPrefix("slack_token", "xoxr-", 20, "A-Za-z0-9-"),
+                new ProviderPrefix("slack_token", "xoxs-", 20, "A-Za-z0-9-"));
+    }
+
     static Stream<Arguments> providerPrefixes() {
-        return AddedLinesStep.PROVIDER_PREFIXES.stream().map(entry -> Arguments.of(entry));
+        return expectedProviderPrefixes().stream().map(entry -> Arguments.of(entry));
+    }
+
+    @Test
+    @DisplayName("the compiled provider-prefix table matches the specification's table")
+    void providerPrefixTableMatchesSpecification() {
+        assertEquals(AddedLinesStep.PROVIDER_PREFIXES, expectedProviderPrefixes(),
+                "the provider table matches its fixture");
     }
 
     @Test

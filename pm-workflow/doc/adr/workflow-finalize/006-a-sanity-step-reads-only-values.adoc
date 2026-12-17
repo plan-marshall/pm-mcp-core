@@ -31,7 +31,11 @@ stage 4), which `pm-workflow` may not depend on.
   budget of `2` retries and returns an indeterminate run with the retries spent.
 * An item's key is the step id plus the item's identity (`<step>:<identity>`), never a line number; the marker,
   hidden-character and credential keys include the SHA-256 digest of the line's text instead. An item never carries a
-  credential's value.
+  credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
+* The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (emoji-sequence
+  variation selector/joiner, file-start byte-order mark); the ledger's free text keeps `LedgerTextCheck`'s refusal with
+  no exception. The `fix-proof` step matches a red run to the criterion through its deliverable's `satisfies` (the
+  ledger row's `deliverable_id` against the `OutlineRecord`).
 * A decided item (an `accept` or `accept_kind` answer, or a decision-log record at `sanity.item`) is filtered out of
   the run and the question through the `ItemDecisions` port; an item answered `fix` that the run still finds stays in
   the result and the question. The question groups every undecided item by step, with its evidence.

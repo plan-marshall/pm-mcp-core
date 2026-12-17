@@ -446,9 +446,9 @@ Guard:: The `dependencies` step's in-repo half is built by `PLAN-CL-57` (`Depend
 `workflow.sanity`): the offline listing enters through the `DependencyListing` port as values, per module the resolved
 coordinates with their versions (dependencies and build plugins, direct or transitive with the direct dependency that
 brings them), compared with the baseline `.marshall/sanity/dependencies.json` (`SanityTeamFiles` in `pm-core`): every
-new coordinate is an item, a transitive one grouped under its direct dependency, a changed version is a removed and an
-added coordinate of the same module and scope, and a failed listing or a missing port is `indeterminate`, never read
-as an empty difference. An item is filtered out through the `ItemDecisions` port when decided, and
+new coordinate is an item, a transitive item carries the direct dependency that brings it in its `group`, a changed
+version is a removed and an added coordinate of the same module and scope, and a failed listing or a missing port is
+`indeterminate`, never read as an empty difference. An item is filtered out through the `ItemDecisions` port when decided, and
 `DependenciesStep.accepted(listing)` turns the listing into the baseline the server writes on the operator's
 `accept_kind` act. Remaining (owed to `plan-marshall-mcp` and the assembly): the offline listing job per build system
 (`mvn -o dependency:list` and `dependency:resolve-plugins`, `gradle --offline dependencies` and `buildEnvironment`,
@@ -1790,16 +1790,19 @@ unchanged legacy line blocks every plan, or a line added by a finalize fix after
 emoji exception is matched by code point alone, so a lone zero-width joiner or variation selector passes; or the rule
 table runs in a plan that read no untrusted text and floods every skill change with findings.
 Guard:: The `added-lines` step's in-repo half is built by `PLAN-CL-57` (`AddedLinesStep` in `pm-workflow`'s
-`workflow.sanity`, `LedgerTextCheck` in `pm-core` `core.text`): the step reads the added lines per file against
-`base_ref` from the run's `GitInput` values and detects the hidden characters of `HiddenCharacters` through the one
-predicate of `LedgerTextCheck`, exempting an emoji-sequence variation selector or zero-width joiner and a byte-order
-mark at the start of a file; a code point spelled as an escape sequence in source is no occurrence; each affected line
-is one `hidden_characters` item whose key carries the digest of the line's text, never the line number. The
-instruction-rule table runs over the NFKC copy of the added lines through the `InstructionRules` port only in a plan
-that read untrusted text, and a hit is one `model_instruction` item naming the rule. `AddedLinesStepTest` and
-`LedgerTextCheckTest` cover each class, the matched negative controls and the key stability across a line shift.
-Remaining (owed to `plan-marshall-mcp`): the phase unit and its re-run after Phase 6 entry, the git read adapter, the
-rule table's port implementation and the question text.
+`workflow.sanity`; `LedgerTextCheck` in `pm-core` `core.text`): the step reads the added lines per file against
+`base_ref` from the run's `GitInput` values and detects the hidden characters of `HiddenCharacters` with the sanity
+check's own exceptions in the step's predicate, exempting a variation selector after an emoji base, a zero-width joiner
+between emoji bases and a byte-order mark at the start of a file; a code point spelled as an escape sequence in source
+is no occurrence; each affected line is one `hidden_characters` item whose key carries the digest of the line's text,
+never the line number. The ledger's free text keeps the table's refusal with no exception: `LedgerTextCheck` is wired
+into `EpicSpec`, `DecompositionDraftStore` and `ReviewDraftStore` and refuses an emoji sequence holding `U+FE0F` or
+`U+200D` (Model Work § Epic Coordination, No hidden character in the ledger; `PM-WATCH-DISP-73`). The instruction-rule
+table runs over the NFKC copy of the added lines through the `InstructionRules` port only in a plan that read untrusted
+text, and a hit is one `model_instruction` item naming the rule. `AddedLinesStepTest` covers each class, the matched
+negative controls and the key stability across a line shift; `LedgerTextCheckTest` covers the ledger refusal and its
+controls. Remaining (owed to `plan-marshall-mcp`): the phase unit and its re-run after Phase 6 entry, the git read
+adapter, the rule table's port implementation and the question text.
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (an instruction hidden in a Word document
 copied by the model into each document it drafts, which then carries it on).
 
@@ -1834,15 +1837,16 @@ Hazard:: A compile error of the new test counts as its red, so the proof holds f
 after the last green is taken for the proof; or a worker edits the test after its red run and the edit goes unseen; or
 the `FIX` of a missing proof leaves the reverted production change in the worktree.
 Guard:: The `fix-proof` step's in-repo half is built by `PLAN-CL-57` (`FixProofStep` in `pm-workflow`'s
-`workflow.sanity`): for every `fix` criterion verified by `test` of the intent record it finds a proving red run in
-the change ledger — a `build` row that ended `failed` before the last green run, with at least one failed test of its
-listed test files and the file's diff digest unchanged between the red run and the green one — and yields a
-`fix_red_missing` item keyed by the criterion where none exists; a compile error, a `failed_unparsed` run, a red run
-after the last green, a red run of another test and a test changed between the runs prove nothing, and an unreadable
-ledger is `indeterminate` (`FixProofStepTest`). The items go in a task of their own that runs first and commits
-nothing. Remaining (owed to `plan-marshall-mcp`): matching the red run to a task of a deliverable whose `Satisfies`
-names the criterion (`deliverable_id`), the `fix_test_changed` item for a test file whose plan diff digest changes
-after its red run, the remediation task's revert, red run and tree restoration, and the `expect: red` rule.
+`workflow.sanity`): for every `fix` criterion verified by `test` of the intent record it finds the criterion's own
+proving red run in the change ledger — a `build` row that ended `failed` before the last green run, run by a task of a
+deliverable whose `satisfies` names the criterion (the row's `deliverable_id` against the `OutlineRecord`), with at
+least one failed test of its listed test files and the file's diff digest unchanged between the red run and the green
+one — and yields a `fix_red_missing` item keyed by the criterion where none exists; a compile error, a
+`failed_unparsed` run, a red run after the last green, a red run of another test, a red run of another criterion's
+deliverable and a test changed between the runs prove nothing, and an unreadable ledger or a missing intent or outline
+record is `indeterminate` (`FixProofStepTest`). The items go in a task of their own that runs first and commits
+nothing. Remaining (owed to `plan-marshall-mcp`): the `fix_test_changed` item for a test file whose plan diff digest
+changes after its red run, the remediation task's revert, red run and tree restoration, and the `expect: red` rule.
 Source:: Article analysis `ai-native-sdlc-playbook-anthropic` of plan-marshall-documentation (the failing test committed
 before the fix, which the agent may not rewrite).
 

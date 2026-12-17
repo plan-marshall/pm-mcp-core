@@ -95,24 +95,30 @@ class LedgerTextCheckTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69",
-            "wave \uD83D\uDC4B\uD83C\uDFFD", "text with \u00E4\u00F6\u00FC"})
-    @DisplayName("an emoji sequence and ordinary text are accepted")
-    void emojiSequenceIsAccepted(String text) {
-        assertAll("An emoji sequence passes",
-                () -> assertTrue(LedgerTextCheck.check("instruction", text).isEmpty(),
-                        "An emoji sequence is accepted"),
-                () -> assertEquals(text, LedgerTextCheck.requireClean("instruction", text),
-                        "The emoji text is returned unchanged"));
+    @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69", "a\uFE0F"})
+    @DisplayName("an emoji sequence holding U+FE0F or U+200D is refused like every hidden character")
+    void emojiSequenceIsRefused(String text) {
+        var refusal = LedgerTextCheck.check("instruction", text).orElseThrow();
+
+        assertAll("The emoji hidden character is refused",
+                () -> assertEquals(LedgerTextCheck.HIDDEN_CHARACTERS, refusal.detail(),
+                        "an emoji joined by U+200D is a hidden character"),
+                () -> assertTrue(refusal.position() > 0, "the emoji sequence position is named"));
     }
 
     @Test
-    @DisplayName("a lone zero-width joiner outside an emoji sequence is refused")
-    void loneJoinerIsRefused() {
-        var refusal = LedgerTextCheck.check("instruction", "a\u200Db").orElseThrow();
+    @DisplayName("ordinary text and an ASCII escape spelling are accepted")
+    void ordinaryTextAndEscapeAreAccepted() {
+        var umlauts = "text with \u00E4\u00F6\u00FC";
+        var escaped = "String s = \"\\u200D\";";
 
-        assertEquals(LedgerTextCheck.HIDDEN_CHARACTERS, refusal.detail(),
-                "The lone joiner is a hidden character");
+        assertAll("The controls are accepted",
+                () -> assertTrue(LedgerTextCheck.check("instruction", umlauts).isEmpty(),
+                        "the text with umlauts carries no refusal"),
+                () -> assertEquals(umlauts, LedgerTextCheck.requireClean("instruction", umlauts),
+                        "the text with umlauts is returned unchanged"),
+                () -> assertTrue(LedgerTextCheck.check("instruction", escaped).isEmpty(),
+                        "the ASCII escape spelling is no hidden character"));
     }
 
     @Test
