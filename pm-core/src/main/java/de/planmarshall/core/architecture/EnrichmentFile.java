@@ -333,7 +333,7 @@ public final class EnrichmentFile {
             return undeclared;
         }
         return validateFormatVersion(members)
-                .or(() -> validateRequiredStrings(members))
+                .or(() -> validateRequiredMembers(members))
                 .or(() -> validateStringMembers(members))
                 .or(() -> validateSubject(members, modulePath))
                 .or(() -> validatePurpose(members))
@@ -377,15 +377,16 @@ public final class EnrichmentFile {
         return Optional.empty();
     }
 
-    private static Optional<Violation> validateRequiredStrings(Map<String, JsonValue> members) {
+    private static Optional<Violation> validateRequiredMembers(Map<String, JsonValue> members) {
         for (var name : SHAPE.required()) {
             if (FORMAT_VERSION_MEMBER.equals(name)) {
                 continue;
             }
-            if (!members.containsKey(name)) {
+            var value = members.get(name);
+            if (value == null) {
                 return Optional.of(new Violation(Refusal.MISSING_MEMBER, "the document carries no " + name));
             }
-            if (!(members.get(name) instanceof JsonString)) {
+            if (SHAPE.stringMembers().contains(name) && !(value instanceof JsonString)) {
                 return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + NOT_STRING_DETAIL));
             }
         }
@@ -491,9 +492,9 @@ public final class EnrichmentFile {
                 var properties = object(requiredMember(root, "properties"), "properties");
                 var required = strings(arrayMember(root, "required"));
                 var stringMembers = new TreeSet<String>();
-                for (var name : properties.members().keySet()) {
-                    if (!Set.of(FORMAT_VERSION_MEMBER, PURPOSE, KEY_PACKAGES).contains(name)) {
-                        stringMembers.add(name);
+                for (var entry : properties.members().entrySet()) {
+                    if (isStringProperty(entry.getValue())) {
+                        stringMembers.add(entry.getKey());
                     }
                 }
                 var purpose = object(requiredMember(properties, PURPOSE), "purpose");
@@ -508,6 +509,12 @@ public final class EnrichmentFile {
             } catch (IOException e) {
                 throw new IllegalStateException("the schema resource cannot be read", e);
             }
+        }
+
+        private static boolean isStringProperty(JsonValue value) {
+            return value instanceof JsonObject property
+                    && property.get("type").filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                            .map(JsonString::value).filter("string"::equals).isPresent();
         }
 
         private static JsonObject object(JsonValue value, String name) {
