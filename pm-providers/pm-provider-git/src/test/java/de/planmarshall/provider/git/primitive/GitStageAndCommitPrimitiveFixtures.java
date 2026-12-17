@@ -40,6 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.core.store.ProtectedDiffAcceptance;
+import de.planmarshall.core.store.ProtectedPaths.AdmittedServerFile;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.provider.git.GitOperations;
 import de.planmarshall.provider.git.GitOperations.CommitInfo;
@@ -82,6 +84,16 @@ abstract class GitStageAndCommitPrimitiveFixtures {
     CommitSite site;
 
     WorkflowExecutionContext context;
+
+    Map<String, String> changedPathDiffs = Map.of();
+
+    Map<String, String> changedPathContentDigests = Map.of();
+
+    List<ProtectedDiffAcceptance> acceptedProtectedDiffs = List.of();
+
+    Optional<String> effectiveHooksDirectory = Optional.empty();
+
+    List<AdmittedServerFile> admittedServerFiles = List.of();
 
     @BeforeEach
     void initRepository() throws IOException {
@@ -129,6 +141,11 @@ abstract class GitStageAndCommitPrimitiveFixtures {
         expect(site.dirtyPaths(context)).andReturn(dirty).anyTimes();
         expect(site.pinnedFilesChanged(context)).andReturn(List.of()).anyTimes();
         expect(site.mainCheckoutBreaches(context)).andReturn(mainCheckoutBreaches).anyTimes();
+        expect(site.changedPathDiffs(context)).andReturn(changedPathDiffs).anyTimes();
+        expect(site.changedPathContentDigests(context)).andReturn(changedPathContentDigests).anyTimes();
+        expect(site.acceptedProtectedDiffs(context)).andReturn(acceptedProtectedDiffs).anyTimes();
+        expect(site.effectiveHooksDirectory(context)).andReturn(effectiveHooksDirectory).anyTimes();
+        expect(site.admittedServerFiles(context)).andReturn(admittedServerFiles).anyTimes();
     }
 
     void expectTrailers() {

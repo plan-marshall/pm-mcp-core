@@ -703,16 +703,32 @@ core-domain/005]
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11]
 
-Implementation (the protected-path matcher of the tracked hook definitions, as far as `pm-core` carries it; the boundary
-check that refuses the change before the next commit job is the footprint check of `git.stage-and-commit`
-(`FootprintBoundary`), to which nothing supplies a changed protected path yet; the other protected-path families are those of `PM-WATCH-PHASE-130` and `PM-WATCH-PHASE-131`):
-link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths]
+Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
+compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
+`core.hooksPath` — the compiled harness-integration table pinned by its golden copy, the compared value
+`ProtectedDiffAcceptance`, and the footprint check of `git.stage-and-commit` (`FootprintBoundary`, over the new
+`CommitSite` inputs) that holds a plan's commit with `footprint_violation` of kind `protected_path` and the diff of
+exactly those paths; the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite`
+implementation are owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessIntegrationTable.java[HarnessIntegrationTable],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitSite.java[CommitSite],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/FootprintBoundary.java[FootprintBoundary],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive]
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/HarnessIntegrationTableTest.java[HarnessIntegrationTableTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptanceTest.java[ProtectedDiffAcceptanceTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/FootprintBoundaryTest.java[FootprintBoundaryTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveTest.java[GitStageAndCommitPrimitiveTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
 link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
-link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091]
+link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
 
@@ -1560,7 +1576,7 @@ link:../pm-core/doc/adr/core-store/077-a-slot-is-scope-level-and-consumed-by-its
 link:../pm-core/doc/adr/core-store/078-a-call-frame-is-a-command-and-carries-its-identity.adoc[ADR core-store/078],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/003-the-commit-is-the-listed-paths.adoc[ADR provider-git/003]
 
-Implementation (the commit stages 3 and 4 of `git.commit_and_push`, as far as the provider module carries them and not yet wired into the runtime `pm-mcpd`: the primitives `git.resolve-message`, `git.template-message` and `git.stage-and-commit` and the return evaluation `commit-message.evaluate` over the port `CommitSite`; the Conventional Commit validation with the bound of 2000 characters and the refusal of a lone surrogate; the trailer resolved per half from the local, the machine and the compiled value with its `trailer_source`, appended exactly once by the one writer, a supplied trailer line refused; the staging set derived from the scope, where the directory of every name is confined and a name the commit cannot stage by its text, by its file location or by the index and head tree — the `dir/` entry of an embedded repository, the name of a modified submodule, a tracked directory that a file replaced — is `outside`, the commit applying the same one rule; check 1 of the footprint check before anything is staged, with checks 2 and 3 as the site's answers, check 3 holding only where the platform confines no job; the commit through `GitOperations.commit` with the listed paths, the operator's identity as author and the agent or compiled identity as committer, the index restored on both routes when the commit turns out empty and a conflicted index refused; the outcome `failed` with its closed reason; and the default entity kind `commit-message`. Also implemented here: the two caps of the `git.commit-fix` loop as the typed member `commit_attempt_caps` with the pure `CommitAttemptCounter`, the `commit` row of `change-ledger.jsonl`. Settled before this plan, not built here: the engine's raise of a primitive's `footprint_violation` reason as the condition (#531 `1ada535b`, PLAN-V2-19) over the reason declared with the primitive (#545 `c0d14b96`, closed out by #564 and #568 `f1db02cd`). Not implemented yet: the implementation of `CommitSite` and the `PrimitiveRegistry` of the assembly, the shipped unit and its product verification, `head_at_completion` and the CLI variant):
+Implementation (the commit stages 3 and 4 of `git.commit_and_push`, as far as the provider module carries them and not yet wired into the runtime `pm-mcpd`: the primitives `git.resolve-message`, `git.template-message` and `git.stage-and-commit` and the return evaluation `commit-message.evaluate` over the port `CommitSite`; the Conventional Commit validation with the bound of 2000 characters and the refusal of a lone surrogate; the trailer resolved per half from the local, the machine and the compiled value with its `trailer_source`, appended exactly once by the one writer, a supplied trailer line refused; the staging set derived from the scope, where the directory of every name is confined and a name the commit cannot stage by its text, by its file location or by the index and head tree — the `dir/` entry of an embedded repository, the name of a modified submodule, a tracked directory that a file replaced — is `outside`, the commit applying the same one rule; check 1 of the footprint check before anything is staged, with checks 2 to 4 as the site's inputs, check 3 holding only where the platform confines no job and check 4 holding a plan's protected path without an accepted `ProtectedDiffAcceptance` with `kind: protected_path` and the diff digests; the commit through `GitOperations.commit` with the listed paths, the operator's identity as author and the agent or compiled identity as committer, the index restored on both routes when the commit turns out empty and a conflicted index refused; the outcome `failed` with its closed reason; and the default entity kind `commit-message`. Also implemented here: the two caps of the `git.commit-fix` loop as the typed member `commit_attempt_caps` with the pure `CommitAttemptCounter`, the `commit` row of `change-ledger.jsonl`. Settled before this plan, not built here: the engine's raise of a primitive's `footprint_violation` reason as the condition (#531 `1ada535b`, PLAN-V2-19) over the reason declared with the primitive (#545 `c0d14b96`, closed out by #564 and #568 `f1db02cd`). Not implemented yet: the implementation of `CommitSite` and the `PrimitiveRegistry` of the assembly, the shipped unit and its product verification, `head_at_completion` and the CLI variant):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitSite.java[CommitSite],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitTrailer.java[CommitTrailer],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitMessages.java[CommitMessages],
@@ -1570,6 +1586,8 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitTemplateMessagePrimitive.java[GitTemplateMessagePrimitive],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitMessageEvaluatePrimitive.java[CommitMessageEvaluatePrimitive],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitAttemptCounter.java[CommitAttemptCounter],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitAttemptCaps.java[CommitAttemptCaps],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord],
@@ -3225,12 +3243,36 @@ Verified by (the hidden-character table's share): link:../pm-core/src/test/java/
 (every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
 removal)
 
+Implementation (the protected-path hold's share: the matcher covers every protected family with case-insensitive NFC
+matching and the one admitted server-written sanity team file, and the footprint check of `git.stage-and-commit` holds a
+plan's commit that touches a protected path with `footprint_violation` of kind `protected_path` and the diff digests
+unless an accepted `ProtectedDiffAcceptance` covers exactly the current diff; the operator's act and the `fix` task are
+owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessIntegrationTable.java[HarnessIntegrationTable],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/FootprintBoundary.java[FootprintBoundary],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive]
+
+Verified by (the protected-path hold's share):
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/HarnessIntegrationTableTest.java[HarnessIntegrationTableTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptanceTest.java[ProtectedDiffAcceptanceTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/FootprintBoundaryTest.java[FootprintBoundaryTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveTest.java[GitStageAndCommitPrimitiveTest]
+
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
 link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
 link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
+
+Documentation (the protected-path hold's share):
+link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 [#PM-SEC-2]
 === PM-SEC-2: Workspace Confinement & Path Traversal Prevention
@@ -3380,7 +3422,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessVerifier.
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessVerification.java[HarnessVerification],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchRefusal.java[LaunchRefusal]
 
-Implementation (the git metadata of a worker, as far as the runtime owns it; the read-only mount and the macOS sandbox deny are `pm-exec`'s and outside this repository): the paths of the git directory and of every worktree's `.git` link file as values, a small or unreadable pointer skipped with its reason and a symbolic link refused `path_traversal_rejected` (`GitMetadataPaths`); the worker's read-only set and the launcher option `--read-only` (`JobConfinement`, `JobConfinementComposer`); the optional `git_metadata` member of the launch report and the record's honest `unenforced` default (`LaunchReport`, `JobRecord.GitMetadata`); the digest of the configuration with its includes, the hooks with their mode and the worktree administration files, its baseline persisted below the project's store (`git-metadata/baseline.json`, format version 1, taken at a worker's spawn and kept against a later spawn and a restart, refused fail-closed when the document is torn, foreign or of another version), its advance after a `git` job whose pre-check read `Unchanged` over the parts that job's operation derives (a worktree's link file, `gitdir` and a `commondir` that is the git directory, never a `config.worktree`; a record's `gitdir` a real `move` or `repair` rewrote, only when the link file it names names the record back; a `push`'s configuration read as git lists it — a private owner-only copy listed by `git config --file <copy> --list --null --no-includes` — taken only when every row that changed since the job's own pre-job snapshot is one a `push -u` writes, with the order of the rows a `push` does not write digested so a reordering of them is a difference), the bounded read of a worker's file and of the rows one configuration file may contribute, the advisory lock `git-metadata/baseline.lock` with its bounded wait around the read-modify-write and the storage-fault record `PM_RUNTIME-162`, its comparison after the worker's fate and before every `git` job, the refusal `git_metadata_changed`, the `security` audit record and the change sink (`GitMetadataDigest`, `GitMetadataGuard`, `GitMetadataBaseline`, `GitMetadataBaselineCodec`, `GitMetadataBaselineStore`, `GitMetadataChangeSink`, `SubprocessJobRunner`); and the protected-path matcher of the tracked hook definitions (`ProtectedPaths`, see the PM-WF-11 section):
+Implementation (the git metadata of a worker, as far as the runtime owns it; the read-only mount and the macOS sandbox deny are `pm-exec`'s and outside this repository): the paths of the git directory and of every worktree's `.git` link file as values, a small or unreadable pointer skipped with its reason and a symbolic link refused `path_traversal_rejected` (`GitMetadataPaths`); the worker's read-only set and the launcher option `--read-only` (`JobConfinement`, `JobConfinementComposer`); the optional `git_metadata` member of the launch report and the record's honest `unenforced` default (`LaunchReport`, `JobRecord.GitMetadata`); the digest of the configuration with its includes, the hooks with their mode and the worktree administration files, its baseline persisted below the project's store (`git-metadata/baseline.json`, format version 1, taken at a worker's spawn and kept against a later spawn and a restart, refused fail-closed when the document is torn, foreign or of another version), its advance after a `git` job whose pre-check read `Unchanged` over the parts that job's operation derives (a worktree's link file, `gitdir` and a `commondir` that is the git directory, never a `config.worktree`; a record's `gitdir` a real `move` or `repair` rewrote, only when the link file it names names the record back; a `push`'s configuration read as git lists it — a private owner-only copy listed by `git config --file <copy> --list --null --no-includes` — taken only when every row that changed since the job's own pre-job snapshot is one a `push -u` writes, with the order of the rows a `push` does not write digested so a reordering of them is a difference), the bounded read of a worker's file and of the rows one configuration file may contribute, the advisory lock `git-metadata/baseline.lock` with its bounded wait around the read-modify-write and the storage-fault record `PM_RUNTIME-162`, its comparison after the worker's fate and before every `git` job, the refusal `git_metadata_changed`, the `security` audit record and the change sink (`GitMetadataDigest`, `GitMetadataGuard`, `GitMetadataBaseline`, `GitMetadataBaselineCodec`, `GitMetadataBaselineStore`, `GitMetadataChangeSink`, `SubprocessJobRunner`); and the protected-path matcher of every protected family (`ProtectedPaths`, see the PM-WF-11 section):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataPaths.java[GitMetadataPaths],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataDigest.java[GitMetadataDigest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataGuard.java[GitMetadataGuard],

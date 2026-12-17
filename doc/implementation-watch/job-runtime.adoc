@@ -784,7 +784,9 @@ stays absent after a `git status` in the checkout. A refusal with `git_metadata_
 at once as `integrity_hold` with the cause `git_metadata_changed`, which one confirmed `rebaseline` releases together; a
 plan whose worker changes `.husky/pre-commit`, or a tracked file in the directory a `core.hooksPath` setting names,
 holds its next commit for the operator's decision on that diff before any commit job runs, and a refused change is
-reverted, declared or not. Matched control: a worker that changes only tracked source files leaves the digest
+reverted, declared or not; the matcher and the footprint check that hold the commit are `PLAN-CL-53`'s, and the
+operator's act and the `fix` task remain owed outside as `PM-WATCH-PHASE-130` states. This watch keeps its launcher
+half (`pm-exec`'s) beside that. Matched control: a worker that changes only tracked source files leaves the digest
 unchanged, and the commit job runs.
 Source:: Article analysis `promise-that-killed-atom-zed` of plan-marshall-documentation: Zed's agent sandbox keeps the git
 metadata unwritable and names a submodule's `core.fsmonitor` as a way out.
