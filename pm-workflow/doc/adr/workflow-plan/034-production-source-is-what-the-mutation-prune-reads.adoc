@@ -64,8 +64,8 @@ the step.
 
 == Consequences
 
-* `CompositionRulesTest` and `CompositionRuleEvaluatorTest` cover the rule, the exception semantics and the refusals;
-  `PlanInstanceComposerTest` covers the pruned, kept, unreadable and re-composed realized version.
+* `CompositionRulesTest`, `CompositionRuleEvaluatorTest` and `NoProductionDeltaPruneTest` cover the rule, the
+  exception semantics, the refusals and the pruned, kept, unreadable and re-composed realized version.
 * A future prune that needs "a path of this kind that is not of that kind" expresses it with `except` rather than a
   new operator; the closed shape of the rule file keeps its five operators.
 * A test source of a supported language still makes `no-code-delta` false (it is code), so a test-only change keeps

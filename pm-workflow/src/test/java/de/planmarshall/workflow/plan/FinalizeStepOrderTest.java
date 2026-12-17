@@ -137,6 +137,25 @@ class FinalizeStepOrderTest {
     }
 
     @Test
+    @DisplayName("under landing.files a roster holding only branch-cleanup keeps that step unpruned")
+    void keepsUnpairedLandingStep() {
+        var composer = composerWithRoster(InvariantFixtures.defaultRoster());
+        var facts = PlanFixtures.facts().axis(PlanFacts.Axis.LANDING, PlanFacts.Level.PLAN, "landing.files");
+
+        var result = composer.compose(request(CompositionEvent.START, facts.build(), null, List.of(), AT_START));
+        var instance = assertInstanceOf(CompositionResult.Composed.class, result,
+                "the unpaired roster composes").instance();
+
+        assertAll(
+                () -> assertTrue(instance.header().steps().phase6().contains(BRANCH_CLEANUP),
+                        "the only landing step stays kept"),
+                () -> assertTrue(instance.header().pruned().stream()
+                                .noneMatch(prune -> Kind.STEP == prune.element()
+                                        && BRANCH_CLEANUP.equals(prune.id())),
+                        "no unpaired landing step is pruned"));
+    }
+
+    @Test
     @DisplayName("two kept steps at one order in one composed instance are refused with ORDER_UNIQUE named")
     void refusesTwoKeptStepsAtOneOrder() {
         var firstId = "default:first-" + WorkflowGenerators.identifiers(3, 12).next();

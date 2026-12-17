@@ -407,8 +407,10 @@ class SubprocessJobRunnerTest {
     @Test
     @DisplayName("a failing raise on one plan still raises the next plan")
     void failingRaiseOnOnePlanStillRaisesTheNext() throws Exception {
-        var first = "plan-a-raise-fails";
-        var second = "plan-b-raise-continues";
+        var planIds = List.of(RuntimeGenerators.planIds().next(), RuntimeGenerators.planIds().next()).stream()
+                .sorted().toList();
+        var first = planIds.get(0);
+        var second = planIds.get(1);
         commitPlanStatus(first);
         commitPlanStatus(second);
         Files.writeString(fixture.root.resolve(".git/config"), "changed");

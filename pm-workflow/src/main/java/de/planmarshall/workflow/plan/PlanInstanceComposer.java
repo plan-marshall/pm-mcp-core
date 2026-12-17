@@ -660,12 +660,16 @@ public final class PlanInstanceComposer {
      * @param effects the effects of the composition rules
      * @param facts   the facts of the plan
      * @param request the request, whose finalize steps are the roster the prune resolves against
-     * @return the effects with the prune of the unbound landing step appended when the roster holds one
+     * @return the effects with the prune of the unbound landing step appended when the roster holds both landing
+     *         steps
      */
     private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
         var bound = facts.bound(PlanFacts.Axis.LANDING);
-        var unboundStep = LANDING_FILES.equals(bound.variant()) ? BRANCH_CLEANUP_STEP : LAND_FILES_STEP;
-        if (request.finalizeSteps().stream().noneMatch(step -> unboundStep.equals(step.id()))) {
+        var landingFiles = LANDING_FILES.equals(bound.variant());
+        var unboundStep = landingFiles ? BRANCH_CLEANUP_STEP : LAND_FILES_STEP;
+        var boundStep = landingFiles ? LAND_FILES_STEP : BRANCH_CLEANUP_STEP;
+        var ids = request.finalizeSteps().stream().map(CompositionRequest.Step::id).toList();
+        if (!ids.contains(unboundStep) || !ids.contains(boundStep)) {
             return effects;
         }
         var prunes = new ArrayList<>(effects.prunes());
