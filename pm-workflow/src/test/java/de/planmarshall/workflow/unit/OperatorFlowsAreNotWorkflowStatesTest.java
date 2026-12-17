@@ -68,6 +68,7 @@ class OperatorFlowsAreNotWorkflowStatesTest {
                 () -> assertFalse(steps.isEmpty(), "the mapped step names are read from the section"),
                 () -> assertTrue(steps.contains("plan.actions"), "the first mapped step is present"),
                 () -> assertTrue(steps.contains("plan.inform-epic"), "the last mapped step is present"),
+                () -> assertFalse(states.isEmpty(), "the fixture units declare states"),
                 () -> assertTrue(steps.stream().noneMatch(states::contains),
                         "no mapped operator step is a state of a unit"));
     }
@@ -82,17 +83,18 @@ class OperatorFlowsAreNotWorkflowStatesTest {
                 .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                 .filter(method -> Modifier.isPublic(method.getModifiers()) && !method.isSynthetic())
                 .toList();
+        var actNames = List.of("pause", "start", "prepare", "end", "change", "endPlan", "cancelPlan", "endEpic");
         var actMethods = methods.stream()
-                .filter(method -> List.of("pause", "start", "prepare", "end", "change").contains(method.getName()))
+                .filter(method -> actNames.contains(method.getName()))
                 .toList();
 
         assertAll(
-                () -> assertTrue(actMethods.size() >= 6, "the package's acts are present"),
+                () -> assertTrue(actMethods.size() >= 9, "the package's acts are present"),
                 () -> assertTrue(methods.stream().noneMatch(
                                 method -> Future.class.isAssignableFrom(method.getReturnType())
                                         || method.getReturnType().getName().startsWith("java.util.concurrent.")),
                         "no act returns an asynchronous handle"),
-                () -> assertTrue(actMethods.stream().allMatch(
+                () -> assertTrue(methods.stream().allMatch(
                                 method -> resultTypes.contains(method.getReturnType())
                                         || method.getReturnType().equals(ScopeEnd.Result.class)),
                         "each act returns a closed synchronous answer type"),
@@ -110,7 +112,8 @@ class OperatorFlowsAreNotWorkflowStatesTest {
         var methods = List.of(PlanActivityActs.class, PlanEndActs.class, PlanSettingsChange.class).stream()
                 .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                 .filter(method -> Modifier.isPublic(method.getModifiers()) && !method.isSynthetic())
-                .filter(method -> List.of("pause", "start", "prepare", "end", "change").contains(method.getName()))
+                .filter(method -> List.of("pause", "start", "prepare", "end", "change", "endPlan", "cancelPlan",
+                        "endEpic").contains(method.getName()))
                 .toList();
 
         assertTrue(methods.stream().flatMap(method -> Arrays.stream(method.getExceptionTypes()))

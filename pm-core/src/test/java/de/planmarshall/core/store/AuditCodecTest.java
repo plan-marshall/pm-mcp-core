@@ -284,8 +284,9 @@ class AuditCodecTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"{\"x\":1.5}", "{\"x\":null}", "{\"x\":{\"y\":1.5}}", "{\"x\":[1]}", "[]"})
-        @DisplayName("details that are no object of strings, integers, booleans or string arrays are refused")
+        @ValueSource(strings = {"{\"x\":1.5}", "{\"x\":null}", "{\"x\":{}}", "{\"x\":{\"y\":1.5}}", "{\"x\":[1]}",
+                "[]"})
+        @DisplayName("details outside strings, integers, booleans, string arrays or non-empty nested objects are refused")
         void malformedDetails(String details) {
             var line = planLine.substring(0, planLine.indexOf("\"details\":")) + "\"details\":" + details + "}";
             var input = bytes(line);

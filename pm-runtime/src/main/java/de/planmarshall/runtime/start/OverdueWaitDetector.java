@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +90,7 @@ public final class OverdueWaitDetector {
     private final ProgressAwakeClock progress;
     private final Map<String, Episode> overdue = new ConcurrentHashMap<>();
     private final Map<String, Queue<Hold>> pendingReleases = new ConcurrentHashMap<>();
-    private final Map<String, AwakeAnchor> anchors = new ConcurrentHashMap<>();
+    private final Map<String, Map<Instant, AwakeAnchor>> anchors = new ConcurrentHashMap<>();
 
     /**
      * @param auditSink where the one {@code plan_overdue} record of an episode is handed over
@@ -131,7 +132,6 @@ public final class OverdueWaitDetector {
      * @param status      the stored status of the scope
      * @param operatorWait whether the scope rests in an operator wait
      */
-    @Builder
     public record View(String projectId, WorkflowStatus status, boolean operatorWait) {
 
         /** @throws NullPointerException if a component is {@code null} */
@@ -147,6 +147,16 @@ public final class OverdueWaitDetector {
          */
         public static View of(String projectId, WorkflowStatus status) {
             return new View(projectId, status, false);
+        }
+
+        /**
+         * @param projectId    the project the scope belongs to
+         * @param status       the stored status of the scope
+         * @param operatorWait whether the scope rests in an operator wait
+         * @return the view of that scope
+         */
+        public static View of(String projectId, WorkflowStatus status, boolean operatorWait) {
+            return new View(projectId, status, operatorWait);
         }
 
         /**
@@ -270,6 +280,7 @@ public final class OverdueWaitDetector {
             return new Activity(null);
         }
         var record = found.get();
+        pruneAnchors(key, record);
         var observation = observer.observation();
         var spans = observation.spans();
         var sinceLastChange = awakeSpan(view.projectId(), status, record.lastObservedChange(), now, spans);
@@ -339,8 +350,8 @@ public final class OverdueWaitDetector {
         var since = episode == null ? crossing : episode.hold().since();
         var hold = hold(view, wait, cause, waitedSince, lastChange, since, effectiveNoChange, effectiveWait);
         if (episode == null) {
-            overdue.put(key, new Episode(hold, false));
             auditSink.append(overdueRecord(hold));
+            overdue.put(key, new Episode(hold, false));
             announcePending(key);
         } else if (episode.cause() != cause || !episode.hold().equals(hold)) {
             overdue.put(key, new Episode(hold, episode.announced()));
@@ -390,12 +401,14 @@ public final class OverdueWaitDetector {
             }
         }
         var awakeNow = observer.awakeNanos();
-        var key = key(projectId, status) + "|" + from;
-        var anchor = anchors.compute(key, (ignored, previous) ->
-                previous != null && previous.from().equals(from)
-                        ? previous
-                        : new AwakeAnchor(from, awakeNow, Math.max(0L, Duration.between(from, now).toNanos()),
-                        overlapNanos(spans, from, now)));
+        var scopeKey = key(projectId, status);
+        var anchor = anchors.computeIfAbsent(scopeKey, ignored -> new ConcurrentHashMap<>())
+                .compute(from, (ignored, previous) ->
+                        previous != null && previous.from().equals(from)
+                                ? previous
+                                : new AwakeAnchor(from, awakeNow,
+                                        Math.max(0L, Duration.between(from, now).toNanos()),
+                                        overlapNanos(spans, from, now)));
         var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
         var sleepNanos = Math.min(anchor.wallElapsedNanos(), anchor.sleepNanos());
         var elapsedNanos = anchor.wallElapsedNanos() - sleepNanos + awakeSince;
@@ -424,8 +437,20 @@ public final class OverdueWaitDetector {
         return total;
     }
 
+    private void pruneAnchors(String key, CiWaitRecord record) {
+        var scopeAnchors = anchors.get(key);
+        if (scopeAnchors != null) {
+            var keep = new HashSet<Instant>();
+            keep.add(record.lastObservedChange());
+            keep.add(record.since());
+            keep.add(record.observedAt());
+            scopeAnchors.keySet().retainAll(keep);
+        }
+    }
+
     /** Ends the episode of the scope, if one is open, and announces that the hold cleared by itself. */
     private synchronized void release(String key) {
+        anchors.remove(key);
         var episode = overdue.remove(key);
         if (episode != null) {
             pendingReleases.computeIfAbsent(key, ignored -> new ConcurrentLinkedQueue<>()).add(episode.hold());

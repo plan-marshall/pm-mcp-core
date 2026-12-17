@@ -334,10 +334,11 @@ public class AuditCodec {
     }
 
     private static Map<String, Object> readDetails(JsonParser parser) throws IOException {
-        return readDetailsObject(parser, DETAILS);
+        return readDetailsObject(parser, DETAILS, false);
     }
 
-    private static Map<String, Object> readDetailsObject(JsonParser parser, String field) throws IOException {
+    private static Map<String, Object> readDetailsObject(JsonParser parser, String field, boolean nested)
+            throws IOException {
         requireObject(parser, field);
         var details = new LinkedHashMap<String, Object>();
         var seen = new HashSet<String>();
@@ -349,10 +350,13 @@ public class AuditCodec {
                 case VALUE_TRUE -> Boolean.TRUE;
                 case VALUE_FALSE -> Boolean.FALSE;
                 case START_ARRAY -> readStrings(parser, name);
-                case START_OBJECT -> readDetailsObject(parser, name);
+                case START_OBJECT -> readDetailsObject(parser, name, true);
                 case null, default -> throw unreadable(("detail '%s' is not a string, an integer, a boolean, an array "
                         + "of strings or a nested object").formatted(name));
             });
+        }
+        if (nested && details.isEmpty()) {
+            throw unreadable("detail '%s' is an empty nested object".formatted(field));
         }
         return details;
     }

@@ -241,6 +241,9 @@ Scope scopeType, String scopeId, String actor, Outcome outcome, Map<String, Obje
     }
 
     private static Map<String, Object> normalizedMap(String name, Map<?, ?> map) {
+        if (map.isEmpty()) {
+            throw new IllegalArgumentException("Detail '%s' is an empty nested object".formatted(name));
+        }
         var copy = new LinkedHashMap<String, Object>();
         map.forEach((key, value) -> {
             if (!(key instanceof String text)) {

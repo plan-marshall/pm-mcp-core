@@ -46,6 +46,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportFrom;
@@ -399,9 +400,9 @@ public final class HoldActs {
     /**
      * The cancel every hold of a plan or an epic offers (PLAN-CL-17 D4): a plan's cancel hands the presented hold to
      * {@link ScopeEnd#cancelPlan}, which checks the hold under the end lock and classifies the outcome there — the
-     * engine's {@code PlanEndActs} under that lock calls {@code PlanOutcome.classify} ({@code aborted} under an
-     * integrity hold, {@code abandoned} for a paused plan, {@code cancelled} otherwise); no outcome table of this
-     * surface's own. An epic ends through the epic half, its integrity hold naming the direct entry into
+     * engine's {@code PlanEndActs} under that lock calls {@link PlanOutcome#classify(WorkflowStatus)} ({@code aborted}
+     * under an integrity hold, {@code abandoned} for a paused plan, {@code cancelled} otherwise); no outcome table of
+     * this surface's own. An epic ends through the epic half, its integrity hold naming the direct entry into
      * {@code epic.aborted} ({@link ScopeEnd.TerminalReason#ABORTED}).
      */
     private Routed cancelAct(ActRequest request, Hold presented) {

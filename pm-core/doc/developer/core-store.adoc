@@ -180,10 +180,10 @@ parity as soon as its plan adds it.
 by the wait's state id (PM-WF-13; Timeouts § CI Wait and § `Retry-After` Cap). Its value is a `CiWaitRecord`: the
 expected duration (in whole seconds in the document), the instant the wait began, the instant of the last observed
 change, the instant of the last observation (`observed_at`) and the `Retry-After` deferral instant. `observed_at` is
-the fifth member beyond the four facts the timeouts page names, the baseline of the `Retry-After` cap; every writer of
-the record must set it — the overdue hold's observation wiring (this repository's `OverdueWaitDetector`/PLAN-CL-19) and
-the CI-wait observing writer (`PLAN-CL-55` deliverable 5). The member is optional in a document and reads as the empty
-map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
+the fifth member beyond the four facts the timeouts page names, the baseline of the `Retry-After` cap; the CI-wait
+observing writer (`PLAN-CL-55` deliverable 5) writes it when it opens and observes the record, and the overdue hold's
+detection (`OverdueWaitDetector`, PLAN-CL-19) reads it as that baseline. The member is optional in a document and reads
+as the empty map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
 
 A writer adds and updates a wait as a transition of the same status document: it opens the record with the expected
 duration it was handed (this package never computes it), the instant the wait began and the first observation, calls

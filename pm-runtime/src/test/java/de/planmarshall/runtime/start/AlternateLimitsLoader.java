@@ -27,6 +27,7 @@ final class AlternateLimitsLoader extends ClassLoader {
 
     private static final Set<String> ISOLATED = Set.of(
             StalledScopeDetector.class.getName(),
+            OverdueWaitDetector.class.getName(),
             LimitProperties.class.getName());
 
     private final String resource;

@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.concurrent.Ticker;
+import java.io.IOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -85,14 +86,39 @@ class OverdueWaitDetectorTest {
         @DisplayName("the overdue factor is read from the limits resource as three")
         void overdueFactorReadFromResource() {
             // contract: the overdue factor is 3 (Timeouts & Budgets Specification, Overdue Factor)
-            assertEquals(3, LimitProperties.read(RESOURCE, OVERDUE_KEY), "the overdue factor is read as three");
+            assertAll(
+                    () -> assertEquals(3, LimitProperties.read(RESOURCE, OVERDUE_KEY),
+                            "the overdue factor is read as three"),
+                    () -> assertEquals(3, OverdueWaitDetector.OVERDUE_FACTOR,
+                            "the detector constant is the resource value"));
         }
 
         @Test
         @DisplayName("the long-wait factor is read from the limits resource as ten")
         void longWaitFactorReadFromResource() {
             // contract: the long-wait factor is 10 (Timeouts & Budgets Specification, Long-Wait Factor)
-            assertEquals(10, LimitProperties.read(RESOURCE, LONG_WAIT_KEY), "the long-wait factor is read as ten");
+            assertAll(
+                    () -> assertEquals(10, LimitProperties.read(RESOURCE, LONG_WAIT_KEY),
+                            "the long-wait factor is read as ten"),
+                    () -> assertEquals(10, OverdueWaitDetector.LONG_WAIT_FACTOR,
+                            "the detector constant is the resource value"));
+        }
+
+        @Test
+        @DisplayName("the factor constants follow the resource the class loads, never a fixed number")
+        void factorConstantsFollowLoadedResource() throws Exception {
+            // contract: 7, 11 and alternate-limits.properties are the fixture's own values
+            var alternate = "/de/planmarshall/runtime/start/alternate-limits.properties";
+            var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS,
+                    alternate);
+
+            var loaded = Class.forName(OverdueWaitDetector.class.getName(), true, loader);
+
+            assertAll(
+                    () -> assertEquals(7L, loaded.getField("OVERDUE_FACTOR").get(null),
+                            "the overdue factor follows the loaded resource"),
+                    () -> assertEquals(11L, loaded.getField("LONG_WAIT_FACTOR").get(null),
+                            "the long-wait factor follows the loaded resource"));
         }
 
         @Test
@@ -316,8 +342,8 @@ class OverdueWaitDetectorTest {
                     .facts("{}").raisedAt(at()).build();
             var held = planStatus().pendingCondition(condition).build();
 
-            var operatorWait = detector.detect(View.builder().projectId(project()).status(planStatus().build())
-                    .operatorWait(true).build(), waitFixture(expected, threshold, threshold, Duration.ZERO), at());
+            var operatorWait = detector.detect(View.of(project(), planStatus().build(), true),
+                    waitFixture(expected, threshold, threshold, Duration.ZERO), at());
             var integrity = detector.detect(view(held),
                     waitFixture(expected, threshold, threshold, Duration.ZERO), at());
 
@@ -437,6 +463,39 @@ class OverdueWaitDetectorTest {
                     () -> assertEquals(before, status, "the detection writes nothing into the status"),
                     () -> assertFalse(components.stream().anyMatch(name -> name.toLowerCase().contains("overdue")),
                             "the status gains no overdue member"));
+        }
+
+        @Test
+        @DisplayName("a refused plan_overdue record leaves the episode open and the next detection records once")
+        void auditFailureRetriesEpisodeRecord() {
+            AuditSink failingAudit = createNiceMock(AuditSink.class);
+            OverdueWaitDetector.OperatorPort failingPort = createNiceMock(OverdueWaitDetector.OperatorPort.class);
+            failingAudit.append(anyObject());
+            expectLastCall().andThrow(new java.io.UncheckedIOException(new IOException("audit sink down"))).once();
+            failingAudit.append(anyObject());
+            expectLastCall().andAnswer(() -> {
+                records.add((AuditEvent) getCurrentArguments()[0]);
+                return null;
+            }).once();
+            failingPort.holdOpened(anyObject());
+            expectLastCall().andAnswer(() -> null).anyTimes();
+            replay(failingAudit, failingPort);
+            var retrying = new OverdueWaitDetector(failingAudit, failingPort);
+            var status = planStatus();
+            var expected = expected();
+            var threshold = expected.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR).toSeconds();
+            var now = at();
+            var view = view(status);
+
+            assertThrows(java.io.UncheckedIOException.class,
+                    () -> retrying.detect(view, waitFixture(expected, threshold, threshold, Duration.ZERO), now),
+                    "the refused record fails the detection");
+            var activity = retrying.detect(view,
+                    waitFixture(expected, threshold, threshold, Duration.ZERO), now.plusSeconds(1));
+
+            assertAll(
+                    () -> assertNotNull(activity.hold(), "the next detection still holds the scope"),
+                    () -> assertEquals(1, records.size(), "the next detection records the episode once"));
         }
 
         @Test

@@ -1389,7 +1389,8 @@ class HoldActsTest {
         assertAll(
                 () -> assertFalse(refused.refusal().isBlank(), "the refusal names the failure"),
                 () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"),
-                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the refused rebaseline"));
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the refused rebaseline"),
+                () -> assertTrue(hold.offeredActs().contains("cancel"), "cancel is still offered after refusal"));
         verify(git, enrol);
     }
 
@@ -1426,13 +1427,18 @@ class HoldActsTest {
         var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
         replay(git, enrol);
 
-        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+        var device = "dev-" + Generators.strings("0123456789abcdef", 12, 12).next();
+        var outcome = acts.act(new ActRequest(hold, "accept-edit", ScopeEnd.Channel.WEB, device, REASON, true,
+                Map.of("store", STORE), RELEASED_AT));
 
         assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the foreign cause is refused");
         var event = storeAuditEvents.getValue();
         assertAll(
                 () -> assertEquals(AuditEvent.OUTCOME_FAILED, event.outcome(), "the refused act is audited failed"),
-                () -> assertEquals("hold_acted", event.event(), "the refused act carries the hold_acted record"));
+                () -> assertEquals("hold_acted", event.event(), "the refused act carries the hold_acted record"),
+                () -> assertEquals("web", event.details().get("channel"), "the refused act audit names the channel"),
+                () -> assertEquals(device, event.details().get("device_id"),
+                        "the refused act audit names the paired device"));
         verify(git, enrol);
     }
 
@@ -1452,6 +1458,8 @@ class HoldActsTest {
         replay(git, enrol, reports);
 
         acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.HOLD_RELEASE_REPORT_FAILED.resolveIdentifierString());
         acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
 
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
