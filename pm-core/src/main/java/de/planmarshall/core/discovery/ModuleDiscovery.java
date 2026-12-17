@@ -29,6 +29,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -36,6 +38,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.ConfinementOutcome;
@@ -47,9 +50,10 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * <p>
  * Discovery always crawls the live worktree, including uncommitted descriptors, and reads only what a declaration
  * states literally: the compiled-in parsers of Maven, Gradle, npm and {@code pyproject}, and the file-tree scans of the
- * {@code documentation} and {@code marshall-plugin} modules. The crawl starts no child process of its own; the one git
- * fact it needs, the repository's common directory, is the caller's seam and is not read here. A malformed descriptor
- * is reported for its module with the parse diagnostic and never aborts the remaining modules.
+ * {@code documentation} and {@code marshall-plugin} modules. The crawl starts no child process of its own; the git
+ * facts it needs, the repository's common directory and the git-ignored untracked paths, are the caller's seams and are
+ * not read here. A malformed descriptor is reported for its module with the parse diagnostic and never aborts the
+ * remaining modules.
  * <p>
  * The project root is confined through {@link PathConfinement} (R09): a refused path is a
  * {@link ConfinementOutcome} value, never an exception. The descriptor tree hash covers the live descriptor content the
@@ -119,17 +123,35 @@ public final class ModuleDiscovery {
     /** The build-output directories whose descriptors are only modules when a reactor names them. */
     private static final Set<String> BUILD_OUTPUT_DIRECTORIES = Set.of("build", "out", "target");
 
+    /** The fixture directories whose descriptors are only modules when a reactor names them. */
+    private static final Set<String> FIXTURE_DIRECTORIES = Set.of("fixtures", "testdata");
+
     /**
-     * Discovers the modules of a project.
+     * Discovers the modules of a project, with no ignored paths from a git source.
      *
      * @param roots       the workspace roots the project root must lie in
      * @param projectRoot the project root as text, absolute or relative to the enrolled root
      * @return the discovered snapshot, or the confinement refusal
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot) {
+        return discover(roots, projectRoot, List::of);
+    }
+
+    /**
+     * Discovers the modules of a project. The ignored paths are read once per crawl through the source; a path git
+     * ignores and does not track is not crawled, and where the paths cannot be read the crawl walks every path and
+     * records a diagnostic naming the cause.
+     *
+     * @param roots        the workspace roots the project root must lie in
+     * @param projectRoot  the project root as text, absolute or relative to the enrolled root
+     * @param ignoredPaths the seam that lists the git-ignored untracked paths
+     * @return the discovered snapshot, or the confinement refusal
+     */
+    public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths) {
+        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
-            return new DiscoveryOutcome.Discovered(crawl(root));
+            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
@@ -137,13 +159,14 @@ public final class ModuleDiscovery {
         throw new IllegalStateException("The confinement check answered neither outcome");
     }
 
-    private static ModuleDiscoverySnapshot crawl(Path root) {
+    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         if (ThirdPartyTrees.contains(root, root)) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
             return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
         }
-        var descriptors = descriptors(root, diagnostics);
+        var ignored = ignoredPaths(root, ignoredSource, diagnostics);
+        var descriptors = descriptors(root, ignored, diagnostics);
         var readable = readable(root, descriptors, diagnostics);
         var reactor = reactorMembers(root, readable.contents(), descriptors, diagnostics);
         var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics);
@@ -173,10 +196,46 @@ public final class ModuleDiscovery {
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
-    private static Map<String, Descriptor> descriptors(Path root, List<DiscoveryDiagnostic> diagnostics) {
+    private static Set<String> ignoredPaths(Path root, IgnoredPathSource source,
+            List<DiscoveryDiagnostic> diagnostics) {
+        List<String> paths;
+        try {
+            paths = source.ignoredPaths();
+        } catch (RuntimeException e) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT,
+                    "the ignored paths cannot be read: " + (e.getMessage() == null ? e.getClass().getSimpleName()
+                            : e.getMessage())));
+            return Set.of();
+        }
+        if (paths == null) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT, "the ignored paths cannot be read"));
+            return Set.of();
+        }
+        var ignored = new LinkedHashSet<String>();
+        for (var path : paths) {
+            if (path == null || path.isBlank()) {
+                continue;
+            }
+            var normalized = path.replace('\\', '/');
+            if (normalized.startsWith("./")) {
+                normalized = normalized.substring(2);
+            }
+            while (normalized.endsWith("/") && normalized.length() > 1) {
+                normalized = normalized.substring(0, normalized.length() - 1);
+            }
+            if (!normalized.isEmpty() && !normalized.startsWith("/") && !normalized.equals("..")
+                    && !normalized.startsWith("../")) {
+                ignored.add(normalized);
+            }
+        }
+        return ignored;
+    }
+
+    private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
+            List<DiscoveryDiagnostic> diagnostics) {
         List<Path> descriptorFiles;
         try {
-            descriptorFiles = descriptorFiles(root, diagnostics);
+            descriptorFiles = descriptorFiles(root, ignored, diagnostics);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
             return Map.of();
@@ -220,11 +279,11 @@ public final class ModuleDiscovery {
                 continue;
             }
             var buildSystem = buildSystem(descriptor.name());
-            if (isModule(root, descriptor.file(), buildSystem, reactor)) {
+            var exclusion = exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable);
+            if (exclusion.isEmpty()) {
                 paths.add(descriptor.path());
             } else {
-                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
-                        exclusionMessage(root, descriptor.file(), buildSystem)));
+                diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), exclusion.get()));
                 var failure = reactor.failures().get(descriptor.path());
                 if (failure != null) {
                     diagnostics.add(new DiscoveryDiagnostic(descriptor.path(), failure));
@@ -242,23 +301,95 @@ public final class ModuleDiscovery {
     /**
      * The module set rule of the specification: a descriptor is a module when a reactor of its own build system names
      * it, or when no ancestor directory up to the project root holds a descriptor of the same build system. A
-     * descriptor below build output is a module only when a reactor names it.
+     * descriptor below a reactor-only tree (build output, a test root, a fixture directory) is a module only when a
+     * reactor names it.
+     *
+     * @return the diagnostic message when the descriptor is excluded, empty when it is a module
      */
-    private static boolean isModule(Path root, Path descriptor, String buildSystem, Reactor reactor) {
+    private static Optional<String> exclusion(Path root, Path descriptor, String buildSystem, Reactor reactor,
+            Map<String, Descriptor> descriptors, Readable readable) {
         var directory = descriptor.getParent();
         if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
-            return true;
+            return Optional.empty();
         }
-        if (isBelowBuildOutput(root, directory)) {
-            return false;
+        var reactorOnly = reactorOnlyTree(root, directory, buildSystem, descriptors, readable, reactor.unusable());
+        if (reactorOnly.isPresent()) {
+            return Optional.of("the descriptor lies below %s and no reactor names it".formatted(reactorOnly.get()));
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
             if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable())) {
-                return false;
+                return Optional.of("the descriptor is not a module: no reactor of its build system names it, and an "
+                        + "ancestor directory holds a %s descriptor".formatted(buildSystem));
             }
         }
-        return true;
+        return Optional.empty();
+    }
+
+    private static Optional<String> reactorOnlyTree(Path root, Path directory, String buildSystem,
+            Map<String, Descriptor> descriptors, Readable readable, Set<String> unusable) {
+        for (var segment : root.relativize(directory)) {
+            var name = segment.toString();
+            if (BUILD_OUTPUT_DIRECTORIES.contains(name)) {
+                return Optional.of("build output");
+            }
+            if (FIXTURE_DIRECTORIES.contains(name)) {
+                return Optional.of("a fixture directory");
+            }
+        }
+        for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
+             ancestor = ancestor.getParent()) {
+            if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable)) {
+                return Optional.of("a test root");
+            }
+            if ((MAVEN.equals(buildSystem) || GRADLE.equals(buildSystem))
+                    && isBelowModuleTestRoot(root, ancestor, directory, buildSystem, unusable)) {
+                return Optional.of("a test root");
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isBelowPyprojectTestRoot(Path root, Path moduleRoot, Path directory,
+            Map<String, Descriptor> descriptors, Readable readable) {
+        var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
+        var descriptor = descriptors.get(path);
+        if (descriptor == null || !readable.contents().containsKey(path)) {
+            return false;
+        }
+        try {
+            var pyproject = PyprojectParser.parse(readable.contents().get(path), moduleRoot, path);
+            for (var testRoot : pyproject.testRoots()) {
+                Path candidate;
+                try {
+                    candidate = moduleRoot.resolve(testRoot).normalize();
+                } catch (java.nio.file.InvalidPathException _) {
+                    continue;
+                }
+                if (candidate.startsWith(root) && !candidate.equals(moduleRoot)
+                        && directory.startsWith(candidate)) {
+                    return true;
+                }
+            }
+        } catch (DescriptorParseException _) {
+            // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
+        }
+        return false;
+    }
+
+    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, String buildSystem,
+            Set<String> unusable) {
+        if (!holdsDescriptor(root, moduleRoot, buildSystem, unusable)) {
+            return false;
+        }
+        var segments = moduleRoot.relativize(directory);
+        for (var index = 0; index + 1 < segments.getNameCount(); index++) {
+            if ("src".equals(segments.getName(index).toString())
+                    && segments.getName(index + 1).toString().startsWith("test")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable) {
@@ -276,23 +407,6 @@ public final class ModuleDiscovery {
                 .filter(entry -> entry.getValue().equals(buildSystem))
                 .map(Map.Entry::getKey)
                 .toList();
-    }
-
-    private static boolean isBelowBuildOutput(Path root, Path directory) {
-        for (var segment : root.relativize(directory)) {
-            if (BUILD_OUTPUT_DIRECTORIES.contains(segment.toString())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String exclusionMessage(Path root, Path descriptor, String buildSystem) {
-        if (isBelowBuildOutput(root, descriptor.getParent())) {
-            return "the descriptor lies below build output and no reactor names it";
-        }
-        return "the descriptor is not a module: no reactor of its build system names it, and an ancestor "
-                + "directory holds a %s descriptor".formatted(buildSystem);
     }
 
     private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors,
@@ -503,13 +617,16 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static List<Path> descriptorFiles(Path root, List<DiscoveryDiagnostic> diagnostics) {
+    private static List<Path> descriptorFiles(Path root, Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
         var files = new ArrayList<Path>();
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
                     if (!directory.equals(root)) {
+                        if (ignored.contains(repositoryPath(root, directory))) {
+                            return FileVisitResult.SKIP_SUBTREE;
+                        }
                         var name = directory.getFileName();
                         if (name == null || SKIPPED_DIRECTORIES.contains(name.toString())
                                 || ThirdPartyTrees.contains(root, directory)) {
@@ -521,6 +638,9 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    if (ignored.contains(repositoryPath(root, file))) {
+                        return FileVisitResult.CONTINUE;
+                    }
                     if ((attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
                         files.add(file);
                     }

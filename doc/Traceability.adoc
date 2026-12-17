@@ -5019,6 +5019,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/VerificationPlan.ja
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DeriveVerification.java[DeriveVerification]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReactorOnlyTest.java[ModuleDiscoveryReactorOnlyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshotTest.java[ModuleDiscoverySnapshotTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ConfinedFilesTest.java[ConfinedFilesTest],
