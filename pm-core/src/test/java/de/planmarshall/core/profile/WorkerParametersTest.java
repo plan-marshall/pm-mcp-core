@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The typed projection of a profile's worker and connection values (PM-WORK-3, PM-CLIENT-2): the compiled values of the
- * two eligible hosts, the derived silence limit, the values an eligible host must declare, and the absence an ineligible
- * host or an unmeasured deadline legitimately carries.
+ * two eligible harnesses, the derived silence limit, the values an eligible harness must declare, and the absence an
+ * ineligible harness or an unmeasured deadline legitimately carries.
  */
 @EnableGeneratorController
 @DisplayName("Worker parameters of a client profile")
@@ -53,7 +53,7 @@ class WorkerParametersTest {
             var parameters = WorkerParameters.of(shipped("claude"));
 
             assertAll("claude worker parameters",
-                    () -> assertTrue(parameters.eligible(), "claude may host workers"),
+                    () -> assertTrue(parameters.eligible(), "claude may run workers"),
                     () -> assertNull(parameters.ackDeadlineSeconds(),
                             "claude declares no acknowledgement deadline"),
                     () -> assertFalse(parameters.ackInformational(), "claude's acknowledgement is not informational"),
@@ -71,7 +71,7 @@ class WorkerParametersTest {
             var parameters = WorkerParameters.of(shipped("opencode"));
 
             assertAll("opencode worker parameters",
-                    () -> assertTrue(parameters.eligible(), "opencode may host workers"),
+                    () -> assertTrue(parameters.eligible(), "opencode may run workers"),
                     () -> assertEquals(270, parameters.ackDeadlineSeconds(),
                             "opencode's acknowledgement deadline is 270 seconds"),
                     () -> assertTrue(parameters.ackInformational(),
@@ -115,11 +115,11 @@ class WorkerParametersTest {
     }
 
     @Nested
-    @DisplayName("a missing value an eligible host requires")
+    @DisplayName("a missing value an eligible harness requires")
     class MissingRequiredValue {
 
         @Test
-        @DisplayName("an eligible host without a silence grace is refused at its pointer")
+        @DisplayName("an eligible harness without a silence grace is refused at its pointer")
         void silenceGrace() {
             var profile = loaded(ProfileFixtures.valid().set("/worker/silence_grace_seconds", null));
 
@@ -136,7 +136,7 @@ class WorkerParametersTest {
         }
 
         @Test
-        @DisplayName("an eligible host without idle wake-ups is refused at its pointer")
+        @DisplayName("an eligible harness without idle wake-ups is refused at its pointer")
         void idleWakeups() {
             var profile = loaded(ProfileFixtures.valid().set("/worker/idle_wakeups", null));
 
@@ -151,7 +151,7 @@ class WorkerParametersTest {
         }
 
         @Test
-        @DisplayName("an eligible host without an acknowledgement form is refused at its pointer")
+        @DisplayName("an eligible harness without an acknowledgement form is refused at its pointer")
         void ackInformational() {
             var profile = loaded(ProfileFixtures.valid().set("/worker/ack_informational", null));
 
@@ -169,11 +169,11 @@ class WorkerParametersTest {
     }
 
     @Nested
-    @DisplayName("an ineligible host")
-    class IneligibleHost {
+    @DisplayName("an ineligible harness")
+    class IneligibleHarness {
 
         @Test
-        @DisplayName("a declared value does not make an ineligible host eligible")
+        @DisplayName("a declared value does not make an ineligible harness eligible")
         void declaredValuesHaveNoEffect() {
             var profile = loaded(ProfileFixtures.valid()
                     .set("/worker/eligible", false)
@@ -184,8 +184,8 @@ class WorkerParametersTest {
 
             var parameters = WorkerParameters.of(profile);
 
-            assertAll("declared values of an ineligible host",
-                    () -> assertFalse(parameters.eligible(), "a declared value does not make the host eligible"),
+            assertAll("declared values of an ineligible harness",
+                    () -> assertFalse(parameters.eligible(), "a declared value does not make the harness eligible"),
                     () -> assertEquals(600, parameters.ackDeadlineSeconds(),
                             "the declared deadline is carried as declared"),
                     () -> assertEquals(600, parameters.silenceGraceSeconds(),
@@ -195,7 +195,7 @@ class WorkerParametersTest {
         }
 
         @Test
-        @DisplayName("a host that declares no worker value is projected without refusal")
+        @DisplayName("a harness that declares no worker value is projected without refusal")
         void absentValuesProjectWithoutRefusal() {
             var profile = loaded(ProfileFixtures.valid()
                     .set("/worker/eligible", false)
@@ -206,13 +206,13 @@ class WorkerParametersTest {
 
             var parameters = WorkerParameters.of(profile);
 
-            assertAll("ineligible host parameters",
-                    () -> assertFalse(parameters.eligible(), "the host is ineligible"),
+            assertAll("ineligible harness parameters",
+                    () -> assertFalse(parameters.eligible(), "the harness is ineligible"),
                     () -> assertNull(parameters.ackDeadlineSeconds(),
-                            "the host declares no acknowledgement deadline"),
-                    () -> assertFalse(parameters.ackInformational(), "the host declares no acknowledgement form"),
-                    () -> assertEquals(0, parameters.silenceGraceSeconds(), "the host declares no silence grace"),
-                    () -> assertEquals(0, parameters.idleWakeups(), "the host declares no idle wake-ups"),
+                            "the harness declares no acknowledgement deadline"),
+                    () -> assertFalse(parameters.ackInformational(), "the harness declares no acknowledgement form"),
+                    () -> assertEquals(0, parameters.silenceGraceSeconds(), "the harness declares no silence grace"),
+                    () -> assertEquals(0, parameters.idleWakeups(), "the harness declares no idle wake-ups"),
                     () -> assertEquals(240, parameters.boundedWaitSeconds(),
                             "bounded wait applies regardless of eligibility"));
         }

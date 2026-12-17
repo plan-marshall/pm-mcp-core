@@ -721,7 +721,7 @@ class ProfileValidatorTest {
                     "An eligible harness without a headless block is refused");
 
             assertEquals("an eligible harness has a headless block", refusal.detail(),
-                    "the refusal names the harness, not a host");
+                    "the refusal names the eligible harness");
         }
 
         @Test

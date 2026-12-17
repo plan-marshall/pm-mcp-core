@@ -113,7 +113,7 @@ class EffectiveRoleFactsTest {
     }
 
     @Test
-    @DisplayName("the idle wakeups fall back to the host when the artifact does not set them")
+    @DisplayName("the idle wakeups fall back to the harness when the artifact does not set them")
     void idleWakeupsFallBack() {
         var idleWakeups = Generators.integers(1, 10).next();
         var artifactSets = RoleFixtures.valid().set("/form", "warm")
@@ -125,15 +125,15 @@ class EffectiveRoleFactsTest {
                 () -> assertEquals(idleWakeups, role(warmWithoutIdleWakeups(), profile(
                                 new HarnessProfile.Resumability(false, null, false, null),
                                 Generators.integers(200_000, 800_000).next(), idleWakeups)).idleWakeups(),
-                        "the host's value applies"),
+                        "the harness's value applies"),
                 () -> assertEquals(4, role(artifactSets, profile(
                                 new HarnessProfile.Resumability(false, null, false, null),
                                 Generators.integers(200_000, 800_000).next(), 3)).idleWakeups(),
-                        "the artifact's value wins over the host's"));
+                        "the artifact's value wins over the harness's"));
     }
 
     @Test
-    @DisplayName("the idle wakeups are null when neither the artifact nor the host sets them")
+    @DisplayName("the idle wakeups are null when neither the artifact nor the harness sets them")
     void idleWakeupsNullWhenNeitherSetsThem() {
         var role = role(warmWithoutIdleWakeups(), profile(new HarnessProfile.Resumability(false, null, false, null),
                 Generators.integers(200_000, 800_000).next(), null));
