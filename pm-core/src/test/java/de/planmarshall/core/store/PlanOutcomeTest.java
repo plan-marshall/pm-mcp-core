@@ -153,18 +153,19 @@ class PlanOutcomeTest {
     }
 
     private static WorkflowStatus.PendingCondition condition(String kind) {
-        var integrity = "integrity_breach".equals(kind)
-                ? WorkflowStatus.Integrity.builder()
+        List<WorkflowStatus.Integrity> integrity = "integrity_breach".equals(kind)
+                ? List.of(WorkflowStatus.Integrity.builder()
                 .kind("store_tampered")
                 .store("mcp/status.json")
                 .recordedDigest("0".repeat(64))
                 .currentDigest("1".repeat(64))
-                .build()
-                : null;
+                .parts(List.of())
+                .build())
+                : List.of();
         return WorkflowStatus.PendingCondition.builder()
                 .kind(kind)
                 .remedyAttempts(0)
-                .integrity(integrity)
+                .integrities(integrity)
                 .facts("{}")
                 .raisedAt(AT)
                 .build();

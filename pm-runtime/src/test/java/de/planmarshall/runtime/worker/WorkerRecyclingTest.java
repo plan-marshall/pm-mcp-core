@@ -127,6 +127,22 @@ class WorkerRecyclingTest {
     }
 
     @Test
+    @DisplayName("the operator's recycle of a stalled worker runs once through the recycle end")
+    void operatorRecycleRunsOnce() {
+        var generation = warm().withLifecycle(WorkerLifecycle.EXECUTING).withLeasedTask(firstTask);
+
+        var first = recycling.recycleForOperator(generation);
+        var second = recycling.recycleForOperator(generation);
+
+        assertAll(
+                () -> assertEquals(Optional.of(RecycleCause.OPERATOR_REQUEST), first,
+                        "the operator act names its cause"),
+                () -> assertEquals(Optional.empty(), second, "a generation is recycled once by the operator"),
+                () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(generation.generationId()),
+                        "the recycle runs through the recycle end"));
+    }
+
+    @Test
     @DisplayName("the matched control without a lease is recycled at the idle wake-ups")
     void unleasedWaitRecyclesAtTheBound() {
         var generation = warm().withLifecycle(WorkerLifecycle.WAITING).withIdleWakeups(IDLE_WAKEUPS - 1L);

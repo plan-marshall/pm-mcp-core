@@ -175,18 +175,18 @@ class WorkflowStatusBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's pending condition")
     void builderBuildsPendingCondition() {
-        var canonical = new PendingCondition("guard_indeterminate", 1, null, "{}", AT);
+        var canonical = new PendingCondition("guard_indeterminate", 1, List.of(), "{}", AT);
 
         var built = PendingCondition.builder().kind(canonical.kind())
-                .remedyAttempts(canonical.remedyAttempts()).integrity(canonical.integrity())
+                .remedyAttempts(canonical.remedyAttempts()).integrities(canonical.integrities())
                 .facts(canonical.facts()).raisedAt(canonical.raisedAt()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
-                () -> new PendingCondition(null, canonical.remedyAttempts(), canonical.integrity(),
+                () -> new PendingCondition(null, canonical.remedyAttempts(), canonical.integrities(),
                         canonical.facts(), canonical.raisedAt()),
                 "the constructor refuses an absent condition kind");
         var incomplete = PendingCondition.builder().remedyAttempts(canonical.remedyAttempts())
-                .integrity(canonical.integrity()).facts(canonical.facts())
+                .integrities(canonical.integrities()).facts(canonical.facts())
                 .raisedAt(canonical.raisedAt());
         var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                 "the builder refuses an absent condition kind");
@@ -203,13 +203,14 @@ class WorkflowStatusBuilderContractTest {
         var canonical = new Integrity("store_tampered", "mcp/status.json", SHA_256, null);
 
         var built = Integrity.builder().kind(canonical.kind()).store(canonical.store())
+                .parts(canonical.parts())
                 .recordedDigest(canonical.recordedDigest()).currentDigest(canonical.currentDigest()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new Integrity(null, canonical.store(), canonical.recordedDigest(),
                         canonical.currentDigest()),
                 "the constructor refuses an absent integrity kind");
-        var incomplete = Integrity.builder().store(canonical.store())
+        var incomplete = Integrity.builder().store(canonical.store()).parts(canonical.parts())
                 .recordedDigest(canonical.recordedDigest())
                 .currentDigest(canonical.currentDigest());
         var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
@@ -219,6 +220,27 @@ class WorkflowStatusBuilderContractTest {
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),
                         "both refuse an absent kind alike"));
+    }
+
+    @Test
+    @DisplayName("a git metadata cause refuses file sizes and a file cause refuses parts")
+    void integrityRefusesForeignFacts() {
+        var gitWithSize = Integrity.builder()
+                .kind("git_metadata_changed")
+                .recordedSize(1L)
+                .parts(List.of(new Integrity.GitPart("config", SHA_256, null, null)));
+
+        var fileWithParts = Integrity.builder()
+                .kind("store_tampered")
+                .store("mcp/status.json")
+                .recordedDigest(SHA_256)
+                .parts(List.of(new Integrity.GitPart("config", SHA_256, null, null)));
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, gitWithSize::build,
+                        "a git cause refuses a file size"),
+                () -> assertThrows(IllegalArgumentException.class, fileWithParts::build,
+                        "a file cause refuses parts"));
     }
 
     @Test

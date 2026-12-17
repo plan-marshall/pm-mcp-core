@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -51,7 +52,7 @@ class OutcomeReasonTest {
     void everyMappableKindIsAPersistedConditionKind() {
         assertAll(OutcomeReason.MAPPABLE_CONDITION_KINDS.stream()
                 .<Executable>map(kind -> () -> assertDoesNotThrow(
-                        () -> new WorkflowStatus.PendingCondition(kind, 0, null, "{}", Instant.now()),
+                        () -> new WorkflowStatus.PendingCondition(kind, 0, List.of(), "{}", Instant.now()),
                         "the status store accepts the mappable kind")));
     }
 

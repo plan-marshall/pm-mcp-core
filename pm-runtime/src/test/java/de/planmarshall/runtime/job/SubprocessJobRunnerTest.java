@@ -39,12 +39,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -53,6 +55,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -82,6 +86,8 @@ import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.GitMetadataBaseline;
+import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -90,11 +96,19 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
 import de.planmarshall.runtime.job.JobEvidence.Signalled;
@@ -251,6 +265,134 @@ class SubprocessJobRunnerTest {
     private JobRecord settled(JobId jobId) {
         return runner.awaitSettled(jobId, SETTLE_TIMEOUT)
                 .orElseThrow(() -> new AssertionError("job %s did not settle".formatted(jobId)));
+    }
+
+    private GitMetadataBaselineStore baselineStore() {
+        return GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+    }
+
+    private void writeBaseline(SortedMap<String, String> parts) {
+        baselineStore().write(GitMetadataBaseline.of(parts));
+    }
+
+    private static String recordedDigest() {
+        return StoreDigest.of("recorded-git-metadata".getBytes(StandardCharsets.UTF_8)).sha256();
+    }
+
+    @Test
+    @DisplayName("a git metadata change raises its cause on every plan of the project")
+    void gitMetadataChangeRaisesOnEveryPlan() throws Exception {
+        var planId = "plan-under-raise";
+        commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "changed");
+        writeBaseline(new TreeMap<>(Map.of(".git/config", recordedDigest())));
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/config"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertAll(
+                () -> assertEquals("integrity_breach", condition.kind(), "the breach is the raised condition"),
+                () -> assertEquals("git_metadata_changed", condition.integrities().getFirst().kind(),
+                        "the cause kind is the changed git metadata"),
+                () -> assertEquals(".git/config", condition.integrities().getFirst().parts().getFirst().path(),
+                        "the cause names the changed part"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a hook part shows its mode resolved against the project root")
+    void hookPartCarriesItsMode() throws Exception {
+        var planId = "plan-hook-mode";
+        commitPlanStatus(planId);
+        var hooks = Files.createDirectories(fixture.root.resolve(".git/hooks"));
+        var hook = hooks.resolve("pre-commit");
+        Files.writeString(hook, "#!/bin/sh\n");
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-xr-x"));
+        writeBaseline(new TreeMap<>(Map.of(".git/hooks/pre-commit", recordedDigest())));
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/hooks/pre-commit"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertEquals("rwxr-xr-x", condition.integrities().getFirst().parts().getFirst().mode(),
+                "the hook mode is read at the project-root-resolved path");
+    }
+
+    @Test
+    @DisplayName("an unreadable persisted baseline still raises the fail-closed cause on the plans")
+    void unreadableBaselineRaisesTheCause() throws Exception {
+        var planId = "plan-unreadable-baseline";
+        commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "changed");
+        var store = baselineStore();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), "not a baseline document");
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of("unreadable"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertEquals("unreadable", condition.integrities().getFirst().parts().getFirst().path(),
+                "the unreadable baseline keeps its fail-closed part");
+    }
+
+    @Test
+    @DisplayName("a stale detection whose baseline now matches the metadata raises no hold")
+    void staleDetectionWithMatchingBaselineRaisesNothing() throws Exception {
+        var planId = "plan-stale-detection";
+        commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "current");
+        writeBaseline(new TreeMap<>(new GitMetadataGuard().currentDigests(fixture.root)));
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/config"));
+
+        assertTrue(new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).isEmpty(), "a current baseline raises no condition");
+    }
+
+    @Test
+    @DisplayName("no changed part raises nothing (matched control)")
+    void noGitChangeRaisesNothing() throws Exception {
+        var planId = "plan-under-raise";
+        commitPlanStatus(planId);
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of());
+
+        assertTrue(new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).isEmpty(), "a clean comparison raises no condition");
+    }
+
+    /** Commits a status document of one plan of the fixture project, in its scope transaction. */
+    private void commitPlanStatus(String planId) throws Exception {
+        var at = Instant.parse("2026-12-15T10:00:00Z");
+        var scope = JournalScope.plan(fixture.base, fixture.project, planId);
+        Files.createDirectories(new ProjectStore(fixture.base, fixture.project)
+                .directory(ProjectStore.Directory.PLANS).resolve(planId));
+        Files.createDirectories(scope.journalFile().getParent());
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId(planId)
+                .phase("phase-5-execute")
+                .state("execute.run")
+                .callStack(List.of())
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .slots(Map.of())
+                .createdAt(at)
+                .phaseEnteredAt(at)
+                .updatedAt(at)
+                .retained(Map.of())
+                .build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, fixture.sink, Clock.systemUTC());
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
     }
 
     @Test

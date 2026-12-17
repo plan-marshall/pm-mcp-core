@@ -552,8 +552,9 @@ class WorkflowStatusCodecTest {
                 Arguments.of("plan-only members in the workspace", WORKSPACE.replace("\"retry_counters\":{},",
                         "\"retry_counters\":{},\"outline_loop_backs\":1,"), "kept for plan scopes only"),
                 Arguments.of("an integrity without its breach", DOCUMENT.replace("\"integrity\":null",
-                                "\"integrity\":{\"kind\":\"store_tampered\",\"store\":\"mcp/status.json\","
-                                        + "\"recorded_digest\":\"x\",\"current_digest\":null}"),
+                                "\"integrity\":[{\"kind\":\"store_tampered\",\"store\":\"mcp/status.json\","
+                                        + "\"recorded_size\":null,\"current_size\":null,"
+                                        + "\"recorded_digest\":\"x\",\"current_digest\":null,\"parts\":[]}]"),
                         "'pending_condition.integrity' is required for integrity_breach and only for it"),
                 Arguments.of("the lesson store as scope", WORKSPACE.replace("\"scope_type\":\"workspace\"",
                         "\"scope_type\":\"lessons\""), "'scope_type' has the undeclared value 'lessons'"),

@@ -74,6 +74,7 @@ import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.engine.EngineEvent;
 import de.planmarshall.workflow.engine.WorkflowEngine;
+import de.planmarshall.workflow.task.ScopeIntegrityHold;
 import de.planmarshall.workflow.task.SkillDelivery;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.verify.EntityKind;
@@ -258,7 +259,8 @@ final class ScenarioFixtures {
 
     private void buildRuntime() {
         fences = new FencedGenerations(queue.directory(), queue.lockKey(), locks);
-        consultations = new ConsultationService(queue, this::consultationId);
+        consultations = new ConsultationService(queue, this::consultationId,
+                ScopeIntegrityHold.NEVER);
         queueTasks = new QueueTasks(queue, clock, this::roleClass);
         protocol = TaskProtocol.builder(queue, locks)
                 .fences(fences)
