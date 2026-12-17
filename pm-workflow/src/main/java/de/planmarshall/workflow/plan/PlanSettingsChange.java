@@ -36,9 +36,11 @@ import org.jspecify.annotations.Nullable;
  * into a new instance version by the event {@code override} under the position rule.
  * <p>
  * The composition happens before the write: a version that does not contain the plan's position is refused
- * {@code position_not_contained} and nothing is written, so the plan never runs a value its process cannot hold. A write
- * against an older revision is the store's own {@link de.planmarshall.core.config.SettingsConflict}, carrying the current
- * revision and document; this class never merges or overwrites unseen. The values validated are the operator's: an
+ * {@code position_not_contained} and nothing is written, so the plan never runs a value its process cannot hold. A
+ * landing axis override of an {@code adopt} plan is refused {@code axis_bound} before anything is composed or written,
+ * because an {@code adopt} plan binds {@code landing.pull-request} and no level and no override of the landing applies
+ * to it. A write against an older revision is the store's own {@link de.planmarshall.core.config.SettingsConflict},
+ * carrying the current revision and document; this class never merges or overwrites unseen. The values validated are the operator's: an
  * enrolled harness, a model the catalogue allows ({@code model_not_allowed}), an available provider, and a landing
  * variant validated as for the project.
  * <p>
@@ -53,18 +55,20 @@ public class PlanSettingsChange {
 
     /**
      * The facts a change is validated against: the project's landing facts, the model catalogue of the effective level,
-     * the enrolled harnesses and the available providers. The caller owns those stores and hands their answers in, so
-     * this class reads no runtime seam.
+     * the enrolled harnesses, the available providers and the plan's lane.
      *
      * @param project            the project's landing facts
      * @param catalogue          the effective model catalogue; {@code null} where no level holds one
      * @param enrolledHarnesses  the enrolled harnesses
      * @param availableProviders the available providers
+     * @param worktreeExists     whether the plan's worktree exists
+     * @param lane               the plan's lane; {@code null} where the plan's lane is not known
      * @since 0.1
      */
     @Builder
     public record Validation(LandingVariantValidation.Project project, @Nullable ModelCatalogue catalogue,
-    Set<String> enrolledHarnesses, Set<String> availableProviders, boolean worktreeExists) {
+    Set<String> enrolledHarnesses, Set<String> availableProviders, boolean worktreeExists,
+    PlanInstanceHeader.@Nullable Lane lane) {
 
         /** Keeps the sets unmodifiable. */
         public Validation {
@@ -130,6 +134,9 @@ public class PlanSettingsChange {
 
         /** A landing variant the project cannot bind. */
         LANDING_VARIANT_REFUSED("landing_variant_refused"),
+
+        /** The landing axis of an adopt plan never changes. */
+        AXIS_BOUND("axis_bound"),
 
         /** The composed version does not contain the plan's position, so nothing is written. */
         POSITION_NOT_CONTAINED("position_not_contained"),
@@ -439,6 +446,10 @@ public class PlanSettingsChange {
     }
 
     private static Optional<Result.Refused> validateAxes(PlanOverrides values, Validation validation) {
+        if (validation.lane() == PlanInstanceHeader.Lane.ADOPT
+                && values.axes().containsKey(PlanOverrides.Axis.LANDING)) {
+            return Optional.of(new Result.Refused(Refusal.AXIS_BOUND, PlanOverrides.Axis.LANDING.key()));
+        }
         for (var axis : values.axes().entrySet()) {
             if (axis.getKey() == PlanOverrides.Axis.LANDING) {
                 var verdict = LandingVariantValidation.validate(axis.getValue(), validation.project());

@@ -10,7 +10,10 @@
 package de.planmarshall.runtime.start;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -28,8 +31,13 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.LockKey;
 import de.planmarshall.runtime.enrolment.EnrolmentCheck;
 import de.planmarshall.runtime.enrolment.Enrolments;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
@@ -37,8 +45,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
- * The per-project recovery of the runtime (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc,
- * Per-Project Recovery; PM-ARCH-7). It never runs before the socket is bound: nothing is recovered at construction,
+ * The per-project recovery of the runtime and the recovery of its onboarding entries
+ * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery; PM-ARCH-7). It never
+ * runs before the socket is bound: nothing is recovered at construction,
  * only by one of two triggers.
  * <ul>
  * <li>The lazy trigger {@link #awaitRecovered(String)}, on the first call addressing a project. It waits at most the
@@ -57,7 +66,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * recorded in the outcome and stops the recovery of its project only; other projects are unaffected. The recoveries
  * run on the executor the caller supplies.
  * <p>
- * Every {@link RecoveryStep.Name} has exactly one step. The two enrolment steps, {@code ENROLMENT_INTEGRITY} and
+ * A per-project recovery carries exactly one step per {@link RecoveryStep.Name}; the recovery built by
+ * {@link #withOnboardingEntries} carries only {@link RecoveryStep.Name#JOBS_AND_WORKERS} and
+ * {@link RecoveryStep.Name#JOURNAL_ROLL_FORWARD}. The two enrolment steps, {@code ENROLMENT_INTEGRITY} and
  * {@code OWED_ENROLMENT_AUDIT}, are built from the enrolment store by {@link #withEnrolment}; a caller of a
  * constructor that leaves either out, as the step lists written before the enrolment store did, gets a seam that does
  * nothing for it, and the enrolment check then does not run. The plan-archive step, {@code PLAN_ARCHIVE}, is left out
@@ -193,6 +204,11 @@ public final class ProjectRecovery {
 
     ProjectRecovery(EnrolledProjects enrolled, List<RecoveryStep> steps, Executor executor,
             Runnable backgroundPassTask, Duration wait) {
+        this(enrolled, steps, executor, backgroundPassTask, wait, EnumSet.allOf(RecoveryStep.Name.class), true);
+    }
+
+    private ProjectRecovery(EnrolledProjects enrolled, List<RecoveryStep> steps, Executor executor,
+            Runnable backgroundPassTask, Duration wait, Set<RecoveryStep.Name> required, boolean projectSteps) {
         this.enrolled = Objects.requireNonNull(enrolled, "enrolled");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.backgroundPassTask = Objects.requireNonNull(backgroundPassTask, "backgroundPassTask");
@@ -205,17 +221,82 @@ public final class ProjectRecovery {
             }
             all.add(step);
         }
-        ENROLMENT_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
-                .forEach(all::add);
-        names.addAll(ENROLMENT_STEPS);
-        OPTIONAL_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
-                .forEach(all::add);
-        names.addAll(OPTIONAL_STEPS);
-        var missing = EnumSet.complementOf(names);
+        if (projectSteps) {
+            ENROLMENT_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
+                    .forEach(all::add);
+            names.addAll(ENROLMENT_STEPS);
+            OPTIONAL_STEPS.stream().filter(name -> !names.contains(name)).map(RecoveryStep::notImplemented)
+                    .forEach(all::add);
+            names.addAll(OPTIONAL_STEPS);
+        }
+        var missing = EnumSet.copyOf(required);
+        missing.removeAll(names);
         if (!missing.isEmpty()) {
             throw new IllegalArgumentException("no recovery step named " + missing);
         }
         this.steps = all.stream().sorted(Comparator.comparing(RecoveryStep::name)).toList();
+    }
+
+    /**
+     * The recovery of every onboarding entry that the startup sequence runs after the bind
+     * (doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc, Per-Project Recovery): its journal rolled
+     * forward and its jobs settled with the job-private directories of its ended jobs removed. It runs the two steps
+     * an entry has the data for, {@link RecoveryStep.Name#JOBS_AND_WORKERS} and
+     * {@link RecoveryStep.Name#JOURNAL_ROLL_FORWARD}, over the entries of {@link OnboardingEntries#of(Path)}, and
+     * none of the steps that concern a project's enrolment and worktrees. The entry's journal scope is built over its
+     * home {@code onboardings/<entry_id>/} with its own home as path base, the {@code mcp/} journal and sidecar, and
+     * the entry lock; its type is {@link JournalScopeType#WORKSPACE} because that enum is the status vocabulary and
+     * has no entry value, an onboarding entry has no status document, and the entry stands at the workspace lock
+     * level.
+     * <p>
+     * The caller starts it with {@link #startBackgroundPass()}; the lazy trigger {@link #awaitRecovered(String)}
+     * serves an entry id it lists like a project id.
+     *
+     * @param base        the base directory of the runtime, below which {@code onboardings/} lies
+     * @param lockManager the lock manager of the runtime
+     * @param auditSink   where the recovery records are handed over
+     * @param signalling  the signalling collaborators of the job step
+     * @param bootTime    the boot time of the system, which settles a probe spawned before it without a signal
+     * @param slots       the slots of the entry jobs, released by their settlement; {@link JobRecoveryStep.Slots#NONE}
+     *                    when the caller releases none
+     * @param clock       the clock of the settled job records
+     * @param executor    the executor the recoveries and the background task run on
+     * @return the recovery of the onboarding entries
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    // The factory takes one argument per seam the two steps read, as the withEnrolment factories do.
+    @SuppressWarnings("java:S107")
+    public static ProjectRecovery withOnboardingEntries(Path base, LockManager lockManager, AuditSink auditSink,
+            JobRecoveryStep.Signalling signalling, Instant bootTime, JobRecoveryStep.Slots slots,
+            InstantSource clock, Executor executor) {
+        Objects.requireNonNull(base, "base");
+        Objects.requireNonNull(lockManager, "lockManager");
+        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(signalling, "signalling");
+        Objects.requireNonNull(bootTime, "bootTime");
+        Objects.requireNonNull(slots, "slots");
+        Objects.requireNonNull(clock, "clock");
+        Objects.requireNonNull(executor, "executor");
+        var canonical = base.toAbsolutePath().normalize();
+        var entries = OnboardingEntries.of(canonical);
+        var steps = List.<RecoveryStep>of(
+                new JobRecoveryStep(canonical, id -> JobRecordStore.ofEntry(canonical, id), lockManager, signalling,
+                        auditSink, bootTime, slots, clock),
+                new JournalRollForwardStep(id -> List.of(entryScope(canonical, id)), lockManager, auditSink));
+        return new ProjectRecovery(entries::entryIds, steps, executor, NO_TASK, RECOVERY_WAIT,
+                EnumSet.copyOf(steps.stream().map(RecoveryStep::name).toList()), false);
+    }
+
+    /**
+     * @param base    the base directory of the runtime
+     * @param entryId the onboarding entry
+     * @return the journal scope of the entry's home {@code onboardings/<entry_id>/}
+     */
+    private static JournalScope entryScope(Path base, String entryId) {
+        var home = base.resolve("onboardings").resolve(entryId);
+        return new JournalScope(JournalScopeType.WORKSPACE, null, home,
+                home.resolve("mcp/transaction-journal.json"), home.resolve("mcp/digests.json"), List.of(home),
+                LockKey.onboardingEntry(base, entryId));
     }
 
     /**

@@ -142,10 +142,10 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Architecture enrichment `.marshall/project-architecture/<module>/enriched.json` (<<config-split>>)
 |`format_version`
-|closed schema file of the module that writes it
-|team; the enrichment of the module and committed edits; when the architecture is read
+|closed schema file of `pm-core`: `de/planmarshall/core/architecture/enriched.schema.json` (`pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json`); read by `pm-core` `core.architecture.EnrichmentFile`; refusing fixture `EnrichmentFileTest`. The document binds its stable `module_path`; a mismatch with the queried module is refused as `subject_mismatch`.
+|team; the enrichment of the module and committed edits; when the architecture is read, through `EnrichmentFile`
 |the file invalid
-|`degrade`: the module is read without its enrichment, and the architecture query's result names the refused file
+|`degrade`: the module is read without its enrichment, and the architecture query's result names the refused file and the rule (the typed `enrichmentRefusal` member of the module answer)
 
 |Workflow units `*.pmwf` of the project and of the machine, recipe workflows (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Designable Workflow Units])
 |`format <f>` of the unit header; `version <n>` is the unit's revision, `derived_from` the default it was taken from

@@ -14,7 +14,8 @@ Accepted
 Step 3 of the per-project recovery, `JOBS_AND_WORKERS`, settles what a previous runtime instance left of its jobs and
 workers. Until this work package it was a named seam (ADR 006). The job record store and the job runner now exist; the
 launch of workers, with the fence of a worker's generation, its job token, its task lease and its job-private directory,
-does not. The step also has to get into the recovery: `ProjectRecovery.withEnrolment(store, check, enrolments,
+does not (the job-private directory of an ended job is removed by the jobs step since
+link:030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 030]). The step also has to get into the recovery: `ProjectRecovery.withEnrolment(store, check, enrolments,
 lockManager, steps, executor)` builds the two enrolment steps from the enrolment store and takes every other step from
 the caller's list, and the assembly `pm-mcp-server` in `plan-marshall-mcp` calls it today with a seam for step 3. That
 repository builds against the deployed `SNAPSHOT` of this one.
@@ -36,7 +37,8 @@ repository builds against the deployed `SNAPSHOT` of this one.
   `Slots.NONE` names none. The boot time and the slots are the caller's.
 * The worker part of the step stays a seam: a worker's record is settled like every other job's, and the report of the
   step names the worker part `not implemented in this runtime` with the number of workers it settled. It is filled by the
-  work package that launches workers.
+  work package that launches workers. The removal of the job-private directory of an ended job, a worker's included, is
+  part of the jobs step since ADR 030.
 * `ProjectRecovery.withEnrolment` keeps its signature unchanged and source-compatible: it still takes the step of
   `JOBS_AND_WORKERS` from the list, a seam included. An additive overload takes a `JobRecoveryStep` and places it as
   step 3 in place of any step of that name in the list. No coordinated release of `plan-marshall-mcp` is needed; the
@@ -53,8 +55,8 @@ there (finding 3f46fc); further reasons not recorded.
 
 * A project whose previous runtime left jobs unsettled gets them settled before its recovery finishes; a step that cannot
   read the records, hand over an orphan note or record a fate fails, and the recovery of that project stops there.
-* A worker left running by a previous runtime keeps its fence, token, task lease and job-private directory until the
-  worker part is filled.
+* A worker left running by a previous runtime keeps its fence, token and task lease until the worker part is filled;
+  the job-private directory of an ended job, a worker's included, is removed by the jobs step (ADR 030).
 * `JobRecoveryKilledRuntimeIT` proves the step against a runtime killed at each point of a job's life.
 
 == Source

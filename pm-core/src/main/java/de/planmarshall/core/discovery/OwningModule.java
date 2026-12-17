@@ -29,6 +29,16 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  * states (Domain Extensions § Build Map, *The Owning Module*). A root module of the project (path {@code .}) carries the
  * empty prefix and therefore bounds every path. Two sources of one prefix are never decided by insertion order, and a
  * claim the merge dropped owns nothing.
+ * <p>
+ * A path that leaves the repository is owned by no module: a path with a {@code ..} segment or an absolute spelling (a
+ * leading {@code /} or a drive letter, a bare slash or backslash included) is refused before the lookup, by the one
+ * policy {@link PathAttributionMerge#isRepositoryRelative(String)} shared with the claim admission and the attribution
+ * lookup ({@link PathAttributionMerge.AttributionTable#attributePath(String)}). {@code ..} is never collapsed. The lookup
+ * normalises the spelling only as {@link PathAttributionMerge#normalizeSpelling(String)} does: an interior {@code //}
+ * and a case variant of a module root are kept as distinct spellings and are not collapsed or folded. A {@code //}
+ * inside the root's spelling, or a case variant of the root, is not owned by that root (it may be owned by another root
+ * that bounds it, or by nothing); a {@code //} that follows the complete root spelling still matches, because the
+ * segment test accepts the {@code /} after the root.
  *
  * @since 0.1
  */
@@ -93,10 +103,15 @@ public final class OwningModule {
 
     /**
      * @param path the worktree path as the caller spells it
-     * @return the module that owns the path; empty when no module root and no claim bounds it
+     * @return the module that owns the path; empty when no module root and no claim bounds it, or when the path leaves
+     *         the repository (a {@code ..} segment or an absolute spelling)
+     * @throws NullPointerException if the path is {@code null}
      */
     public Optional<String> owner(String path) {
         var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
+        if (!PathAttributionMerge.isRepositoryRelative(normalized)) {
+            return Optional.empty();
+        }
         for (var source : sources) {
             if (source.prefix().isEmpty() || PathAttributionMerge.bounds(source.prefix(), normalized)) {
                 return Optional.of(source.module());

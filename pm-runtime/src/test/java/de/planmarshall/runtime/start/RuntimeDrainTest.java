@@ -457,6 +457,48 @@ class RuntimeDrainTest {
     }
 
     @Test
+    @DisplayName("a withdrawal whose readmit fails returns to running and names the failed participant")
+    void withdrawWithFailedReadmitReturnsToRunning() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                calls.add(name + " awaitQuiet");
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+
+            @Override
+            public void readmit() throws IOException {
+                calls.add(name + " readmit");
+                throw new IOException(failure);
+            }
+        };
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var outcome = new AtomicReference<RuntimeDrain.Outcome>();
+        var thread = Thread.ofVirtual().start(() -> outcome.set(drain.drain()));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        var withdrawal = drain.withdraw();
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("the failed readmit",
+                () -> assertTrue(withdrawal.withdrawn(), "the runtime must return to running"),
+                () -> assertEquals(RuntimeDrain.READMIT_FAILED, withdrawal.reason(),
+                        "the withdrawal names the failed readmit"),
+                () -> assertEquals(List.of(jobs), withdrawal.failedReadmit(),
+                        "the withdrawal names the failed participant"),
+                () -> assertFalse(drain.isDraining(), "the runtime must return to running"),
+                () -> assertTrue(outcome.get().withdrawn(), "the drain outcome names the withdrawal"),
+                () -> assertTrue(Files.exists(paths.runtimeRecord()), "the runtime record must stay in place"),
+                () -> assertTrue(lock.isHeld(), "the singleton lock must stay held"));
+    }
+
+    @Test
     @DisplayName("a drain asked by signal or service manager refuses withdrawal as not_withdrawable")
     void signalDrainIsNotWithdrawable() throws Exception {
         var signal = blockedDrain(RuntimeDrain.Ask.signal());
@@ -587,7 +629,7 @@ class RuntimeDrainTest {
         }
 
         @Override
-        public void readmit() {
+        public void readmit() throws IOException {
             calls.add(name + " readmit");
         }
 

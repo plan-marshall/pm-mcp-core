@@ -43,7 +43,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * the resume job starts, and the window it records is the runtime's own clock — the time between the end of the first job
  * and the start of the resume job — never a configured limit. The two refusals are measured by the job's own end: a
  * resume that starts a new session exits {@code 0}, so only a job that failed counts as refused; the stale refusal
- * resumes the session the first job obtained.
+ * resumes the session the first job obtained. A stale job that succeeded on that same session leaves the stale form not
+ * measured whether or not it named the canary, because the stale task asks for none; a stale job that merely exits zero
+ * (no session id) or succeeds on another session measured no continuation and fails {@code resume_did_not_fail}.
  * <p>
  * The stage is proven against the scripted fixture harness; the live run of the hold and of the resume stays owed on an
  * operator host.
@@ -282,9 +284,9 @@ public final class ResumabilityStage {
                 ? resumeForm(observations, canary) : ProfileStages.FormMeasurement.notMeasured();
         // A stale job that continued the session did not measure a refusal: a harness whose own session limit is longer
         // than the resume delay continues the session, and the stale form stays not measured rather than failing a
-        // correct harness. Continuing means the job succeeded on the first job's session and named the canary, not a
-        // fresh session that merely exited zero.
-        var staleContinued = resumeDeclared && continued(observations, STALE_INDEX, canary);
+        // correct harness. Continuing means the job succeeded on the first job's session; the stale task never asks for
+        // the canary, so naming it is not required, and a fresh session that merely exited zero is no continuation.
+        var staleContinued = resumeDeclared && continued(observations, STALE_INDEX);
         return ResumabilityEvaluation.builder()
                 .hold(hold)
                 .resume(resume)
@@ -297,17 +299,16 @@ public final class ResumabilityStage {
     }
 
     /**
-     * @return whether the job at {@code index} continued the first job's session and named the canary
+     * @return whether the job at {@code index} succeeded on the first job's session
      */
-    private static boolean continued(List<StageObservation> observations, int index, @Nullable String canary) {
+    private static boolean continued(List<StageObservation> observations, int index) {
         if (index >= observations.size()) {
             return false;
         }
         var firstSession = sessionIdOf(observations);
         var observation = observations.get(index);
         return observation.outcome() == StageJobOutcome.SUCCEEDED && firstSession.isPresent()
-                && firstSession.equals(observation.facts().measuredSessionId())
-                && (canary == null || observation.output().contains(canary));
+                && firstSession.equals(observation.facts().measuredSessionId());
     }
 
     /**

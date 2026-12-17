@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -205,6 +206,18 @@ class DeclarativeBuildSystemAxisBTest {
                 () -> assertEquals(List.of("-Pintegration-tests"),
                         new ArgumentTemplate(List.of("-Pintegration-tests")).render("pm-core"),
                         "A literal profile argument stays literal"));
+    }
+
+    @Test
+    @DisplayName("the classification calls the shared route precedence rule (structural guard)")
+    void callsTheSharedRoutePrecedenceRule() {
+        var imported = new ClassFileImporter().importPackages("de.planmarshall.core.domain");
+        var axisB = imported.get(DeclarativeBuildSystemAxisB.class);
+        var dependsOnSharedRule = axisB.getDirectDependenciesFromSelf().stream()
+                .anyMatch(dependency -> RoutePrecedenceRule.class.getName()
+                        .equals(dependency.getTargetClass().getName()));
+
+        assertTrue(dependsOnSharedRule, "Axis B calls the shared RoutePrecedenceRule");
     }
 
     @Test

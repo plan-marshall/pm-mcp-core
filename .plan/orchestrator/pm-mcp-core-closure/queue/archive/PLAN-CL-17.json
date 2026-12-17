@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-17",
+  "slug": "plan-holds",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-17-plan-holds",
+  "pr": "#1008",
+  "landing": "landings/PLAN-CL-17.md",
+  "seq": 17
+}
