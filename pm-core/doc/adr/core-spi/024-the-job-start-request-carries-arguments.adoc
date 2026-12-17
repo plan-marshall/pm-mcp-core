@@ -29,7 +29,9 @@ build-job port declared, and that `SubprocessJobRunner` passes the arguments to 
    explicit `null` map is refused by the builder and by the compact constructor, and the constructor stores an
    unmodifiable copy. A name follows the free parameter name grammar of the Identifier Registry
    (`^[a-z][a-z0-9_]{0,31}$`, never containing `-`); a value is non-empty printable ASCII text of at most
-   `StartRequest.ARGUMENT_VALUE_MAX` (4096) characters.
+   `StartRequest.ARGUMENT_VALUE_MAX` (4096) characters. The value bound is this plan's design decision: the
+   specification registers the free parameter name grammar for the key but no value grammar for job start arguments;
+   the assembly's `PrimitiveJobs` may still refuse a value it cannot map into its verified target.
 2. *`SubprocessJobRunner` needs no change.* Its `start(JobStarter.StartRequest)` already hands the whole request to
    `PrimitiveJobs.resolve(StartRequest)`; the arguments reach `resolve` and are never dropped or re-derived. A
    primitive without a job spec is still refused `primitive_without_job`.
