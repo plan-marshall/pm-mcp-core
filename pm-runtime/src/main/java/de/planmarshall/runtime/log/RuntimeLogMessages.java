@@ -1432,6 +1432,18 @@ public final class RuntimeLogMessages {
                 .identifier(165)
                 .template("The session id of the first job is no plain token (%s characters), the resume stays unmeasured")
                 .build();
+
+        /**
+         * Logged when handing the {@code plan.hold_released} report of a released hold to the report sink failed; the
+         * report stays pending and is retried on the next act. Names the scope and the failure's message.
+         * <p>
+         * The component is {@code HoldActs}.
+         */
+        public static final LogRecord HOLD_RELEASE_REPORT_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(167)
+                .template("The plan.hold_released report of scope '%s' could not be handed over: %s")
+                .build();
     }
 
     /** ERROR level messages. */

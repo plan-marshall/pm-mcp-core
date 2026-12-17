@@ -405,6 +405,10 @@ the hold presented is answered `released` and never run. The acts:
   is — confirmed first, through `ScopeIntegrity.rebaseline` for a store, through the enrolment re-baseline the
   assembly wires for an enrolment file — offering no diff and no restore; the store path verifies the whole scope
   after re-recording and records a cause for any other store that changed meanwhile instead of releasing the hold;
+  `accept-edit` refuses `rebaseline_stale` when the store or the enrolment file no longer matches the digest and size
+  the cause showed (a store deleted out of band included), answers a store refusal as `store_unreadable` instead of
+  throwing, and a refused act is audited with outcome `failed`; an unreadable status answers a refusal rather than
+  escaping out of the act surface, so the operator still receives an act answer;
   `rebaseline` shows each changed git-metadata part, is confirmed first, is refused `rebaseline_stale` when the
   metadata differs from what was shown (the presented parts and any other part of the baseline that changed since the
   hold was shown, or a part that appeared), passes the shown digests to the `GitBaseline` seam which compares them
@@ -429,7 +433,8 @@ provider back) ends its record without an act and reports through the detector's
 report before the hand-off, marks it complete only when the sink accepted it, and abandons a failed reservation so the
 detector can report; a failed report for another scope stays pending and is retried on the next act without stopping
 the clearing sweep, which processes the presented scope last so an interrupted sweep can be repeated without moving
-the baseline a second time. `Hold.offeredActs()` lists the act names of a hold — for `stalled` its two acts, for `integrity_hold`
+the baseline a second time; a swallowed report hand-off logs WARN
+(`RuntimeLogMessages.WARN.HOLD_RELEASE_REPORT_FAILED`) through the module's holder. `Hold.offeredActs()` lists the act names of a hold — for `stalled` its two acts, for `integrity_hold`
 `accept-edit`/`rebaseline` per cause, for `overdue` `observe_now`/`cancel_run` (built over the `WaitObservation` and
 `RunCancelPort` ports by `OverdueActs`; the provider adapters are owed to `plan-marshall-mcp`), for `held` `retry`
 beside the item's own acts (the clients'), for `landing_failed` `retry` and where relevant `give_up`, and for every hold

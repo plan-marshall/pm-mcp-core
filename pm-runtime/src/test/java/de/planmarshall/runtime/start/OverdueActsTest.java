@@ -142,6 +142,8 @@ class OverdueActsTest {
     void cancelRunRequiresConfirmation() {
         var hold = overdueHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        audit.append(anyObject());
+        expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);
 
         var outcome = acts().act(request(hold, OverdueActs.CANCEL_RUN, false, null));
@@ -198,6 +200,8 @@ class OverdueActsTest {
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(observation.observeNow(anyObject()))
                 .andReturn(WaitObservation.Result.refused(WaitObservation.Cause.NOT_OFFERED)).once();
+        audit.append(anyObject());
+        expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);
 
         var outcome = acts().act(request(hold, OverdueActs.OBSERVE_NOW, false, null));
@@ -214,6 +218,8 @@ class OverdueActsTest {
     void unknownActRefused() {
         var hold = overdueHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        audit.append(anyObject());
+        expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);
 
         var outcome = acts().act(request(hold, "bogus", false, null));

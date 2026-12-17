@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -72,6 +75,7 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.HoldActs.ActRequest;
 import de.planmarshall.runtime.start.HoldActs.CurrentHold;
 import de.planmarshall.runtime.start.HoldActs.GitBaseline;
@@ -85,6 +89,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * hold as it then stands, and a stale act changes nothing. The ports are EasyMock doubles.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Acts of the stalled hold")
 class HoldActsTest {
 
@@ -244,13 +249,15 @@ class HoldActsTest {
     }
 
     @Test
-    @DisplayName("a step the port refuses answers step_refused without an audit record")
+    @DisplayName("a step the port refuses answers step_refused and is audited as failed")
     void stepRefusedAnswersRefused() {
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN))
                 .andReturn(Optional.of(hold)).once();
         expect(stepNow.stepNow(EasyMock.anyObject(ScopeStepNow.StepNow.class)))
                 .andReturn(ScopeStepNow.Result.refused(ScopeStepNow.Cause.NOT_OFFERED)).once();
+        audit.append(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var outcome = acts().act(request(hold, "retry_now", Map.of()));
@@ -266,6 +273,8 @@ class HoldActsTest {
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN))
                 .andReturn(Optional.of(hold)).times(2);
+        audit.append(EasyMock.anyObject());
+        EasyMock.expectLastCall().times(2);
         replay(currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, audit, locks);
 
         var missing = acts().act(request(hold, "recycle_worker", Map.of()));
@@ -329,14 +338,21 @@ class HoldActsTest {
                 .build();
     }
 
+    private static final byte[] ENROLMENT_CONTENT = "enrolment-content".getBytes(StandardCharsets.UTF_8);
+
     private static WorkflowStatus.Integrity enrolmentCause() {
+        return enrolmentCause(ENROLMENT_CONTENT);
+    }
+
+    private static WorkflowStatus.Integrity enrolmentCause(byte[] current) {
+        var digest = StoreDigest.of(current);
         return WorkflowStatus.Integrity.builder()
                 .kind("enrolment_tampered")
                 .store(ENROLMENT_STORE)
                 .recordedSize(10L)
-                .currentSize(12L)
+                .currentSize(digest.size())
                 .recordedDigest("0".repeat(64))
-                .currentDigest("1".repeat(64))
+                .currentDigest(digest.sha256())
                 .parts(List.of())
                 .build();
     }
@@ -388,6 +404,11 @@ class HoldActsTest {
         }
         if (tampered != null) {
             Files.write(scope.resolve(STORE), tampered);
+        }
+        if (causes.stream().anyMatch(cause -> "enrolment_tampered".equals(cause.kind()))) {
+            var enrolments = base.resolve("enrolments");
+            Files.createDirectories(enrolments);
+            Files.write(enrolments.resolve(ENROLMENT_STORE), ENROLMENT_CONTENT);
         }
         return scope;
     }
@@ -1271,5 +1292,169 @@ class HoldActsTest {
                 () -> assertInstanceOf(HoldActs.Outcome.StillHeld.class, outcome,
                         "the hold is answered as it then stands"));
         verify(observation, cancel, localCurrent, localAudit);
+    }
+
+    // --- D5: the integrity hold's acts always answer ----------------------------------------------
+
+    @Test
+    @DisplayName("accept-edit of a store deleted out of band refuses and leaves the hold standing with cancel")
+    void acceptEditDeletedStoreRefuses() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.delete(scope.resolve(STORE));
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the deleted store is refused");
+        assertAll(
+                () -> assertEquals("rebaseline_stale", refused.refusal(), "the refusal names the stale store"),
+                () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stays standing after the refusal"),
+                () -> assertTrue(hold.offeredActs().contains("cancel"), "cancel is still offered"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("accept-edit refuses when the store's current digest differs from the cause's shown digest")
+    void acceptEditStaleStoreRefused() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.write(scope.resolve(STORE), "changed-again".getBytes(StandardCharsets.UTF_8));
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the stale edit is refused");
+        assertAll(
+                () -> assertEquals("rebaseline_stale", refused.refusal(), "the refusal names staleness"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the stale refusal"),
+                () -> assertEquals("changed-again", Files.readString(scope.resolve(STORE)),
+                        "the unseen edit is left as it was"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("accept-edit refuses an enrolment edited again between display and confirm")
+    void acceptEditStaleEnrolmentRefused() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var shown = "shown-enrolment".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(enrolmentCause(shown)), null);
+        Files.write(base.resolve("enrolments").resolve(ENROLMENT_STORE), shown);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.write(base.resolve("enrolments").resolve(ENROLMENT_STORE),
+                "edited-again-enrolment".getBytes(StandardCharsets.UTF_8));
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit",
+                Map.of("store", ENROLMENT_STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the stale enrolment is refused");
+        assertAll(
+                () -> assertEquals("rebaseline_stale", refused.refusal(), "the refusal names staleness"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the stale refusal"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("a StoreRefusal from the rebaseline answers a refusal and keeps the hold standing")
+    void acceptEditStoreRefusalAnswersRefusal() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.writeString(scope.sidecarFile(), "not-json");
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome,
+                "the rebaseline refusal is answered, not thrown");
+        assertAll(
+                () -> assertFalse(refused.refusal().isBlank(), "the refusal names the failure"),
+                () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the refused rebaseline"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("a scope whose status document is unreadable still answers cancel without throwing")
+    void unreadableStatusAnswersCancel() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, recorded)), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.write(scope.resolve("mcp/status.json"), "{not-valid-json".getBytes(StandardCharsets.UTF_8));
+        replay(git, enrol);
+
+        var outcome = acts.act(new ActRequest(hold, "cancel", ScopeEnd.Channel.CLI, null, REASON, false,
+                Map.of(), RELEASED_AT));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome,
+                "the unreadable status answers an act refusal");
+        assertAll(
+                () -> assertEquals("store_unreadable", refused.refusal(), "the refusal names the unreadable store"),
+                () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("a refused act is audited as failed with its channel and device")
+    void refusedActAuditedAsFailed() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        commitBreachedPlan(PLAN, List.of(enrolmentCause()), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the foreign cause is refused");
+        var event = storeAuditEvents.getValue();
+        assertAll(
+                () -> assertEquals(AuditEvent.OUTCOME_FAILED, event.outcome(), "the refused act is audited failed"),
+                () -> assertEquals("hold_acted", event.event(), "the refused act carries the hold_acted record"));
+        verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("the swallowed release-report failures log a WARN through the module holder")
+    void swallowedReleaseReportFailuresLogWarn() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject()))
+                .andThrow(new UncheckedIOException(new IOException("report sink unavailable"))).anyTimes();
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        replay(git, enrol, reports);
+
+        acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+        acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.HOLD_RELEASE_REPORT_FAILED.resolveIdentifierString());
+        verify(git, enrol);
     }
 }
