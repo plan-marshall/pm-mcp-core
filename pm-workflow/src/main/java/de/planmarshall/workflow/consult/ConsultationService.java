@@ -38,6 +38,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.workflow.task.ScopeIntegrityHold;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,6 +73,12 @@ import org.jspecify.annotations.Nullable;
  * example one whose attempts were spent — is repaired by {@link #reconcile(Instant, java.time.Duration)}, which the
  * server calls on its
  * queue reconciliation tick.
+ * <p>
+ * A scope under an integrity hold is refused here as everywhere else (PLAN-CL-17 D7): {@link #open} and
+ * {@link #answer} refuse {@code integrity_held} through the same {@link ScopeIntegrityHold} port the task protocol
+ * uses, and {@link #links} offers nothing. The server-side settlements {@link #lost} and {@link #reconcile} and the
+ * read {@link #facts} keep their course under a hold — they close and read, they serve no worker — as decided in ADR
+ * workflow-task/006.
  *
  * @since 0.1
  */
@@ -96,27 +103,26 @@ public final class ConsultationService {
 
     private final Supplier<QueueTaskId> consultationIds;
 
-    /**
-     * Creates the service that draws every consultation id from {@link QueueTaskId#random()}.
-     *
-     * @param queue the queue of the project the consultations belong to
-     */
-    public ConsultationService(QueueStore queue) {
-        this(queue, QueueTaskId::random);
-    }
+    private final ScopeIntegrityHold integrityHold;
 
     /**
-     * Creates the service with an id seam: every consultation id is drawn from the supplier, so a harness that replays
-     * a consultation names its id in advance (ADR 005). A drawn id the queue already holds is skipped and the next one
-     * is drawn, so the supplier must yield a free id after finitely many taken ones: after {@value #MAX_ID_DRAWS} taken
-     * ids in a row {@link #open} refuses {@code consultation_ids_exhausted} instead of drawing on.
+     * Creates the service with an id seam and the integrity-hold port the task protocol uses: a held scope's
+     * {@link #open} and {@link #answer} refuse {@code integrity_held} and {@link #links} offers nothing. The port is
+     * asked for, never defaulted, so the assembly wires the production reader ({@code StoredScopeIntegrityHold})
+     * and cannot silently skip the hold check. Every consultation id is drawn from {@link QueueTaskId#random()} in
+     * production; a harness that replays a consultation passes its own seam (ADR 005), and a drawn id the queue
+     * already holds is skipped: after {@value #MAX_ID_DRAWS} taken ids in a row {@link #open} refuses
+     * {@code consultation_ids_exhausted} instead of drawing on.
      *
      * @param queue           the queue of the project the consultations belong to
      * @param consultationIds the source of the consultation ids
+     * @param integrityHold   whether the scope of a task is under an integrity hold
      */
-    public ConsultationService(QueueStore queue, Supplier<QueueTaskId> consultationIds) {
+    public ConsultationService(QueueStore queue, Supplier<QueueTaskId> consultationIds,
+            ScopeIntegrityHold integrityHold) {
         this.queue = Objects.requireNonNull(queue, "queue");
         this.consultationIds = Objects.requireNonNull(consultationIds, "consultationIds");
+        this.integrityHold = Objects.requireNonNull(integrityHold, "integrityHold");
     }
 
     /**
@@ -129,11 +135,12 @@ public final class ConsultationService {
      * @param declaredRoles the roles its state declares with {@code consult role}
      * @return the links, in the order the roles are declared; empty for a consultation task
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.EMPTY)
     public List<ConsultationLink> links(QueueTaskRecord task, List<String> declaredRoles) {
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(declaredRoles, "declaredRoles");
         if (task.kind() != Kind.WORK || task.status() != Status.EXECUTING || hasOpenConsultation(task)
-                || task.consultations().size() >= MAX_CONSULT_LINKS) {
+                || task.consultations().size() >= MAX_CONSULT_LINKS || integrityHold.isHeld(task.scope())) {
             return List.of();
         }
         var delivered = deliveredRoles(task);
@@ -153,6 +160,7 @@ public final class ConsultationService {
      * @param request the ask
      * @return the opened consultation, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.REFUSE)
     public ConsultationOutcome open(ConsultationRequest request) {
         Objects.requireNonNull(request, "request");
         if (!validText(request.question())) {
@@ -231,6 +239,7 @@ public final class ConsultationService {
      * @param at             the instant of the answer
      * @return the answering task with its consultation facts, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.REFUSE)
     public ConsultationOutcome answer(String consultationId, String generationId, String answer, Instant at) {
         Objects.requireNonNull(generationId, "generationId");
         Objects.requireNonNull(at, "at");
@@ -251,6 +260,7 @@ public final class ConsultationService {
      * @param at             the instant of the close
      * @return the asking task with its consultation facts, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public ConsultationOutcome lost(String consultationId, LostReason reason, Instant at) {
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(at, "at");
@@ -271,6 +281,7 @@ public final class ConsultationService {
      *                     the server's reconciliation policy, not a compiled bound
      * @return the number of entries repaired; a delivery-place rewrite counts once per asking task
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public int reconcile(Instant at, Duration orphanGrace) {
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(orphanGrace, "orphanGrace");
@@ -389,6 +400,7 @@ public final class ConsultationService {
      * @param askingTaskId the asking task
      * @return the consultations the task carries, in the order they were asked; empty when the task is unknown
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public List<ConsultationFact> facts(String askingTaskId) {
         Objects.requireNonNull(askingTaskId, "askingTaskId");
         return queue.read(askingTaskId).map(ConsultationService::factsOf).orElse(List.of());
@@ -407,6 +419,12 @@ public final class ConsultationService {
             if (consultation.kind() != Kind.CONSULTATION) {
                 outcome.set(refused(ConsultationRefusal.LINK_NOT_AVAILABLE,
                         "the task '%s' is no consultation".formatted(consultationId)));
+                return records;
+            }
+            // the answer is the worker's call and refuses a held scope; the server's lost (no generation) settles on
+            if (generationId != null && integrityHold.isHeld(consultation.scope())) {
+                outcome.set(refused(ConsultationRefusal.INTEGRITY_HELD,
+                        "the scope of the consultation '%s' is held".formatted(consultationId)));
                 return records;
             }
             if (consultation.isClosed()) {
@@ -492,6 +510,10 @@ public final class ConsultationService {
     }
 
     private Optional<ConsultationOutcome> openRefusal(QueueTaskRecord asker, ConsultationRequest request) {
+        if (integrityHold.isHeld(asker.scope())) {
+            return Optional.of(refused(ConsultationRefusal.INTEGRITY_HELD,
+                    "the scope of the task '%s' is held".formatted(asker.queueTaskId())));
+        }
         if (asker.kind() != Kind.WORK) {
             return Optional.of(refused(ConsultationRefusal.CONSULTATION_DEPTH,
                     "the consultation task '%s' offers no consultation".formatted(asker.queueTaskId())));

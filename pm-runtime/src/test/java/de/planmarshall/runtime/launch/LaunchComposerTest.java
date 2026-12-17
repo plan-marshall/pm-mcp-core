@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
@@ -76,6 +77,147 @@ class LaunchComposerTest {
     void setUp() {
         generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
         harnessVersion = RuntimeGenerators.versions().next();
+    }
+
+    @Test
+    @DisplayName("the launch merges the resolved inline settings beside the server's agent and MCP parts")
+    void inlineSettingsMergedIntoInlineConfiguration() {
+        var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings("""
+                {"compaction.auto": false, "providers.{{provider}}.settings.headerTimeout": 300}
+                """)));
+        var role = LaunchFixtures.role(RoleClass.WRITER, "acme/model-x", "high", RoleForm.FRESH, skills,
+                List.of(LaunchFixtures.ROLE_SKILL));
+        var request = LaunchRequest.builder()
+                .role(role)
+                .block(block)
+                .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
+                        .executableDigest(), harnessVersion))
+                .generationId(generation)
+                .runtimeHome(root.resolve("runtime"))
+                .jobPrivateDirectory(root.resolve("run/jobs").resolve(generation))
+                .workdirKind(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                .workdir(root.resolve("worktree"))
+                .relaySocket(root.resolve("daemon.sock"))
+                .shimParagraph(LaunchFixtures.SHIM)
+                .skills(skills)
+                .fresh(true)
+                .writesFreeText(false)
+                .stateSkills(List.of())
+                .domainSkills(List.of())
+                .envelope(null)
+                .inBandBoundChars(0)
+                .zeroToolPrompt("")
+                .clock(LaunchFixtures.clock())
+                .build();
+
+        var launch = new LaunchComposer().compose(request);
+        var document = JsonDocument.parse(launch.argv().stream().filter(argument -> argument.startsWith("{"))
+                .filter(argument -> argument.contains("\"agent\""))
+                .findFirst().orElseThrow().getBytes(StandardCharsets.UTF_8), "agent");
+
+        assertAll(
+                () -> assertTrue(document.member("agent").orElseThrow().member("pm-job").isPresent(),
+                        "the server's agent stays in the document"),
+                () -> assertTrue(document.member("mcp").orElseThrow().member("pm-job").isPresent(),
+                        "the server's MCP configuration stays in the document"),
+                () -> assertEquals("false", document.member("compaction.auto").orElseThrow().booleanValue()
+                        .map(String::valueOf).orElseThrow(), "the plain inline setting is merged"),
+                () -> assertTrue(document.member("providers.acme.settings.headerTimeout").isPresent(),
+                        "the provider placeholder resolves to the model's provider"),
+                () -> assertFalse(document.member("providers.{{provider}}.settings.headerTimeout").isPresent(),
+                        "the unresolved placeholder is gone"));
+    }
+
+    @Test
+    @DisplayName("an inline setting that would overwrite the agent or MCP configuration is refused")
+    void inlineSettingsCollisionRefused() {
+        for (var reserved : ProfileValidator.INLINE_SETTINGS_SERVER_KEYS) {
+            var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings(
+                    "{\"" + reserved + "\": {}}")));
+            var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+            assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                    "the launch refuses an inline setting collision");
+        }
+    }
+
+    @Test
+    @DisplayName("inline settings without the agent slot in the template are refused")
+    void inlineSettingsNeedTheAgentSlot() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace(", \"--agents\", \"{{agent}}\"", "");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the launch refuses settings its template cannot carry");
+    }
+
+    @Test
+    @DisplayName("inline settings on an argument removed with an absent slot are refused")
+    void inlineSettingsOnRemovedArgumentRefused() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace("\"--agents\", \"{{agent}}\"",
+                        "\"--settings={{agent}}:{{model}}:{{result_schema}}\"");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = request(block, LaunchFixtures.writer(skills), false,
+                LaunchRequest.WorkdirKind.PLAN_WORKTREE, false, LaunchFixtures.enrolment(
+                        LaunchFixtures.enrolmentPath(root), LaunchFixtures.executableDigest(), harnessVersion));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the removed argument carries no inline settings");
+    }
+
+    @Test
+    @DisplayName("inline settings with flags-mode agent rendering are refused rather than dropped")
+    void inlineSettingsRequireInlineAgentMode() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace("\"agent_mode\": \"inline\"", "\"agent_mode\": \"flags\"");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the launch refuses inline settings on a flags harness");
+    }
+
+    @Test
+    @DisplayName("a profile whose inline settings are null launches as before")
+    void nullInlineSettingsLaunchesAsBefore() {
+        var launch = composeWithBlock(HeadlessBlock.of(LaunchFixtures.profile(
+                LaunchFixtures.documentWithInlineSettings("null"))), LaunchFixtures.writer(skills));
+        var agents = JsonDocument.parse(launch.argv().get(launch.argv().indexOf("--agents") + 1)
+                .getBytes(StandardCharsets.UTF_8), "agents");
+
+        assertAll(
+                () -> assertEquals(agents.members().keySet(), Set.of("pm-job"), "null inline settings render the bare agent map"),
+                () -> assertNotNull(launch.mcpConfig(), "null inline settings keep the MCP configuration"));
+    }
+
+    private WorkerLaunch composeWithBlock(HeadlessBlock block, EffectiveRole role) {
+        var request = LaunchRequest.builder()
+                .role(role)
+                .block(block)
+                .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
+                        .executableDigest(), harnessVersion))
+                .generationId(generation)
+                .runtimeHome(root.resolve("runtime"))
+                .jobPrivateDirectory(root.resolve("run/jobs").resolve(generation))
+                .workdirKind(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT)
+                .planId(null)
+                .workdir(root.resolve("worktree"))
+                .relaySocket(root.resolve("daemon.sock"))
+                .shimParagraph(LaunchFixtures.SHIM)
+                .skills(skills)
+                .fresh(true)
+                .writesFreeText(false)
+                .stateSkills(List.of())
+                .domainSkills(List.of())
+                .envelope(null)
+                .inBandBoundChars(0)
+                .zeroToolPrompt("")
+                .clock(LaunchFixtures.clock())
+                .build();
+        return new LaunchComposer().compose(request);
     }
 
     @Test

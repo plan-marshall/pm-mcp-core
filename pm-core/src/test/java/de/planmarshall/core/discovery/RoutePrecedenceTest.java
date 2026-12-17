@@ -48,6 +48,17 @@ class RoutePrecedenceTest {
         return new BuildMap(new LinkedHashMap<>(routes));
     }
 
+    /**
+     * @return a two-domain route map in insertion order, so an order-dependent precedence is observable
+     */
+    private static Map<String, List<BuildMapEntry>> routes(String first, List<BuildMapEntry> firstEntries,
+            String second, List<BuildMapEntry> secondEntries) {
+        var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+        routes.put(first, firstEntries);
+        routes.put(second, secondEntries);
+        return routes;
+    }
+
     /** @return one argument triple per ordering of the two domains and the two entries of the one domain */
     static Stream<Arguments> permutations() {
         var one = List.of(
@@ -69,7 +80,7 @@ class RoutePrecedenceTest {
         @Test
         @DisplayName("takes the longest glob of every domain")
         void takesTheLongestGlob() {
-            var map = map(Map.of(
+            var map = map(routes(
                     "maven", List.of(entry("*.json", BuildMapRole.CONFIG, BuildClass.VERIFY)),
                     "npm", List.of(entry("package.json", BuildMapRole.CONFIG, BuildClass.VERIFY))));
 
@@ -84,7 +95,7 @@ class RoutePrecedenceTest {
         @DisplayName("takes the alphabetically first glob of equal lengths")
         void takesTheAlphabeticallyFirstOfEqualLengths() {
             // Both globs are five characters long and both claim a/b/c; '*' sorts before 'a'.
-            var map = map(Map.of(
+            var map = map(routes(
                     "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)),
                     "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE))));
 
@@ -96,7 +107,7 @@ class RoutePrecedenceTest {
         @Test
         @DisplayName("breaks an equal glob by the alphabetically first domain")
         void breaksAnEqualGlobByDomain() {
-            var map = map(Map.of(
+            var map = map(routes(
                     "zeta", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
                     "alpha", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
 
@@ -170,10 +181,10 @@ class RoutePrecedenceTest {
         @Test
         @DisplayName("takes a path-bearing route over the bare basename it matches")
         void takesAPathBearingRouteOverTheBareBasename() {
-            var map = map(Map.of(
-                    "maven", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+            var map = map(routes(
                     "maven-reactor", List.of(
-                            entry("services/*/pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+                            entry("services/*/pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+                    "maven", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
 
             var claim = new RoutePrecedence(map).classify("services/auth/pom.xml").orElseThrow();
 
@@ -186,11 +197,9 @@ class RoutePrecedenceTest {
         @DisplayName("is invariant under a permutation of domains and entries")
         void isInvariantUnderAPermutation(List<String> domains, List<BuildMapEntry> oneEntries,
                 List<BuildMapEntry> twoEntries) {
-            var expected = new RoutePrecedence(map(Map.of(
-                    "one", List.of(entry("a/*/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE),
-                            entry("a/b/*", BuildMapRole.TEST, BuildClass.MODULE_TESTS)),
-                    "two", List.of(entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE)))))
-                    .classify("a/b/c").orElseThrow();
+            // The contract expectation: the glob "*/b/c" is the alphabetically first of the equal lengths.
+            var expected = new RoutePrecedence.Claim("two",
+                    entry("*/b/c", BuildMapRole.PRODUCTION, BuildClass.COMPILE));
             var ordered = new LinkedHashMap<String, List<BuildMapEntry>>();
             for (var domain : domains) {
                 ordered.put(domain, "one".equals(domain) ? oneEntries : twoEntries);

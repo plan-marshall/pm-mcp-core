@@ -38,6 +38,9 @@ import org.junit.jupiter.api.Test;
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
  * place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
+ * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
  * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the unshipped module
@@ -51,15 +54,22 @@ class ConfigFileKindPinTest {
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
+     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
+     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, for
      * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}; in place under version 1 for
+     * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
+     * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
+     * kind and cause kind constraints, and for the architecture enrichment schema
+     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
+     * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
+     * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
+     * place under version 1 per PLAN-CL-74; in place under version 1 for
      * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
      * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "7d37513fad8a6f39fdcc9d19324b8e66279d4d729761a759319c3b11f1de3010";
+    private static final String PIN = "b3cbb4a85798c8fa9e25ef6c6da1659f9775d2b7f5a537360d57184fd96670ce";
 
-    private static final int COUNT = 71;
+    private static final int COUNT = 72;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);

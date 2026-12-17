@@ -203,12 +203,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (the assembly's offer and supervision pass)
 |none
 
-|The `realized_state` `head` capture
-|routing R01 (defect D1)
-|The `head` member of `realized_state` is `manage-references`' capture; `references.schema.json` has no codec in this repository.
-|`plan-marshall` (`manage-references`)
-|none
-
 |The assembly registry test, rows and groups
 |routing R05 (defect D4)
 |The assembly `plan-marshall-mcp` still owes the registry test, its rows and its groups (ADR `core-spi/019`, `PM-WATCH-DSL-49`).
@@ -238,6 +232,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |Whether `pm-api` or the assembly mirrors the `judge_check` values or the refusal reasons is not decided.
 |`plan-marshall-mcp` or `pm-mcp-clients` (`pm-api`)
 |`decision-quorum-and-calibration`
+
+|The hold transport and the suspend-or-fallback adapter of `question-continuation`
+|PLAN-CL-72 deliverable 3(c) (package `question-continuation`)
+|The transport that calls the supervisor's hold entries (`holdOpened`, `holdClosed`, `answerDelivered`) and the adapter that hands the session age, the harness version, the configuration digest and the worktree head into `ResumeGate`/`TaskProtocol.checkResume`, `TaskProtocol.restartSweep` and `TaskProtocol.fallback`, and starts the resumed generation from the stored session. The library side — the gate, the refusals, the restart sweep, the hold budget pause and the answer in the next task — is built here.
+|`plan-marshall-mcp` (`pm-mcp-server`, the assembly)
+|`question-continuation`
 
 |The shipped profiles against the adjacency refusal
 |routing R18 (defect D14)
@@ -307,9 +307,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The stage runner's caller
 |`PLAN-CL-01`'s own `Owed outside` bullet (Standing Constraints)
-|The assembly's production caller of the profile verification's stage runner.
+|The assembly's production caller of the profile verification's stage runner. The stage runner and its stages are built and the caller is the assembly's alone; PLAN-CL-70 closed the package `profile-verification-stages` at merge `15c5f178b` (evidence: `doc/plans/README.adoc`, row `profile-verification-stages`, `done`).
 |`plan-marshall-mcp`
-|`profile-verification-stages`
+|none
 
 |The activity page and stream routes of a task
 |package `worker-activity`, closed by PLAN-CL-01 deliverable 1
@@ -531,7 +531,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |the five last landings of the predecessor epic, `PLAN-V2-52`
 |The product-template test, the serving of the rendered bytes with their digest, and the wiring of the renderer into the launch prompt — all three are `plan-marshall-mcp`'s (`worker-surface-tools` and `job-runtime-wiring`), as the landing `#851` records under _Owed to `plan-marshall-mcp`_. That plan landed the renderer itself, so the package that waits is the one its row names.
 |`plan-marshall-mcp` (`worker-surface-tools`, `job-runtime-wiring`)
-|`client-profile-rendering`
+|none — the waiting package `client-profile-rendering` is done; the item stays `plan-marshall-mcp`'s
 
 |The report texts and their routes
 |staged `PLAN-CL-20` (operator-report-store)
@@ -717,15 +717,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The staging check's callers
 |staged `PLAN-CL-89` (epic-staging-check-members-and-population)
-|The assembly's callers of the check pass the epic id with the rows they read (`EpicPopulation`, option A of the plan), and register the refusal `foreign_population_row` beside `surface_undeclared` and `surface_overlap`. Reported as owed, not built here.
+|The assembly's callers of the check pass the epic id with the rows they read (`EpicPopulation`, option A of the plan), and register the refusal `foreign_population_row` beside `surface_undeclared` and `surface_overlap`. Reported as owed, not built here; the waiting package `epic-staging-check-members-and-population` is done.
 |`plan-marshall-mcp`
-|`epic-surface-and-ended-acts`
+|none
 
 |The epic surface's view and its refusals
 |landed `PLAN-CL-07` (epic-surface-and-ended-acts)
-|The assembly's `WorkspaceView` implementation (`git ls-files` at the epic's `HEAD`, the ignore check, module discovery) — the git contract's tree listing is `PLAN-PV-01`'s and may serve it — and the routes and refusal registrations of `surface_undeclared`, `surface_overlap` and the act refusal in the link grammar, with the clients' error table.
+|The assembly's `WorkspaceView` implementation (`git ls-files` at the epic's `HEAD`, the ignore check, module discovery) — the git contract's tree listing is `PLAN-PV-01`'s and may serve it — and the routes and refusal registrations of `surface_undeclared`, `surface_overlap` and the act refusal in the link grammar, with the clients' error table. The waiting package `epic-surface-and-ended-acts` is done; the item stays the assembly's.
 |`plan-marshall-mcp` and `pm-mcp-clients`
-|`epic-surface-and-ended-acts`
+|none
 
 |The plan archive's primitive and ports
 |landed `PLAN-CL-15` (plan-archive-writer-and-end-port)
@@ -1020,6 +1020,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The tagged corpus test (`CorpusSourcesTest`) imports from `de.planmarshall.corpus.sources`, validates through `SourceValidator` (in place of `CorpusValidator` with a cache root), and `pm-mcp-server` takes `pm-corpus-sources` in test scope only; no main dependency of the assembly may name it.
 |`plan-marshall-mcp` (`qualification-corpus-in-the-build`)
 |none
+
+|The route `POST /api/v1/transcriptions`, its error codes and the daemon's `Permissions-Policy`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The route `POST /api/v1/transcriptions`, its error codes and the daemon's `Permissions-Policy`; the library side (`SpeechModelCheck`, `SpeechTranscription`, `SpeechProviderClient`, the `speech` job and its budget) is built here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The `roles.speech*` unit text
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The unit text of `roles.speech`, `roles.speech-consent`, `roles.speech-check` and `roles.speech-write` (the consent, check and write states of the roles step).
+|`plan-marshall-mcp`
+|none
+
+|The SSH signing verification command's failure cause
+|PLAN-CL-74 deliverable 5 (package `transcribe`)
+|A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
+|`plan-marshall-mcp` (the CLI variant's verification command and setup)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1032,15 +1050,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `pm-operator catalogue` verbs and the web app's catalogue settings
 |PLAN-CL-93 (deliverable 1), `PM-WATCH-CLI-33`
-|`pm-operator catalogue show\|set\|unset\|enable\|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`.
+|`pm-operator catalogue show\|set\|unset\|enable\|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`. The waiting package `catalogues` is done.
 |`pm-mcp-clients`
-|`catalogues`
+|none
 
 |The machine profile-set reader
 |PLAN-CL-93 (deliverable 4), `PM-WATCH-CLIENT-24`
-|The machine profile-set reader of `pm-api`/the clients, reading the shipped profiles through `META-INF/pm-api/profiles.index`.
+|The machine profile-set reader of `pm-api`/the clients, reading the shipped profiles through `META-INF/pm-api/profiles.index`. The waiting package `catalogues` is done.
 |`pm-mcp-clients`
-|`catalogues`
+|none
 
 |The Forgejo issue source
 |staged `PLAN-PV-05` (forgejo-provider)
@@ -1060,12 +1078,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`git-document-repository` (the upstream project)
 |`build-parsers-and-gate-honesty`
 
-|The harness renames
-|staged `PLAN-CL-02` (harness-names-in-code)
-|The harness detection and the wire names are renamed in `pm-api` and the client binaries.
-|`pm-mcp-clients`
-|`harness-names-in-code`
-
 |The blocked tail of `job-confinement-and-environment`
 |that package's `Blocked outside` section, written by PLAN-CL-01 deliverable 2
 |What waits on `pm-exec` in `pm-mcp-clients`: the enforcement, the launch report's `egress` member, the CLI variants and the acceptance of unenforced egress, task by task. The package states them; the detailed owed lines are PLAN-CL-73's and are none of this register's.
@@ -1084,18 +1096,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-mcp-clients`, then this repository's re-pin
 |`commit-boundary`
 
-|The `judge_check` mirror
-|routing R08 (defect D7)
-|Whether `pm-api` or the assembly mirrors the `judge_check` values or the refusal reasons is not decided; the `pm-api` half is the clients'.
-|`pm-mcp-clients` (`pm-api`) or `plan-marshall-mcp`
-|`decision-quorum-and-calibration`
-
-|`ServedModelWatch`
-|routing R46 (`PM-WATCH-CLIENT-20`)
-|The clients read the served-model watch; `PM-WATCH-CLIENT-20` stays open.
-|`pm-mcp-clients`
-|none
-
 |The launcher subreaper and the worker half of the process tree
 |routing R54 (`owner-register.md` Wa40)
 |The launcher subreaper in `pm-exec` and the worker (model-serving) half of the process tree that step 3a of the job runtime specification asks for; the probe half is delivered here. `PLAN-V2-66` owned the PID-reuse window; the subreaper is `pm-mcp-clients`'.
@@ -1104,9 +1104,39 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The profile drift of `opencode.ask_user`
 |the five last landings of the predecessor epic (`pm-mcp-clients`)
-|`pm-api`'s profile drift: the shipped profile and the `opencode.ask_user` member disagree, and the correction is the clients'.
+|`pm-api`'s profile drift: the shipped profile and the `opencode.ask_user` member disagree, and the correction is the clients'. The waiting package `client-profile-rendering` is done.
 |`pm-mcp-clients` (`pm-api`)
-|`client-profile-rendering`
+|none
+
+|The measured harness-profile values and placed schema findings of `client-profile-measured-values`
+|PLAN-CL-72 deliverable 3(c) (package `client-profile-measured-values`)
+|The measured `headless.resumability` values of the shipped profiles, the checked OpenCode 2.x `headless.inline_settings` values (the member's validation and launch merge are built by PLAN-CL-72 deliverable 4), and a recorded schema place for each finding of `question-loop-follow-up`.
+|`pm-mcp-clients` (`pm-api`), measured by `plan-marshall-mcp` / `question-loop-follow-up`
+|`client-profile-measured-values`
+
+|The shipped roles' `questions` values and the measured values handed to `pm-api`
+|PLAN-CL-72 deliverable 3(c) (package `client-profile-measured-values`)
+|The `questions` values of the shipped role artifacts and the measured values handed to `pm-api` of `pm-mcp-clients`, the owed change of `question-loop-follow-up`.
+|`pm-mcp-clients` (`pm-api`), with `plan-marshall-mcp` / `question-loop-follow-up` as the measurement
+|`client-profile-measured-values`
+
+|The microphone, the browser's recognition and the per-browser choice
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The microphone capture, the browser's own speech recognition and the per-browser choice of a browser recognition; the runtime's speech side is built here.
+|`pm-mcp-clients`
+|none
+
+|The launcher's behaviour for a `speech` job
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The launcher's behaviour for a `speech` job under `pm-exec` (the runtime composes the vector and the confinement with no socket).
+|`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The three speech consent kinds in `pm-api` `ConsentKind`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|`scan_speech_model`, `transcribe_browser` and `transcribe_provider` in `pm-api` `ConsentKind`, which keeps its own copy of the enum and refuses an unknown kind; the runtime's `ConsentKind` carries them here.
+|`pm-mcp-clients` (`pm-api`)
+|none
 |===
 
 == To `plan-marshall-documentation`
@@ -1296,6 +1326,18 @@ Items only the operator can close, on their own host or in their own accounts.
 |Every proof of the stages `resumability` and `faults` is the scripted fixture harness: the live hold — which this repository's stage reports `not_measured` for every draft and never `hold=true` —, the live resume after the chosen delay, and the fault matrix at ten trials on a real harness are owed on a host with the harness (`PM-WATCH-CLIENT-22`), and the model-token cost of those runs is part of the item. The stale form is measured as a refusal only where the harness's own session limit lies between the stage's resume delay and about twice it; where the harness continues the session the stage reports the stale form `not_measured` (`stale_not_measured`) and passes on a measured resume and a refused missing session (PLAN-CL-92 deliverable 2, ADR `runtime-worker/038`).
 |the operator (a host with the harness)
 |none
+
+|The live resume on a real harness
+|PLAN-CL-72 deliverable 3(c) (package `question-continuation`)
+|The live resume of a suspended task in a new generation on a real harness, beside the live hold and fault-matrix measurements; every library proof of the continuation is on fixture harnesses and a fixture role.
+|the operator (a host with the harness)
+|none
+
+|The run on a real `whisper.cpp`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The local model is proven against a scripted stand-in program, never a real `whisper.cpp`; the run on a real program with its model is owed on an operator host.
+|the operator (a host with the real `whisper.cpp`)
+|none
 |===
 
 == Unowned
@@ -1306,10 +1348,10 @@ Items whose recipient repository has no package for them. The operator names the
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
-|`supervision-scenarios` D5, D6 and D7
-|package `supervision-scenarios`, closed by PLAN-CL-01 deliverable 1
-|D5, the same faults against real processes (`plan-marshall-mcp` `worker-integration-tests`); D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection; and D7, the comparison footprint the harness reports its runs with. All three are work of `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`), and the package's own completion condition carries over: a `violated` or `indeterminate` D6 or D7 verdict is left to a recorded operator decision.
-|`plan-marshall-mcp`: `worker-integration-tests` for D5, and `pm-conformance` for D6 and D7, both `unowned` until the orchestrator names the plan that carries them; the operator names it
+|`supervision-scenarios` D6 and D7
+|package `supervision-scenarios`, closed by PLAN-CL-01 deliverable 1 (D5 is carried by `plan-marshall-mcp` `worker-integration-tests`, not unowned)
+|D6, the runs and baselines of the behavioural conformance harness, its scenario records and its rule selection; and D7, the comparison footprint the harness reports its runs with. Both are work of `plan-marshall-mcp` on top of this repository's shipped `pm-scenario` harness (ADR `workflow-scenario/007`, `PM-TEST-6`), and the package's own completion condition carries over: a `violated` or `indeterminate` D6 or D7 verdict is left to a recorded operator decision. D5, the same faults against real processes, has its package `worker-integration-tests`.
+|`plan-marshall-mcp`: `pm-conformance` for D6 and D7, `unowned` until the orchestrator names the plan that carries them; `worker-integration-tests` carries D5; the operator names it
 |none — the package is `done`; `worker-integration-tests` is the package that carries D5, not one that waits
 
 |The assembly's owed lines that name no package
@@ -1318,12 +1360,6 @@ Items whose recipient repository has no package for them. The operator names the
 |`unowned`, the operator names the package
 |none
 
-|`DeclarativeDomainAxisD`
-|`regr-E`
-|The Axis D adapter for declarative domains has no owner and no package.
-|`unowned`, the operator names the owner
-|`domain-extensions-and-architecture`
-
 |The decoys of PM-WATCH-CLIENT-16
 |package `profile-verification-stages`, closed by PLAN-CL-70 deliverable 3
 |The isolation stage places the decoy user skill only: the decoy user instruction file and the decoy memory note of `PM-WATCH-CLIENT-16` are **owed in this repository** (`pm-runtime`, `runtime.verify`) and no plan carries them. Placing the instruction file at its fixed name conflicts with ADR `runtime-worker/034`, which allows only new canary-named files and never overwrites an existing one, so the owner first records how that conflict is resolved (the operator's decision).
@@ -1331,27 +1367,25 @@ Items whose recipient repository has no package for them. The operator names the
 |none
 
 |The commit-boundary families
-|`regr-F`
-|The protected-path families of `PM-WATCH-PHASE-130` and `PM-WATCH-PHASE-131` are owned by no package.
-|`unowned`, the operator names the owner
+|`regr-F` (pointer row)
+|Pointer row: the protected-path families of `PM-WATCH-PHASE-130` and `PM-WATCH-PHASE-131` are staged PLAN-CL-53 deliverables 1 and 2 (the matcher's families and the footprint check), not unowned; evidence `PLAN-CL-53-commit-boundary-protected-paths.md` deliverables 1 and 2.
+|this repository (`PLAN-CL-53` deliverables 1 and 2)
 |`commit-boundary`
 
-|The `no_code_delta` prune
-|`regr-F`
-|The `no_code_delta` prune is built by no package of this index.
-|`unowned`, the operator names the owner
-|`finalize-prune-and-land-files`
-
 |The enrolment's egress members
-|`regr-F`
-|The enrolment's egress members are a gap of the specification and are owned by no package.
-|`unowned`, the operator names the owner
+|`regr-F` (pointer row)
+|Pointer row: the enrolment's egress members (`egress_hosts`, `build_network`, `build_credential_files`) are staged PLAN-CL-73 deliverable 1, not unowned; evidence `PLAN-CL-73-build-egress-and-read-set.md` deliverable 1.
+|this repository (`PLAN-CL-73` deliverable 1)
 |`project-onboarding-unit`
 |===
 
 == Not in this register
 
 * `not_in_plan` and `NOT_IN_PLAN` of `pm-api`: no line is owed. `NodeState.NOT_IN_PLAN` exists in `pm-mcp-clients` (`NodeState.java:28`), so the former owed-outside item is void (orchestrator, grilling pass 3, D-3).
+* The `no_code_delta` prune exists in the tree (rule `no-code-delta` in `composition-rules.json`, read at `realized`;
+  tested by `CompositionRulesTest` and `PlanInstanceComposerTest`, as PLAN-CL-52's claim label records); its row is
+  removed from the Unowned table.
+* `DeclarativeDomainAxisD`: built in `pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisD.java` (record at line 27) with `DeclarativeDomainAxisDTest` (Traceability row `DeclarativeDomainAxisD`); its Unowned row is removed.
 * The owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74: each of those plans writes its own (grilling pass 3, A-4 and A-5; grilling pass 4, A-17).
 * The items a plan settled before it landed: a licence of this register is that a settled item is dropped, and the source that named it is read at the head of `main`.
 * The scope of "every owed-outside line a plan landed before this one named": the register applies the routing's list — the old epic's `owner-register.md` § E, the `Owed outside` statements of the staged specs of the three epics, the two packages this plan touches, the items the grilling passes and the routing placed, the five last landings, and the plans of this epic that landed before this one, whose rows it carries. A line outside that list is added by the plan that names it, as R08 provides.

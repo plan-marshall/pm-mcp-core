@@ -542,7 +542,7 @@ public final class Enrolments {
                 .build(enrolment.build()).providers(enrolment.providers())
                 .projectScripts(enrolment.projectScripts()).languageServers(enrolment.languageServers())
                 .commandBudgets(enrolment.commandBudgets()).writePaths(enrolment.writePaths())
-                .buildEnvironment(enrolment.buildEnvironment()).build();
+                .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket()).build();
     }
 
     /**

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.BuildClass;
@@ -293,6 +296,112 @@ class DeriveVerificationTest {
             assertTrue(owningModule().owner("outside/file.java").isEmpty(),
                     "A path outside every source has no owner");
         }
+
+        @Test
+        @DisplayName("refuses a repository-escaping path (the fixture paths are the specified examples)")
+        void refusesARepositoryEscapingPath() {
+            var auth = "auth-" + APP;
+            var billing = "billing-" + APP;
+            var owner = OwningModule.of(Map.of("services/auth", auth, "services/billing", billing), claims());
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertAll("A path that leaves the repository is owned by no module",
+                    () -> assertTrue(owner.owner("services/auth/../billing/src/main/java/X.java").isEmpty(),
+                            "A .. segment is owned by no module"),
+                    () -> assertTrue(rootOwner.owner("../x").isEmpty(),
+                            "A leading parent segment is owned by no root"),
+                    () -> assertTrue(rootOwner.owner("/x").isEmpty(),
+                            "An absolute path is owned by no root"),
+                    () -> assertTrue(rootOwner.owner("C:/x").isEmpty(),
+                            "A drive-letter path is owned by no root"),
+                    () -> assertEquals(Optional.of(auth), owner.owner("services/auth/src/main/java/X.java"),
+                            "The Maven module path matched control is owned"),
+                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("services/auth/src/main/java/X.java"),
+                            "The root-module path matched control is owned"));
+        }
+
+        @ParameterizedTest(name = "refuses absolute spelling {0}")
+        @ValueSource(strings = {
+                "/",
+                "///",
+                "\\"
+        })
+        @DisplayName("refuses every absolute root spelling for the root module")
+        void refusesEveryAbsoluteRootSpelling(String path) {
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertTrue(rootOwner.owner(path).isEmpty(), "An absolute spelling is owned by no root");
+        }
+
+        @Test
+        @DisplayName("keeps the interior // and the case variant as distinct spellings")
+        void keepsUnnormalisedSpellings() {
+            var auth = "auth-" + APP;
+            var owner = OwningModule.of(Map.of("services/auth", auth), claims());
+
+            assertAll("Unnormalised spellings are kept, not collapsed or case-folded",
+                    () -> assertTrue(owner.owner("services//auth/X.java").isEmpty(),
+                            "An interior double slash stays distinct from the root"),
+                    () -> assertTrue(owner.owner("Services/auth/X.java").isEmpty(),
+                            "A case variant of the root stays distinct"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of a path that leaves the repository")
+    class RepositoryPaths {
+
+        @Test
+        @DisplayName("returns every escaping path as unverified, never as passed or failed")
+        void returnsEscapingPathsUnverified() {
+            var escaped = List.of("services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x");
+
+            var plan = derive(escaped);
+
+            assertAll("Escaping paths derive no command",
+                    () -> assertTrue(plan.commands().isEmpty(), "No command is derived for an escaping path"),
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "No build verb is derived"),
+                    () -> assertTrue(plan.unverified().containsAll(List.of(
+                                    "services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x")),
+                            "Every escaping path is reported unverified"));
+        }
+
+        @Test
+        @DisplayName("holds one unverified entry for ./x and x")
+        void holdsOneUnverifiedEntryForNormalizedSpellings() {
+            var plan = derive(List.of("./x", "x"));
+
+            assertEquals(List.of("x"), plan.unverified(),
+                    "Normalized spellings yield one unverified entry");
+        }
+    }
+
+    @Nested
+    @DisplayName("of invalid inputs")
+    class InvalidInputs {
+
+        @Test
+        @DisplayName("raises NullPointerException for a null path element and IllegalArgumentException for a blank verb")
+        void raisesForInvalidInputs() {
+            var paths = new ArrayList<String>();
+            paths.add(null);
+            var verbs = new LinkedHashMap<String, List<String>>();
+            verbs.put(MAVEN, List.of(" "));
+            var fixedReading = reading();
+            var fixedOwner = owningModule();
+            var validatedVerbs = validatingVerbs();
+            var noDomains = Set.<String>of();
+            var noPaths = List.<String>of();
+
+            assertAll("Invalid inputs raise their documented exceptions",
+                    () -> assertThrows(NullPointerException.class,
+                            () -> DeriveVerification.derive(fixedReading, fixedOwner, paths, noDomains,
+                                    validatedVerbs),
+                            "A null path element raises NullPointerException"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> DeriveVerification.derive(fixedReading, fixedOwner, noPaths, noDomains, verbs),
+                            "A blank domain verb raises IllegalArgumentException"));
+        }
     }
 
     @Nested
@@ -321,6 +430,38 @@ class DeriveVerificationTest {
 
             assertEquals(VerificationPlan.Scope.MODULE, command(plan.commands(), "compile").scope(),
                     "Only the widened build system's paths widen");
+        }
+
+        @Test
+        @DisplayName("widens a path with no owning module to the whole tree")
+        void widensAPathWithNoOwningModule() {
+            var owner = OwningModule.of(Map.of("other", "other"), claims());
+
+            var plan = planOf(DeriveVerification.derive(reading(), owner,
+                    List.of("services/" + APP + "/src/main/java/X.java"), Set.of(), validatingVerbs()));
+
+            var compile = command(plan.commands(), "compile");
+            assertAll("A path with no owning module widens instead of failing",
+                    () -> assertEquals(VerificationPlan.Scope.WHOLE_TREE, compile.scope(),
+                            "The command is scoped to the whole tree"),
+                    () -> assertNull(compile.module(), "The whole-tree command names no module"));
+        }
+
+        @Test
+        @DisplayName("routes a none path in a widened domain to the whole-tree domain verbs")
+        void routesANonePathInAWidenedDomain() {
+            var plan = derive(List.of("doc/guide.adoc"), Set.of(DOCUMENTATION));
+
+            assertAll("A none path in a widened domain keeps the domain verbs",
+                    () -> assertTrue(plan.buildCommands().isEmpty(), "The none path builds nothing"),
+                    () -> assertTrue(plan.unverified().isEmpty(), "The none path of a verb is verified"),
+                    () -> assertTrue(plan.commands().stream()
+                                    .allMatch(command -> command.scope() == VerificationPlan.Scope.WHOLE_TREE
+                                            && command.module() == null),
+                            "The domain verbs are whole-tree commands"),
+                    () -> assertEquals(List.of("asciidoc.validate", "asciidoc.verify-links"),
+                            plan.commands().stream().map(VerificationPlan.Command::verb).toList(),
+                            "The widened domain verbs are derived"));
         }
     }
 
@@ -383,6 +524,58 @@ class DeriveVerificationTest {
                             "The refusal keeps the reader's code"),
                     () -> assertFalse(refused.refusal().diagnostic().isEmpty(),
                             "The refusal keeps its diagnostic"));
+        }
+    }
+
+    @Nested
+    @DisplayName("of the command order")
+    class CommandOrder {
+
+        @Test
+        @DisplayName("sorts by domain, scope (whole tree first), module, verb alphabetically and kind")
+        void sortsByDomainScopeModuleVerbAndKind() {
+            var wholeTree = new VerificationPlan.Command("maven", VerificationPlan.Scope.WHOLE_TREE, null,
+                    "compile", VerificationPlan.Kind.BUILD);
+            var module = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod", "compile",
+                    VerificationPlan.Kind.BUILD);
+            var moduleTests = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod",
+                    "module-tests", VerificationPlan.Kind.BUILD);
+            var testCompile = new VerificationPlan.Command("maven", VerificationPlan.Scope.MODULE, "mod",
+                    "test-compile", VerificationPlan.Kind.BUILD);
+            var documentation = new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE,
+                    null, "asciidoc.validate", VerificationPlan.Kind.DOMAIN);
+            var commands = new ArrayList<>(List.of(moduleTests, testCompile, module, documentation, wholeTree));
+
+            commands.sort(DeriveVerification.COMMAND_ORDER);
+
+            assertAll("The comparator's total order",
+                    () -> assertEquals(List.of(documentation, wholeTree, module, moduleTests, testCompile), commands,
+                            "The order is domain, scope, module, verb and kind"),
+                    () -> assertEquals("module-tests", commands.get(3).verb(),
+                            "module-tests sorts before test-compile alphabetically"));
+        }
+
+        @Test
+        @DisplayName("orders the derived plan's commands and the documented verb order")
+        void ordersTheDerivedPlan() {
+            var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
+                    "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"));
+
+            var expected = List.of(
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "verify",
+                            VerificationPlan.Kind.BUILD));
+            assertEquals(expected, plan.commands(),
+                    "The derived plan follows the documented command order");
         }
     }
 }

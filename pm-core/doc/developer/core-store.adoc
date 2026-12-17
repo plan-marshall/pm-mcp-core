@@ -1659,7 +1659,8 @@ never arbitrated. A plan that is not ended stays.
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
 answered `not_live` and left, and is still reported as a double presence when an archive entry of its id exists beside
-it.
+it. A `plans/` directory that does not exist holds no candidate; one that exists and cannot be listed is a fault naming
+the directory, and the pass archives nothing and reports no silent empty plan list.
 
 === The Crash Window
 
@@ -3578,6 +3579,11 @@ record's shape, never its digest (link:../../../pm-runtime/doc/developer/runtime
 
 `EnginePortsTest` guards the identifier grammars and the tri-state read.
 
+`NeedsOperatorSource` in `core.service` is the port through which each store owner contributes the kinds of work that
+need the operator, each with its count and the address of the first item (Runtime & Interaction Model § What Needs the
+Operator, at a Glance); the kinds are the closed fourteen in `NeedsOperatorSource.Kind` in the specification's order.
+`EpicRegisters` of `pm-workflow` implements it for the kind `findings`; the summary composer is `PLAN-CL-24`'s.
+
 == Testing
 
 The tests run on the JVM over stores in a temporary base. The schema parity tests of this package read the schema file
@@ -4096,6 +4102,38 @@ no end to classify and is refused. The status carries no reason member for a pla
 audit record and in the report `plan.ended`, and `terminal_reason` stays the epic's
 (link:../../../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task 008]).
 
+== The Integrity Breach and Its Causes
+
+The condition `integrity_breach` carries a list of causes, not one breached store: the `integrity` member of
+`pending_condition` is an array of `WorkflowStatus.Integrity` causes, each with its kind (`store_tampered`,
+`enrolment_tampered`, `git_metadata_changed`) and the facts of its kind — for a tampered file its store, recorded and
+current size and digest (`current_size` and `current_digest` are `null` when the file is missing); for changed git
+metadata its `parts`, one per changed part with path, recorded and current digest and, for a hook, its mode. The
+format version stays 1 and the member changed in place (R13): a document of the former single-object shape is
+refused, never read as close to it, and a cause of an unknown kind is refused with the member named. The list holds
+no cause twice (same kind and store).
+
+`IntegrityBreachRaise` is the one raise of the condition: it sets the breach on a scope without a condition, adds a
+cause to the list a breach already carries (keeping the first cause's `raised_at`), and replaces any other
+condition, in one transaction of the scope; raising no cause — the matched control of the raisers, whose evidence
+matches — writes nothing. If the scope's journal cannot be rolled forward, or is left open because owed audit records
+could not be delivered, the raise writes nothing and the recovery scope reports the failure for retry. The closed cause
+kinds are the `IntegrityKind` enum; the schema's kind enum and its kind-specific constraints are pinned to the record
+and enum. Its raisers are in `pm-runtime`: `store_tampered` from the recovery-time locked reader
+(`JournalRollForwardStep`, which verifies every rolled-forward store under the scope lock and raises each
+`ScopeIntegrity.Mismatch`), `enrolment_tampered` from the enrolment check, which hands the cause to the raiser the
+assembly wires for the refusals that carry recorded-digest evidence (a file without its sidecar raises none; the
+refusal is logged and audited first, so a failing raiser never loses it) and `git_metadata_changed` where
+`SubprocessJobRunner` detects the change, at a worker's end or before a git job: it re-reads the persisted baseline and
+the live digests under each plan's lock, binds the cause to that baseline, raises only a mismatch that is still current
+(after a completed rebaseline it raises nothing new), and keeps an unreadable baseline as the fail-closed `unreadable`
+part until the operator's confirmed rebaseline replaces it. `EngineStep.raise` keeps refusing the kind: the raise is no
+engine step.
+The raiser's signature is the enrolment check's constructor parameter, never defaulted, so the assembly cannot
+silently skip the raise (`plan-marshall-mcp` wires it). The acts that clear a cause are `pm-runtime`'s `HoldActs`
+(link:../../../pm-runtime/doc/developer/runtime-start.adoc#_holds_and_their_acts[`runtime.start` Developer Guide § Holds and Their Acts],
+link:../adr/core-store/122-the-integrity-breach-carries-a-list-of-causes.adoc[ADR core-store/122]).
+
 == Chat Records
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
 
@@ -4156,6 +4194,35 @@ of six (`section_too_large`). The writer renders deterministically, replaces the
 character before writing.
 link:../adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120]:
 the draft and the staged specification are `core.store` records, with `source_claims` on the intent.
+
+== The Review Draft
+
+`ReviewDraft` is the record of `epics/<epic_id>/review.json` of the per-project machine store (Store Schemas § Review
+Dispositions): the register under review, the items (each with the planning role's `proposal` of kind `keep`, `drop`,
+`promote` or `move_to_watches` and rationale, and the operator's `disposition` of kind `keep`, `drop` with a reason,
+`promote` with its drafted row, `edit` with the rewritten statement and rules, or `move_to_watches` with its watch
+trigger), and `updated_at`. A disposition carries exactly the members of its kind; the rewritten rules have the bound
+`ReviewDraft.RULES_MAX_LENGTH` (400), distinct from the register item's 512. `DraftedRow` is the shape of a decomposition
+draft row with `section_text` added. `ReviewDraftCodec` reads and writes the document strictly and
+`ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
+`JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
+`ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
+`recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
+open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
+only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an
+I/O failure.
+
+The draft is also the read-back guard (link:../../../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
+workflow-epic/011]): `propose` holds a model's proposed change as a `ProposedChange` value and leaves the draft
+unchanged; `accept` writes it as the item's disposition after checking the old side; `discard` and `instructAgain`
+return the draft unchanged; `acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided
+items only as one act that lists exactly them with the proposals shown to the operator, refusing a proposal that changed
+since it was shown (a keep proposal becomes a keep disposition, a drop proposal a drop with its rationale as reason,
+while promote and move_to_watches need their drafted row or trigger). Leaving and resuming the review keeps
+the decisions written in the draft. Tests: `ReviewDraftStoreTest` and `ReviewDraftSchemaParityTest`; the schema
+decisions are in
+link:../adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR
+core-store/121].
 
 == Plan Evidence Directory and Failure Envelopes
 

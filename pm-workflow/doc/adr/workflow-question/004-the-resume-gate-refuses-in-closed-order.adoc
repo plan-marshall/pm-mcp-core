@@ -1,0 +1,55 @@
+= ADR 004: The Resume Gate Refuses in a Closed Order
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+Model Work § Continuing after a Question (*Resume refused*) names five refusals before a suspended task may resume —
+a missing session, an expired resume window, a changed role configuration digest, a changed enrolled harness version and
+a moved worktree head — and one loss after the resume was admitted: the resumed generation not acknowledging its offer.
+The decision logic belongs in `workflow.question` beside `QuestionContinuation` (operator decision 2026-12-11, grilling
+pass 5, M5); `pm-runtime` hands the stored and current facts in as values and only starts the resumed generation.
+
+== Decision
+
+`ResumeGate.refuse(Suspended, Current, Instant)` returns `Optional<FallbackReason>` and answers the first refusal in this
+closed order: `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed`, `worktree_moved`. A stored
+comparison fact that is unknown (`null`) does not by itself refuse; a missing or blank session id refuses
+`session_missing`, because a resumed generation without a session would start a new session instead of continuing the
+context, and an absent resume limit refuses `resume_expired`, because an unknown limit cannot admit a resume. The window
+is refused when the instant is after `resume_until`; equality is still inside the window. `ResumeGate.unacknowledged()`
+names the post-admission reason `resume_unacknowledged`.
+
+`TaskProtocol.checkResume` applies the gate to a suspended continuation and records a refusal through the same
+`applyFallback` path as every other fallback; `TaskProtocol.resumeUnacknowledged` closes an offered suspension leased
+to the named generation with `resume_unacknowledged` and releases its lease. The runtime's start path starts a
+generation from a stored session
+through the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path; the adapter that hands
+the stored suspension facts and the current facts in as values and calls `checkResume` before starting it is the
+assembly's (`plan-marshall-mcp`). The runtime's restart sweep entry is `TaskProtocol.restartSweep` (ADR 005); the
+assembly calls it and hands the liveness and fact values in.
+
+== Alternatives Considered
+
+Letting the runtime decide the refusals was rejected: it would duplicate `QuestionContinuation` across the module
+boundary that forbids `pm-runtime` to reference `pm-workflow`. Applying the checks in a different order was rejected
+because an unknown session is the most fundamental refusal, and the resume window is the suspension's own deadline
+before any configuration or worktree comparison.
+
+== Consequences
+
+Every refusal produces exactly one `FallbackReason` of the closed store vocabulary and records it on the task through the
+one fallback writer; an intact suspension stays suspended and is offered to the new generation with its answer. The
+adapter that hands the values in and starts the resumed generation remains the assembly's (`plan-marshall-mcp`).
+
+== Source
+
+`PLAN-CL-72` deliverable 1; `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Continuing after a
+Question, Resume refused; `pm-workflow/src/main/java/de/planmarshall/workflow/question/ResumeGate.java`.

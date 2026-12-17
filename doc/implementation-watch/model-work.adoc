@@ -431,8 +431,8 @@ Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-12[PM-WF-12]
 Hazard:: A sub-agent waits in-leaf for an answer, holding the envelope and the worktree beyond any bound; a question is
 lost when the entity ends, or is decided by the passing of time.
-Guard:: Scenario over both paths of link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[Task Questions], an envelope task that continues after `ask:TASK-NNN` and one that does not: the record names the envelope and the plan task, no further envelope task is queued while it is open, the decision reaches both clients and no worker, and the next envelope task carries the answer; a hold passing without an answer decides nothing.
-Source:: design review.
+Guard:: Scenario over both paths of link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[Task Questions], an envelope task that continues after `ask:TASK-NNN` and one that does not: the record names the envelope and the plan task, no further envelope task is queued while it is open, the decision reaches both clients and no worker, and the next envelope task carries the answer; a hold passing without an answer decides nothing. The library side is built: the resume gate (`ResumeGate`), its refusals recorded through `TaskProtocol.checkResume` and `resumeUnacknowledged`, the restart sweep `TaskProtocol.restartSweep`, the `not_allowed` budget hold fallback (`QuestionContinuation.afterBudget`) and the answer carried to the next task in `facts.answers` are tested in `ResumeGateTest`, `TaskProtocolResumeGateTest` and `QuestionContinuationTest`. The transport that calls the supervisor's hold entries, the adapter that hands the values into the gate and starts the resumed generation, and the default `ask:TASK-NNN` units remain the assembly's (`plan-marshall-mcp`), as the owed-outside register records.
+Source:: design review; PLAN-CL-72.
 
 [#PM-WATCH-DISP-29]
 === PM-WATCH-DISP-29: A decision is never decided by time, and the first valid answer wins

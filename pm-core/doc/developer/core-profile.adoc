@@ -148,6 +148,13 @@ received, a profile offered for a later release. Validation then accepts exactly
 * `headless.update_evidence` refuses a method without a signer and `none` with one;
 * `headless.resumability.resume.argv` holds `{{session_id}}` exactly once, and a resume needs persisted session
   residue;
+* `headless.inline_settings` is `null` or an object (Harness Profiles § Inline Settings); its top-level member names
+  `agent` and `mcp` are the server-rendered parts of the inline configuration document and are refused
+  (`/headless/inline_settings/agent`, `/headless/inline_settings/mcp`; ADR `core-profile/028`). A non-null object
+  requires `headless.agent_mode` `inline` (`/headless/inline_settings`), because settings the launch would not merge
+  are refused rather than silently dropped. The validator accepts and validates the member; like
+  `headless.readable_paths` it is not yet required until the five shipped documents of `pm-api` carry it (a
+  requiredness pin in `HarnessProfileSchemaParityTest`); only `headless.loaded` stays unimplemented;
 * a `tool_result_limit_chars` needs a non-empty `resource_tools`;
 * `headless.context_budget_tokens` is an integer of 10 000 to 2147483647, the schema's minimum and maximum;
 * `headless.long_context_thresholds` is an object whose member names are model ids of at most 128 characters and whose
@@ -455,7 +462,8 @@ The evaluators carry the guards of their watch items and say only what was obser
 * `DetectionEvaluation` names each measured outcome: `no_signal_added`, `added_not_reached` for added names the probe
   command does not reach the harness by, and `added_for_commands_only` for the proposal.
 * `ResumabilityEvaluation` requires the missing-session refusal when the resume was measured, and the stale-session
-  refusal only when the stale form was measured (`staleMeasured`): a stale job that continued the session leaves the
+  refusal only when the stale form was measured (`staleMeasured`): a stale job that continued the session (the same
+  session id, whether or not it names the canary) leaves the
   stale form not measured, and the stage passes with `stale_not_measured` on a measured resume and a refused missing
   session, while a measured stale form that did not refuse fails with `resume_did_not_fail`. A hold-only measurement
   passes with `hold_continued` unless the draft declares a resume form (`resumeDeclared`), which then fails

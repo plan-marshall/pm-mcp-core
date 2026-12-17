@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -67,13 +68,18 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * The settlement ({@link JobSettlement}) records the fate first and then releases the slot the caller's {@link Slots}
  * names for the job. The signal recorded is {@value #RUNTIME_RESTART} for a job nothing was sent to, or the last
  * signal the termination sent; an in-process operation records none. The worker part of the step (the fence of a
- * worker's generation, the revocation of its token, the release of its task lease and the removal of its job-private
- * directory) belongs to the launch of workers and is a seam: a worker's record is settled like every other, and the
- * report names the seam.
+ * worker's generation, the revocation of its token and the release of its task lease) belongs to the launch of
+ * workers and is a seam: a worker's record is settled like every other, and the report names the seam. The
+ * job-private directory {@code run/jobs/<job_id>/} of every job whose record has
+ * {@code status: ended} is removed here, whatever its fate and its kind, those settled here included, so an ended
+ * probe, a {@code speech} job and a worker leave no directory for the periodic sweep (the {@code speech} kind is not
+ * in {@link JobId.Kind} at the head; the removal reads the record's status, not its kind, so it covers the kind when
+ * it lands).
  * <p>
  * Every signal goes through {@link ProcessGroupSignals}, so a test asserts at the lowest signalling call that rules
- * (a) to (c), and a reused PID, send none. A step that cannot read the job records, hand over the orphan note or record a fate fails, and
- * the recovery of its project stops there; a job whose fate was not recorded is settled by the next recovery.
+ * (a) to (c), and a reused PID, send none. A step that cannot read the job records, hand over the orphan note, record a
+ * fate or remove an ended job's directory fails, and the recovery of its scope stops there; a job whose fate was not
+ * recorded is settled by the next recovery.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Process Termination &
  * Cancellation Protocol, step 6, Live Orphans after a Runtime Crash);
@@ -110,7 +116,19 @@ public final class JobRecoveryStep implements RecoveryStep {
      */
     static final Duration START_TOLERANCE = Duration.ofSeconds(1);
 
+    /** The store each project id names: {@code ofProject} for a project, {@code ofEntry} for an onboarding entry. */
+    @FunctionalInterface
+    public interface Stores {
+
+        /**
+         * @param id the project id or the onboarding entry id
+         * @return the job records of that scope
+         */
+        JobRecordStore of(String id);
+    }
+
     private final Path base;
+    private final Stores stores;
     private final LockManager lockManager;
     private final ProcessGroupSignals signals;
     private final TerminationProtocol termination;
@@ -118,6 +136,23 @@ public final class JobRecoveryStep implements RecoveryStep {
     private final Instant bootTime;
     private final Slots slots;
     private final InstantSource clock;
+
+    /** The running counts and ended jobs of one recovery pass. */
+    private static final class SettlementRun {
+
+        private final EnumMap<Rule, Integer> counts = new EnumMap<>(Rule.class);
+        private final List<JobId> ended = new ArrayList<>();
+        private int terminated;
+        private int workers;
+    }
+
+    /**
+     * @param base the base directory of the runtime, below which the job records of a project lie
+     * @return the resolver of the project job stores, {@code projects/<project_id>/jobs/}
+     */
+    private static Stores projects(Path base) {
+        return id -> JobRecordStore.ofProject(base, id);
+    }
 
     /**
      * The slot a job of the previous runtime held, which its settlement releases.
@@ -198,7 +233,27 @@ public final class JobRecoveryStep implements RecoveryStep {
      */
     public JobRecoveryStep(Path base, LockManager lockManager, Signalling signalling, AuditSink audit,
             Instant bootTime, Slots slots, InstantSource clock) {
+        this(base, projects(Objects.requireNonNull(base, "base")), lockManager, signalling, audit, bootTime, slots,
+                clock);
+    }
+
+    /**
+     * @param base        the base directory of the runtime, below which the job-private directories lie
+     * @param stores      the job record store of each id the recovery runs for, such as a project's or an onboarding
+     *                    entry's
+     * @param lockManager the lock manager of the runtime
+     * @param signalling  the signalling collaborators, for the probe and the termination of rule (d)
+     * @param audit       where the orphan note of rule (c) is handed over
+     * @param bootTime    the boot time of the system
+     * @param slots       the slots of the jobs, released by their settlement
+     * @param clock       the clock of the settled records
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the constructor takes one argument per collaborator, as the project recovery does
+    public JobRecoveryStep(Path base, Stores stores, LockManager lockManager, Signalling signalling, AuditSink audit,
+            Instant bootTime, Slots slots, InstantSource clock) {
         this.base = Objects.requireNonNull(base, "base");
+        this.stores = Objects.requireNonNull(stores, "stores");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         Objects.requireNonNull(signalling, "signalling");
         this.signals = signalling.signals();
@@ -215,54 +270,102 @@ public final class JobRecoveryStep implements RecoveryStep {
     }
 
     /**
-     * Settles every unsettled job of the project.
+     * Settles every unsettled job of the scope: an enrolled project or an onboarding entry.
      *
-     * @param projectId the id of the enrolled project
+     * @param projectId the id of the project or onboarding entry whose store is recovered
      * @return the jobs settled per rule and the groups terminated; a failure when the records cannot be read, an
-     *         orphan note cannot be handed over or a fate cannot be recorded
+     *         orphan note cannot be handed over, a fate cannot be recorded or a job-private directory cannot be
+     *         removed
      */
     @Override
     public Outcome run(String projectId) {
-        var store = JobRecordStore.ofProject(base, projectId);
+        var store = stores.of(projectId);
         List<JobRecord> records;
         try {
             records = store.records();
         } catch (UncheckedIOException | StoreRefusal e) {
-            return new Outcome.Failed("the job records of project %s were not read: %s".formatted(projectId,
+            return new Outcome.Failed("the job records of %s were not read: %s".formatted(projectId,
                     e.getMessage()));
         }
-        var counts = new EnumMap<Rule, Integer>(Rule.class);
-        var terminated = 0;
-        var workers = 0;
+        var run = new SettlementRun();
         for (var job : records) {
-            if (job.status().isSettled()) {
-                continue;
-            }
-            var handling = handle(projectId, job);
-            if (handling.failure() != null) {
-                return new Outcome.Failed(handling.failure());
-            }
-            var rule = handling.rule();
-            if (handling.terminated()) {
-                terminated++;
-            }
-            var settled = job.toBuilder().status(Status.ENDED).fate(KILLED.fate()).outcomeRow(KILLED.row())
-                    .endedAt(clock.instant()).signal(handling.signal()).childWallMs(null).build();
-            var report = JobSettlement.of(store, lockManager).settle(new SettlementStep.Settled(settled,
-                    slots.of(job).orElse(null)));
-            var failed = report.steps().stream()
-                    .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed).findFirst();
-            if (failed.isPresent()) {
-                var step = failed.get();
-                return new Outcome.Failed("job %s was not settled, the settlement stopped at %s: %s".formatted(
-                        job.jobId(), step.name(), step.outcome()));
-            }
-            counts.merge(rule, 1, Integer::sum);
-            if (job.kind() == JobId.Kind.LLM) {
-                workers++;
+            var failure = accept(projectId, store, job, run);
+            if (failure != null) {
+                return new Outcome.Failed(failure);
             }
         }
-        return new Outcome.Done(report(counts, terminated, workers));
+        try {
+            for (var jobId : run.ended) {
+                JobPrivateDirectories.remove(base, jobId);
+            }
+        } catch (UncheckedIOException e) {
+            return new Outcome.Failed("a job-private directory was not removed: " + e.getMessage());
+        }
+        return new Outcome.Done(report(run.counts, run.terminated, run.workers));
+    }
+
+    /**
+     * Accepts one job record into the pass: records an already ended job for directory removal, skips another settled
+     * record, or settles the job and counts it.
+     *
+     * @return the failure of settling the job, or {@code null} when the job was handled
+     */
+    private @Nullable String accept(String projectId, JobRecordStore store, JobRecord job, SettlementRun run) {
+        if (job.status().isSettled()) {
+            var failure = releaseSlot(job);
+            if (failure != null) {
+                return failure;
+            }
+            if (job.status() == Status.ENDED) {
+                run.ended.add(job.jobId());
+            }
+            return null;
+        }
+        var handling = handle(projectId, job);
+        if (handling.failure() != null) {
+            return handling.failure();
+        }
+        if (handling.terminated()) {
+            run.terminated++;
+        }
+        var settled = job.toBuilder().status(Status.ENDED).fate(KILLED.fate()).outcomeRow(KILLED.row())
+                .endedAt(clock.instant()).signal(handling.signal()).childWallMs(null).build();
+        var report = JobSettlement.of(store, lockManager).settle(new SettlementStep.Settled(settled,
+                slots.of(job).orElse(null)));
+        var failed = report.steps().stream()
+                .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed).findFirst();
+        if (failed.isPresent()) {
+            var step = failed.get();
+            return "job %s was not settled, the settlement stopped at %s: %s".formatted(
+                    job.jobId(), step.name(), step.outcome());
+        }
+        run.counts.merge(handling.rule(), 1, Integer::sum);
+        if (job.kind() == JobId.Kind.LLM) {
+            run.workers++;
+        }
+        run.ended.add(job.jobId());
+        return null;
+    }
+
+    /**
+     * Releases the slot of an already settled job through the owner-checked release of the settlement, so a release
+     * a stop cut off after the fate is recorded is completed by the next recovery. A lease another owner claimed in
+     * the meantime is left in place; a job without a slot releases nothing.
+     *
+     * @return the failure of the release, or {@code null} when no slot is owed or it was released or no longer held
+     */
+    private @Nullable String releaseSlot(JobRecord job) {
+        var slot = slots.of(job).orElse(null);
+        if (slot == null) {
+            return null;
+        }
+        try {
+            slot.store().release(slot.key(), slot.expectedOwner());
+            return null;
+        } catch (UncheckedIOException | StoreRefusal e) {
+            return "the slot %s of job %s was not released: %s".formatted(slot.key(), job.jobId(),
+                    e.getMessage());
+        }
     }
 
     /**

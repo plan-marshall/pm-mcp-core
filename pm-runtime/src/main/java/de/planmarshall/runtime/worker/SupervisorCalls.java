@@ -12,16 +12,19 @@ package de.planmarshall.runtime.worker;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 import de.planmarshall.core.profile.WorkerParameters;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.WorkerState;
 
 /**
@@ -67,6 +70,7 @@ public final class SupervisorCalls implements WorkerCalls {
     private final Map<String, LossDetection> detections = new HashMap<>();
     private final Map<String, LossSignal> losses = new HashMap<>();
     private final Map<String, String> roleDigests = new HashMap<>();
+    private final Set<JobId> pausedBudgets = new HashSet<>();
 
     /**
      * @param supervisor  the supervisor whose registry every call resolves its generation from
@@ -93,6 +97,11 @@ public final class SupervisorCalls implements WorkerCalls {
             return;
         }
         var detection = detection(generation);
+        if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            // A call after the answer was delivered is the answer's acknowledgement: the job budget paused at the
+            // ask runs again from here (ADR runtime-worker/039).
+            resumeBudget(generation);
+        }
         if (detection.firstCallMade()) {
             // A call by a worker that holds an unacknowledged offer or launch is that acknowledgement: the deadline
             // runs from the offer (or a fresh worker's first call) and only a call clears it. LossDetection.acknowledged
@@ -114,6 +123,12 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         var at = supervisor.environment().clock().instant();
         var detection = detection(generation);
+        if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            // A call after the answer was delivered is the answer's acknowledgement: the job budget paused at the
+            // ask runs again from here and the answer's deadline is cleared (ADR runtime-worker/039).
+            resumeBudget(generation);
+            detection.acknowledged(at);
+        }
         if (!detection.firstCallMade()) {
             // Every call is a heartbeat, and a wait is a call: a generation whose first call is its wait owes the same
             // first-call record and guard clear as one that began with another call.
@@ -184,6 +199,10 @@ public final class SupervisorCalls implements WorkerCalls {
         var updated = generation.withContextTokens(WorkerState.ContextTokens.measured(contextTokens));
         // A turn reported while the generation holds leaves the hold as it is: the recycling decides the hold's budget
         // on that turn, and the generation holds until its hold ends or the end path runs.
+        if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            detection(generation).acknowledged(supervisor.environment().clock().instant());
+            resumeBudget(generation);
+        }
         var next = generation.lifecycle() == WorkerLifecycle.HOLDING ? updated : executing(updated);
         supervisor.replaced(next);
         recycling.afterTurnCompleted(next);
@@ -199,10 +218,13 @@ public final class SupervisorCalls implements WorkerCalls {
         var at = supervisor.environment().clock().instant();
         var closed = generation.withServedTasks(served(generation.servedTasks(), queueTaskId)).withLeasedTask(null);
         var next = waiting(closed);
+        var detection = detection(generation);
         if (generation.lifecycle() == WorkerLifecycle.HOLDING) {
             // A closed task ends the hold as well: its wait closes, so the silence limit counts again from here.
-            detection(generation).waitClosed(at);
+            detection.waitClosed(at);
         }
+        detection.acknowledged(at);
+        resumeBudget(generation);
         supervisor.replaced(next);
         recycling.afterTaskClosed(next, roleDigests.get(generationId));
     }
@@ -222,6 +244,9 @@ public final class SupervisorCalls implements WorkerCalls {
         // A worker that asks has received its task: the hold is the acknowledgement of the offer, so the offer's
         // acknowledgement deadline must not fire for a generation that holds.
         detection.acknowledged(at);
+        if (pausedBudgets.add(generation.jobId())) {
+            supervisor.environment().starter().pauseBudget(generation.jobId());
+        }
         supervisor.replaced(holding);
         // The hold opens on a turn, so that turn decides the budget too: a generation whose context already reached it
         // is recycled here instead of holding with its silence suppressed and never being recycled.
@@ -239,6 +264,7 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         var executing = generation.advanceTo(WorkerLifecycle.EXECUTING);
         detection(generation).waitClosed(at);
+        resumeBudget(generation);
         supervisor.replaced(executing);
     }
 
@@ -256,7 +282,8 @@ public final class SupervisorCalls implements WorkerCalls {
         // host's acknowledgement is configured (ADR runtime-worker/012).
         detection.waitClosed(at);
         detection.answerDelivered(at);
-        // The answer ends the hold: the continued worker executes, so a later turn at the budget is no hold's end.
+        // The answer ends the hold: the continued worker executes, and the job budget stays paused until the worker
+        // acknowledges the answer with its next call (ADR runtime-worker/039).
         supervisor.replaced(generation.advanceTo(WorkerLifecycle.EXECUTING));
     }
 
@@ -331,8 +358,8 @@ public final class SupervisorCalls implements WorkerCalls {
     }
 
     /**
-     * Forgets every value the calls keep for one generation, once its end is complete: its detection, its loss and the
-     * configuration digest its last wait carried.
+     * Forgets every value the calls keep for one generation, once its end is complete: its detection, its loss, its
+     * configuration digest its last wait carried and its paused budget entry.
      *
      * @param generationId the worker's generation
      */
@@ -344,6 +371,7 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         losses.remove(generationId);
         roleDigests.remove(generationId);
+        pausedBudgets.removeIf(jobId -> jobId.value().equals(generationId));
     }
 
     /**
@@ -395,6 +423,17 @@ public final class SupervisorCalls implements WorkerCalls {
             }
         }
         return List.copyOf(roles);
+    }
+
+    /**
+     * Resumes the job's paused budget once the acknowledgement or the closing hold ends it.
+     *
+     * @param generation the generation whose hold paused the budget
+     */
+    private void resumeBudget(WorkerGeneration generation) {
+        if (pausedBudgets.remove(generation.jobId())) {
+            supervisor.environment().starter().resumeBudget(generation.jobId());
+        }
     }
 
     /** @return the generation after its first call: {@code STARTING} settles as waiting */

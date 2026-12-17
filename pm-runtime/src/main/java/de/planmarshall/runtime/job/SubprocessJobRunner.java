@@ -21,9 +21,11 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -59,6 +61,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
+import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Confinement;
@@ -68,10 +71,13 @@ import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatus.Integrity;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
@@ -317,6 +323,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final JobConfinementComposer confinementComposer;
     private final Environment environment;
     private final ProbeEnvironment probeEnvironment;
+    private final SpeechEnvironment speechEnvironment;
     private final OutputParser parser;
     private final PrimitiveJobs primitives;
     private final Map<SettlementStep.Name, SettlementStep> settlementSteps;
@@ -366,6 +373,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param confinementComposer the composer of the confinement of a job; {@code null} for the standard composer
      * @param environment      the environment of a verified job
      * @param probeEnvironment the environment of a verified probe
+     * @param speechEnvironment the environment of a verified speech job
      * @param parser           the parser of the job log of an ended job that is no probe
      * @param primitives       the jobs of the primitives the engine port starts
      * @param clock            the clock of the records and the budgets; {@code null} for the system clock
@@ -387,7 +395,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     @SuppressWarnings("java:S5443")
     private SubprocessJobRunner(Path base, LockManager lockManager, VerifyNotResolvePipeline pipeline,
             PmExecLauncher launcher, TerminationProtocol termination, @Nullable JobConfinementComposer confinementComposer,
-            @Nullable Environment environment, @Nullable ProbeEnvironment probeEnvironment, OutputParser parser,
+            @Nullable Environment environment, @Nullable ProbeEnvironment probeEnvironment,
+            @Nullable SpeechEnvironment speechEnvironment, OutputParser parser,
             PrimitiveJobs primitives, @Nullable InstantSource clock, @Nullable Supervision supervision,
             @Nullable AuditSink audit, @Nullable JobTokenStore jobTokens, @Nullable Integer settledRecordsKept,
             @Nullable Map<SettlementStep.Name, SettlementStep> settlementSteps,
@@ -403,6 +412,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 this.confinementComposer.systemTemp(), this.confinementComposer.deviceRoot());
         this.environment = environment != null ? environment : defaultEnvironment;
         this.probeEnvironment = probeEnvironment != null ? probeEnvironment : defaultEnvironment;
+        this.speechEnvironment = speechEnvironment != null ? speechEnvironment : defaultEnvironment::forSpeech;
         this.parser = Objects.requireNonNull(parser, "parser");
         this.primitives = Objects.requireNonNull(primitives, "primitives");
         this.settlementSteps = settlementSteps == null ? Map.of() : JobSettlement.replacements(settlementSteps);
@@ -494,6 +504,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         default Map<String, String> of(ProbeCandidate candidate, JobId jobId, SortedMap<String, String> captured) {
             return of(candidate, jobId);
         }
+    }
+
+    /**
+     * The environment a verified speech job runs with: the directory of its program on {@code PATH}, the locale
+     * default and the job id; nothing of the runtime's own environment.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface SpeechEnvironment {
+
+        /**
+         * @param executable the verified program of the speech job
+         * @param jobId      the id of the speech job
+         * @return the complete environment
+         */
+        Map<String, String> of(Path executable, JobId jobId);
     }
 
     /**
@@ -646,7 +673,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), projectRoot(request.enrolment()),
                     new GitBaseline(baselineStore(request.enrolment()), GitMetadataGuard.Advance.NONE,
-                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null));
+                            new TreeSet<>(), GitMetadataDigest.Configuration.NONE, null,
+                            request.enrolment().projectId()));
         } finally {
             admission.unlock();
         }
@@ -1055,6 +1083,68 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
+     * Starts a speech job of the machine scope (Job Runtime Specification § Speech Jobs): the verified local program
+     * runs as a process under the fixed budget {@link SpeechBudget#KEY} with the confinement of
+     * {@link JobConfinementComposer#forSpeech}, the recording on its standard input and its text on its standard
+     * output. A program whose digest does not match the path's digest is refused {@code executable_digest_mismatch}
+     * and recorded {@code refused}; nothing is launched.
+     *
+     * @param request the verified program, its arguments and the recording
+     * @return the started job, or the refusal of the verification
+     * @throws UncheckedIOException if a record or the job-private directory cannot be written
+     * @throws StoreRefusal         if a record of the machine store cannot be read
+     */
+    public JobRunner.StartResult startSpeech(SpeechStart request) {
+        Objects.requireNonNull(request, ARG_REQUEST);
+        var budget = SpeechBudget.of();
+        var scope = new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null);
+        var store = JobRecordStore.ofMachine(base);
+        var executable = request.executable();
+        var argv = new ArrayList<String>(request.arguments().size() + 1);
+        argv.add(executable.path().toString());
+        argv.addAll(request.arguments());
+        JobRecord first;
+        Optional<RunningJob> job;
+        admission.lock();
+        try {
+            try (var transaction = lockManager.openTransaction()) {
+                var jobId = store.allocate(transaction, JobId.Kind.SPEECH, scope);
+                var refusal = FileDigest.of(executable.path()).matches(executable.sha256()) ? null
+                        : "executable_digest_mismatch";
+                var now = clock.instant();
+                var draft = newRecord(jobId, scope, budget, argvDigest(argv), now);
+                if (refusal != null) {
+                    var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(refusal));
+                    first = draft.status(Status.REFUSED).fate(outcome.fate()).outcomeRow(outcome.row())
+                            .refusalReason(refusal).endedAt(now).build();
+                    store.writeFate(transaction, first);
+                    remember(first);
+                } else {
+                    first = admit(transaction, store, draft);
+                }
+            }
+            job = register(first, store, budget, Set.of(), null, null);
+        } finally {
+            admission.unlock();
+        }
+        if (first.status() == Status.REFUSED) {
+            LOGGER.info(INFO.JOB_SETTLED, first.jobId(), first.fate().wireName(), first.outcomeRow());
+            return new JobRunner.StartResult.Refused(Objects.requireNonNull(first.refusalReason()));
+        }
+        if (job.isEmpty()) {
+            return new JobRunner.StartResult.Started(first.jobId());
+        }
+        return run(job.get(), log -> Launch.builder()
+                .workingDirectory(createDirectories(jobPrivateCwd(first.jobId())))
+                .argv(argv)
+                .environment(speechEnvironment.of(executable.path(), first.jobId()))
+                .stdin(request.stdin())
+                .log(log)
+                .confinement(confinementComposer.forSpeech(first.jobId()))
+                .build());
+    }
+
+    /**
      * The admission of a verified job, under the admission lock and in the transaction that allocated its id: the
      * write-ahead record while the runner admits, otherwise the queued record of a job created during the drain, which
      * is never spawned and settled {@code killed} at exit.
@@ -1083,7 +1173,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     @Builder
     record GitBaseline(@Nullable GitMetadataBaselineStore store, GitMetadataGuard.Advance advance,
     SortedSet<String> worktreeParts, GitMetadataDigest.Configuration configurationSnapshot,
-    @Nullable String worktreeSubcommand) {
+    @Nullable String worktreeSubcommand, String projectId) {
     }
 
     /**
@@ -1138,6 +1228,34 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         queued.remove(jobId, waiting);
         return true;
+    }
+
+    /**
+     * Excludes a running job's budget from this instant until {@link #resumeBudget(JobId)}: the hold time of a
+     * continuing worker does not count toward the worker budget (Model Work § Continuing after a Question, Budget).
+     *
+     * @param jobId the running job
+     */
+    public void pauseBudget(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        var job = running.get(jobId);
+        if (job != null) {
+            job.pauseBudget(clock.instant());
+        }
+    }
+
+    /**
+     * Resumes the budget of a running job paused by {@link #pauseBudget(JobId)}, with the remaining budget as it stood
+     * when the hold began.
+     *
+     * @param jobId the running job
+     */
+    public void resumeBudget(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        var job = running.get(jobId);
+        if (job != null) {
+            job.resumeBudget(clock.instant());
+        }
     }
 
     /**
@@ -1313,7 +1431,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         if (projectRoot != null && parts != null) {
-            reportChange(projectRoot, GitMetadataChangeSink.Point.GIT_JOB, settled.jobId(), parts);
+            reportChange(request.request().projectId(), projectRoot, GitMetadataChangeSink.Point.GIT_JOB,
+                    settled.jobId(), parts);
         }
         return new JobRunner.StartResult.Refused(reason);
     }
@@ -1339,7 +1458,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            configurationSnapshot, worktreeSubcommand(request).orElse(null)));
+                            configurationSnapshot, worktreeSubcommand(request).orElse(null),
+                            verified.enrolment().projectId()));
         } finally {
             admission.unlock();
         }
@@ -1722,10 +1842,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var ended = false;
         try {
             var process = launched.process();
-            var deadline = spawnedAt.plus(job.budget.duration());
             @Nullable Termination cause = null;
             TerminationProtocol.@Nullable Report report = null;
-            var awaited = awaitEndOrCause(job, process, deadline);
+            var awaited = awaitEndOrCause(job, process, spawnedAt.plus(job.budget.duration()), spawnedAt);
             interrupted = awaited.interrupted();
             if (awaited.cause() != null) {
                 cause = awaited.cause();
@@ -1790,6 +1909,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     // settled.
     @SuppressWarnings("java:S2142")
     Awaited awaitEndOrCause(RunningJob job, Process process, Instant deadline) {
+        return awaitEndOrCause(job, process, deadline, null);
+    }
+
+    // java:S2142 does not apply: the interrupt is deferred, not swallowed — see the four-argument overload above.
+    private Awaited awaitEndOrCause(RunningJob job, Process process, Instant fallbackDeadline,
+            @Nullable Instant spawnedAt) {
         var exit = process.onExit();
         var interrupted = false;
         while (true) {
@@ -1803,7 +1928,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             if (job.cause.isDone()) {
                 return new Awaited(job.cause.join(), interrupted);
             }
-            var remaining = Duration.between(clock.instant(), deadline);
+            var now = clock.instant();
+            var deadline = spawnedAt == null ? fallbackDeadline : job.budgetDeadline(spawnedAt, now);
+            var remaining = Duration.between(now, deadline);
             if (!remaining.isPositive()) {
                 job.cause.complete(Termination.BUDGET_EXPIRED);
                 continue;
@@ -2031,7 +2158,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return;
         }
         if (gitMetadataGuard.verify(root, job.gitBaseline.store()) instanceof GitMetadataGuard.Changed(var parts)) {
-            reportChange(root, GitMetadataChangeSink.Point.WORKER_END, settled.jobId(), parts);
+            reportChange(job.gitBaseline.projectId(), root, GitMetadataChangeSink.Point.WORKER_END,
+                    settled.jobId(), parts);
         }
     }
 
@@ -2069,8 +2197,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * Reports a difference of a project's git metadata: the security audit record, the WARN and the sink. A failure of
-     * the audit record or the sink is logged and never stops the settlement or the refusal.
+     * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
+     * {@code git_metadata_changed} breach on every plan of the project. A failure of any part — the audit record, the
+     * sink or the raise — is logged and never stops the settlement or the refusal.
      *
      * @param projectRoot the project whose metadata differed
      * @param point       where the comparison found it
@@ -2080,7 +2209,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     // java:S1181 does not apply: the audit sink and the change sink are the caller's, and a fault of either must not
     // abort the settlement; the failure is logged.
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation is context only
-    void reportChange(Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId, Set<String> parts) {
+    void reportChange(String projectId, Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId,
+            Set<String> parts) {
         var details = new HashMap<String, Object>();
         details.put(DETAIL_PROJECT, projectRoot.toString());
         details.put(DETAIL_POINT, point.wireName());
@@ -2100,6 +2230,124 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+        }
+        raiseGitMetadataChanged(projectId, projectRoot, parts);
+    }
+
+    /**
+     * Raises the {@code git_metadata_changed} cause on every plan of the project (PLAN-CL-17 D5): each plan's status
+     * takes the cause in its own transaction under its lock, with the recorded digest of the baseline and the
+     * current digest of every changed part. A failure to raise on one plan is logged and never aborts the
+     * settlement or the refusal that reported the change; the next detection raises again.
+     *
+     * @param projectId   the project whose plans are held
+     * @param projectRoot the project root the metadata was compared at
+     * @param parts       the names of the parts that differ
+     */
+    // java:S1181 does not apply: the raise writes the caller's stores after the settlement is durable, and a fault
+    // of one plan's store must not abort the settlement or the refusal; the failure is logged.
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the raise is owed again at the next detection
+    void raiseGitMetadataChanged(String projectId, Path projectRoot, Set<String> parts) {
+        if (parts.isEmpty()) {
+            return;
+        }
+        var baselineStore = GitMetadataBaselineStore.of(new ProjectStore(base, projectId));
+        List<String> planIds;
+        try {
+            var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
+            try (var entries = Files.list(plans)) {
+                planIds = entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted()
+                        .toList();
+            }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            return;
+        }
+        for (var planId : planIds) {
+            try (var transaction = lockManager.openTransaction()) {
+                var scope = JournalScope.plan(base, projectId, planId);
+                transaction.acquire(scope.lockKey());
+                // Re-read the baseline and the metadata under the plan lock: a completed rebaseline that moved the
+                // baseline makes the old detection stale, and a current mismatch is bound to the baseline it was
+                // compared against before the hold is written.
+                var cause = currentGitCause(projectRoot, baselineStore);
+                if (cause != null) {
+                    IntegrityBreachRaise.raise(transaction, scope, audit,
+                            Clock.fixed(clock.instant(), ZoneOffset.UTC), cause, clock.instant());
+                }
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException | Error e) {
+                LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Re-reads the persisted baseline and the live metadata and answers the cause for the mismatch that is current
+     * now, or {@code null} when the baseline moved or the metadata matches it. An unreadable baseline is kept as the
+     * fail-closed {@code unreadable} part so the plans stay held until the operator's confirmed rebaseline replaces
+     * it; it is never treated as a clean comparison.
+     */
+    private @Nullable Integrity currentGitCause(Path projectRoot, GitMetadataBaselineStore baselineStore) {
+        var current = gitMetadataGuard.currentDigests(projectRoot);
+        try {
+            var baseline = baselineStore.read();
+            if (baseline.isEmpty()) {
+                return null;
+            }
+            var held = baseline.get();
+            if (held.withheld()) {
+                return unreadableGitCause(current);
+            }
+            var changed = GitMetadataDigest.differences(held.parts(), current);
+            if (changed.isEmpty()) {
+                return null;
+            }
+            return gitMetadataCause(projectRoot, changed, held.parts(), current);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            return unreadableGitCause(current);
+        }
+    }
+
+    /** @return the fail-closed cause of an unreadable or withheld baseline, carrying the unreadable part */
+    private static WorkflowStatus.Integrity unreadableGitCause(SortedMap<String, String> current) {
+        var part = new WorkflowStatus.Integrity.GitPart(GitMetadataDigest.UNREADABLE, null,
+                current.get(GitMetadataDigest.UNREADABLE), null);
+        return WorkflowStatus.Integrity.builder()
+                .kind(GIT_METADATA_CHANGED)
+                .parts(List.of(part))
+                .build();
+    }
+
+    /** @return the {@code git_metadata_changed} cause of the changed parts, with recorded and current digests */
+    private static WorkflowStatus.Integrity gitMetadataCause(Path projectRoot, Set<String> parts,
+            SortedMap<String, String> recorded, SortedMap<String, String> current) {
+        var gitParts = new TreeSet<>(parts).stream()
+                .map(part -> new WorkflowStatus.Integrity.GitPart(part, recorded.get(part), current.get(part),
+                        hookMode(projectRoot, part)))
+                .toList();
+        return WorkflowStatus.Integrity.builder()
+                .kind(GIT_METADATA_CHANGED)
+                .parts(gitParts)
+                .build();
+    }
+
+    /**
+     * @return the mode of a hook part as it stands; {@code null} for every other part and where it cannot be read.
+     *         A part is named relative to the project root (or absolute for an external common directory), so it is
+     *         resolved against the root, never against the git directory.
+     */
+    private static @Nullable String hookMode(Path projectRoot, String part) {
+        if (!part.contains("hooks/")) {
+            return null;
+        }
+        var file = Path.of(part).isAbsolute() ? Path.of(part) : projectRoot.resolve(part);
+        try {
+            return PosixFilePermissions.toString(Files.getPosixFilePermissions(file));
+        } catch (IOException | UnsupportedOperationException _) {
+            return null;
         }
     }
 
@@ -2263,6 +2511,39 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          * replaces only a record that is not settled yet. Read and written by the one thread that settles the job.
          */
         private boolean settling;
+
+        /** When the current hold began excluding the budget, or {@code null} while the budget runs. */
+        private @Nullable Instant budgetPausedAt;
+
+        /** The budget time excluded by holds that already ended. */
+        private long budgetPausedMillis;
+
+        /**
+         * Excludes the budget from this instant until {@link #resumeBudget(Instant)}; a repeated call keeps the first
+         * instant, so overlapping notifications never double-count.
+         */
+        synchronized void pauseBudget(Instant at) {
+            if (budgetPausedAt == null) {
+                budgetPausedAt = at;
+            }
+        }
+
+        /** Resumes the budget and adds the paused interval to the excluded time. */
+        synchronized void resumeBudget(Instant at) {
+            if (budgetPausedAt != null) {
+                budgetPausedMillis += Math.max(0, Duration.between(budgetPausedAt, at).toMillis());
+                budgetPausedAt = null;
+            }
+        }
+
+        /** @return the budget's deadline with every hold interval added to the spawned instant */
+        synchronized Instant budgetDeadline(Instant spawnedAt, Instant now) {
+            var paused = budgetPausedMillis;
+            if (budgetPausedAt != null) {
+                paused += Math.max(0, Duration.between(budgetPausedAt, now).toMillis());
+            }
+            return spawnedAt.plus(budget.duration()).plusMillis(paused);
+        }
 
         /**
          * Whether the runner observed the end of the job (or found that its launch failed) and

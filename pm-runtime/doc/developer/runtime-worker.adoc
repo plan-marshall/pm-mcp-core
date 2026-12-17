@@ -246,13 +246,11 @@ logs `WORKER_GENERATION_RECYCLED` exactly once with its link:{src}/RecycleCause.
 * *Idle yield* (`IDLE_YIELD`) — another role's queued task waits for a model slot. The longest-idle warm generation that
   is `WAITING`, holds no lease and serves another role is recycled, so idle warm workers never starve queued work.
 
-A `fresh` generation is never recycled: it ends after its one task. In the composition this package now carries, that end
-is the pass's observation of the settled job record, which classifies a post-first-call exit as the `EXIT` loss
-(`EndCause.LOST`) — `EndCause.TASK_DONE` has no production caller, and nothing ends a fresh generation on a closed task. A
-worker that dies while it still holds the lease therefore records the attempt end `exited_without_submit`; one whose task
-the transport closed first holds no lease, so the pass appends no attempt end at all. The success is still on the record
-(`JobRecord.Fate`), so a mapping from a succeeded fate onto `TASK_DONE` is possible; it is an open specification decision
-(ADR `runtime-worker/014`), not a behaviour this package claims. The idle yield and the lease-aware idle rule are ADR
+A `fresh` generation is never recycled: it ends after its one task. That end is the pass's observation of the settled
+job record: a succeeded fate maps onto the end reason `task_done` (`WorkerTermination.endReason`), which spends no
+re-offer, and a fresh worker whose task closed before its job settled has its attempt closed with the attempt end
+`closed` (`SupervisionPass.completeEnd`). Only a worker that exits while it still leases its task ends as a loss, with
+the attempt end `exited_without_submit` (ADR `runtime-worker/014`, ADR `runtime-worker/020`). The idle yield and the lease-aware idle rule are ADR
 008's; the deadlines and the timers are ADR 004's.
 
 == The Hold
@@ -293,11 +291,20 @@ ending (Model Work § Continuing after a Question). The runtime carries the supe
   worker's hold at it.
 * *The budget* — a hold adds nothing to the recycling's token budget: that budget is the context of the generation's
   latest turn (`WorkerRecycling` reads `generation.contextTokens()`), never an elapsed time, and a hold produces no turn.
-  The wall-clock worker budget over `llm:<role>`, which pauses from the ask to the answer's acknowledgement, is not
-  enforced by this package: `WorkerBudget` of `core.store` has no production caller, so no pause for a hold exists
-  either.
+  The worker's wall-clock job budget excludes the hold time: `SupervisorCalls` calls
+  `WorkerStarter.pauseBudget` when the generation enters `HOLDING` and `resumeBudget` when the hold ends by an answer
+  acknowledgement (the worker's next call after the answer is delivered), `holdClosed` or a task closed while held;
+  `SubprocessJobRunner` records the excluded intervals per running job and computes the deadline as `spawned_at +
+  budget + excluded_time` (ADR `runtime-worker/039`). The hold time therefore lies outside the worker budget and the
+  budget runs again with the acknowledgement.
 * *What the runtime does not decide* — whether the task is suspended or falls back is the adapter's decision over
-  `TaskProtocol`, which already holds both. The notification carries the cause and leaves the choice there.
+  `TaskProtocol`, which holds both, using `QuestionContinuation.afterBudget`. The resume gate's refusals are decided in
+  `workflow.question.ResumeGate`; the adapter that hands the stored suspension facts and the current role, harness and
+  worktree facts in as values, calls `TaskProtocol.checkResume`/`restartSweep` and starts the resumed generation through
+  the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path is the assembly's
+  (`plan-marshall-mcp`, owed outside). The restart sweep (`TaskProtocol.restartSweep`) releases leases of generations
+  that no longer exist and checks suspended tasks through the same gate (ADR `workflow-question/004`,
+  `workflow-question/005`).
 
 == The Start-Failure Guard and the Start Spacing
 
@@ -654,8 +661,9 @@ draft's chosen delay, and the window is the time the runtime measured between th
 proven against the fixture harness alone and the proof on a real harness is owed; an id that is no plain token never
 reaches the argument vector and leaves the resume unmeasured, and the stale refusal resumes the session the first job
 obtained once after the chosen delay and once more after a further delay plus the jobs between them; a stale job that
-fails at once is credited as a measured refusal, while a stale job that continues the session leaves the stale form
-`not_measured` (code `stale_not_measured`) and not required, so a harness whose own session limit is longer than the
+fails at once is credited as a measured refusal, while a stale job that continues the session (succeeds on the first
+job's session, whether or not it names the canary) leaves the stale form `not_measured` (code `stale_not_measured`)
+and not required, so a harness whose own session limit is longer than the
 delay passes on a measured resume and a refused missing session; a
 draft that declares no form is `not_declared`; **the hold is never credited** — nothing on the stage's
 one-shot job path asks a question, delivers an answer and sees the same generation continue, so the form is reported
@@ -815,8 +823,9 @@ git-metadata check; the pass begins it at the task's hand-over through `WorkerSu
 `WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
 transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
-`QuestionContinuation` allows the resume and `fallback` otherwise) and the `WorkerTaskActivity` the `WorkerRecycling`
-constructor takes. No class of this package writes the `events` stage into the verification record and the harness
+`QuestionContinuation` allows the resume and `fallback` otherwise; the gate for the resumed suspension and the restart
+sweep are built in `workflow.question` and `TaskProtocol`, and the assembly hands the runtime's values in), and
+the `WorkerTaskActivity` the `WorkerRecycling` constructor takes. No class of this package writes the `events` stage into the verification record and the harness
 enrolment, and no plan cleanup calls `ActivityJournal.archiveInto` or `delete`.
 
 Gaps of the package itself:

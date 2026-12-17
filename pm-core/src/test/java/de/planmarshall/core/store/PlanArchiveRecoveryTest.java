@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -22,12 +23,15 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.LockManager;
@@ -141,6 +145,79 @@ class PlanArchiveRecoveryTest {
                 () -> assertTrue(Files.exists(archive(planId).resolve("mcp/status.json")),
                         "the archive must hold the healed plan"),
                 () -> assertFalse(Files.exists(plans().resolve(planId)), "the live directory must be gone"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a plans directory that cannot be listed is a fault with nothing archived")
+    void unsearchablePlansDirectoryIsAFault() throws Exception {
+        Files.createDirectories(plans());
+        Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("---------"));
+        PlanArchiveRecovery.Outcome outcome;
+        try {
+            assumeFalse(Files.isReadable(plans()), "this user reads a directory without the read permission");
+            outcome = PlanArchiveRecovery.recover(locks, store);
+        } finally {
+            Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("rwx------"));
+        }
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "an unsearchable plans directory is a fault");
+        assertAll("the unsearchable plans directory",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertFalse(faulted.faults().isEmpty(), "the fault must be reported"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a plans directory without search permission is a fault with nothing archived")
+    void plansWithoutSearchPermissionIsAFault() throws Exception {
+        Files.createDirectories(plans().resolve(planId()));
+        Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("r--------"));
+        PlanArchiveRecovery.Outcome outcome;
+        try {
+            assumeFalse(Files.isExecutable(plans()), "runs with directory search bypass");
+            outcome = PlanArchiveRecovery.recover(locks, store);
+        } finally {
+            Files.setPosixFilePermissions(plans(), PosixFilePermissions.fromString("rwx------"));
+        }
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "an unsearchable plans directory is a fault");
+        assertAll("the plans directory without search permission",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a dangling plans symlink is a fault with nothing archived")
+    void danglingPlansSymlinkIsAFault() throws Exception {
+        Files.createDirectories(plans().getParent());
+        Files.createSymbolicLink(plans(), base.resolve("missing-plans-target"));
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        var faulted = assertInstanceOf(PlanArchiveRecovery.Faulted.class, outcome,
+                "a dangling plans link is a fault");
+        assertAll("the dangling plans link",
+                () -> assertEquals(List.of(), faulted.archived(), "nothing may be archived"),
+                () -> assertTrue(faulted.faults().stream().allMatch(fault -> fault.contains("plans")),
+                        "the fault must name the plans directory"));
+    }
+
+    @Test
+    @DisplayName("matched control: an empty readable plans directory archives nothing and reports no fault")
+    void emptyPlansDirectoryArchivesNothing() throws Exception {
+        Files.createDirectories(plans());
+
+        var outcome = PlanArchiveRecovery.recover(locks, store);
+
+        assertEquals(new PlanArchiveRecovery.Done(List.of()), outcome,
+                "an empty readable plans directory reports nothing to archive");
     }
 
     @Test

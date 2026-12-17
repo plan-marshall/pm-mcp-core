@@ -226,7 +226,10 @@ ownership) and ADR `workflow-epic/006` (settings port and admission input values
 == The decomposition, its checks, the commit and the re-cut
 
 `DecompositionSubmits` validates each submit of the decompose entity and returns the changed `DecompositionDraft`,
-never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-cut, `drop` and `reorder`. The
+never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-cut, `drop` and `reorder`. Each submit
+is a pure function with no store, lock or path, so it cannot write the ledger or the draft store; the caller persists
+the returned draft through the stores under the epic lock, which is why a ledger or draft store stays byte-identical
+across a submit. The
 `spec_section` submit parses the claim section through `EpicSpec` and refuses `invalid_link_args` with
 `claim_section_unreadable` or `section_too_large`; `stage` checks the plan id's grammar and uniqueness, the spec
 section's existence, the done-when bound, the prerequisites against the rows of the same epic and the declared surface
@@ -263,3 +266,67 @@ no report, independent of `auto_start`. `decompositionPending` is the predicate 
 and `RecutEvaluationTest`; design decision
 link:../adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR
 workflow-epic/009].
+
+== The registers, the watch trigger check and the new findings
+
+`EpicRegisters` applies the epic's findings and watches semantics over the epic's `EpicRegisterStore` (Model Work § An
+Epic's Findings and Watches): the repeatable `submit:register_item` validates the statement's 10 to 2000 characters, each
+rule's 1 to 512 characters, the hidden characters and the trigger rule (a watch has its trigger, a finding none), and
+opens the item in the state `open` through the store, which allocates the `item_id`. The moves append the item's full
+record again under the epic lock: `keep` keeps it in its register in the state `kept`, `moveToWatches` and
+`moveToFindings` write a new record of the other register in the state `kept` (a watch carrying its trigger),
+`drop` records the reason in `drop_reason` and the state `dropped`, `promote` records the plan id in `promoted_to` and
+the state `promoted`, and `edit` rewrites the statement and rules of an item kept in its register. Every move keeps the
+item's `item_id` and `opened_at`.
+
+A watch re-check accepts an active watch (the state `open` or `kept`): `recheckToFinding` turns it into an open finding
+without a trigger and keeps its `opened_at`, `recheckClose` drops it with its rationale as the drop reason and keeps its
+trigger. `watchFired(TriggerEvent)` provides the `BooleanSupplier` predicate value the assembly hands to `EpicNextWork`
+for its `watch_fired` outcome: `Landing` fires a `landing` trigger of the epic (any landing) or of the named plan,
+`BaseAdvanced` fires a `base_advanced` trigger with no paths or one whose path equals a changed path or is its directory
+prefix.
+
+`newFindings` is the open findings whose `updated_at` is after the last committed disposition (the greatest `updated_at`
+of any record in a state other than `open` over the append-only register log, an operator review disposition or a
+task's watch closure alike; every open finding while none exists). A watch turned into an open finding keeps its
+`opened_at`, so its updating record is the moment it became open. `EpicRegisters` implements
+`NeedsOperatorSource` for the kind `findings`: one entry carrying the count and the address
+`/api/v1/epics/{epic_id}/registers/findings/items/{item_id}` of the first new finding while the count is above zero, and
+no entry at zero. A register write is refused when its lock is not the epic's, so a plan's scope cannot write one. Tests:
+`EpicRegistersTest`; design decision
+link:../adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010].
+
+== The review commit
+
+`ReviewCommit` writes the dispositions of `review.json` to the ledger under the epic lock (Model Work
+§ The Review; R14; link:../adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR
+workflow-epic/012]): an outer transaction holds the epic lock across the whole commit, while each store write runs in
+its own transaction under the same reentrant lock. `reviewRefusal(header, machineTerminalReason)` answers `act_not_available` through `EpicActGuard`
+over `EpicAct.REVIEW` on a terminal or released epic; the commit makes the same check before its first write.
+`promotionFindings(draft, view)` runs `DecompositionChecks.check` over a synthetic decomposition draft of the promoted
+rows and sections with the committed rows, the epic header and the view, adding duplicate plan-id and section-anchor
+collision findings; an existing equal staged row or section is the idempotent result of a crashed attempt.
+`promotionFindings(draft, view)` refuses unreadable queue rows naming each file, a plan id another register item is
+already promoted to, and any existing queue row not owned by the promoted item. `doneOffered` is
+`promotionFindings(...).isEmpty()`, and the commit refuses `review_not_ready` with the findings before writing anything
+while a promotion fails; the failing promotion stays a disposition the operator corrects.
+
+Before the first write the commit recovers the epic scope's pending journal under the epic lock, so a journaled newer
+draft is applied before the binding check. It then requires the saved draft to equal the draft being committed,
+refusing a stale draft rather than clearing a newer saved revision; a missing saved draft passes only when every
+disposition is already applied (the crash-after-delete resume). The preflight validates every disposition before any
+write: an item must exist and be either already its target in its expected register (the reviewed register for
+register-preserving dispositions, `watches` for a `move_to_watches` retry) or unchanged since the draft (`updated_at` not
+after the draft's and still in the reviewed register), and moving an item already in the watches is refused. A refusal
+on one item therefore leaves no earlier disposition written.
+
+Every disposition is applied in draft order: a promoted item writes its section through `EpicSpec.writeSection`, then
+its register record in the state `promoted` with `promoted_to` the row, then stages its queue row through
+`EpicQueueStore.create`; every other disposition appends its register record through `EpicRegisters`. The section and
+register record precede the row so admission never sees an unfinished promotion. Each write is idempotent so a crash
+between two writes resumes to the same ledger (a section with the same canonical text, preserving a leading blank line
+and trimming trailing blank lines, is skipped; a queue row is skipped when the item is already promoted to it with the
+same staged fields, also when the row has since advanced); the test runs with a frozen clock, and a later attempt stamps
+the remaining writes with its own instant. The draft's deletion is the last write and refuses while the epic scope's
+journal stays open after recovery (deferred audit delivery). Only the draft's dispositions are written: a model's
+proposal without an accepted disposition reaches no register record. Tests: `ReviewCommitTest`.

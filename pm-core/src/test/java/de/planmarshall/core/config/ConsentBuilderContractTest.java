@@ -29,17 +29,17 @@ class ConsentBuilderContractTest {
     @DisplayName("the builder builds the constructor's value and refuses alike")
     void shouldBuildLikeTheConstructorAndRefuseAlike() {
         var canonical = new Consent(ConsentKind.SCAN_HARNESSES, null, List.of(), Instant.EPOCH,
-                Consent.Channel.CLI, null);
+                Consent.Channel.CLI, null, null);
 
         var built = Consent.builder().kind(canonical.kind()).projectId(canonical.projectId())
                 .scripts(canonical.scripts()).grantedAt(canonical.grantedAt()).channel(canonical.channel())
-                .deviceId(canonical.deviceId()).build();
+                .deviceId(canonical.deviceId()).provider(canonical.provider()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
-                            () -> new Consent(null, null, List.of(), Instant.EPOCH, Consent.Channel.CLI, null),
+                            () -> new Consent(null, null, List.of(), Instant.EPOCH, Consent.Channel.CLI, null, null),
                             "the constructor refuses a null kind");
                     var scripts = List.<ConsentScript>of();
                     var incomplete = Consent.builder().scripts(scripts).grantedAt(Instant.EPOCH)

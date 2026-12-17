@@ -1,0 +1,101 @@
+= ADR runtime-start/030: One hold record and one act surface
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+Until this plan only the hold `stalled` existed, as `StalledScopeDetector.StalledHold`, with no act and no kind list,
+while the State Catalogue (§ Holds and Their Acts) specifies one hold record with a closed list of six kinds, acts
+per kind, the scope's cancel beside every hold of a plan or epic, and the report `plan.hold_released` for a hold
+that ends by an act or by itself. `pm-runtime` may not depend on the engine (`pm-workflow`), so the act that steps a
+scope (`retry_now`) cannot reach the engine's step from the runtime except through a port the assembly adapts; the
+plan half of the end port `ScopeEnd` and its outcome classification by `PlanOutcome.classify` (PLAN-CL-16) already
+exist, as does `ReportSink` (PLAN-CL-20).
+
+== Decision
+
+One hold record `Hold` in `runtime.start` carries every kind: `HoldKind` is the closed list of the six kinds with
+`overdue` declared (its derivation is PLAN-CL-19's and adds no kind), `Hold.Cause` the closed cause list per kind —
+including the union of `landing_failed`'s two producers' causes (PLAN-CL-84 D4 and PLAN-CL-82 D2) — and a cause of
+another kind is refused at construction. `StalledHold` becomes a hold of kind `stalled` through `toHold()` without
+losing a member (its idle span rides in the hold's facts), and `StalledScopeDetector.OperatorPort` is widened from
+`StalledHold` to `Hold`. One act surface `HoldActs` serves every hold: it validates like every operator act, audits
+with channel and device (`hold_acted`), answers with the hold as it stands then (`released`, never running a stale
+act), offers the scope's cancel through `ScopeEnd` with `PlanOutcome.classify`'s outcome for a plan and the
+`ABORTED`/`CANCELLED` terminal reason for an epic, and hands `plan.hold_released` to `ReportSink` after the act's
+transaction when an act releases the hold. `retry_now` steps through the new `core.spi` port `ScopeStepNow`, whose
+adapter over the engine is owed to `plan-marshall-mcp`; `recycle_worker` ends the worker through a port with the new
+`RecycleCause.OPERATOR_REQUEST`. The acts of `condition`, `held`, `landing_failed` and `overdue` are offered by the
+record and refused `seam_owed` until their seams land; the endpoints and dialogues are owed outside this repository.
+
+== Alternatives Considered
+
+Per-kind hold records with per-kind act classes: rejected — the catalogue specifies one record, and a sixth kind
+would have needed a seventh shape. Keeping `StalledHold` on the port beside `Hold`: rejected — two shapes for one
+hold would let the self-release report and the act surface disagree about identity. A table of cancel outcomes in
+`HoldActs`: rejected — `PlanOutcome.classify` is the one classification (PLAN-CL-16, C-4) and this surface keeps no
+table of its own.
+
+== Consequences
+
+PLAN-CL-19 derives the `overdue` hold over the kind declared here and adds no kind; PLAN-CL-24 implements
+`NeedsOperatorSource` for these kinds over this record and this plan makes no call of it. The assembly owes the
+`ScopeStepNow` adapter, the `StalledWorkerEnd` and `CurrentHold` wirings and the endpoints; until they land those
+acts answer through their ports' doubles only, which the landing names as owed.
+
+== Source
+
+PLAN-CL-17 (deliverables 1–4) of the epic `pm-mcp-core-closure`; State Catalogue § Holds and Their Acts
+(`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc`); the package `plan-and-epic-control`,
+task Holds and their acts.
+
+== Addendum (self-review round 1, 2026-12-16)
+
+* The report is as the Decision states it: a hold cleared by itself is announced by the detector path
+  (`OperatorPort` widened to `Hold` + `HoldReleasedReport`); an act that releases a hold — a stalled hold included —
+  writes its one `plan.hold_released` through `ReportSink` after the act's transaction (PLAN-CL-17 D4).
+  `HoldReleaseDedupe` keeps the two writers to one report per hold: the act surface marks a stalled hold it already
+  reported, and `HoldReleasedReport` consumes the mark and writes no second report.
+* `accept-edit` and `rebaseline` are both confirmed first (an unconfirmed act is refused `unconfirmed` before
+  anything is shown or re-baselined); `rebaseline_stale` compares the presented parts AND the rest of the stored
+  baseline (a part that changed unshown, or appeared, makes the act stale).
+* `hold_acted` carries the outcome of the act (`succeeded`, or `failed` for an act whose seam refused it, such as a
+  spent re-offer budget); a duplicate act whose cause another act already cleared changes nothing (no re-baseline
+  side effect, no wait row, no audit, no report).
+* The `ConsultationService` integrity port and the `EnrolmentCheck` enrolment raiser have no defaulted constructors:
+  the assembly must pass the production reader/raiser, which is owed to `plan-marshall-mcp`.
+* Accepted residual (F12): the re-baseline side effects of an integrity act (the store/enrolment/git baseline move)
+  run before the cause-clearing transaction commits; a failure between them leaves the baseline moved and the cause
+  standing, recoverable by repeating the idempotent act. This is the catalogue's own two-transaction shape
+  ("the engine re-verifies before clearing") and is accepted as a minor residual, not a blocker.
+
+== Addendum (review round 2, 2026-12-17)
+
+* The plan cancel goes through `ScopeEnd.cancelPlan(PlanCancel)`: the presented hold's identity, position and since
+  travel to the end owner, which checks the hold precondition and classifies the outcome with `PlanOutcome.classify`
+  under the end transaction's lock; a hold released or changed meanwhile is refused `hold_changed`.
+* The `GitBaseline.rebaseline(shown)` seam receives the digests the operator was shown and writes the baseline only
+  when they still match under its lock, answering `false` otherwise so the act refuses `rebaseline_stale` without
+  clearing the cause. The enrolment and git resolution paths hold one resolution guard across validation, mutation and
+  cause clear; the presented plan is cleared last, so an interrupted project-wide sweep can be repeated without moving
+  the baseline again.
+* `accept-edit` verifies the whole scope after re-recording its store and records every other mismatching store as a
+  cause instead of releasing the scope; `clearCause` removes only the exact cause presented.
+* A failed release report is kept pending and retried on the next act without stopping the sweep; the stalled-hold
+  dedupe reserves before the hand-off and marks complete only when the sink accepted the report, abandoning a failed
+  reservation so the detector can report.
+* A hold no longer presented but with its hold still standing answers with the hold as it stands (a refreshed cause)
+  rather than `released`; an unrecoverable journal refuses the cancel distinctly from an absent status.
+* Resolution follow-up: the resolution guard is shared by every `HoldActs` instance of the JVM for the same project; a
+  project-wide rebaseline also clears a git-metadata cause recorded against an older baseline than the accepted one (so
+  a concurrent publisher's older evidence cannot re-hold a plan), while a cause already recorded against the accepted
+  baseline is kept; a cancel whose plan caught an integrity breach under the end lock proceeds and ends `aborted` instead
+  of refusing stale authority; `GitMetadataGuard.rebaseline(projectRoot, store, shown)` is the compare-and-write
+  operation the deferred adapter uses to enforce the seam's confirmed snapshot under the guard and store locks.

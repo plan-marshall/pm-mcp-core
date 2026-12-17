@@ -136,6 +136,21 @@ class QuestionContinuationTest {
     }
 
     @Test
+    @DisplayName("a hold that reaches the token budget suspends where it may resume and falls back not_allowed otherwise")
+    void afterBudget() {
+        var bounded = bounds(Generators.integers(1, 3600).next(), Generators.integers(1, 7200).next());
+        var noResume = bounds(Generators.integers(1, 3600).next(), 0);
+        var resumed = QuestionContinuation.afterBudget(StateBehavior.AskForm.ASK, false, bounded, AT);
+        var refused = QuestionContinuation.afterBudget(StateBehavior.AskForm.ASK, false, noResume, AT);
+
+        assertAll(
+                () -> assertEquals(QuestionContinuation.Form.RESUME, resumed.form(),
+                        "a budget-ended hold suspends where it may resume"),
+                () -> assertEquals(FallbackReason.NOT_ALLOWED, refused.fallbackReason(),
+                        "without a resume the budget fallback is not_allowed"));
+    }
+
+    @Test
     @DisplayName("a state without an ask link files no question to continue")
     void withoutAsk() {
         var bounds = bounds(Generators.integers(1, 3600).next(), 0);

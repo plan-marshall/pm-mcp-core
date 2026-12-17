@@ -1,0 +1,374 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.architecture.DerivationMerge;
+import de.planmarshall.core.architecture.PathAttributionMerge;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
+import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.RawEdge;
+import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.domain.ResolverStatus;
+import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.JsonValue.JsonList;
+import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+import de.planmarshall.core.role.corpus.JsonValue.JsonString;
+
+/**
+ * The impact and drift queries (Domain Extensions § Architecture Query Resources, {@code impact} and {@code drift}):
+ * the impact closure contains the reverse dependents and every repository-wide test module, an uncertifiable drift
+ * comparison is {@code indeterminate} and never {@code changed}, an empty graph over two or more modules makes the
+ * impact {@code indeterminate}, and a read of an unenrolled project is refused with the closed outcome.
+ */
+@EnableGeneratorController
+@DisplayName("Architecture queries: impact and drift")
+class ArchitectureQueriesImpactDriftTest {
+
+    private static String moduleId() {
+        return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static DiscoveredModuleFacts module(String id, String path, Set<String> files, String descriptorHash) {
+        return DiscoveredModuleFacts.builder()
+                .moduleId(id)
+                .path(path)
+                .packaging("jar")
+                .declaredDependencies(List.of())
+                .buildSystems(Set.of("maven"))
+                .testDirectoryPresent(true)
+                .files(files)
+                .coordinates(Map.of("maven", "de.planmarshall:" + id))
+                .parent(null)
+                .componentRefs(List.of())
+                .descriptorHash(descriptorHash)
+                .build();
+    }
+
+    private static BuildMapReader.Reading reading() {
+        var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+        routes.put("java", List.of(new BuildMapEntry(
+                new BuildMapRoute("services/*/src/main/*", BuildMapRole.PRODUCTION), BuildClass.COMPILE)));
+        return new BuildMapReader.Reading.Read(new BuildMap(routes));
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, JsonValue snapshotValue,
+            ArchitectureQueries.EnrolmentCheck enrolment) {
+        return queries(root, modules, results, snapshotValue, enrolment, FileInventorySource.of(Set.of(), Set.of()));
+    }
+
+    private static List<ResolverExecutionResult> withDefaultResolvers(List<ResolverExecutionResult> results) {
+        var present = results.stream().map(ResolverExecutionResult::resolverId).collect(Collectors.toSet());
+        var completed = new ArrayList<>(results);
+        for (var resolver : EdgeDerivationAxis.all()) {
+            if (!present.contains(resolver.resolverId())) {
+                completed.add(ResolverExecutionResult.ran(resolver.resolverId(), List.of()));
+            }
+        }
+        return List.copyOf(completed);
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, JsonValue snapshotValue,
+            ArchitectureQueries.EnrolmentCheck enrolment, FileInventorySource source) {
+        var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
+        var roots = new LinkedHashMap<String, String>();
+        modules.forEach(module -> roots.put(module.path(), module.moduleId()));
+        return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
+                .projectRoot(root)
+                .modules(modules)
+                .derivation(new DerivationMerge().merge(ids, withDefaultResolvers(results)))
+                .owningModule(OwningModule.of(roots,
+                        new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
+                .buildMapReading(reading())
+                .fileInventorySource(source)
+                .domainCatalog(DomainCatalog.of(List.of()))
+                .snapshotValue(snapshotValue)
+                .enrolment(enrolment)
+                .build());
+    }
+
+    private static JsonValue snapshotValue(DiscoveredModuleFacts module) {
+        var snapshot = new ModuleDiscoverySnapshot("b".repeat(64), List.of(module), List.of());
+        return ModuleDiscoveryFact.value(snapshot);
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Answered<T> answered(QueryResult<T> result) {
+        return (QueryResult.Answered<T>) assertInstanceOf(QueryResult.Answered.class, result,
+                "The query answers a value");
+    }
+
+    @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
+    private static <T> QueryResult.Indeterminate<T> indeterminate(QueryResult<T> result) {
+        return (QueryResult.Indeterminate<T>) assertInstanceOf(QueryResult.Indeterminate.class, result,
+                "The query answers indeterminate");
+    }
+
+    private static final JsonValue EMPTY_SNAPSHOT = new JsonValue.JsonObject(Map.of());
+
+    @Nested
+    @DisplayName("of the impact closure")
+    class ImpactQuery {
+
+        @Test
+        @DisplayName("contains the reverse dependents and every repository-wide test module")
+        void containsReverseDependentsAndRepositoryWideTests(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var namingId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("src/main/java/App.java"), "a".repeat(64)),
+                    module(namingId, "services/" + namingId,
+                            Set.of("src/test/java/NamingTest.java"), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven", List.of(new RawEdge(appId, coreId, null))));
+
+            var result = queries(root, modules, results, EMPTY_SNAPSHOT, () -> true).impact(List.of(coreId));
+
+            var answered = answered(result);
+            var closure = answered.value();
+            assertAll("The impact closure covers dependents and whole-tree tests",
+                    () -> assertEquals(Set.of(coreId, appId, namingId), Set.copyOf(closure.closure()),
+                            "The closure holds both modules and the whole-tree test"),
+                    () -> assertTrue(closure.reverseDependents().contains(appId),
+                            "The transitive reverse dependent is listed"),
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(namingId),
+                            "The repository-wide test module is listed"),
+                    () -> assertFalse(closure.verification().commands().isEmpty(),
+                            "The closure derives a verification command set"),
+                    () -> assertFalse(answered.provenance().isEmpty(),
+                            "The impact answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("recognizes a repository-wide test module from the tracked listing")
+        void containsRepositoryWideTestFromTrackedListing(@TempDir Path root) {
+            var coreId = moduleId();
+            var namingId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(namingId, "services/" + namingId, Set.of(), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(namingId, coreId, null))));
+            var source = FileInventorySource.of(
+                    Set.of("services/" + namingId + "/src/test/java/NamingTest.java"), Set.of());
+
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source)
+                    .impact(List.of(coreId))).value();
+
+            assertAll("The tracked listing supplies the whole-tree test module",
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(namingId),
+                            "The whole-tree test module is recognized from tracked"),
+                    () -> assertTrue(closure.closure().contains(namingId),
+                            "The whole-tree test module is in the closure"));
+        }
+
+        @Test
+        @DisplayName("excludes a requested seed module from the reverse dependents")
+        void excludesSeedsFromReverseDependents(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("src/main/java/App.java"), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven", List.of(new RawEdge(appId, coreId, null))));
+
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true)
+                    .impact(List.of(coreId, appId))).value();
+
+            assertAll("A requested module is not its own reverse dependent",
+                    () -> assertFalse(closure.reverseDependents().contains(appId),
+                            "The requested dependent is not listed as a reverse dependent"),
+                    () -> assertEquals(List.of(coreId, appId).stream().sorted().toList(),
+                            closure.modules().stream().sorted().toList(),
+                            "Both requested modules are in the modules list"));
+        }
+
+        @Test
+        @DisplayName("answers indeterminate when a nonempty graph still misses a failed resolver's edges")
+        void answersIndeterminateForAFailedResolver(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("src/main/java/App.java"), "a".repeat(64)));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(appId, coreId, null))),
+                    ResolverExecutionResult.builder()
+                            .resolverId("project-script")
+                            .status(ResolverStatus.ERROR)
+                            .nonRunReason(NonRunReason.NONE)
+                            .diagnosticMessage("the enrolled edge resolver failed")
+                            .edges(List.of())
+                            .notes(List.of())
+                            .build());
+
+            var result = queries(root, modules, results, EMPTY_SNAPSHOT, () -> true).impact(List.of(coreId));
+
+            var indeterminate = indeterminate(result);
+            assertAll("A partial graph makes the impact indeterminate",
+                    () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The answer names the unknown-edges reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "project-script".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.ERROR),
+                            "The answer carries the failed resolver report"));
+        }
+
+        @Test
+        @DisplayName("answers indeterminate when the module graph is empty over two or more modules")
+        void answersIndeterminateOverAnEmptyGraph(@TempDir Path root) {
+            var first = moduleId();
+            var second = moduleId();
+            var modules = List.of(
+                    module(first, "services/" + first, Set.of("src/main/java/A.java"), "a".repeat(64)),
+                    module(second, "services/" + second, Set.of("src/main/java/B.java"), "a".repeat(64)));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of()),
+                    ResolverExecutionResult.notRun("lsp", NonRunReason.ABSENT, "the language-server milestone"));
+
+            var result = queries(root, modules, results, EMPTY_SNAPSHOT, () -> true).impact(List.of(first));
+
+            var indeterminate = indeterminate(result);
+            assertAll("The impact over an empty multi-module graph is indeterminate",
+                    () -> assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, indeterminate.reason(),
+                            "The answer names the empty-graph reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "lsp".equals(report.resolverId())),
+                            "The answer carries the resolver status reports"));
+        }
+
+        @Test
+        @DisplayName("refuses a read of an unenrolled project")
+        void refusesUnenrolled(@TempDir Path root) {
+            var first = moduleId();
+            var modules = List.of(module(first, "services/" + first, Set.of("src/main/java/A.java"), "a".repeat(64)));
+            var result = queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    EMPTY_SNAPSHOT, () -> false).impact(List.of(first));
+
+            assertInstanceOf(QueryResult.Refused.class, result, "The unenrolled impact read is refused");
+        }
+    }
+
+    @Nested
+    @DisplayName("of the drift report")
+    class DriftQuery {
+
+        @Test
+        @DisplayName("reports an uncertifiable comparison indeterminate and never changed")
+        void reportsUncertifiableComparisonIndeterminate(@TempDir Path root) {
+            var id = moduleId();
+            var snapshotModule = module(id, "services/" + id, Set.of("src/main/java/A.java"), "a".repeat(64));
+            var changedFiles = module(id, "services/" + id,
+                    Set.of("src/main/java/A.java", "src/main/java/B.java"), "a".repeat(64));
+
+            var answered = answered(queries(root, List.of(changedFiles),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), snapshotValue(snapshotModule),
+                    () -> true).drift());
+            var report = answered.value();
+
+            assertAll("A non-digest fact difference is indeterminate",
+                    () -> assertTrue(report.changed().isEmpty(),
+                            "The module is never certified changed without a digest"),
+                    () -> assertEquals(1, report.indeterminate().size(),
+                            "The module lands in the indeterminate list"),
+                    () -> assertEquals(id, report.indeterminate().getFirst().module(),
+                            "The indeterminate entry names the module"),
+                    () -> assertTrue(report.indeterminate().getFirst().reason().contains("files"),
+                            "The indeterminate reason names the uncertified fact"),
+                    () -> assertFalse(answered.provenance().isEmpty(),
+                            "The drift answer names its provenance"));
+        }
+
+        @Test
+        @DisplayName("reports a snapshot with job_facts indeterminate as an uncertifiable fact")
+        void reportsJobFactsIndeterminate(@TempDir Path root) {
+            var id = moduleId();
+            var current = module(id, "services/" + id, Set.of("src/main/java/A.java"), "a".repeat(64));
+            var base =
+                    (JsonObject) snapshotValue(current);
+            var moduleValue = (JsonObject) ((JsonList) base.get("modules").orElseThrow()).elements().getFirst();
+            var members = new LinkedHashMap<>(moduleValue.members());
+            var jobValue = new JsonObject(Map.of(
+                    "cache_key", new JsonString("a".repeat(64)),
+                    "outcome", new JsonString("ran"),
+                    "reported", new JsonValue.JsonBoolean(true),
+                    "plugins", new JsonList(List.of(new JsonString("org.example:plugin")))));
+            members.put("job_facts", new JsonObject(Map.of("maven.modules",
+                    new JsonObject(Map.of("job_id", new JsonString("b-0000000000000000"),
+                            "value", jobValue)))));
+            var snapshotMembers = new LinkedHashMap<>(base.members());
+            snapshotMembers.put("modules", new JsonList(List.of(new JsonObject(members))));
+            var valueWithJobFacts = new JsonObject(snapshotMembers);
+
+            var report = answered(queries(root, List.of(current),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), valueWithJobFacts, () -> true)
+                    .drift()).value();
+
+            assertAll("Discovery job facts are never certified unchanged",
+                    () -> assertTrue(report.changed().isEmpty(),
+                            "The module is not certified changed on job facts"),
+                    () -> assertEquals(1, report.indeterminate().size(),
+                            "The module lands in the indeterminate list"),
+                    () -> assertTrue(report.indeterminate().getFirst().reason().contains("job_facts"),
+                            "The reason names the uncertified job facts"));
+        }
+
+        @Test
+        @DisplayName("reports no change for a byte-identical baseline and a changed hash as changed")
+        void reportsAByteIdenticalBaselineAndAChangedHash(@TempDir Path root) {
+            var id = moduleId();
+            var baseline = module(id, "services/" + id, Set.of("src/main/java/A.java"), "a".repeat(64));
+            var changedHash = module(id, "services/" + id, Set.of("src/main/java/A.java"), "c".repeat(64));
+
+            var identical = answered(queries(root, List.of(baseline),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), snapshotValue(baseline),
+                    () -> true).drift()).value();
+            var changed = answered(queries(root, List.of(changedHash),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), snapshotValue(baseline),
+                    () -> true).drift()).value();
+
+            assertAll("The descriptor hash comparison",
+                    () -> assertTrue(identical.changed().isEmpty(),
+                            "A byte-identical baseline reports no changed module"),
+                    () -> assertTrue(identical.indeterminate().isEmpty(),
+                            "A byte-identical baseline reports nothing indeterminate"),
+                    () -> assertEquals(List.of(id), changed.changed(),
+                            "A different descriptor hash certifies the module changed"));
+        }
+    }
+}
