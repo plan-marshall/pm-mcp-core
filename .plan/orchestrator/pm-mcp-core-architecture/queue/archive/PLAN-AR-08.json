@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-08",
+  "slug": "architecture-queries",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-08-architecture-queries",
+  "pr": "1001",
+  "landing": "landings/PLAN-AR-08.md",
+  "seq": 8
+}
