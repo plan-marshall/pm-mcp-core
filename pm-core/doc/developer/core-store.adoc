@@ -179,8 +179,11 @@ parity as soon as its plan adds it.
 `ci_waits` is the typed top-level member of the workflow state store that holds the CI-wait record of each wait, keyed
 by the wait's state id (PM-WF-13; Timeouts § CI Wait and § `Retry-After` Cap). Its value is a `CiWaitRecord`: the
 expected duration (in whole seconds in the document), the instant the wait began, the instant of the last observed
-change, the instant of the last observation and the `Retry-After` deferral instant. The member is optional in a document
-and reads as the empty map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
+change, the instant of the last observation (`observed_at`) and the `Retry-After` deferral instant. `observed_at` is
+the fifth member beyond the four facts the timeouts page names, the baseline of the `Retry-After` cap; every writer of
+the record must set it — the overdue hold's observation wiring (this repository's `OverdueWaitDetector`/PLAN-CL-19) and
+the CI-wait observing writer (`PLAN-CL-55` deliverable 5). The member is optional in a document and reads as the empty
+map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
 
 A writer adds and updates a wait as a transition of the same status document: it opens the record with the expected
 duration it was handed (this package never computes it), the instant the wait began and the first observation, calls
@@ -192,8 +195,10 @@ before the previous one is refused), and honours a stated deferral up to `CiWait
 after the observation that stated it. The constructor refuses a negative expected duration, a last change before the
 beginning, an observation before the last change and a deferral beyond the cap; the codec reads the members strictly,
 writes a non-empty `ci_waits` in schema order and omits the empty map, so a scope without a wait record is written as
-before and an older codec still reads its status. This package stores and reads the record and builds no
-writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
+before and an older codec still reads its status. The constructor also refuses an `observed_at` near `Instant.MAX`
+whose `observed_at + 3600 s` cap would overflow, as an `IllegalArgumentException` the codec reads as a `StoreRefusal`;
+`observe` refuses the same overflow rather than leaking a `DateTimeException`. This package stores and reads the record
+and builds no writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 

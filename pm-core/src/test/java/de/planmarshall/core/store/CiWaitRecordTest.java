@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,12 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.store.StoreRefusal.Outcome;
 
 /**
  * The CI-wait record (PM-WF-13, PM-WATCH-GEN-64): the construction refusals, the observation transition and the
@@ -113,6 +117,67 @@ class CiWaitRecordTest {
         }
 
         @Test
+        @DisplayName("an observation instant before the last observed change is refused")
+        void observedAtBeforeLastChangeRefused() {
+            var since = instant();
+            var lastChange = since.plusSeconds(3_600);
+            var builder = CiWaitRecord.builder().expectedDuration(duration()).since(since)
+                    .lastObservedChange(lastChange).observedAt(lastChange.minusSeconds(1));
+
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
+                    "an observation before the last change is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("'ci_waits.observed_at'"),
+                            "the refusal names the observation instant"),
+                    () -> assertTrue(refused.getMessage().contains("'ci_waits.last_change'"),
+                            "the refusal names the last observed change"));
+        }
+
+        @Test
+        @DisplayName("a sub-second expected duration is refused")
+        void subSecondExpectedDurationRefused() {
+            var at = instant();
+            var builder = CiWaitRecord.builder().expectedDuration(Duration.ofMillis(1_500)).since(at)
+                    .lastObservedChange(at).observedAt(at);
+
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
+                    "a sub-second expected duration is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("'ci_waits.expected_duration_seconds'"),
+                            "the refusal names the expected duration"),
+                    () -> assertTrue(refused.getMessage().contains("whole seconds"),
+                            "the refusal states the whole-second rule"));
+        }
+
+        @Test
+        @DisplayName("the codec read refuses an observation before the last change as a StoreRefusal")
+        void observedAtBeforeLastChangeRefusedThroughRead() {
+            // contract wire fixture: the status document with ci_waits and observed_at before last_change
+            var wait = "{\"expected_duration_seconds\":3600,\"since\":\"2026-10-12T09:00:00Z\","
+                    + "\"last_change\":\"2026-10-12T10:30:00Z\",\"observed_at\":\"2026-10-12T10:00:00Z\","
+                    + "\"retry_after\":null}";
+
+            var refusal = readRefused(wait);
+
+            assertEquals(Outcome.UNREADABLE, refusal.outcome(), "the codec refusal is unreadable");
+        }
+
+        @Test
+        @DisplayName("the codec read refuses a fractional expected duration as a StoreRefusal")
+        void fractionalExpectedDurationRefusedThroughRead() {
+            // contract wire fixture: the expected duration is whole seconds in the schema
+            var wait = "{\"expected_duration_seconds\":1.5,\"since\":\"2026-10-12T09:00:00Z\","
+                    + "\"last_change\":\"2026-10-12T09:00:00Z\",\"observed_at\":\"2026-10-12T09:00:00Z\","
+                    + "\"retry_after\":null}";
+
+            var refusal = readRefused(wait);
+
+            assertEquals(Outcome.UNREADABLE, refusal.outcome(), "the codec refusal is unreadable");
+        }
+
+        @Test
         @DisplayName("a deferral exactly at the cap of 3600 seconds is admitted (contract boundary)")
         void deferralAtCapAdmitted() {
             var at = instant();
@@ -122,6 +187,57 @@ class CiWaitRecordTest {
                     .observedAt(at).retryAfter(cap).build();
 
             assertEquals(Optional.of(cap), waitRecord.deferral(), "the cap itself is honoured");
+        }
+
+        @Test
+        @DisplayName("an instant near Instant.MAX with a retry-after is refused, not leaked as DateTimeException")
+        void nearMaxRetryAfterDoesNotLeakDateTimeException() {
+            var nearMax = Instant.MAX.minusSeconds(30);
+            var builder = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(nearMax)
+                    .lastObservedChange(nearMax).observedAt(nearMax).retryAfter(Instant.MAX);
+
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
+                    "the near-max deferral is a construction refusal");
+
+            assertTrue(refused.getMessage().contains("'ci_waits.retry_after'"),
+                    "the refusal names the deferral");
+        }
+
+        @Test
+        @DisplayName("the codec read refuses an observed_at near Instant.MAX as a StoreRefusal")
+        void nearMaxObservedAtRefusedThroughRead() {
+            var at = Instant.MAX.minusSeconds(60);
+            var retryAfter = Instant.MAX.minusSeconds(10);
+            // contract wire fixture: the instants are ISO-8601 wire strings of a hand-edited document
+            var wait = "{\"expected_duration_seconds\":3600,\"since\":\"" + at + "\",\"last_change\":\"" + at
+                    + "\",\"observed_at\":\"" + at + "\",\"retry_after\":\"" + retryAfter + "\"}";
+
+            var refusal = readRefused(wait);
+
+            assertEquals(Outcome.UNREADABLE, refusal.outcome(), "the overflow refusal is a StoreRefusal");
+        }
+
+        @Test
+        @DisplayName("observe near Instant.MAX refuses a stated retry-after without leaking DateTimeException")
+        void observeNearMaxDoesNotLeakDateTimeException() {
+            var observedAt = Instant.MAX.minusSeconds(120);
+            var before = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(observedAt)
+                    .lastObservedChange(observedAt).observedAt(observedAt).build();
+            var next = Instant.MAX.minusSeconds(30);
+
+            var refused = assertThrows(IllegalArgumentException.class,
+                    () -> before.observe(next, false, Instant.MAX),
+                    "the overflowing observation is refused");
+
+            assertTrue(refused.getMessage().contains("'ci_waits.retry_after'"),
+                    "the refusal names the deferral");
+        }
+
+        private static StoreRefusal readRefused(String wait) {
+            var document = WorkflowStatusCodecTest.withCiWait(wait);
+            return assertThrows(StoreRefusal.class,
+                    () -> WorkflowStatusCodec.read(Path.of("status.json"), document.getBytes(UTF_8)),
+                    "the codec read refuses the wait record");
         }
     }
 
