@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>de.planmarshall</groupId>
+        <artifactId>pm-mcp-core</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>pm-corpus</artifactId>
+    <packaging>jar</packaging>
+    <name>pm-corpus</name>
+    <description>The model verification corpus's own items with their context files and the item schema, as resources:
+        the input of a role qualification. The artifact holds no code, no source manifest, no overlay and no text of a
+        public dataset.</description>
+    <properties>
+        <maven.jar.plugin.automatic.module.name>de.planmarshall.corpus</maven.jar.plugin.automatic.module.name>
+        <!-- The corpus root the validation test reads: the resources the artifact ships -->
+        <pm.corpus.root>${project.basedir}/src/main/resources/corpus</pm.corpus.root>
+    </properties>
+    <dependencies>
+        <!-- The validator of the corpus's own items (CorpusValidator): test scope, the artifact holds no code -->
+        <dependency>
+            <groupId>de.planmarshall</groupId>
+            <artifactId>pm-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <pm.corpus.root>${pm.corpus.root}</pm.corpus.root>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
