@@ -174,7 +174,7 @@ class DomainDescriptorSchemaParityTest {
                 () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp",
                         "project-script"), registry.edgeResolvers(), "The resolver registry is the compiled set"),
                 () -> assertEquals(Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
-                        "asciidoc.verify-links", "asciidoc.format"), registry.domainVerbs(),
+                                "asciidoc.verify-links", "asciidoc.format"), registry.domainVerbs(),
                         "The verb registry is the compiled set"),
                 () -> assertEquals(Set.of("archunit", "import-linter", "dependency-cruiser"),
                         registry.archGateEngines(), "The arch-gate registry is the compiled set"),

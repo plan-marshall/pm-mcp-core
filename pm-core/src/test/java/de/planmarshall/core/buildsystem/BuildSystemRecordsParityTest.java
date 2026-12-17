@@ -28,7 +28,6 @@ import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.discovery.DiscoveryTemplates;
 import de.planmarshall.core.domain.BuildMapRole;
-import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 

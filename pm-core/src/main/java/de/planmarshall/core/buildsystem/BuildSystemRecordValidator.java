@@ -74,7 +74,7 @@ public class BuildSystemRecordValidator {
     public static final String BUILD_SYSTEM_ID_PATTERN = "^[a-z][a-z0-9_]{0,31}$";
 
     /** The served-domain grammar, the domain-id grammar. */
-    public static final String SERVED_DOMAIN_PATTERN = "^[a-z][a-z0-9-]{1,31}$";
+    public static final String SERVED_DOMAIN_PATTERN = de.planmarshall.core.id.RoleName.PATTERN.pattern();
 
     /** The implementation-id grammar the record members carry; the closed set is the handed registry's. */
     public static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
