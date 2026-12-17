@@ -11,6 +11,7 @@ package de.planmarshall.runtime.config;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import javax.crypto.SecretKey;
@@ -18,6 +19,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.CatalogueAudit;
+import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
@@ -66,12 +68,19 @@ public final class MachineConfigurationStore {
      *                      document records none, which is the value the schema applies
      * @param planDefaults  the machine's {@code plan_defaults}; {@link PlanDefaults#shipped()} where the document records
      *                      none, which is the value the schema applies
+     * @param findings      the findings of the read: a provider key that names no effective record is reported
+     *                      {@code unknown_catalogue_record} and skipped
      * @param revision      the {@code revision} of the document; {@value #NO_DOCUMENT} when it does not exist
      * @since 0.1
      */
     @Builder
     public record Snapshot(ProviderDefaults providers, DocumentsMode documentsMode, CleanupDurations cleanup,
-    PlanDefaults planDefaults, long revision) {
+    PlanDefaults planDefaults, List<CatalogueFinding> findings, long revision) {
+
+        /** @throws NullPointerException if the findings are {@code null} */
+        public Snapshot {
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
     }
 
     /**
@@ -140,9 +149,10 @@ public final class MachineConfigurationStore {
                 .map(read -> new Snapshot(read.providers(),
                         read.documentsMode() == null ? DocumentsMode.DEFAULT : read.documentsMode(),
                         read.cleanup() == null ? CleanupDurations.defaults() : read.cleanup(),
-                        read.planDefaults() == null ? PlanDefaults.shipped() : read.planDefaults(), read.revision()))
+                        read.planDefaults() == null ? PlanDefaults.shipped() : read.planDefaults(),
+                        read.findings(), read.revision()))
                 .orElseGet(() -> new Snapshot(ProviderDefaults.none(), DocumentsMode.DEFAULT,
-                        CleanupDurations.defaults(), PlanDefaults.shipped(), NO_DOCUMENT));
+                        CleanupDurations.defaults(), PlanDefaults.shipped(), List.of(), NO_DOCUMENT));
     }
 
     /**

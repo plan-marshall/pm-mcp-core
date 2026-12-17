@@ -165,7 +165,11 @@ class OutboundCallsArchTest {
     private static final List<DestinationClass> DESTINATION_CLASSES = List.of(
             new DestinationClass("de.planmarshall.runtime.endpoint.EndpointClient", "loopback endpoint",
                     "Credentials & Enrolment § Closed List of Outbound Calls: the loopback endpoint of a client "
-                            + "profile (Harness Profiles § The Request)"));
+                            + "profile (Harness Profiles § The Request)"),
+            new DestinationClass("de.planmarshall.runtime.speech.SpeechProviderClient", "speech provider",
+                    "Credentials & Enrolment § Closed List of Outbound Calls: the speech provider's transcription "
+                            + "behind its consent (transcribe_provider, Model Work § Speech Transcription "
+                            + "(transcribe))"));
 
     /** The names of {@link #DESTINATION_CLASSES}: the allow-list rule B refuses every other user against. */
     private static final Set<String> ALLOW_LIST = DESTINATION_CLASSES.stream()

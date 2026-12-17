@@ -659,6 +659,19 @@ link:{test}/BuildOutputParserTest.java[`BuildOutputParserTest`]:: The adapter: o
 
 Every refused case has its matched positive control in the same configuration: the same enrolment and tree verify the job once the one thing that was wrong is right.
 
+== Speech jobs, local transcription and the provider
+
+`JobId.Kind.SPEECH` (`s`) names a `speech` job in the machine scope under the fixed budget `speech:transcribe` (60 s,
+`SpeechBudget`, never learned or escalated). `SubprocessJobRunner.startSpeech` verifies the program's path and digest
+(`SpeechStart`), runs it with `JobConfinementComposer.forSpeech` (empty socket list, no network) and the recording on
+its standard input. The `runtime.speech` package holds `SpeechModelCheck` (only `whisper.cpp` on the login `PATH`,
+real-time factor, longest recording in time), `SpeechTranscription` (recording bounds 120 s / 8 MB as
+`invalid_arguments`, text read and scrubbed from the log) and `SpeechProviderClient` (the one provider destination
+class on the closed outbound list, multipart/form-data POST, no connection with the consent off). `SshAgentResolver`
+reads the `IdentityAgent` forms of `ssh -G` for the enrolment's `ssh_agent_socket`, which `addAgentSockets` lists for a
+CLI-variant git job. See
+link:../adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030].
+
 == Pitfalls
 
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06-execution.adoc#PM-EXEC-3[PM-EXEC-3]

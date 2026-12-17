@@ -56,7 +56,13 @@ public enum ConsentKind {
     /** A role task of the project setup whose expected tokens are shown first. */
     MODEL_COST("model_cost", Remembered.PROJECT),
     /** Ask the organisation's registry for a release newer than the installed one. */
-    CHECK_UPDATES("check_updates", Remembered.MACHINE);
+    CHECK_UPDATES("check_updates", Remembered.MACHINE),
+    /** Look for a local speech model for transcription and run its check. */
+    SCAN_SPEECH_MODEL("scan_speech_model", Remembered.MACHINE),
+    /** Let the browser's own recognition turn dictated audio into text. */
+    TRANSCRIBE_BROWSER("transcribe_browser", Remembered.MACHINE),
+    /** Send dictated audio to the chosen speech provider to be turned into text. */
+    TRANSCRIBE_PROVIDER("transcribe_provider", Remembered.MACHINE);
 
     /** How long a remembered consent lasts. */
     public enum Remembered {

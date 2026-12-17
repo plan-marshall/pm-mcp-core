@@ -1,0 +1,49 @@
+= ADR 030: The speech job, its fixed budget and the provider's one destination class
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+Model Work § Speech Transcription (`transcribe`) and Timeouts & Budgets § Speech Jobs: a transcription runs as a job of
+kind `speech` in the machine scope, with the fixed budget key `speech:transcribe` at 60 s, never learned or escalated;
+the local program behind a small wrapper runs through `pm-exec` with the confinement of a job and no network, the
+recording on its standard input and its text on its standard output, neither logged, audited nor stored. A provider is
+called through `cui-http` on the closed outbound list, and with `transcribe_provider` off no connection is opened.
+
+== Decision
+
+`JobId.Kind.SPEECH` (`s`), `JobRecord` and `job-record.schema.json` accept the kind in the machine scope as a process;
+`SpeechBudget` fixes `speech:transcribe` at 60 s (`floor_default`, never learned or escalated); `SpeechStart` and
+`SubprocessJobRunner.startSpeech` run the verified program with `JobConfinementComposer.forSpeech`, whose socket list is
+empty (no network) and whose write set is the system temporary directory and the device nodes. `SpeechModelCheck`
+searches only `whisper.cpp` on the login `PATH`, measures the real-time factor and derives the longest recording in
+time; `SpeechTranscription` refuses recordings over 120 s or 8 MB as `invalid_arguments`, reads the text from the
+standard output and scrubs it from the job log. `SpeechProviderClient` is one new destination class on the closed list
+(registered in `OutboundCallsArchTest`), calling `POST /v1/audio/transcriptions` as multipart/form-data within 60 s and
+opening no connection when the consent is off.
+
+== Alternatives Considered
+
+* **Learning the speech budget from observations.** Rejected: the speech job has no project store and the
+  specification fixes its budget.
+* **A second HTTP client or a direct socket to the provider.** Rejected: R03 requires `cui-http` and the closed list
+  names destination classes.
+
+== Consequences
+
+* A speech job is a machine-scope process job; a file over budget ends `timed_out` and is never retried by itself.
+* The text is read and kept nowhere; a failed local model is answered with its reason.
+* The provider opens nothing without its consent; the outbound guard allow-list names the class.
+
+== Source
+
+* plan `PLAN-CL-74-transcribe` (pm-mcp-core-closure), deliverables 2, 3 and 4
+* `SpeechBudget.java`, `SpeechStart.java`, `SubprocessJobRunner.java`, `JobConfinementComposer.java`,
+  `SpeechModelCheck.java`, `SpeechTranscription.java`, `SpeechProviderClient.java`, `OutboundCallsArchTest.java`

@@ -194,6 +194,37 @@
         "full_screen": { "type": "boolean", "default": false, "description": "Whether the terminal client opens in its full-screen view." }
       }
     },
+    "transcribe": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The speech transcription methods the machine allows and their local model and provider (Model Work Specification, Speech Transcription (transcribe)); none by default, off. A project may only narrow the methods.",
+      "properties": {
+        "methods": { "type": "array", "uniqueItems": true, "default": [], "items": { "type": "string", "enum": ["browser", "local", "provider"] }, "description": "The methods the machine allows; empty (the default) is off." },
+        "local_model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "sha256", "real_time_factor"],
+          "description": "The checked local whisper.cpp program; recorded by its check.",
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "description": "The absolute path of the program its check recorded." },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 digest of the program its check recorded." },
+            "real_time_factor": { "type": "number", "exclusiveMinimum": 0, "description": "The time the check's sample took divided by the sample's length." }
+          }
+        },
+        "provider": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider_id", "base_url", "model_id", "credential_key"],
+          "description": "The speech provider the machine may call behind the transcribe_provider consent.",
+          "properties": {
+            "provider_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+            "base_url": { "type": "string", "format": "uri", "pattern": "^https://[^/@]+/?$" },
+            "model_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "credential_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }
+          }
+        }
+      }
+    },
     "project_defaults": {
       "description": "The machine's value of the per-project operator keys; each local-config.json key of $defs/settings falls back to this value, then to the compiled default (Operator Local Configuration).",
       "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/local-config.json#/$defs/settings",

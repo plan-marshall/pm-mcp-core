@@ -95,6 +95,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
+    /** The name of the job parameter in a null check. */
+    private static final String ARG_JOB_ID = "jobId";
+
     /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
@@ -222,7 +225,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree,
             boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(workerReadSet, "workerReadSet");
         var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
@@ -278,6 +281,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
             case PROBE -> throw new IllegalArgumentException(
                     "A probe composes its own confinement through forProbe");
+            case SPEECH -> throw new IllegalArgumentException(
+                    "A speech job composes its own confinement through forSpeech");
             case LLM -> {
                 addHarnessWritablePaths(write, jobId, harnessWritablePaths, workerReadSet.home());
                 write.add(jobPrivate.resolve(DATA));
@@ -372,15 +377,16 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
-     * Adds the agent sockets of a {@code git} job: the SSH agent's socket the captured login environment names, and the
-     * GPG agent's sockets where that environment names a GPG agent ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or
-     * {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the default {@code ~/.gnupg}. A repository that signs
-     * through an agent the login does not name is the named residue of ADR runtime-job/022; the composer has no other
-     * fact that says whether a repository signs.
+     * Adds the agent sockets of a {@code git} job: the SSH agent socket the enrolment recorded from {@code ssh -G}
+     * (the {@code IdentityAgent} socket where the operator's SSH configuration names one, {@code SSH_AUTH_SOCK}
+     * otherwise), and the GPG agent's sockets where the captured login environment names a GPG agent
+     * ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the
+     * default {@code ~/.gnupg}.
      */
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
-        var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
+        var recorded = optionalAbsolute(enrolment.sshAgentSocket());
+        var sshAuthSock = recorded.isPresent() ? recorded : optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
         if (sshAuthSock.isPresent() && !refusesSocket(sshAuthSock.get())) {
             sockets.add(sshAuthSock.get());
         }
@@ -629,7 +635,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      */
     public JobConfinement forProbe(JobId jobId, @Nullable Path checkoutRoot, List<Path> toolchainCaches,
             boolean harnessProbe, List<Path> harnessWritablePaths) {
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         var write = new ArrayList<Path>();
         var refused = new ArrayList<Path>();
         write.add(systemTemp);
@@ -654,6 +660,21 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
         }
         return new JobConfinement(write, List.of(jobPrivate), List.of(), denied(null));
+    }
+
+    /**
+     * Composes the confinement of a speech job, which is verified against the path and digest of its local model's
+     * check: it writes only the system temporary directory and the device nodes, reads its job-private directory and
+     * has no socket on its list (no network).
+     *
+     * @param jobId the id of the speech job
+     * @return the confinement
+     */
+    public JobConfinement forSpeech(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        var jobPrivate = jobPrivate(jobId);
+        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate), List.of(),
+                denied(null), false, List.of());
     }
 
     /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */

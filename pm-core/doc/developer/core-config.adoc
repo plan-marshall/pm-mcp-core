@@ -364,6 +364,15 @@ counter's and a timer's accumulation is atomic per instance, so concurrent calle
 * `ProjectValueProposal.recorded` answers empty for the machine's own value, so accepting a proposal writes no key and the
   project keeps following the machine.
 
+== Speech transcription values and consents
+
+`ConsentKind` carries `SCAN_SPEECH_MODEL`, `TRANSCRIBE_BROWSER` and `TRANSCRIBE_PROVIDER` (all `Remembered.MACHINE`);
+a `transcribe_provider` consent carries `Consent.ProviderBinding` (provider id and base URL) in `consents.schema.json`
+and `ConsentCodec`, required for that kind and refused for every other. `TranscribeMethods` is the project's narrowing
+of the machine's methods (`chosen`); `TranscribeConfiguration` of `pm-runtime` compares a project's list with the
+machine's `transcribe.methods` and computes `allowedMethods` from the remembered consents. See
+link:../adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014].
+
 == Testing
 
 The stores are tested against `@TempDir` roots with a lock manager that records its keys: the shapes a document accepts
