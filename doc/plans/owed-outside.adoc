@@ -1032,6 +1032,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The unit text of `roles.speech`, `roles.speech-consent`, `roles.speech-check` and `roles.speech-write` (the consent, check and write states of the roles step).
 |`plan-marshall-mcp`
 |none
+
+|The SSH signing verification command's failure cause
+|PLAN-CL-74 deliverable 5 (package `transcribe`)
+|A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
+|`plan-marshall-mcp` (the CLI variant's verification command and setup)
+|none
 |===
 
 == To `pm-mcp-clients`

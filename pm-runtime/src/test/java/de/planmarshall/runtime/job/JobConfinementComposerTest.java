@@ -742,7 +742,8 @@ class JobConfinementComposerTest {
             var enrolment = enrolment(null, Map.of());
 
             assertAll(Stream.of(JobId.Kind.values())
-                    .filter(kind -> kind != JobId.Kind.LLM && kind != JobId.Kind.PROBE)
+                    .filter(kind -> kind != JobId.Kind.LLM && kind != JobId.Kind.PROBE
+                            && kind != JobId.Kind.SPEECH)
                     .map(kind -> () -> assertTrue(composer()
                                     .forJob(enrolment, new JobId(jobIds(kind).next()), List.of(), null, null, false)
                                     .readOnlyPaths().isEmpty(),

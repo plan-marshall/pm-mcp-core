@@ -374,15 +374,16 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
-     * Adds the agent sockets of a {@code git} job: the SSH agent's socket the captured login environment names, and the
-     * GPG agent's sockets where that environment names a GPG agent ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or
-     * {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the default {@code ~/.gnupg}. A repository that signs
-     * through an agent the login does not name is the named residue of ADR runtime-job/022; the composer has no other
-     * fact that says whether a repository signs.
+     * Adds the agent sockets of a {@code git} job: the SSH agent socket the enrolment recorded from {@code ssh -G}
+     * (the {@code IdentityAgent} socket where the operator's SSH configuration names one, {@code SSH_AUTH_SOCK}
+     * otherwise), and the GPG agent's sockets where the captured login environment names a GPG agent
+     * ({@code GNUPGHOME}, {@code GPG_AGENT_INFO} or {@code GPG_TTY}), below the captured {@code GNUPGHOME} or the
+     * default {@code ~/.gnupg}.
      */
     private void addAgentSockets(List<Path> sockets, ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
-        var sshAuthSock = optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
+        var recorded = optionalAbsolute(enrolment.sshAgentSocket());
+        var sshAuthSock = recorded.isPresent() ? recorded : optionalAbsolute(environment.get("SSH_AUTH_SOCK"));
         if (sshAuthSock.isPresent() && !refusesSocket(sshAuthSock.get())) {
             sockets.add(sshAuthSock.get());
         }

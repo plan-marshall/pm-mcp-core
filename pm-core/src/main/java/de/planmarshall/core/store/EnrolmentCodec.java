@@ -107,6 +107,7 @@ public class EnrolmentCodec {
     private static final String FIELD_COMMAND_BUDGETS = "command_budgets";
     private static final String FIELD_WRITE_PATHS = "write_paths";
     private static final String FIELD_BUILD_ENVIRONMENT = "build_environment";
+    private static final String FIELD_SSH_AGENT_SOCKET = "ssh_agent_socket";
     private static final String FIELD_NAME = "name";
     private static final String FIELD_RELATIVE_PATH = "relative_path";
     private static final String FIELD_SHA256 = "sha256";
@@ -191,6 +192,9 @@ public class EnrolmentCodec {
             }
             generator.writeEndObject();
             writeStrings(generator, FIELD_WRITE_PATHS, enrolment.writePaths());
+            if (enrolment.sshAgentSocket() != null) {
+                generator.writeStringField(FIELD_SSH_AGENT_SOCKET, enrolment.sshAgentSocket());
+            }
             generator.writeObjectFieldStart(FIELD_BUILD_ENVIRONMENT);
             for (var variable : enrolment.buildEnvironment().entrySet()) {
                 generator.writeStringField(variable.getKey(), variable.getValue());
@@ -394,6 +398,7 @@ public class EnrolmentCodec {
                 case FIELD_WRITE_PATHS -> root.writePaths = stringList(parser, field);
                 case FIELD_BUILD_ENVIRONMENT -> root.buildEnvironment = new TreeMap<>(
                         map(parser, field, StrictJson::string));
+                case FIELD_SSH_AGENT_SOCKET -> root.sshAgentSocket = nullableString(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
@@ -404,7 +409,7 @@ public class EnrolmentCodec {
             return new ProjectEnrolment(root.projectId, root.projectRoot, root.enrolledAt, root.pilot,
                     root.containerEngine, root.releasedAt, root.wrappers, root.hostTools, root.build, root.providers,
                     root.projectScripts, root.languageServers, root.commandBudgets, root.writePaths,
-                    root.buildEnvironment);
+                    root.buildEnvironment, root.sshAgentSocket);
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
@@ -737,5 +742,6 @@ public class EnrolmentCodec {
         private SortedMap<String, Long> commandBudgets;
         private List<String> writePaths;
         private SortedMap<String, String> buildEnvironment;
+        private String sshAgentSocket;
     }
 }
