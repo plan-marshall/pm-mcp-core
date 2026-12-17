@@ -12,12 +12,14 @@ package de.planmarshall.provider.forgejo;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
@@ -642,7 +644,7 @@ public final class ForgejoClient {
      * @param headRepository  the head repository's full name ({@code head.repo.full_name}); {@code null} when absent
      */
     public record PullRequestRow(int number, PullRequest.State state, String headRef,
-            @Nullable String headRepository) {
+    @Nullable String headRepository) {
     }
 
     /**
@@ -845,7 +847,7 @@ public final class ForgejoClient {
      * @param completeness the completeness of the read
      */
     public record OrganisationRead(List<OrganisationRow> repositories,
-            de.planmarshall.provider.ci.CheckRuns.Completeness completeness) {
+    CheckRuns.Completeness completeness) {
     }
 
     /**
@@ -865,7 +867,7 @@ public final class ForgejoClient {
                 if (page == 1 && (read.outcome() == Result.Outcome.NOT_FOUND
                         || read.outcome() == Result.Outcome.PERMISSION_DENIED)) {
                     return Result.ok(new OrganisationRead(List.of(),
-                            de.planmarshall.provider.ci.CheckRuns.Completeness.NOT_VISIBLE), false);
+                            CheckRuns.Completeness.NOT_VISIBLE), false);
                 }
                 return read.asFailure();
             }
@@ -886,8 +888,8 @@ public final class ForgejoClient {
             }
         }
         return Result.ok(new OrganisationRead(List.copyOf(repositories),
-                complete ? de.planmarshall.provider.ci.CheckRuns.Completeness.COMPLETE
-                        : de.planmarshall.provider.ci.CheckRuns.Completeness.PAGE_CAP), complete);
+                complete ? CheckRuns.Completeness.COMPLETE
+                        : CheckRuns.Completeness.PAGE_CAP), complete);
     }
 
     /**
@@ -899,7 +901,7 @@ public final class ForgejoClient {
      * @param content  the encoded content; {@code null} when absent
      */
     public record ContentEntry(String type, @Nullable String objectId, @Nullable String encoding,
-            @Nullable String content) {
+    @Nullable String content) {
     }
 
     /**
@@ -910,7 +912,7 @@ public final class ForgejoClient {
      * @return the entry; {@code FAILED} when the answer is not a JSON object or carries no type
      */
     public Result<ContentEntry> contents(String path, String ref) {
-        String encoded = java.util.Arrays.stream(path.split("/"))
+        String encoded = Arrays.stream(path.split("/"))
                 .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8))
                 .reduce((a, b) -> a + "/" + b).orElse("");
         Response response = http.get(repositoryOrFail() + "/contents/" + encoded + "?ref="

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.provider.http.Json;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,7 @@ class GhCommandsTest {
     }
 
     private List<String> api(String... tail) {
-        var all = new java.util.ArrayList<>(List.of("gh", "api", "--hostname", host));
+        var all = new ArrayList<>(List.of("gh", "api", "--hostname", host));
         all.addAll(List.of(tail));
         return all;
     }

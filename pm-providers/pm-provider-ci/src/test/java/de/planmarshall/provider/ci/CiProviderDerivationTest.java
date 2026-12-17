@@ -16,16 +16,17 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.store.DerivedFactKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 /**
  * The {@code ci_provider} derivation over a closed probe interface.
@@ -47,8 +48,7 @@ class CiProviderDerivationTest {
                 () -> assertEquals(List.of("github", "gitlab", "forgejo"), CiProviderDerivation.values(),
                         "the fact carries the three provider values"),
                 () -> assertTrue(key.isPresent(), "the project.ci_provider key exists"),
-                () -> assertTrue(key.orElseThrow().domain() instanceof ConfigValueDomain.Text,
-                        "the configuration domain accepts the provider ids"));
+                () -> assertInstanceOf(ConfigValueDomain.Text.class, key.orElseThrow().domain(), "the configuration domain accepts the provider ids"));
     }
 
     @Test

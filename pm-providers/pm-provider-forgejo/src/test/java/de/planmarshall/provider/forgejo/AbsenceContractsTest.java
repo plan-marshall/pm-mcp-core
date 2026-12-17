@@ -11,6 +11,7 @@ package de.planmarshall.provider.forgejo;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -90,11 +91,10 @@ class AbsenceContractsTest {
         var unanswered = probe.probe("not a host");
 
         assertAll("the probe's absences",
-                () -> assertTrue(detected instanceof HostProbe.Answer.Detected, "the version document is detected"),
+                () -> assertInstanceOf(HostProbe.Answer.Detected.class, detected, "the version document is detected"),
                 () -> assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
                         "a probe request carries no credential"),
-                () -> assertTrue(unanswered instanceof HostProbe.Answer.Undetermined,
-                        "an absent answer is the undetermined value"));
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, unanswered, "an absent answer is the undetermined value"));
     }
 
     @Test
@@ -123,9 +123,7 @@ class AbsenceContractsTest {
         var probe = new ForgejoHostProbe(origin -> unauthenticated());
 
         assertAll("the absent host",
-                () -> assertTrue(probe.probe("") instanceof HostProbe.Answer.Undetermined,
-                        "a blank host is undetermined"),
-                () -> assertTrue(probe.probe("  ") instanceof HostProbe.Answer.Undetermined,
-                        "a whitespace host is undetermined"));
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, probe.probe(""), "a blank host is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, probe.probe("  "), "a whitespace host is undetermined"));
     }
 }

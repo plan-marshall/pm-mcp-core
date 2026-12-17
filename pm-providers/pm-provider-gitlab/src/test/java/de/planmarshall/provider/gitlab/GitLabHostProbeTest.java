@@ -11,8 +11,8 @@ package de.planmarshall.provider.gitlab;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.util.Map;
@@ -29,6 +29,7 @@ import de.planmarshall.provider.ci.HostProbe;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.TokenSource;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,10 +71,8 @@ class GitLabHostProbeTest {
     @DisplayName("answers the built-in host table without a request")
     void answersBuiltInHosts() {
         assertAll("the table entries",
-                () -> assertTrue(probe.probe("gitlab.com") instanceof HostProbe.Answer.Detected,
-                        "gitlab.com is detected from the table"),
-                () -> assertTrue(probe.probe("github.com") instanceof HostProbe.Answer.NotThisProvider,
-                        "github.com is another provider"),
+                () -> assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe("gitlab.com"), "gitlab.com is detected from the table"),
+                () -> assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe("github.com"), "github.com is another provider"),
                 () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
     }
 
@@ -82,8 +81,7 @@ class GitLabHostProbeTest {
     void detectsVersionDocument() {
         routing.on("GET", VERSION, Routing.json(200, "{\"version\":\"17.8.1\",\"revision\":\"abc123\"}"));
 
-        assertTrue(probe.probe(host) instanceof HostProbe.Answer.Detected,
-                "the GitLab version document is a signature");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(host), "the GitLab version document is a signature");
     }
 
     @Test
@@ -91,8 +89,7 @@ class GitLabHostProbeTest {
     void refusesBare200() {
         routing.on("GET", VERSION, Routing.json(200, "{\"version\":\"17.8.1\"}"));
 
-        assertTrue(probe.probe(host) instanceof HostProbe.Answer.NotThisProvider,
-                "a version without revision is no GitLab document");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(host), "a version without revision is no GitLab document");
     }
 
     @Test
@@ -106,9 +103,8 @@ class GitLabHostProbeTest {
         HostProbe.Answer bare = probe.probe(host);
 
         assertAll("the 401 rule",
-                () -> assertTrue(signed instanceof HostProbe.Answer.Detected, "a signed 401 is detected"),
-                () -> assertTrue(bare instanceof HostProbe.Answer.NotThisProvider,
-                        "a bare 401 is another provider"));
+                () -> assertInstanceOf(HostProbe.Answer.Detected.class, signed, "a signed 401 is detected"),
+                () -> assertInstanceOf(HostProbe.Answer.NotThisProvider.class, bare, "a bare 401 is another provider"));
     }
 
     @Test
@@ -118,10 +114,8 @@ class GitLabHostProbeTest {
         routing.on("GET", VERSION, Routing.json(503, "{}"));
 
         assertAll("the status mapping",
-                () -> assertTrue(probe.probe(host) instanceof HostProbe.Answer.NotThisProvider,
-                        "a missing version resource is another provider"),
-                () -> assertTrue(probe.probe(host) instanceof HostProbe.Answer.Undetermined,
-                        "a server error is undetermined"));
+                () -> assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(host), "a missing version resource is another provider"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, probe.probe(host), "a server error is undetermined"));
     }
 
     @Test
@@ -133,7 +127,7 @@ class GitLabHostProbeTest {
         HostProbe.Answer result = probe.probe(host);
 
         assertAll("the redirect",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined, "a redirect is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a redirect is undetermined"),
                 () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
     }
 
@@ -154,7 +148,7 @@ class GitLabHostProbeTest {
         HostProbe.Answer result = probe.probe("https://" + host + "/owner/repo.git");
 
         assertAll("the invalid host",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined, "a URL is not a plain host name"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a URL is not a plain host name"),
                 () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
     }
 }

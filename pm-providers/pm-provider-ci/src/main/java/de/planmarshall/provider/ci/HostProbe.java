@@ -12,7 +12,6 @@ package de.planmarshall.provider.ci;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
-
 import org.jspecify.annotations.Nullable;
 
 /**

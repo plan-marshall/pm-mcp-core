@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
-import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -26,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+
 
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
@@ -39,17 +39,20 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.provider.ci.CheckRuns;
-import de.planmarshall.provider.ci.ForgeUrl;
+import de.planmarshall.provider.ci.CodeSearch;
 import de.planmarshall.provider.ci.GrantedTarget;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
 import de.planmarshall.provider.ci.MergeRefusal;
+import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestClosure;
 import de.planmarshall.provider.ci.PullRequestCreation;
 import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestRef;
+import de.planmarshall.provider.ci.QueueMembership;
 import de.planmarshall.provider.ci.RepositoryFile;
+import de.planmarshall.provider.ci.RepositoryLabels;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.ci.RunCancellation;
 import de.planmarshall.provider.ci.UnsupportedOperation;
@@ -57,6 +60,7 @@ import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -137,7 +141,7 @@ class ForgejoOperationsTest {
         name = CoreGenerators.lowerCaseWords(3, 10).next();
         repository = new RepositoryRef(FORGE, ORIGIN, owner, name);
         http = new HttpClient(HttpGenerators.endpointAt(URI.create(
-                root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/api/v1")).next(),
+                        root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/api/v1")).next(),
                 () -> Optional.of("forgejo-token"), Map.of());
         provider = new ForgejoCiProvider(ORIGIN, http);
     }
@@ -294,7 +298,7 @@ class ForgejoOperationsTest {
     @DisplayName("a provider without a queue answers enqueue blocked and membership absent without a request")
     void absentQueue() {
         Result<MergeOutcome> enqueue = provider.enqueue(new PullRequestRef(repository, number()), commit());
-        Result<de.planmarshall.provider.ci.QueueMembership> membership =
+        Result<QueueMembership> membership =
                 provider.queueMembership(new PullRequestRef(repository, number()));
 
         assertAll("the absent queue",
@@ -525,9 +529,9 @@ class ForgejoOperationsTest {
         enqueue(json(200, "[{\"full_name\":\"" + owner + "/" + name + "\"}]"));
         enqueue(json(404, "{\"message\":\"Not Found\"}"));
 
-        Result<de.planmarshall.provider.ci.OrganisationRepositories> complete = provider
+        Result<OrganisationRepositories> complete = provider
                 .orgRepos(GrantedTarget.organisation("acme"));
-        Result<de.planmarshall.provider.ci.OrganisationRepositories> invisible = provider
+        Result<OrganisationRepositories> invisible = provider
                 .orgRepos(GrantedTarget.organisation("hidden"));
 
         assertAll("the organisation reads",
@@ -551,7 +555,7 @@ class ForgejoOperationsTest {
         }
         entries.append(']');
         enqueueFullPages(entries.toString());
-        Result<de.planmarshall.provider.ci.RepositoryLabels> labels = provider.labels(
+        Result<RepositoryLabels> labels = provider.labels(
                 GrantedTarget.repository(repository));
 
         enqueue(json(200, "{\"type\":\"file\",\"sha\":\"blob\",\"encoding\":\"base64\","
@@ -565,10 +569,10 @@ class ForgejoOperationsTest {
         Result<RepositoryFile> directory = provider.repoFile(GrantedTarget.repository(repository), "dir", "main");
 
         enqueue(json(429, "{}", Map.of("Retry-After", "60")));
-        Result<de.planmarshall.provider.ci.RepositoryLabels> limited = provider.labels(
+        Result<RepositoryLabels> limited = provider.labels(
                 GrantedTarget.repository(repository));
 
-        Result<de.planmarshall.provider.ci.CodeSearch> search = provider.codeSearch(
+        Result<CodeSearch> search = provider.codeSearch(
                 GrantedTarget.organisation("acme"), "needle");
 
         assertAll("the granted reads",
@@ -593,9 +597,9 @@ class ForgejoOperationsTest {
         enqueue(json(200, "[{\"name\":\"bug\"},{\"name\":\"enhancement\"}]"));
         enqueue(json(200, "[{\"color\":\"fff\"}]"));
 
-        Result<de.planmarshall.provider.ci.RepositoryLabels> complete = provider.labels(
+        Result<RepositoryLabels> complete = provider.labels(
                 GrantedTarget.repository(repository));
-        Result<de.planmarshall.provider.ci.RepositoryLabels> malformed = provider.labels(
+        Result<RepositoryLabels> malformed = provider.labels(
                 GrantedTarget.repository(repository));
 
         assertAll("the labels",

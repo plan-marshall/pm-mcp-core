@@ -12,14 +12,15 @@ package de.planmarshall.provider.forgejo;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+
 
 import mockwebserver3.MockResponse;
 
@@ -106,7 +107,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe("codeberg.org");
 
         assertAll("the table answer",
-                () -> assertTrue(result instanceof HostProbe.Answer.Detected, "codeberg.org is detected"),
+                () -> assertInstanceOf(HostProbe.Answer.Detected.class, result, "codeberg.org is detected"),
                 () -> assertEquals(0, clientCalls.get(), "the table answer asks for no client"),
                 () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
     }
@@ -119,7 +120,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe(probed());
 
         assertAll("the Forgejo answer",
-                () -> assertTrue(result instanceof HostProbe.Answer.Detected, "a Forgejo version document is detected"),
+                () -> assertInstanceOf(HostProbe.Answer.Detected.class, result, "a Forgejo version document is detected"),
                 () -> assertEquals(1, routing.requests().size(), "the version resource is read"));
     }
 
@@ -128,8 +129,7 @@ class ForgejoHostProbeTest {
     void detectsGiteaByItsVersion() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"1.22.0+gitea-1.22.0\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
-                "a Gitea version document is detected");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()), "a Gitea version document is detected");
     }
 
     @Test
@@ -137,8 +137,7 @@ class ForgejoHostProbeTest {
     void detectsAMarkerFreeGitea() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"1.22.0\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
-                "a standard Gitea version document is detected");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()), "a standard Gitea version document is detected");
     }
 
     @Test
@@ -159,8 +158,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = unreachable.probe(probed());
 
         assertAll("the absent answer",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
-                        "a host that does not answer is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a host that does not answer is undetermined"),
                 () -> assertTrue(((HostProbe.Answer.Undetermined) result).reason().contains("TRANSPORT_FAILED"),
                         "the detail names the transport answer"));
     }
@@ -170,8 +168,7 @@ class ForgejoHostProbeTest {
     void reportsAServerError() {
         routing.on("GET", VERSION, json(503, "{}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Undetermined,
-                "a server error cannot be decided");
+        assertInstanceOf(HostProbe.Answer.Undetermined.class, probe.probe(probed()), "a server error cannot be decided");
     }
 
     @Test
@@ -180,8 +177,7 @@ class ForgejoHostProbeTest {
         routing.on("GET", VERSION, json(401, "{\"message\":\"nope\"}",
                 Map.of("X-Forgejo-Version", "9.0.3")));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
-                "a Forgejo header signature detects the forge");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()), "a Forgejo header signature detects the forge");
     }
 
     @Test
@@ -190,8 +186,7 @@ class ForgejoHostProbeTest {
         routing.on("GET", VERSION, json(401, "{\"message\":\"token is required\",\"url\":\"https://" + host
                 + "/api/swagger\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
-                "the Forgejo refusal body detects the forge");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()), "the Forgejo refusal body detects the forge");
     }
 
     @Test
@@ -199,8 +194,7 @@ class ForgejoHostProbeTest {
     void readsA401WithTheSwaggerUrlAlone() {
         routing.on("GET", VERSION, json(401, "{\"url\":\"https://" + host + "/api/swagger\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
-                "the swagger url alone is a signature");
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()), "the swagger url alone is a signature");
     }
 
     @Test
@@ -208,8 +202,7 @@ class ForgejoHostProbeTest {
     void readsATokenMessageAloneAsAnotherProvider() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"token is required\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "the token-required message alone is no signature");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "the token-required message alone is no signature");
     }
 
     @Test
@@ -217,8 +210,7 @@ class ForgejoHostProbeTest {
     void readsA401WithNeitherFieldAsAnotherProvider() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"unauthorized\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a 401 without a signature is another provider");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a 401 without a signature is another provider");
     }
 
     @Test
@@ -226,8 +218,7 @@ class ForgejoHostProbeTest {
     void reportsANotFound() {
         routing.on("GET", VERSION, json(404, "{\"message\":\"Not Found\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a host without the resource is another provider");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a host without the resource is another provider");
     }
 
     @Test
@@ -236,8 +227,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe("http://" + host + "/owner/repository.git");
 
         assertAll("the invalid host",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
-                        "a host carrying a scheme is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a host carrying a scheme is undetermined"),
                 () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
     }
 
@@ -250,8 +240,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe(probed());
 
         assertAll("the redirect",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
-                        "a cross-origin redirect is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a cross-origin redirect is undetermined"),
                 () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
     }
 
@@ -261,8 +250,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe("gitlab.com");
 
         assertAll("the other forge",
-                () -> assertTrue(result instanceof HostProbe.Answer.NotThisProvider,
-                        "a table entry of another forge is another provider"),
+                () -> assertInstanceOf(HostProbe.Answer.NotThisProvider.class, result, "a table entry of another forge is another provider"),
                 () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
     }
 
@@ -273,7 +261,7 @@ class ForgejoHostProbeTest {
 
         HostProbe.Answer result = probe.probe(host + ":8443");
 
-        assertTrue(result instanceof HostProbe.Answer.Detected, "a host on a non-default port is probed");
+        assertInstanceOf(HostProbe.Answer.Detected.class, result, "a host on a non-default port is probed");
     }
 
     @Test
@@ -281,8 +269,7 @@ class ForgejoHostProbeTest {
     void reportsA403() {
         routing.on("GET", VERSION, json(403, "{\"message\":\"forbidden\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a 4xx other than 401 is another provider");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a 4xx other than 401 is another provider");
     }
 
     @Test
@@ -291,8 +278,7 @@ class ForgejoHostProbeTest {
         HostProbe.Answer result = probe.probe(host + ":99999");
 
         assertAll("the out-of-range port",
-                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
-                        "a port outside the range is undetermined"),
+                () -> assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a port outside the range is undetermined"),
                 () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
     }
 
@@ -301,8 +287,7 @@ class ForgejoHostProbeTest {
     void refusesARemoteWithUserInformation() {
         HostProbe.Answer result = probe.probe("user@" + host);
 
-        assertTrue(result instanceof HostProbe.Answer.Undetermined,
-                "a host with user information is undetermined");
+        assertInstanceOf(HostProbe.Answer.Undetermined.class, result, "a host with user information is undetermined");
     }
 
     @Test
@@ -310,8 +295,7 @@ class ForgejoHostProbeTest {
     void readsABlankVersionHeaderAsNoSignature() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"denied\"}", Map.of("X-Gitea-Version", "")));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a blank signature header is no signature");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a blank signature header is no signature");
     }
 
     @Test
@@ -319,8 +303,7 @@ class ForgejoHostProbeTest {
     void reportsAVersionObject() {
         routing.on("GET", VERSION, json(200, "{\"version\":{\"product\":\"forgejo\"}}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a version that is no string is no version document");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a version that is no string is no version document");
     }
 
     @Test
@@ -328,8 +311,7 @@ class ForgejoHostProbeTest {
     void readsARefusalWithoutTheSignatureFields() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"unauthorized\",\"help\":\"/api/swagger\"}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "the marker outside the refusal fields is no signature");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "the marker outside the refusal fields is no signature");
     }
 
     @Test
@@ -337,8 +319,7 @@ class ForgejoHostProbeTest {
     void readsANestedRefusalMessage() {
         routing.on("GET", VERSION, json(401, "{\"message\":{\"help\":\"/api/swagger\"}}"));
 
-        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
-                "a nested message is no refusal signature");
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()), "a nested message is no refusal signature");
     }
 
     @Test

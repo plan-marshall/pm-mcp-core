@@ -16,9 +16,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.DerivedFactKind;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The derivation of the derived fact {@code ci_provider}: its spec constants (the kind and the three-value set) and
