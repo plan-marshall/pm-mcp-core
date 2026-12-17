@@ -256,7 +256,7 @@ class CompositionRulesTest {
                                 "**.js", "**.mjs", "**.cjs", "**.jsx", "**.ts", "**.tsx", "**.py", "**.sh",
                                 "pom.xml", "**/pom.xml", "package.json", "**/package.json", "pyproject.toml",
                                 "**/pyproject.toml", "Dockerfile", "**/Dockerfile", "Containerfile",
-                                "**/Containerfile")),
+                                "**/Containerfile"), List.of()),
                         List.of("default:finalize-step-simplify", "default:adr-propose")));
     }
 
@@ -291,8 +291,8 @@ class CompositionRulesTest {
                             List.of(), List.of()),
                     new CompositionRule("c", new CompositionRule.Empty("derived.push_remote"), List.of(), List.of()),
                     new CompositionRule("d", new CompositionRule.Unset("integrations.sonar"), List.of(), List.of()),
-                    new CompositionRule("e", new CompositionRule.Disjoint("realized_footprint", List.of("**/*.java")),
-                            List.of(), List.of())), rules, "every condition and literal kind reads back");
+                    new CompositionRule("e", new CompositionRule.Disjoint("realized_footprint", List.of("**/*.java"),
+                            List.of()), List.of(), List.of())), rules, "every condition and literal kind reads back");
         }
 
         @Test

@@ -223,7 +223,8 @@ Anchor:: link:../specification/workflow-dsl/09-plan-instance.adoc#_versions_comp
 Hazard:: A fallback or outline version that takes effect only from the next transition lets the chain that follows its
 composition still run steps the new version pruned (a post-run-only fallback still entering a finalize step below
 order `900`). The `realized` composition's prunes, the unreadable-footprint case, the re-composition after a loop-back
-and the `replan` case are covered by `PlanInstanceComposerTest` and `CompositionRulesTest`.
+and the `replan` case are covered by `PlanInstanceComposerTest`, `NoProductionDeltaPruneTest`, `CompositionRulesTest`
+and `FinalizeStepOrderTest`.
 Guard:: Scenario per route: `finalize.next-step` after `plan.return` and after `finalize.hand-back` selects only
 post-run steps, over a fixture plan whose composed version prunes a finalize step below order `900`.
 Source:: design review.

@@ -316,7 +316,8 @@ public record CompositionRules(String revision, String digest, List<CompositionR
          */
         private Optional<CompositionRule.Condition> disjoint(String fact, @Nullable Node operand, String name) {
             if (!(operand instanceof ObjectNode(var members))) {
-                return Optional.of(new CompositionRule.Disjoint(fact, texts(operand, name + " 'disjoint'")));
+                return Optional.of(new CompositionRule.Disjoint(fact, texts(operand, name + " 'disjoint'"),
+                        List.of()));
             }
             for (var key : members.keySet()) {
                 if (!Set.of("globs", "except").contains(key)) {

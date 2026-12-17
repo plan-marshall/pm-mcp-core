@@ -177,16 +177,6 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
             exceptGlobs = List.copyOf(exceptGlobs);
         }
 
-        /**
-         * A disjoint condition without an exception list.
-         *
-         * @param fact  the fact name
-         * @param globs the globs a path must not match
-         */
-        public Disjoint(String fact, List<String> globs) {
-            this(fact, globs, List.of());
-        }
-
         @Override
         public boolean holds(PlanFacts facts) {
             var patterns = globs.stream().map(Disjoint::compile).toList();
