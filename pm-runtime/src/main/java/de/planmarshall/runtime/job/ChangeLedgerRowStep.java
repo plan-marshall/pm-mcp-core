@@ -22,7 +22,6 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.BaselineRedRow;
-import de.planmarshall.core.build.BaselineVerdict;
 import de.planmarshall.core.build.BaselineVerdictEngine;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
@@ -48,8 +47,8 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecordStore;
-import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.job.SettlementStep.Settled;
@@ -240,7 +239,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 input.footprintModules());
         boolean testEvidence = !"module-tests".equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
-                        && !input.parsedBuild().noTestsRan());
+                && !input.parsedBuild().noTestsRan());
         if (!population.passed() || !testEvidence) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: population "
                     + population.verdict() + (testEvidence ? "" : "; no measured test execution"));
@@ -272,8 +271,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var baseRoot = input.baseWorktreeRoot() != null ? input.baseWorktreeRoot() : input.worktreeRoot();
         @Nullable List<Diagnostic> baseDiagnostics = input.baseDiagnostics() == null ? null
                 : input.baseDiagnostics().stream()
-                        .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, baseRoot).diagnostic())
-                        .toList();
+                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, baseRoot).diagnostic())
+                .toList();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(planDiagnostics)
                 .baseDiagnostics(baseDiagnostics)
@@ -292,7 +291,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 && input.gateKind().equals(row.gateKind()) && input.worktreeSha().equals(row.worktreeSha()));
         Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
                 : BaselineRedRow.fromVerdict(input.gateKind(), input.worktreeSha(), input.mergeBase(),
-                        input.baseCommit(), input.proofSource(), verdict, Instant.now(clock));
+                input.baseCommit(), input.proofSource(), verdict, Instant.now(clock));
         if (maybeRow.isPresent()) {
             append(maybeRow.get());
         }

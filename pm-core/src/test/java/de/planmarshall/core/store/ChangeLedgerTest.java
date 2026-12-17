@@ -37,8 +37,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
@@ -506,24 +506,24 @@ class ChangeLedgerTest {
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
                             builder -> builder.dirtyPaths(List.of(" "))), "the record refuses a blank dirty path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.dirtyPaths(List.of("a.txt", "a.txt"))),
+                                    builder -> builder.dirtyPaths(List.of("a.txt", "a.txt"))),
                             "the record refuses a duplicate dirty path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.failedTests(List.of(" "))),
+                                    builder -> builder.failedTests(List.of(" "))),
                             "the record refuses a blank failed test"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.failedTests(List.of("f:one", "f:one"))),
+                                    builder -> builder.failedTests(List.of("f:one", "f:one"))),
                             "the record refuses a duplicate failed test"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(" ", digestA)))),
+                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(" ", digestA)))),
                             "the record refuses a blank test-file path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
-                                    new ChangeLedgerRecord.TestFile(path, digestA)))),
+                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
+                                            new ChangeLedgerRecord.TestFile(path, digestA)))),
                             "the record refuses a duplicate test-file path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                            builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
-                                    new ChangeLedgerRecord.TestFile(path, digestB)))),
+                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
+                                            new ChangeLedgerRecord.TestFile(path, digestB)))),
                             "the record refuses one test path with two digests"),
                     () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(blankDirty)),
                             "the codec refuses a blank dirty path"),

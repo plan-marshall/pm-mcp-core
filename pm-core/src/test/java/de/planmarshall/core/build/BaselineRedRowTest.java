@@ -40,10 +40,11 @@ import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
-import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.RecordingLockManager;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The {@code baseline_red} row and the freshness acceptance against the real change ledger (Job Runtime § Gate Honesty
@@ -73,8 +74,8 @@ class BaselineRedRowTest {
 
     private static ChangeLedgerRecord append(Path base, ChangeLedgerRecord row) throws Exception {
         var scope = JournalScope.plan(base,
-                "project-" + de.planmarshall.core.testing.generators.CoreGenerators.lowerCaseWords(3, 8).next(),
-                "plan-" + de.planmarshall.core.testing.generators.CoreGenerators.lowerCaseWords(3, 8).next());
+                "project-" + CoreGenerators.lowerCaseWords(3, 8).next(),
+                "plan-" + CoreGenerators.lowerCaseWords(3, 8).next());
         Files.createDirectories(scope.journalFile().getParent());
         var ledger = new ChangeLedger(scope);
         var locks = new RecordingLockManager();

@@ -12,6 +12,7 @@ package de.planmarshall.runtime.config;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -32,7 +33,8 @@ import de.planmarshall.core.config.EffectiveConfigKeys;
  * the earlier enum carried, and the configuration schemas no longer fix the five names, keying {@code providers} and
  * {@code integrations} by a {@code provider_id}.
  */
-@SuppressWarnings("java:S6213") // the specification calls every catalogue entry a record
+@SuppressWarnings("java:S6213")
+// the specification calls every catalogue entry a record
 @DisplayName("Provider records and their carriers")
 class ProviderListsParityTest {
 
@@ -68,8 +70,7 @@ class ProviderListsParityTest {
     void compiledCiProviderKey() {
         var domain = EffectiveConfigKeys.find("project.ci_provider").orElseThrow().domain();
 
-        assertTrue(domain instanceof ConfigValueDomain.Text,
-                "the ci_provider key accepts a provider_id");
+        assertInstanceOf(ConfigValueDomain.Text.class, domain, "the ci_provider key accepts a provider_id");
     }
 
     @Test
@@ -80,7 +81,7 @@ class ProviderListsParityTest {
                 .filter(key -> key.contains("*")).toList();
 
         assertEquals(Set.of("local-config.integrations.*", "local-config.integrations.*.variant",
-                "local-config.integrations.*.credential_key"), new TreeSet<>(keys),
+                        "local-config.integrations.*.credential_key"), new TreeSet<>(keys),
                 "the compiled integrations keys use the wildcard segment");
     }
 
@@ -110,8 +111,7 @@ class ProviderListsParityTest {
                         "the integrations object declares provider_id property names"),
                 () -> assertEquals(List.of("provenance"), List.copyOf(properties),
                         "only provenance stays a fixed property"),
-                () -> assertTrue(integrations.get("additionalProperties") instanceof Map<?, ?>,
-                        "the other integration keys are validated by one schema"));
+                () -> assertInstanceOf(Map.class, integrations.get("additionalProperties"), "the other integration keys are validated by one schema"));
     }
 
     @Test

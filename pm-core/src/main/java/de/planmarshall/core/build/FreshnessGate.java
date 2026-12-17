@@ -10,6 +10,8 @@
 package de.planmarshall.core.build;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,12 +98,12 @@ public class FreshnessGate {
             ledgerRows = List.copyOf(Objects.requireNonNull(ledgerRows, "ledgerRows"));
             registeredNotations = Set.copyOf(Objects.requireNonNull(registeredNotations, "registeredNotations"));
             requiredNotations = Set.copyOf(Objects.requireNonNull(requiredNotations, "requiredNotations"));
-            var modules = new java.util.LinkedHashMap<String, Set<String>>();
+            var modules = new LinkedHashMap<String, Set<String>>();
             if (requiredModules != null) {
                 requiredModules.forEach((notation, modulePaths) -> modules.put(
                         Objects.requireNonNull(notation, "notation"), Set.copyOf(modulePaths)));
             }
-            requiredModules = java.util.Collections.unmodifiableMap(modules);
+            requiredModules = Collections.unmodifiableMap(modules);
             Objects.requireNonNull(liveWorktreeSha, "liveWorktreeSha");
             Objects.requireNonNull(routePrecedence, "routePrecedence");
             Objects.requireNonNull(diffPathsSinceHead, "diffPathsSinceHead");

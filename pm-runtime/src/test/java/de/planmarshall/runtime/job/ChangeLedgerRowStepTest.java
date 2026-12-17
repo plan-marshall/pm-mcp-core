@@ -11,12 +11,13 @@ package de.planmarshall.runtime.job;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,11 +34,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.BuildStatus;
 import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
-import de.planmarshall.core.build.FootprintLabels.BuildFamily;
+import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.MavenOutputParser;
@@ -102,7 +104,7 @@ class ChangeLedgerRowStepTest {
         });
         records = JobRecordStore.ofProject(base, project);
         ledgerScope = JournalScope.plan(base, project, planId);
-        java.nio.file.Files.createDirectories(ledgerScope.journalFile().getParent());
+        Files.createDirectories(ledgerScope.journalFile().getParent());
         ledger = new ChangeLedger(ledgerScope);
         auditSink = event -> {
         };
@@ -172,7 +174,7 @@ class ChangeLedgerRowStepTest {
     }
 
     private static ParsedBuild failingBuild(List<Diagnostic> diagnostics) {
-        return new ParsedBuild(diagnostics, de.planmarshall.core.build.BuildStatus.FAILURE, false, null, false);
+        return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false, null, false);
     }
 
     private Outcome settle(ChangeLedgerRowStep step, Fate fate) {
@@ -209,7 +211,7 @@ class ChangeLedgerRowStepTest {
         var rows = rows();
         var stored = records.read(job).orElseThrow();
         assertAll("all-baseline red",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("assurance_verdict: degraded"),
                         "the report names the degraded assurance verdict"),
                 () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
@@ -234,7 +236,7 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("baseline debt",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline diagnostics: 1"),
                         "the matching failure is baseline"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline_debt: 1"),
@@ -248,13 +250,13 @@ class ChangeLedgerRowStepTest {
         var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
         var input = inputBuilder(new ParsedBuild(List.of(onBase, planOnly),
-                de.planmarshall.core.build.BuildStatus.FAILURE, false, null, false))
+                BuildStatus.FAILURE, false, null, false))
                 .baseDiagnostics(List.of(onBase)).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("plan-caused red",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("plan-caused"),
                         "the report records the plan-caused remainder"));
@@ -268,7 +270,7 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("fail-closed base",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("could not be obtained"),
                         "the facts say the base could not be obtained"));
@@ -287,7 +289,7 @@ class ChangeLedgerRowStepTest {
 
         var rows = rows();
         assertAll("fresh row once",
-                () -> assertTrue(rerun instanceof SettlementStep.Outcome.Done, "the rerun completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
                 () -> assertEquals(1, rows.size(), "only one fresh row is stamped"),
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the stamped row is a build row"),
                 () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getFirst().outcome(),
@@ -300,14 +302,14 @@ class ChangeLedgerRowStepTest {
     @DisplayName("a lint-only log with a measured population does not satisfy a module-tests gate")
     void lintOnlyLogDoesNotSatisfyModuleTestsGate() {
         gateKind = "module-tests";
-        var lintParsed = new ParsedBuild(List.of(), de.planmarshall.core.build.BuildStatus.SUCCESS, true, null,
-                false, List.of(), de.planmarshall.core.build.ExaminedPopulation.of(List.of("mod")));
+        var lintParsed = new ParsedBuild(List.of(), BuildStatus.SUCCESS, true, null,
+                false, List.of(), ExaminedPopulation.of(List.of("mod")));
         var input = inputBuilder(lintParsed).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);
 
         assertAll("lint-only log",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("no measured test execution"),
                         "the report states that test execution was not measured"),
                 () -> assertTrue(rows().isEmpty(),
@@ -327,11 +329,10 @@ class ChangeLedgerRowStepTest {
                 jobRecord -> Optional.of(unmapped)).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
 
         assertAll("mapped footprint label",
-                () -> assertTrue(mappedOutcome instanceof SettlementStep.Outcome.Done, "mapped gate completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, mappedOutcome, "mapped gate completes done"),
                 () -> assertEquals(1, mappedRows.size(), "mapped label passes population and stamps fresh row"),
                 () -> assertEquals(Kind.BUILD, mappedRows.getFirst().kind(), "the row is a fresh build row"),
-                () -> assertTrue(unmappedOutcome instanceof SettlementStep.Outcome.Done,
-                        "unmapped gate completes done without a row"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, unmappedOutcome, "unmapped gate completes done without a row"),
                 () -> assertEquals(1, rows().size(), "an unmapped footprint label stamps no fresh row"));
     }
 }

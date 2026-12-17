@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -57,7 +58,7 @@ public class ArtifactPatternTable {
 
     /** The directory names dropped at any depth when they are a directory. */
     private static final Set<String> ANY_DEPTH_SET = ENTRIES.stream()
-            .filter(entry -> !ANCHORED_SET.contains(entry)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            .filter(entry -> !ANCHORED_SET.contains(entry)).collect(Collectors.toUnmodifiableSet());
 
     /**
      * @return the table's directory names, in the table's order

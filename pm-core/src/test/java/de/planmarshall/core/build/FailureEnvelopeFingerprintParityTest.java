@@ -117,7 +117,7 @@ class FailureEnvelopeFingerprintParityTest {
 
     @Test
     @DisplayName("the category-to-kind table of the specification is read as a fixture and compared entry by entry")
-    void specificationCategoryTableMatchesKindOf() throws IOException {
+    void specificationCategoryTableMatchesKindOf() throws Exception {
         var expected = categoryToKindFromSpecification();
 
         assertAll("specification table",

@@ -46,7 +46,7 @@ class DiagnosticPathsTest {
 
     @Test
     @DisplayName("Maven prints the absolute path in file and message and relativises to one fingerprint")
-    void mavenLogsFromTwoWorktreesMatch() throws IOException {
+    void mavenLogsFromTwoWorktreesMatch() throws Exception {
         var rootA = Path.of("/worktree/one");
         var rootB = Path.of("/worktree/two");
         var a = firstDiagnostic(MavenOutputParser.parse(fixture("maven-root-a.log")));
@@ -73,7 +73,7 @@ class DiagnosticPathsTest {
 
     @Test
     @DisplayName("Gradle prints the absolute path in file and message and relativises to one fingerprint")
-    void gradleLogsFromTwoWorktreesMatch() throws IOException {
+    void gradleLogsFromTwoWorktreesMatch() throws Exception {
         var rootA = Path.of("/worktree/one");
         var rootB = Path.of("/worktree/two");
         var a = firstDiagnostic(GradleOutputParser.parse(fixture("gradle-root-a.log")));
@@ -98,7 +98,7 @@ class DiagnosticPathsTest {
 
     @Test
     @DisplayName("the verdict engine marks the relativised base failure baseline, not plan-caused")
-    void relativisedBaseFailureIsBaseline() throws IOException {
+    void relativisedBaseFailureIsBaseline() throws Exception {
         var plan = DiagnosticPaths.relativize(
                 firstDiagnostic(MavenOutputParser.parse(fixture("maven-root-a.log"))),
                 Path.of("/worktree/one")).diagnostic();
@@ -120,10 +120,10 @@ class DiagnosticPathsTest {
     void differentRelativePathStaysDifferent() {
         var root = Path.of("/worktree/one");
         var plan = DiagnosticPaths.relativize(new Diagnostic("/worktree/one/src/App.java", 3, null,
-                "/worktree/one/src/App.java:[3] cannot find symbol", Category.COMPILATION_ERROR, Severity.ERROR, null),
+                        "/worktree/one/src/App.java:[3] cannot find symbol", Category.COMPILATION_ERROR, Severity.ERROR, null),
                 root).diagnostic();
         var base = DiagnosticPaths.relativize(new Diagnostic("/worktree/one/src/Other.java", 3, null,
-                "/worktree/one/src/Other.java:[3] cannot find symbol", Category.COMPILATION_ERROR, Severity.ERROR, null),
+                        "/worktree/one/src/Other.java:[3] cannot find symbol", Category.COMPILATION_ERROR, Severity.ERROR, null),
                 root).diagnostic();
 
         assertNotEquals(FailureFingerprint.of(plan), FailureFingerprint.of(base),

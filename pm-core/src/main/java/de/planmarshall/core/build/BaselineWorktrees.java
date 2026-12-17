@@ -14,10 +14,10 @@ import java.util.Objects;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.build.BaselineWorktreePlan.Decision;
-import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
 import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
+import de.planmarshall.core.build.BaselineWorktreePlan.Decision;
+import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
 
 /**
  * The baseline scratch worktree lifecycle over a port of the git worktree operations and a status check (Job Runtime

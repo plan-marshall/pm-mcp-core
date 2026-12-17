@@ -27,10 +27,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BaselineWorktreePlan.Action;
 import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
 import de.planmarshall.core.build.BaselineWorktrees.Port;
-import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 
 /**
  * The pure baseline worktree decision table, its port application, the dirtying-base report and the fail-closed proof

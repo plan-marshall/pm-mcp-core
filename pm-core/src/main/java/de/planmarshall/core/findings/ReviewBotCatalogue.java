@@ -13,12 +13,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +38,7 @@ import de.planmarshall.core.catalogue.CatalogueLoader;
 import de.planmarshall.core.catalogue.CatalogueRequest;
 import de.planmarshall.core.catalogue.CatalogueValidator;
 import de.planmarshall.core.catalogue.EffectiveRecord;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.ReviewBotWindows;
@@ -141,7 +148,7 @@ public final class ReviewBotCatalogue {
      */
     public static Release parseRelease(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
-        var root = de.planmarshall.core.profile.JsonDocument.parse(bytes, RESOURCE);
+        var root = JsonDocument.parse(bytes, RESOURCE);
         if (!root.isObject()) {
             throw new IllegalArgumentException("The review-bot release is not an object");
         }
@@ -149,8 +156,8 @@ public final class ReviewBotCatalogue {
                 .orElseThrow(() -> new IllegalArgumentException("The review-bot release has no records array"));
         var retired = root.member("retired").filter(JsonNode::isArray).map(JsonNode::elements).orElse(List.of())
                 .stream().map(node -> node.text().orElseThrow(
-                        () -> new IllegalArgumentException("A retired key is not a string")))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                () -> new IllegalArgumentException("A retired key is not a string")))
+                .collect(Collectors.toUnmodifiableSet());
         return new Release(records.elements(), retired);
     }
 
@@ -363,7 +370,7 @@ public final class ReviewBotCatalogue {
             }
             for (var marker : markers.get().elements()) {
                 var validated = marker.member("validated_on_prs").map(JsonNode::integerValue)
-                        .filter(java.util.OptionalLong::isPresent).map(java.util.OptionalLong::getAsLong);
+                        .filter(OptionalLong::isPresent).map(OptionalLong::getAsLong);
                 if (!marker.isObject() || marker.member("pattern").flatMap(JsonNode::text).isEmpty()
                         || validated.isEmpty() || validated.get() < 1) {
                     return Optional.of(CatalogueValidator.Violation.at("/participation_markers",
@@ -408,9 +415,9 @@ public final class ReviewBotCatalogue {
         }
         var date = verdict.member("decided_at").flatMap(JsonNode::text).orElse("");
         try {
-            java.time.LocalDate.parse(date);
+            LocalDate.parse(date);
             return true;
-        } catch (java.time.format.DateTimeParseException _) {
+        } catch (DateTimeParseException _) {
             return false;
         }
     }
@@ -450,10 +457,10 @@ public final class ReviewBotCatalogue {
      * @return the records by bot kind
      */
     public static Map<String, EffectiveRecord> byKind(Catalogue catalogue) {
-        var result = new java.util.TreeMap<String, EffectiveRecord>();
+        var result = new TreeMap<String, EffectiveRecord>();
         for (var record : Objects.requireNonNull(catalogue, "catalogue").records()) {
             result.put(record.key(), record);
         }
-        return java.util.Collections.unmodifiableMap(result);
+        return Collections.unmodifiableMap(result);
     }
 }

@@ -304,7 +304,7 @@ class UncoveredChangesTest {
                 () -> assertEquals(Status.DERIVED, derived.status(),
                         "a doc change beside a covered source change derives"),
                 () -> assertTrue(missingSource.status() == Status.NOT_DERIVED
-                                && missingSource.reason() == NotDerivedReason.FILE_NOT_REPORTED,
+                        && missingSource.reason() == NotDerivedReason.FILE_NOT_REPORTED,
                         "an unreported source file stays file_not_reported"));
     }
 

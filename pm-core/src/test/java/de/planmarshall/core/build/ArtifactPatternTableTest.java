@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,7 +59,7 @@ class ArtifactPatternTableTest {
     @DisplayName("build and dist are anchored to module directories and a worker path stays recorded")
     void buildAndDistAreAnchored() {
         var state = SideStateFilter.filter(List.of("docs/build/local.cfg", "src/main/dist/seed.json",
-                "module/build/classes", "subprojects/app-core/dist/app.js", "build/root.txt", "target/"),
+                        "module/build/classes", "subprojects/app-core/dist/app.js", "build/root.txt", "target/"),
                 MODULES);
 
         assertAll("anchoring",
@@ -77,9 +78,9 @@ class ArtifactPatternTableTest {
 
     private static void assertEqualsList(List<String> expected, GateFacts.SideState state) {
         assertAll("recorded paths",
-                () -> org.junit.jupiter.api.Assertions.assertEquals(expected, state.paths(),
+                () -> assertEquals(expected, state.paths(),
                         "only the worker-created paths are recorded"),
-                () -> org.junit.jupiter.api.Assertions.assertEquals(expected.size(), state.total(),
+                () -> assertEquals(expected.size(), state.total(),
                         "the total counts the recorded paths"));
     }
 
