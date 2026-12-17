@@ -172,7 +172,7 @@ class EnginePortsTest {
                     () -> assertNotNull(directNull.getMessage(), "the constructor refusal carries a message"),
                     () -> assertNotNull(builderNull.getMessage(), "the builder refusal carries a message"),
                     () -> assertEquals(Map.of(name, value), StartRequest.builder().stateId("setup.build")
-                            .primitiveId("build.run").argument(name, value).build().arguments(),
+                                    .primitiveId("build.run").argument(name, value).build().arguments(),
                             "the map carries the named argument"),
                     () -> assertThrows(UnsupportedOperationException.class,
                             () -> empty.arguments().put(name, value), "the argument map is unmodifiable"),

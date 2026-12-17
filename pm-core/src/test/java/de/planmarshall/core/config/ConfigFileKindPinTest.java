@@ -59,10 +59,12 @@ class ConfigFileKindPinTest {
      * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
      * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
-     * kind and cause kind constraints, and for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
+     * kind and cause kind constraints, for the {@code finding_type} member and {@code mutation} source value of
+     * {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22), and for
+     * the architecture enrichment schema {@code de/planmarshall/core/architecture/enriched.schema.json} added at
+     * version 1 by PLAN-AR-08.
      */
-    private static final String PIN = "20467a0ce17fedaf55fd1c09b76951895cf39e2eae690b2f940119d998bc7055";
+    private static final String PIN = "11fc8886eceebeab77470db761672e084b7f77ef6bb5a7db37d1c71ae76cdb6c";
 
     private static final int COUNT = 72;
 

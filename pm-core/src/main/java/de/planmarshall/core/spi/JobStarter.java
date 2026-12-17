@@ -108,7 +108,7 @@ public interface JobStarter {
      */
     @Builder
     public record StartRequest(@Nullable String scopeId, String stateId, String primitiveId,
-            @Singular Map<String, String> arguments) {
+    @Singular Map<String, String> arguments) {
 
         /** The maximum length of an argument value. */
         public static final int ARGUMENT_VALUE_MAX = 4096;
