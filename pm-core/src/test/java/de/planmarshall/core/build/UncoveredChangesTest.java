@@ -260,8 +260,8 @@ class UncoveredChangesTest {
                 () -> assertEquals(Status.DERIVED, distinctExact.status(),
                         "distinct exact report keys both resolve"),
                 () -> assertEquals(List.of(
-                        new FileRanges("module/src/app.js", List.of(new LineRange(4, 4))),
-                        new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
+                                new FileRanges("module/src/app.js", List.of(new LineRange(4, 4))),
+                                new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
                         distinctExact.files(), "both files keep their uncovered ranges"),
                 () -> assertEquals(Status.NOT_DERIVED, competing.status(),
                         "one exact key claimed by two paths is ambiguous"),
