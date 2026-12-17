@@ -253,11 +253,9 @@ public final class JobRecoveryStep implements RecoveryStep {
             var failed = report.steps().stream()
                     .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed).findFirst();
             if (failed.isPresent()) {
-                return new Outcome.Failed("job %s was not settled; the failed steps are %s: %s".formatted(
-                        job.jobId(), report.failedSteps(), report.steps().stream()
-                                .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed)
-                                .map(step -> step.name() + "=" + step.outcome())
-                                .toList()));
+                var step = failed.get();
+                return new Outcome.Failed("job %s was not settled, the settlement stopped at %s: %s".formatted(
+                        job.jobId(), step.name(), step.outcome()));
             }
             counts.merge(rule, 1, Integer::sum);
             if (job.kind() == JobId.Kind.LLM) {
