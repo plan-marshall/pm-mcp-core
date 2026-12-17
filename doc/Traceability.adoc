@@ -843,6 +843,17 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR provider-github/002]
 
+PLAN-PV-08 adds the Forgejo finalize operations and granted reads (the merge head-bound through `head_commit_id`,
+`ci.checks` from commit statuses, the pull-request create/edit/find/close, `ci.org-repos`/`ci.repo-file`/`ci.labels`)
+and the newest-first comment read of `ci.pr-close` on GitHub and GitLab:
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
+verified by link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoOperationsTest.java[ForgejoOperationsTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCiOperationsTest.java[GitHubCiOperationsTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabCiOperationsTest.java[GitLabCiOperationsTest],
+documented in link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/021-the-comment-precedes-the-close-and-a-retry-reads-first.adoc[ADR provider-ci/021],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/003-the-forgejo-merge-refusals-map-into-the-closed-class.adoc[ADR provider-forgejo/003],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/004-forgejo-has-no-merge-queue-and-answers-its-absence.adoc[ADR provider-forgejo/004].
+
 Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
 modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
 bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
@@ -2801,6 +2812,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuard
 Documentation: link:../pm-providers/pm-provider-forgejo/doc/developer/provider-forgejo.adoc[The Forgejo Provider Developer Guide],
 link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[ADR provider-forgejo/001],
 link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]
+
+Implementation (PLAN-PV-08: Forgejo's merge and close operations, the four granted reads' Forgejo mappings, the
+`ci_provider` derivation over `HostProbe` and the `gh` CLI command vectors; the execution of a CLI job and the assembly
+registration are owed outside): link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GhCommands.java[GhCommands],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubHostProbe.java[GitHubHostProbe],
+link:../pm-providers/pm-provider-gitlab/src/main/java/de/planmarshall/provider/gitlab/GitLabHostProbe.java[GitLabHostProbe],
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/HostProbe.java[HostProbe],
+link:../pm-providers/pm-provider-ci/src/main/java/de/planmarshall/provider/ci/CiProviderDerivation.java[CiProviderDerivation]
+
+Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoOperationsTest.java[ForgejoOperationsTest],
+link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoHostProbeTest.java[ForgejoHostProbeTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GhCommandsTest.java[GhCommandsTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubHostProbeTest.java[GitHubHostProbeTest],
+link:../pm-providers/pm-provider-gitlab/src/test/java/de/planmarshall/provider/gitlab/GitLabHostProbeTest.java[GitLabHostProbeTest],
+link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/CiProviderDerivationTest.java[CiProviderDerivationTest]
+
+Documentation: link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/024-the-ci-provider-fact-is-derived-over-a-closed-probe-interface.adoc[ADR provider-ci/024],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/008-the-cli-variant-is-argument-vectors-and-never-alongside-the-native-one.adoc[ADR provider-github/008],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/003-the-forgejo-merge-refusals-map-into-the-closed-class.adoc[ADR provider-forgejo/003],
+link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/004-forgejo-has-no-merge-queue-and-answers-its-absence.adoc[ADR provider-forgejo/004]
 
 [#PM-EXEC-6]
 === PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty

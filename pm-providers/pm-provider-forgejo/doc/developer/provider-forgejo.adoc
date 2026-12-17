@@ -33,19 +33,46 @@ connection except through the shared HTTP base.
 
 |link:{src}/ForgejoClient.java[`ForgejoClient`]
 |The native REST client (`/api/v1`): `user()` (`UserIdentity`), `issue(index)`, `issueComment(index, body)`,
-`pullRequest(index)` (`PullRequestPayload`), `pullRequestFiles(index)` (`FilesRead`) and `repository()`
-(`RepositoryView`, `Permission`). A response without a member the operation requires is `FAILED`.
+`pullRequest(index)` (`PullRequestPayload`), `pullRequestFiles(index)` (`FilesRead`), `repository()`
+(`RepositoryView`, `Permission`), and the finalize and granted-read calls (`merge`, `commitStatuses`, `pullRequests`,
+`createPullRequest`, `editPullRequest`, `pullRequestComment`, `issueComments`, `closePullRequest`,
+`organisationRepositories`, `contents`, `labels`). A response without a member the operation requires is `FAILED`.
 
 |link:{src}/ForgejoCiProvider.java[`ForgejoCiProvider`]
-|The adapter of the CI contract: `ci.whoami`, `ci.issue-view`, `ci.issue-comment`, `ci.pr-view`, `ci.pr-observe`, and the
-closed `unsupported` answer for every other operation.
+|The adapter of the CI contract: `ci.whoami`, `ci.issue-view`, `ci.issue-comment`, `ci.pr-view`, `ci.pr-observe`, the
+finalize operations (`ci.merge` head-bound with `head_commit_id`, `ci.enqueue`/`ci.queue-membership` for the absent
+queue, `ci.checks` from commit statuses, `ci.pr-create` and body edit, `ci.pr-find` filtering the list by head branch,
+`ci.pr-close` with its marked comment) and the granted reads (`ci.org-repos`, `ci.repo-file`, `ci.labels`).
+`ci.cancel-run` and `ci.code-search` answer the closed `unsupported` value (Forgejo offers no run-cancel endpoint and no
+code-search API).
 
 |link:{src}/ForgejoHostProbe.java[`ForgejoHostProbe`]
-|The Forgejo half of the derivation of `ci_provider`: `probe(remoteUrl)` answering a `HostProbeResult`.
+|The Forgejo/Gitea probe of `HostProbe` (from `pm-provider-ci`): a host in, `Detected(forgejo)`,
+`NotThisProvider` or `Undetermined` out, answered from the host table or `GET https://<host>/api/v1/version`
+unauthenticated; the 401 signature is a version header or the `/api/swagger` URL, never the message alone.
 
 |link:{src}/HostProbeResult.java[`HostProbeResult`]
-|The closed probe answer `DETECTED | NOT_THIS_PROVIDER | UNDETERMINED`, with the reason of the kind.
+|PLAN-PV-05's module-local probe answer, kept beside the shared `HostProbe` adaptation.
+
 |===
+
+== The Finalize Operations and the Granted Reads
+
+`ci.merge` sends `Do` (the merge style) and `head_commit_id` (the expected head) to
+`POST .../pulls/{index}/merge`; a `409` or moved-head text is `HEAD_MOVED`, a refusal is mapped by the `forgejo` rows of
+`MergeRefusal` (assumptions, no recorded response; ADR `provider-forgejo/003`) or `unknown`, and an accepted merge
+answers `ACCEPTED` with the optional merge commit. Forgejo has no merge queue: `ci.enqueue` answers
+`NOT_MERGEABLE`/`blocked` and `ci.queue-membership` `absent` and complete without a request (ADR `provider-forgejo/004`).
+`ci.checks` maps the commit statuses and reports a page cap as `PAGE_CAP`, never green. `ci.pr-create` rejects an
+existing open pull request of the head before creating; `ci.pr-find` filters the listing by head branch and owner and
+reports a cut list incomplete; `ci.pr-close` posts the marked comment through the issue comments resource and closes with
+`state: closed`, reusing the marker on a retry.
+
+The three granted reads answer `NOT_VISIBLE` for a `404`/`403` organisation, `PAGE_CAP` at the page cap, and refuse a
+response without a required member; `ci.repo-file` refuses a directory, symbolic link and submodule with the closed
+refusal and returns no inline content as `PROVIDER_RESULT_CAP`. `ci.code-search` answers the closed `unsupported` value.
+
+Every write operation checks the origin before anything is sent and is `REJECTED` for another origin.
 
 == The Native Client
 

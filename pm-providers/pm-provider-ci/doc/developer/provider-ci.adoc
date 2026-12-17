@@ -142,9 +142,11 @@ The CLI variants are not part of this contract. A `gh` or `glab` job keeps its o
 
 The contract deliberately holds only the operations that have a stated field-level shape and a staged consumer. Which
 operations those are, and who owns each of the others, is the closed list of <<ci-operations>>. Still *Remaining* for
-the module are the CLI variant of every operation, the Forgejo adapter, the review operations (a comment on a pull
-request among them, a finding operation of the review and finalize slice rather than a CI operation of this contract),
-and the `Primitive` wrappers with the credential and origin resolution of the assembly (`ci.pr-view`'s among them).
+the module are the review operations (a comment on a pull request among them, a finding operation of the review and
+finalize slice rather than a CI operation of this contract), and the `Primitive` wrappers with the credential and origin
+resolution of the assembly (`ci.pr-view`'s among them). The Forgejo adapter, the `gh` CLI vectors (`GhCommands`) and
+the `ci_provider` derivation over the closed `HostProbe` interface land with PLAN-PV-08 (link:../../../pm-provider-forgejo/doc/developer/provider-forgejo.adoc[`provider.forgejo`],
+link:../../../pm-provider-github/doc/developer/provider-github.adoc[`provider.github`]).
 
 [#ci-operations]
 == The Closed List of the CI Operations
@@ -229,7 +231,7 @@ list-only name, and the guard test reads the citation rather than a spelling.
 
 |`ci.cancel-run`
 |built
-|PLAN-PV-04, this package — `CiProvider#cancelRun(RepositoryRef, String)`
+|PLAN-PV-04, this package — `CiProvider#cancelRun(RepositoryRef, String)`; unsupported: forgejo
 |the hold `overdue`'s act `cancel_run`, a prose act: link:{spec}/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds and Their Acts], the prose act at `01-conventions-generic-conditions.adoc:277`
 
 |`ci.org-repos`
@@ -239,7 +241,7 @@ list-only name, and the guard test reads the citation rather than a spelling.
 
 |`ci.code-search`
 |built
-|PLAN-PV-07, this package — `CiProvider#codeSearch(GrantedTarget, String)`
+|PLAN-PV-07, this package — `CiProvider#codeSearch(GrantedTarget, String)`; unsupported: forgejo
 |link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials & Enrolment § Cross-Repository Reads & Issues]
 
 |`ci.repo-file`
@@ -307,7 +309,8 @@ answer is `INCOMPLETE` with its cause. A page cap is `INCOMPLETE` too, never `CO
 green, however green the checks it did see, and a complete empty check list is never green either: `CheckRuns.green()`
 answers `false` for both while `CheckRuns.hasChecks()` reports whether any check was seen, so the result type itself
 carries the rule (module ADR `provider-ci/020`). A response that lacks a required member is `FAILED`, never a
-defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines.
+defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines. Forgejo maps the commit
+statuses ({@code GET /repos/{o}/{r}/commits/{ref}/statuses}); a page at the cap is `PAGE_CAP` and never green.
 
 [#the-pull-request-creation]
 == The Pull-Request Creation (`ci.pr-create`)
@@ -338,15 +341,18 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 `closePullRequest(PullRequestRef, String reason)` closes one pull request with a marked reason comment
 (`<!-- plan-marshall:ci.pr-close -->`), never merges it and leaves its head branch alone. The comment is posted first and
 the pull request is closed afterwards; an already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED`
-and is not touched, and when still open a retry reads bounded existing comments for the marker first so it reuses the
-existing comment and posts no second one (if that read is cut before finding the marker, it posts nothing new and answers
-`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id). A comment that was posted and a close that failed is
-`COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
+and is not touched, and when still open a retry reads the comments newest-first first so it reuses the existing comment
+and posts no second one: GitLab notes read with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"`
+page (the newest page), whose answer is the page read. A marker comment is by construction among the newest, so the
+marked comment is posted and the pull request closed even when that newest-first read is cut and showed no marker
+(module ADR `provider-ci/021`). A comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
 not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes
 with `PATCH /repos/{o}/{r}/pulls/{n}` after the comment and cancels with `POST .../actions/runs/{id}/cancel`; GitLab
 closes with `PUT .../merge_requests/{iid}` and `state_event: close` after the note and cancels with
-`POST .../pipelines/{id}/cancel`. Both are write operations.
+`POST .../pipelines/{id}/cancel`. Forgejo closes and comments through the issue comments and
+`PATCH /repos/{o}/{r}/pulls/{n}` with `state: closed`; its API offers no run cancel, so `ci.cancel-run` answers the
+closed `unsupported` value. All are write operations.
 
 [#the-granted-reads-beyond-the-project]
 == The Granted Reads Beyond the Project (`ci.org-repos`, `ci.code-search`, `ci.repo-file`, `ci.labels`)
@@ -369,7 +375,7 @@ the completeness of the read; an organisation whose installation is missing is `
 |the code search
 |`ci.code-search` → `Result<`link:{src}/CodeSearch.java[`CodeSearch`]`>`: the matches (`repository`, `path`, `excerpt`)
 with the completeness of the read; a forge whose group search is unavailable is `REJECTED` with the provider's reason,
-never an empty answer.
+never an empty answer; Forgejo offers no code-search API and answers the closed `unsupported` value.
 
 |the file read
 |`ci.repo-file` → `Result<`link:{src}/RepositoryFile.java[`RepositoryFile`]`>`: the content, the blob identity, the ref
@@ -401,7 +407,9 @@ no content for.
 |`NOT_VISIBLE`
 |Repositories the credential cannot see, where the provider reports them (GitHub's missing installation of an
 organisation, its listed count below the organisation's own total — or a totals read it cannot make, which leaves the
-list unprovable — and a group the credential cannot see).
+list unprovable; for an App installation credential the installation's own repository read must prove the selection is
+`all` and its `total_count` is reached, otherwise the answer stays `NOT_VISIBLE`; and a group the credential cannot
+see).
 
 |`INCOMPLETE`
 |An incomplete read whose cause the type does not classify; the check read names it in its `cause`.
@@ -411,7 +419,27 @@ A consumer that needs the whole population treats every value but `COMPLETE` as 
 has no other repository", "nothing else matches" or "the file is empty" — and `Result.complete()` mirrors the value's
 completeness across every read that carries one. Module ADR
 link:../adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[provider-ci/023] records the
-decision.
+decision. Forgejo maps `ci.org-repos`, `ci.repo-file` and `ci.labels` with the same completeness values; its
+`ci.code-search` answers the closed `unsupported` value.
+
+[#the-ci-provider-derivation]
+== The `ci_provider` Derivation and the Host Probes
+_Requirements: link:{spec}/store-schemas/09-derived-facts-and-build-timings.adoc#derived-facts[Store Schemas § Derived
+Facts]_
+
+`CiProviderDerivation` carries the spec constants of the derived fact — the kind `DerivedFactKind.CI_PROVIDER` and the
+three-value set `github`, `gitlab`, `forgejo` (the provider ids the `project.ci_provider` configuration key accepts) —
+and derives the value from a host over the closed `HostProbe` interface
+(link:../adr/provider-ci/024-the-ci-provider-fact-is-derived-over-a-closed-probe-interface.adoc[module ADR 024]). The
+three built-in hosts answer from the host table alone without a request. Another host is asked of all three probes; one
+`Detected` provider is the answer, two or more `Detected` answers are undetermined (fail closed, never decided by order)
+and no detected answer is undetermined with the outcome `ci_provider_undetermined` (the shared constant
+`CiProviderDerivation.UNDETERMINED_OUTCOME`, never a stored value). The host table is an input of the derivation and of
+each probe, supplied by the assembly from the effective provider catalogue; the shipped records carry the three built-in
+hosts. Each probe lives with its provider (`GitHubHostProbe`, `GitLabHostProbe`, `ForgejoHostProbe`), is
+unauthenticated, HTTPS only, never follows a cross-origin redirect, and needs a provider signature — never a bare
+`200`; a `401` counts as `Detected` only on a provider signature. The assembly registers the kind and calls the
+derivation (owed outside this repository).
 
 *A rate limit is its own outcome.* A read the forge refuses for its rate limit is `RATE_LIMITED` with the reset
 instant of the forge's answer, and the read is not retried by itself: the consumer decides whether to wait.
@@ -656,6 +684,12 @@ fact does not allow is `NOT_MERGEABLE`/`method_not_allowed` before anything is s
 closed on every merge write); `merge_commit_sha` is optional. The enqueue is
 `POST .../merge_trains/merge_requests/{iid}`, the membership the target branch's active cars
 (`GET .../merge_trains/{branch}?scope=active`)
+
+|Forgejo
+|`POST /repos/{o}/{r}/pulls/{n}/merge` with `Do` (the merge method) and `head_commit_id` (the expected head bound in the
+request itself); `merge_commit_sha` is optional. Forgejo has no merge queue: `ci.enqueue` answers
+`NOT_MERGEABLE`/`blocked` (the queue the dispatch chose is not available, module ADR `provider-forgejo/004`) and
+`ci.queue-membership` answers `absent` and complete, both without a forge request (module ADR `provider-forgejo/004`)
 |===
 
 [#the-closed-refusal-class]
@@ -681,7 +715,18 @@ corrected. The order of a forge's rows is part of the table, because the first m
 |GitLab |405 |`not allowed to merge` |`blocked`
 |GitLab |406 |`cannot be merged`, `conflict` |`conflict`
 |GitLab |400 |`not mergeable` |`blocked`
+|Forgejo |405, 422 |`" is failing` (a required check that is red) |`checks_failed`
+|Forgejo |405 |`required status check`, `is expected` |`checks_pending`
+|Forgejo |405 |`review required`, `approving review` |`review_required`
+|Forgejo |405 |`draft` |`draft`
+|Forgejo |405, 422 |`conflict` |`conflict`
+|Forgejo |405 |`behind` |`behind`
+|Forgejo |405 |`not allowed` |`method_not_allowed`
+|Forgejo |405 |`blocked` |`blocked`
 |===
+
+The Forgejo rows are assumptions (no recorded response shows them; module ADR `provider-forgejo/003`); a body text the
+rows do not match falls to `unknown`.
 
 A refusal status whose text no row matches is re-read once — unless the moved-head fast path (`409` or a marker text)
 decided it — and classified from the pull request's state: GitHub's
