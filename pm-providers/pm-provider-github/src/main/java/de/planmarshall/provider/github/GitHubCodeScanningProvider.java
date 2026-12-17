@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -67,7 +68,7 @@ import de.planmarshall.provider.http.Result;
 public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, FindingResponder {
 
     /** The provider id: the adapter's id, the findings' provider and its registry key. */
-    public static final String ID = "github-code-scanning";
+    public static final String PROVIDER_ID = "github-code-scanning";
 
     private static final String MARKER_SEPARATOR = ":";
     private static final int DISMISSAL_COMMENT_MAX_LENGTH = 280;
@@ -134,55 +135,22 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     @Override
     public String id() {
-        return ID;
+        return PROVIDER_ID;
     }
 
     @Override
     public AnalysisCallResult<AnalysisResult> status(FindingScope target) {
         if (target.kind() != FindingScope.Kind.PULL_REQUEST) {
-            return AnalysisCallResult.status(AnalysisOutcome.OK,
-                    undecidable(target, "pull-request-required"));
+            return AnalysisCallResult.status(AnalysisOutcome.OK, undecidable(target, "pull-request-required"));
         }
         var analyses = new LinkedHashMap<String, List<CodeScanningAlert.Analysis>>();
-        for (String tool : tools) {
-            Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> read = reader
-                    .codeScanningAnalyses(repository.ownerOrPath(), repository.name(), target.commitSha(), tool);
-            if (!read.isOk()) {
-                return AnalysisCallResult.status(outcomeOf(read), null);
-            }
-            if (read.value() instanceof CodeScanningRead.NotEnabled<?>) {
-                return AnalysisCallResult.status(AnalysisOutcome.OK,
-                        undecidable(target, "code-scanning-not-enabled"));
-            }
-            analyses.put(tool, ((CodeScanningRead.Available<List<CodeScanningAlert.Analysis>>) read.value()).value());
+        Optional<AnalysisCallResult<AnalysisResult>> failure = readAnalyses(target, analyses);
+        if (failure.isPresent()) {
+            return failure.get();
         }
-        var missing = new LinkedHashSet<String>();
-        for (var entry : analyses.entrySet()) {
-            boolean headSeen = false;
-            for (CodeScanningAlert.Analysis analysis : entry.getValue()) {
-                if (!analysis.commitSha().equals(target.commitSha())) {
-                    continue;
-                }
-                headSeen = true;
-                if (analysis.errors()) {
-                    return AnalysisCallResult.status(AnalysisOutcome.OK,
-                            undecidable(target, "analysis-errors" + MARKER_SEPARATOR + entry.getKey()));
-                }
-            }
-            if (!headSeen) {
-                missing.add(entry.getKey());
-            }
-        }
-        if (!missing.isEmpty()) {
-            Result<CheckRuns> checks = ci.checks(repository, target.commitSha());
-            if (!checks.isOk()) {
-                return AnalysisCallResult.status(outcomeOf(checks), null);
-            }
-            if (!ciComplete(Objects.requireNonNull(checks.value()))) {
-                return AnalysisCallResult.status(AnalysisOutcome.OK, running(target));
-            }
-            return AnalysisCallResult.status(AnalysisOutcome.OK,
-                    undecidable(target, "missing-analysis" + MARKER_SEPARATOR + String.join(",", missing)));
+        failure = inspectAnalyses(target, analyses);
+        if (failure.isPresent()) {
+            return failure.get();
         }
         IssueAnswer answer = readIssues(target);
         return switch (answer) {
@@ -191,6 +159,73 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
                     undecidable(target, "code-scanning-not-enabled"));
             case IssueOk(var findings, var completeness) -> statusOfIssues(target, findings, completeness);
         };
+    }
+
+    private Optional<AnalysisCallResult<AnalysisResult>> readAnalyses(FindingScope target,
+            Map<String, List<CodeScanningAlert.Analysis>> into) {
+        for (String tool : tools) {
+            Result<CodeScanningRead> read = reader.codeScanningAnalyses(repository.ownerOrPath(), repository.name(),
+                    target.commitSha(), tool);
+            if (!read.isOk()) {
+                return Optional.of(AnalysisCallResult.status(outcomeOf(read), null));
+            }
+            if (read.value() instanceof CodeScanningRead.NotEnabled) {
+                return Optional.of(AnalysisCallResult.status(AnalysisOutcome.OK,
+                        undecidable(target, "code-scanning-not-enabled")));
+            }
+            var available = (CodeScanningRead.Available<List<CodeScanningAlert.Analysis>>) read.value();
+            if (!available.complete()) {
+                return Optional.of(AnalysisCallResult.status(AnalysisOutcome.OK,
+                        undecidable(target, "incomplete-analysis-read")));
+            }
+            into.put(tool, available.value());
+        }
+        return Optional.empty();
+    }
+
+    private record ToolInspection(boolean headSeen, @Nullable AnalysisCallResult<AnalysisResult> failure) {
+    }
+
+    private ToolInspection inspectTool(FindingScope target, String tool,
+            List<CodeScanningAlert.Analysis> analyses) {
+        boolean headSeen = false;
+        for (CodeScanningAlert.Analysis analysis : analyses) {
+            if (!analysis.commitSha().equals(target.commitSha())) {
+                continue;
+            }
+            headSeen = true;
+            if (analysis.errors()) {
+                return new ToolInspection(true, AnalysisCallResult.status(AnalysisOutcome.OK,
+                        undecidable(target, "analysis-errors" + MARKER_SEPARATOR + tool)));
+            }
+        }
+        return new ToolInspection(headSeen, null);
+    }
+
+    private Optional<AnalysisCallResult<AnalysisResult>> inspectAnalyses(FindingScope target,
+            Map<String, List<CodeScanningAlert.Analysis>> analyses) {
+        var missing = new LinkedHashSet<String>();
+        for (var entry : analyses.entrySet()) {
+            ToolInspection inspection = inspectTool(target, entry.getKey(), entry.getValue());
+            if (inspection.failure() != null) {
+                return Optional.of(inspection.failure());
+            }
+            if (!inspection.headSeen()) {
+                missing.add(entry.getKey());
+            }
+        }
+        if (missing.isEmpty()) {
+            return Optional.empty();
+        }
+        Result<CheckRuns> checks = ci.checks(repository, target.commitSha());
+        if (!checks.isOk()) {
+            return Optional.of(AnalysisCallResult.status(outcomeOf(checks), null));
+        }
+        if (!ciComplete(Objects.requireNonNull(checks.value()))) {
+            return Optional.of(AnalysisCallResult.status(AnalysisOutcome.OK, running(target)));
+        }
+        return Optional.of(AnalysisCallResult.status(AnalysisOutcome.OK,
+                undecidable(target, "missing-analysis" + MARKER_SEPARATOR + String.join(",", missing))));
     }
 
     private AnalysisCallResult<AnalysisResult> statusOfIssues(FindingScope target, List<Finding> findings,
@@ -207,7 +242,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     private AnalysisResult result(FindingScope target, AnalysisStatus status, @Nullable Long count,
             long issuesFetched) {
-        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(ID).target(target)
+        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(PROVIDER_ID).target(target)
                 .status(status).gate(null)
                 .countStatus(count == null ? CountStatus.INDETERMINATE : CountStatus.MEASURED)
                 .newCodeIssueCount(count).issuesFetched(issuesFetched).workPerformed(false).analysisRef(null)
@@ -219,7 +254,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     }
 
     private AnalysisResult undecidable(FindingScope target, String marker) {
-        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(ID).target(target)
+        return AnalysisResult.builder().formatVersion(AnalysisResult.FORMAT_VERSION).provider(PROVIDER_ID).target(target)
                 .status(AnalysisStatus.UNDECIDABLE).gate(null).countStatus(CountStatus.INDETERMINATE)
                 .newCodeIssueCount(null).issuesFetched(0).workPerformed(false)
                 .analysisRef(boundedMarker(marker)).observedAt(clock.instant()).build();
@@ -263,12 +298,12 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     private IssueAnswer readIssues(FindingScope target) {
         int prNumber = Objects.requireNonNull(target.prNumber(), "pr_number");
-        Result<CodeScanningRead<List<CodeScanningAlert>>> alertsRead = reader
-                .codeScanningAlerts(repository.ownerOrPath(), repository.name(), pullRequestRef(prNumber));
+        Result<CodeScanningRead> alertsRead = reader.codeScanningAlerts(repository.ownerOrPath(), repository.name(),
+                pullRequestRef(prNumber));
         if (!alertsRead.isOk()) {
             return new IssueFailure(outcomeOf(alertsRead));
         }
-        if (alertsRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+        if (alertsRead.value() instanceof CodeScanningRead.NotEnabled) {
             return new IssueNotEnabled();
         }
         var availableAlerts = (CodeScanningRead.Available<List<CodeScanningAlert>>) alertsRead.value();
@@ -279,12 +314,12 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
             if (!configured.contains(alert.tool())) {
                 continue;
             }
-            Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> instancesRead = reader
-                    .codeScanningAlertInstances(repository.ownerOrPath(), repository.name(), alert.number());
+            Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
+                    repository.name(), alert.number());
             if (!instancesRead.isOk()) {
                 return new IssueFailure(outcomeOf(instancesRead));
             }
-            if (instancesRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+            if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
                 return new IssueNotEnabled();
             }
             var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
@@ -301,7 +336,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
                 .formatVersion(Finding.FORMAT_VERSION)
                 .findingId("F-" + alert.number())
                 .source(FindingSourceKind.ANALYSIS)
-                .provider(ID)
+                .provider(PROVIDER_ID)
                 .providerRef(Finding.ProviderRef.builder().prNumber(prNumber).issueKey(String.valueOf(alert.number()))
                         .build())
                 .ruleId(alert.tool() + "/" + alert.ruleId())
@@ -320,15 +355,15 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     }
 
     static Severity severityOf(CodeScanningAlert alert) {
-        Severity fromSecurity = switch (lower(alert.securitySeverity())) {
-            case "critical" -> Severity.CRITICAL;
-            case "high" -> Severity.MAJOR;
-            case "medium" -> Severity.MINOR;
-            case "low" -> Severity.INFO;
-            default -> null;
+        Optional<Severity> fromSecurity = switch (lower(alert.securitySeverity())) {
+            case "critical" -> Optional.of(Severity.CRITICAL);
+            case "high" -> Optional.of(Severity.MAJOR);
+            case "medium" -> Optional.of(Severity.MINOR);
+            case "low" -> Optional.of(Severity.INFO);
+            default -> Optional.empty();
         };
-        if (fromSecurity != null) {
-            return fromSecurity;
+        if (fromSecurity.isPresent()) {
+            return fromSecurity.get();
         }
         return switch (lower(alert.ruleLevel())) {
             case "error" -> Severity.MAJOR;
@@ -352,7 +387,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     @Override
     public FindingSourceKey key() {
-        return FindingSourceKey.analysis(ID);
+        return FindingSourceKey.analysis(PROVIDER_ID);
     }
 
     @Override
@@ -403,12 +438,12 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
         if (ref.prNumber() == null) {
             return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PR_NUMBER_UNRECORDED);
         }
-        Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> instancesRead = reader
-                .codeScanningAlertInstances(repository.ownerOrPath(), repository.name(), alertNumber);
+        Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
+                repository.name(), alertNumber);
         if (!instancesRead.isOk()) {
             return new Dismissal(TransmitOutcome.NOT_SENT, transmitReason(instancesRead));
         }
-        if (instancesRead.value() instanceof CodeScanningRead.NotEnabled<?>) {
+        if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
             return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_REJECTED);
         }
         var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();

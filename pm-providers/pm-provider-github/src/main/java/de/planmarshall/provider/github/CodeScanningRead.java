@@ -15,10 +15,9 @@ import java.util.Objects;
  * The answer of one code scanning read: the value with its completeness, or the repository's own answer that code
  * scanning is not enabled. A repository without code scanning enabled is never an empty list.
  *
- * @param <T> the type of the read value
  * @since 0.1
  */
-public sealed interface CodeScanningRead<T> permits CodeScanningRead.Available, CodeScanningRead.NotEnabled {
+public sealed interface CodeScanningRead permits CodeScanningRead.Available, CodeScanningRead.NotEnabled {
 
     /**
      * The read returned a value; {@code complete} is {@code false} when a page cap or a next link outside the origin
@@ -28,7 +27,7 @@ public sealed interface CodeScanningRead<T> permits CodeScanningRead.Available, 
      * @param complete whether every page was read
      * @param <T>      the type of the read value
      */
-    record Available<T>(T value, boolean complete) implements CodeScanningRead<T> {
+    record Available<T>(T value, boolean complete) implements CodeScanningRead {
 
         /**
          * @throws NullPointerException if the value is {@code null}
@@ -40,9 +39,7 @@ public sealed interface CodeScanningRead<T> permits CodeScanningRead.Available, 
 
     /**
      * Code scanning is not enabled for the repository.
-     *
-     * @param <T> the type of the read value
      */
-    record NotEnabled<T>() implements CodeScanningRead<T> {
+    record NotEnabled() implements CodeScanningRead {
     }
 }

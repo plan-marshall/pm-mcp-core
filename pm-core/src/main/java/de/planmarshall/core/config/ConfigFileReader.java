@@ -275,7 +275,8 @@ public class ConfigFileReader {
         if ("project.integrations.github-code-scanning.tools".equals(key)) {
             return value.isArray() && !value.elements().isEmpty() && value.elements().size() <= 64
                     && value.elements().stream().allMatch(child -> child.isString()
-                    && !child.text().orElse("").isEmpty() && child.text().orElse("").length() <= 128);
+                    && child.text().map(text -> !text.isEmpty()
+                            && text.codePointCount(0, text.length()) <= 128).orElse(false));
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()

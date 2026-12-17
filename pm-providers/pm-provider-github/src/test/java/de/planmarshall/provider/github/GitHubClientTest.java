@@ -665,8 +665,7 @@ class GitHubClientTest {
                             "the installation token is sent"));
         }
 
-        private List<CodeScanningAlert> availableAlerts(
-                Result<CodeScanningRead<List<CodeScanningAlert>>> result) {
+        private List<CodeScanningAlert> availableAlerts(Result<CodeScanningRead> result) {
             return ((CodeScanningRead.Available<List<CodeScanningAlert>>) result.value()).value();
         }
 
@@ -691,8 +690,7 @@ class GitHubClientTest {
                             "the second instance ref is read"));
         }
 
-        private List<CodeScanningAlert.Instance> availableInstances(
-                Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> result) {
+        private List<CodeScanningAlert.Instance> availableInstances(Result<CodeScanningRead> result) {
             return ((CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) result.value()).value();
         }
 
@@ -717,8 +715,7 @@ class GitHubClientTest {
                             "a non-empty error member reports an error"));
         }
 
-        private List<CodeScanningAlert.Analysis> availableAnalyses(
-                Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> result) {
+        private List<CodeScanningAlert.Analysis> availableAnalyses(Result<CodeScanningRead> result) {
             return ((CodeScanningRead.Available<List<CodeScanningAlert.Analysis>>) result.value()).value();
         }
 

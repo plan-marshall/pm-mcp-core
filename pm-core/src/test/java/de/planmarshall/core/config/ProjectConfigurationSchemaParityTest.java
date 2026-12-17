@@ -134,6 +134,25 @@ class ProjectConfigurationSchemaParityTest {
                     () -> assertTrue(reading.usable(), "the closed reader should accept the key"));
         }
 
+        @Test
+        @DisplayName("counts the tool-name limit in Unicode code points")
+        void countsToolNameLimitInCodePoints() {
+            String emoji = new String(Character.toChars(0x1F600));
+            String acceptedDocument = projectConfig("[\"" + emoji.repeat(128) + "\"]");
+            String refusedDocument = projectConfig("[\"" + emoji.repeat(129) + "\"]");
+            var schema = projectSchema();
+
+            assertAll("The code point tool-name bound",
+                    () -> assertTrue(SchemaValidation.validate(schema, acceptedDocument).isEmpty(),
+                            "128 emoji code points are schema valid"),
+                    () -> assertTrue(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, acceptedDocument).usable(),
+                            "the closed reader accepts 128 emoji code points"),
+                    () -> assertFalse(SchemaValidation.validate(schema, refusedDocument).isEmpty(),
+                            "129 emoji code points are refused by the schema"),
+                    () -> assertFalse(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, refusedDocument).usable(),
+                            "the closed reader refuses 129 emoji code points"));
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {
                 "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{\"tools\":[]}}}",

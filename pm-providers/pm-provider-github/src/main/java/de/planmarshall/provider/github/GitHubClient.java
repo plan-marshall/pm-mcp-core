@@ -118,6 +118,10 @@ public final class GitHubClient {
     static final int MAX_CODE_SCANNING_PAGES = 10;
     /** The code scanning REST path below a repository. */
     private static final String CODE_SCANNING = "/code-scanning/";
+    private static final String PATCH = "PATCH";
+    private static final String MESSAGE = "message";
+    private static final String PER_PAGE_100 = "&per_page=100";
+    private static final String MOST_RECENT_INSTANCE = "most_recent_instance";
     /**
      * The media type of the code search: GitHub answers the matched {@code text_matches} segments only for it, and the
      * excerpt of a match travels there.
@@ -532,7 +536,7 @@ public final class GitHubClient {
     /** The provider's own reason in an error body: {@code message} (GitHub) or {@code error}. */
     private static String reasonOf(String body) {
         Object json = Json.parseOrNull(body).orElse(null);
-        for (String key : List.of("message", "error")) {
+        for (String key : List.of(MESSAGE, "error")) {
             Optional<String> reason = Json.string(json, key).filter(value -> !value.isBlank());
             if (reason.isPresent()) {
                 return reason.get();
@@ -1053,7 +1057,7 @@ public final class GitHubClient {
      * @return the pull request's number and URL
      */
     public Result<CreatedPayload> editPullRequestBody(String owner, String name, int number, String body) {
-        return created(http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+        return created(http.send(PATCH, REPOS + owner + "/" + name + PULLS + number,
                 Json.write(Map.of("body", body)), null));
     }
 
@@ -1136,7 +1140,7 @@ public final class GitHubClient {
      * @return whether the close was accepted
      */
     public Result<Boolean> closePullRequest(String owner, String name, int number) {
-        Response response = http.send("PATCH", REPOS + owner + "/" + name + PULLS + number,
+        Response response = http.send(PATCH, REPOS + owner + "/" + name + PULLS + number,
                 Json.write(Map.of(STATE, "closed")), null);
         return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
     }
@@ -1356,13 +1360,12 @@ public final class GitHubClient {
      * @return the open alerts with the completeness of the read; {@code FAILED} when a page is no JSON array or an
      *         alert lacks a required member
      */
-    public Result<CodeScanningRead<List<CodeScanningAlert>>> codeScanningAlerts(String owner, String name,
-            String ref) {
+    public Result<CodeScanningRead> codeScanningAlerts(String owner, String name, String ref) {
         if (ref.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the code scanning ref is never blank");
         }
         String target = REPOS + owner + "/" + name + CODE_SCANNING + "alerts?state=open&ref="
-                + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "&per_page=100";
+                + URLEncoder.encode(ref, StandardCharsets.UTF_8) + PER_PAGE_100;
         PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
         if (pages.pages().isEmpty()) {
             return emptyOrFailure(pages.last(), List.<CodeScanningAlert>of());
@@ -1402,10 +1405,10 @@ public final class GitHubClient {
                 .filter(value -> value >= 1);
         Optional<String> tool = text(json, "tool", MEMBER_NAME);
         Optional<String> ruleId = text(json, "rule", "id");
-        Optional<String> path = text(json, "most_recent_instance", "location", "path");
-        Optional<Integer> line = Json.string(json, "most_recent_instance", "location", "start_line")
+        Optional<String> path = text(json, MOST_RECENT_INSTANCE, "location", "path");
+        Optional<Integer> line = Json.string(json, MOST_RECENT_INSTANCE, "location", "start_line")
                 .flatMap(GitHubClient::count).filter(value -> value >= 1);
-        Optional<String> message = text(json, "most_recent_instance", "message", "text");
+        Optional<String> message = text(json, MOST_RECENT_INSTANCE, MESSAGE, "text");
         if (number.isEmpty() || tool.isEmpty() || ruleId.isEmpty() || path.isEmpty() || line.isEmpty()
                 || message.isEmpty()) {
             return Result.of(Result.Outcome.FAILED,
@@ -1430,8 +1433,7 @@ public final class GitHubClient {
      * @return the instances in GitHub's order with the completeness of the read; {@code FAILED} when a page is no JSON
      *         array or an instance lacks its ref or commit
      */
-    public Result<CodeScanningRead<List<CodeScanningAlert.Instance>>> codeScanningAlertInstances(String owner,
-            String name, int alertNumber) {
+    public Result<CodeScanningRead> codeScanningAlertInstances(String owner, String name, int alertNumber) {
         if (alertNumber < 1) {
             return Result.of(Result.Outcome.REJECTED, "the alert number is at least 1");
         }
@@ -1485,14 +1487,13 @@ public final class GitHubClient {
      * @return the analyses with the completeness of the read; {@code FAILED} when a page is no JSON array or an
      *         analysis lacks its tool, commit or error member
      */
-    public Result<CodeScanningRead<List<CodeScanningAlert.Analysis>>> codeScanningAnalyses(String owner, String name,
-            String ref, String toolName) {
+    public Result<CodeScanningRead> codeScanningAnalyses(String owner, String name, String ref, String toolName) {
         if (ref.isBlank() || toolName.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the commit and the tool name are never blank");
         }
         String target = REPOS + owner + "/" + name + CODE_SCANNING + "analyses?ref="
                 + URLEncoder.encode(ref, StandardCharsets.UTF_8) + "&tool_name="
-                + URLEncoder.encode(toolName, StandardCharsets.UTF_8) + "&per_page=100";
+                + URLEncoder.encode(toolName, StandardCharsets.UTF_8) + PER_PAGE_100;
         PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
         if (pages.pages().isEmpty()) {
             return emptyOrFailure(pages.last(), List.<CodeScanningAlert.Analysis>of());
@@ -1537,7 +1538,7 @@ public final class GitHubClient {
         body.put(STATE, "dismissed");
         body.put("dismissed_reason", dismissedReason);
         body.put("dismissed_comment", comment);
-        Response response = http.send("PATCH", REPOS + owner + "/" + name + CODE_SCANNING + "alerts/" + alertNumber,
+        Response response = http.send(PATCH, REPOS + owner + "/" + name + CODE_SCANNING + "alerts/" + alertNumber,
                 Json.write(body), null);
         return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
     }
@@ -1559,9 +1560,9 @@ public final class GitHubClient {
         return Result.ok(List.copyOf(analyses));
     }
 
-    private static <T> Result<CodeScanningRead<T>> emptyOrFailure(Response response, T empty) {
+    private static <T> Result<CodeScanningRead> emptyOrFailure(Response response, T empty) {
         if (codeScanningNotEnabled(response)) {
-            return Result.ok(new CodeScanningRead.NotEnabled<T>(), false);
+            return Result.ok(new CodeScanningRead.NotEnabled(), false);
         }
         if (noAnalysisFound(response)) {
             return Result.ok(new CodeScanningRead.Available<>(empty, true), true);
@@ -1569,9 +1570,8 @@ public final class GitHubClient {
         return Result.failed(response);
     }
 
-    private static <T> Result<CodeScanningRead<T>> failedOrNotEnabled(Response response) {
-        return codeScanningNotEnabled(response)
-                ? Result.<CodeScanningRead<T>>ok(new CodeScanningRead.NotEnabled<T>(), false)
+    private static Result<CodeScanningRead> failedOrNotEnabled(Response response) {
+        return codeScanningNotEnabled(response) ? Result.ok(new CodeScanningRead.NotEnabled(), false)
                 : Result.failed(response);
     }
 
@@ -1592,7 +1592,7 @@ public final class GitHubClient {
     }
 
     private static String messageOf(Response response) {
-        return Json.string(Json.parseOrNull(response.body()).orElse(null), "message").orElse("")
+        return Json.string(Json.parseOrNull(response.body()).orElse(null), MESSAGE).orElse("")
                 .toLowerCase(Locale.ROOT);
     }
 
@@ -1619,7 +1619,7 @@ public final class GitHubClient {
      * @return the matches with the completeness of the read
      */
     public Result<SearchAnswer> codeSearch(String query) {
-        String target = "search/code?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&per_page=100";
+        String target = "search/code?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + PER_PAGE_100;
         var hits = new ArrayList<SearchHit>();
         boolean flagged = false;
         boolean capped = false;
@@ -1944,7 +1944,7 @@ public final class GitHubClient {
                 case "FORBIDDEN", "INSUFFICIENT_SCOPES", "UNAUTHORIZED" -> Result.Outcome.PERMISSION_DENIED;
                 default -> Result.Outcome.REJECTED;
             };
-            return Result.of(outcome, Json.string(first, "message").orElse("GraphQL error"));
+            return Result.of(outcome, Json.string(first, MESSAGE).orElse("GraphQL error"));
         }
         return Json.at(json, "data").map(Result::ok)
                 .orElseGet(() -> Result.of(Result.Outcome.FAILED, "GraphQL response without data"));

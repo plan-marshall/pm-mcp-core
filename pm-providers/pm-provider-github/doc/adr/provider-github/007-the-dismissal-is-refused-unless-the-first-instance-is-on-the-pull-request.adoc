@@ -27,7 +27,7 @@ to `transmit`, which returns the `Dismissal(TransmitOutcome, TransmitReason)` re
 transmission outcome, never a silent success. The core `FindingResponder.respond` contract is `void`, and `FindingRegistry`
 exposes only `FindingResponder`; the adapter's public `transmit` is therefore the carrier of the `Dismissal` outcome
 for the assembly that wires the responder (owed outside this repository), which must keep the concrete
-`GitHubCodeScanningProvider` to call `transmit` or wrap `respond`.
+`GitHubCodeScanningProvider` and call `transmit` (wrapping the void `respond` cannot observe the outcome).
 
 == Alternatives Considered
 

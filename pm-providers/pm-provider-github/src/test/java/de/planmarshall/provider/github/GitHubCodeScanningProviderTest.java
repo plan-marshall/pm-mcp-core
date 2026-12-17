@@ -33,7 +33,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
@@ -212,12 +211,33 @@ class GitHubCodeScanningProviderTest {
         }
     }
 
+    private static List<Integer> configuredAlertNumbers(String alertsFixture) {
+        Object root = Json.parse(fixture(alertsFixture)).orElseThrow();
+        if (!(root instanceof List<?> alerts)) {
+            return List.of();
+        }
+        var numbers = new java.util.ArrayList<Integer>();
+        for (Object alert : alerts) {
+            if (!Set.of(TOOL_A, TOOL_B).contains(Json.string(alert, "tool", "name").orElse(""))) {
+                continue;
+            }
+            Json.string(alert, "number").map(Integer::valueOf).ifPresent(numbers::add);
+        }
+        return List.copyOf(numbers);
+    }
+
+    private void primeInstanceRoutes(String alertsFixture, Set<Integer> overridden) {
+        for (int alert : configuredAlertNumbers(alertsFixture)) {
+            if (!overridden.contains(alert)) {
+                onJson(instancesTarget(alert), 200,
+                        fixture(alert == 201 ? "alert-201-instances.json" : "alert-101-instances.json"));
+            }
+        }
+    }
+
     private void primeTwoToolsAlerts(String alertsFixture) {
         onJson(alertsTarget(), 200, fixture(alertsFixture));
-        for (int alert : IntStream.rangeClosed(101, 107).toArray()) {
-            onJson(instancesTarget(alert), 200, fixture("alert-101-instances.json"));
-        }
-        onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+        primeInstanceRoutes(alertsFixture, Set.of());
     }
 
     private void primeAnalyses(String tool, String fixture) {
@@ -348,6 +368,25 @@ class GitHubCodeScanningProviderTest {
                             "an analysis error is undecidable"),
                     () -> assertTrue(result.value().analysisRef().contains(TOOL_A),
                             "the status names the errored tool"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers undecidable when an analysis read is cut and incomplete")
+        void incompleteAnalysisReadIsUndecidable() {
+            on(analysesTarget(TOOL_A), Routing.response(200, fixture("analyses-tool-a-head.json"),
+                    Map.of("Content-Type", "application/json",
+                            "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
+            replay(ci);
+
+            var result = provider.status(target());
+
+            assertAll("the incomplete analysis status",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the read is an answered value"),
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, result.value().status(),
+                            "an incomplete analysis read is undecidable"),
+                    () -> assertEquals("incomplete-analysis-read", result.value().analysisRef(),
+                            "the status carries the incomplete-analysis marker"),
                     () -> verify(ci));
         }
 
@@ -596,10 +635,7 @@ class GitHubCodeScanningProviderTest {
             on(instancesTarget(101), Routing.response(200, fixture("alert-101-instances.json"),
                     Map.of("Content-Type", "application/json",
                             "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
-            for (int alert : IntStream.rangeClosed(102, 107).toArray()) {
-                onJson(instancesTarget(alert), 200, fixture("alert-101-instances.json"));
-            }
-            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+            primeInstanceRoutes("two-tools-alerts.json", Set.of(101));
             replay(ci);
 
             var result = provider.issues(target());
@@ -619,10 +655,7 @@ class GitHubCodeScanningProviderTest {
             onJson(instancesTarget(101), 200, "[]");
             onJson(instancesTarget(102), 200,
                     fixture("alert-101-instances.json").replace("refs/pull/12/merge", "refs/pull/12/head"));
-            for (int alert : IntStream.rangeClosed(103, 107).toArray()) {
-                onJson(instancesTarget(alert), 200, fixture("alert-101-instances.json"));
-            }
-            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+            primeInstanceRoutes("two-tools-alerts.json", Set.of(101, 102));
             replay(ci);
 
             var result = provider.issues(target());
@@ -665,7 +698,7 @@ class GitHubCodeScanningProviderTest {
                     .formatVersion(Finding.FORMAT_VERSION)
                     .findingId("F-" + alertNumber)
                     .source(FindingSourceKind.ANALYSIS)
-                    .provider(GitHubCodeScanningProvider.ID)
+                    .provider(GitHubCodeScanningProvider.PROVIDER_ID)
                     .providerRef(Finding.ProviderRef.builder().prNumber(PR).issueKey(String.valueOf(alertNumber))
                             .build())
                     .ruleId(TOOL_A + "/java/sql-injection")
@@ -959,25 +992,29 @@ class GitHubCodeScanningProviderTest {
             var otherForge = RepositoryRef.builder().forge("gitlab").origin("https://gitlab.example")
                     .ownerOrPath(owner).name(repositoryName).build();
             var client = new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH);
+            List<String> oneTool = List.of(TOOL_A);
+            List<String> noTools = List.of();
+            List<String> blankToolName = List.of(" ");
+            String blankPlanId = " ";
 
             var wrongForge = assertThrows(IllegalArgumentException.class,
-                    () -> new GitHubCodeScanningProvider(otherForge, List.of(TOOL_A), client, client, ci, planId,
-                            CLOCK), "a non-GitHub repository is refused");
-            var noTools = assertThrows(IllegalArgumentException.class,
-                    () -> new GitHubCodeScanningProvider(repository, List.of(), client, client, ci, planId, CLOCK),
+                    () -> new GitHubCodeScanningProvider(otherForge, oneTool, client, client, ci, planId, CLOCK),
+                    "a non-GitHub repository is refused");
+            var emptyTools = assertThrows(IllegalArgumentException.class,
+                    () -> new GitHubCodeScanningProvider(repository, noTools, client, client, ci, planId, CLOCK),
                     "an empty tool list is refused");
             var blankTool = assertThrows(IllegalArgumentException.class,
-                    () -> new GitHubCodeScanningProvider(repository, List.of(" "), client, client, ci, planId,
+                    () -> new GitHubCodeScanningProvider(repository, blankToolName, client, client, ci, planId,
                             CLOCK), "a blank tool name is refused");
             var blankPlan = assertThrows(IllegalArgumentException.class,
-                    () -> new GitHubCodeScanningProvider(repository, List.of(TOOL_A), client, client, ci, " ",
+                    () -> new GitHubCodeScanningProvider(repository, oneTool, client, client, ci, blankPlanId,
                             CLOCK), "a blank plan id is refused");
 
             assertAll("the invalid provider arguments",
                     () -> assertEquals("the code scanning adapter reads a github repository",
                             wrongForge.getMessage(), "the wrong forge refusal names the reason"),
                     () -> assertEquals("the configured tools are a non-empty list of tool names",
-                            noTools.getMessage(), "the empty tool list refusal names the reason"),
+                            emptyTools.getMessage(), "the empty tool list refusal names the reason"),
                     () -> assertEquals("the configured tools are a non-empty list of tool names",
                             blankTool.getMessage(), "the blank tool refusal names the reason"),
                     () -> assertEquals("the plan id is never blank", blankPlan.getMessage(),
@@ -1023,7 +1060,7 @@ class GitHubCodeScanningProviderTest {
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the responder contract",
-                    () -> assertEquals(FindingSourceKey.analysis(GitHubCodeScanningProvider.ID), provider.key(),
+                    () -> assertEquals(FindingSourceKey.analysis(GitHubCodeScanningProvider.PROVIDER_ID), provider.key(),
                             "the responder key is the analysis finding source key"),
                     () -> assertEquals(1, patchRequests.size(), "respond delegates to the dismissal"),
                     () -> verify(ci));
