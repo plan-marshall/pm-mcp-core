@@ -112,6 +112,44 @@ class StageRunnerMultiJobTest {
         }
 
         @Test
+        @DisplayName("a throwing close on one unsettled job still closes the next and rethrows the first")
+        void throwingCloseClosesRemainingJobs() {
+            var cancelled = new AtomicBoolean();
+            var firstFailure = new IllegalStateException(words().next());
+            StageJob first = EasyMock.createNiceMock(StageJob.class);
+            EasyMock.expect(first.await(EasyMock.anyObject(StageCancellation.class))).andAnswer(() -> {
+                cancelled.set(true);
+                return StageJobOutcome.CANCELLED;
+            });
+            EasyMock.expect(first.cancel()).andThrow(firstFailure);
+            EasyMock.replay(first);
+            StageJob second = EasyMock.createNiceMock(StageJob.class);
+            EasyMock.expect(second.cancel()).andReturn(true);
+            EasyMock.replay(second);
+            var queue = new ArrayList<StageJob>(List.of(first, second));
+            var workers = workers(task -> queue.removeFirst());
+            var request = StageRunRequest.builder()
+                    .stages(List.of(STAGE))
+                    .consent(StageConsent.all())
+                    .workers(workers)
+                    .tasks(Map.of())
+                    .jobGroups(Map.of(STAGE, group(List.of(task(), task()), 2)))
+                    .evaluators(evaluators())
+                    .workspaceParent(workspaceParent)
+                    .cancellation(cancelled::get)
+                    .build();
+
+            var thrown = assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                    "The first close failure reaches the caller");
+
+            assertAll(
+                    () -> assertEquals(firstFailure.getMessage(), thrown.getMessage(),
+                            "The first cancelled job's failure is rethrown"),
+                    () -> EasyMock.verify(first),
+                    () -> EasyMock.verify(second));
+        }
+
+        @Test
         @DisplayName("starts two jobs at once for a stage that measures two workers beside each other")
         void twoJobsStartAtOnce() {
             var started = new AtomicInteger();

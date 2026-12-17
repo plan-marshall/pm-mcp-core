@@ -18,7 +18,8 @@ package de.planmarshall.runtime.job;
  * recording fake and asserts at the lowest signalling call, also that none was made. The descendants' sweep is the one
  * path that ends a member through the {@link ProcessHandle} it was read from instead of signalling numerically
  * (ADR {@code runtime-job/017}). {@link #system()} is the binding of the C library's {@code kill} through FFM (no JNI
- * library).
+ * library). An implementation may fail with any runtime exception or error; such a fault propagates to the caller of
+ * the signalling call and is not an {@link Answer}.
  * <p>
  * Native image: the foreign downcall descriptor of {@code kill} (two {@code int} parameters, an {@code int} result,
  * {@code errno} captured, so the entry carries the linker option {@code captureCallState}) is registered in the

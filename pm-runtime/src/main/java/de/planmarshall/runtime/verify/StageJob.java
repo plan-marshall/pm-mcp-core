@@ -20,6 +20,12 @@ import org.jspecify.annotations.Nullable;
  * reads the job's own record; it composes neither the job's budget nor its argument vector, which the {@link StageTask}
  * already names, and it answers the facts the runtime measured — the exit code and the terminating signal — so an
  * evaluator never has to trust the harness's own report of them.
+ * <p>
+ * An implementation may fail with any runtime exception from {@link #await(StageCancellation)}, {@link #cancel()} or
+ * the observed facts; the runner cancels the stage's pending jobs, closes the stage's resource and rethrows the fault
+ * (or suppresses a cancel failure onto the primary failure) rather than losing it. {@link #endObserved()} is a status
+ * query read on the finish path without that guard and must not throw; a throw from it propagates in place of a
+ * primary failure.
  *
  * @since 0.1
  */

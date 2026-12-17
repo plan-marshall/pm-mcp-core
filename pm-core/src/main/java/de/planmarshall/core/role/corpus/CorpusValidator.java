@@ -41,7 +41,7 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
  * <p>
  * An item is every {@code *.json} file below the corpus root outside a directory {@code schema/} or {@code context/}
  * at any depth and outside the directory {@code sources/} of the corpus root, which only the local verification of the
- * project's own development reads (module {@code pm-corpus-sources}). Each is checked against the item schema
+ * project's own development reads (the repository {@code pm-mcp-verification}). Each is checked against the item schema
  * {@code schema/verification-item.schema.json} of the corpus root with the keyword subset of {@link SchemaSubset}, and
  * against the rules the schema cannot express: the id equals the path without {@code .json}, the topic equals the
  * directory, ids are unique, the canary is the corpus canary, a closed answer ({@code exact_choice}, {@code label}) is

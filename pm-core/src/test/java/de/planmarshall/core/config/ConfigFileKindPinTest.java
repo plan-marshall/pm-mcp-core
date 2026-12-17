@@ -46,8 +46,8 @@ import org.junit.jupiter.api.Test;
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
  * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
- * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the unshipped module
- * {@code pm-corpus-sources} (repository ADR 036).</li>
+ * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
+ * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -68,14 +68,15 @@ class ConfigFileKindPinTest {
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
-     * place under version 1 per PLAN-CL-74; in place under version 1 for
-     * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
-     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019); and
-     * for {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened,
-     * {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json} (kit label
-     * and provides grammars, build-system id grammar) changed in place under version 1 by PLAN-AR-15.
+     * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
+     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in place
+     * under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR
+     * core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR
+     * core-build/019); and for {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json}
+     * opened, {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json}
+     * (kit label and provides grammars, build-system id grammar) changed in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "75f709751985a0d797de8ed1bdc577fd5f70b832568ca088fdd694a186f939da";
+    private static final String PIN = "17e11475bae0ba12478e766d9bc61e9b98fd5246b9fc289bfb47a286f5e005bf";
 
     private static final int COUNT = 73;
 

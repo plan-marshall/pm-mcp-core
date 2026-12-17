@@ -72,10 +72,7 @@ resource, a file that is not JSON or not a JSON object fails the test, it is nev
 link:../doc/adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016].
 
 No test reads the specification of this repository any more: the schema parity tests load their schema files from
-the class path. `ProductCorpusValidationTest`, which validates the corpus of plan-marshall-mcp, reads a sibling
-checkout named by `pm.product.root` (default `../plan-marshall-mcp`), passed to Surefire as the system property of
-the same name. A test whose checkout is absent is skipped with the path named. In a worktree whose defaults do not
-resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshall-mcp`.
+the class path. The corpus is validated in the module `pm-corpus`, which holds it as resources.
 
 == Developer Documentation
 
@@ -140,7 +137,7 @@ resolve, pass the checkout, for example `-Dpm.product.root=/path/to/plan-marshal
 * link:doc/adr/core-queue/[`doc/adr/core-queue/`]: the task queue; ADRs 001 and 003 are superseded, ADR 002 stands, ADRs 004 to 008 and 010 record the generation fence, the record's combinations at the write boundary, the journal's sibling lock, the projected events mapping, the journal's masking and the refused destination.
 * link:doc/adr/core-role/[`doc/adr/core-role/`]: the role sets, the digests of the effective configuration, the
   qualification and grading records and where the grading adapter lives.
-* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the corpus validator and the Python meaning of its patterns; numbers 002, 003 and 006 moved with the import to `pm-corpus-sources`.
+* link:doc/adr/core-role-corpus/[`doc/adr/core-role-corpus/`]: the corpus formats, the corpus validator and the Python meaning of its patterns; numbers 002, 003 and 006 moved with the import to the repository `pm-mcp-verification`.
 * link:doc/adr/core-service/[`doc/adr/core-service/`]: the service interfaces:
   link:doc/adr/core-service/001-job-runner-service-interface-beside-the-engine-port.adoc[ADR 001] the job runner beside
   the engine port.
