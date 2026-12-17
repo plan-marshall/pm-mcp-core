@@ -165,7 +165,7 @@ class LaunchComposerTest {
                         LaunchFixtures.enrolmentPath(root), LaunchFixtures.executableDigest(), harnessVersion));
 
         assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
-                "the launch refuses settings in an argument removed by an absent slot");
+                "the removed argument carries no inline settings");
     }
 
     @Test
