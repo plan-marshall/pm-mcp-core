@@ -18,8 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonEncoding;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.AuditRecord.Category;
 import de.planmarshall.core.store.AuditRecord.Outcome;
 import de.planmarshall.core.store.AuditRecord.Scope;
@@ -311,6 +314,38 @@ class AuditCodecTest {
                     () -> assertEquals(record, read, "the nested detail reads back equal"),
                     () -> assertTrue(line.contains("\"awaited\":{\"duration\":600,\"id\":\"finalize.watch-ci\","
                             + "\"kind\":\"wait\"}"), "the nested detail is written sorted"));
+        }
+
+        @Test
+        @DisplayName("an empty nested detail object is refused when the record is built")
+        void emptyNestedDetailRefused() {
+            var builder = planRecord.toBuilder().details(Map.of("awaited", Map.of()));
+
+            assertThrows(IllegalArgumentException.class, builder::build,
+                    "an empty nested detail object is refused");
+        }
+
+        @Test
+        @DisplayName("a nested detail round-trips through the owed-record form and is refused when empty")
+        void nestedOwedDetailRoundTrip() throws Exception {
+            var event = new AuditEvent("plan_overdue", "transition", "warning",
+                    Map.of("awaited", Map.of("kind", "wait", "duration", 600L)));
+            OwedAuditEvents.requireWritable(event);
+            var out = new ByteArrayOutputStream();
+            try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+                OwedAuditEvents.write(generator, event);
+            }
+            AuditEvent read;
+            try (var parser = StrictJson.factory().createParser(out.toByteArray())) {
+                parser.nextToken();
+                read = OwedAuditEvents.read(parser);
+            }
+            var empty = new AuditEvent("plan_overdue", "transition", "warning", Map.of("awaited", Map.of()));
+
+            assertAll(
+                    () -> assertEquals(event, read, "the nested owed detail round-trips"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> OwedAuditEvents.requireWritable(empty),
+                            "an empty nested owed detail is refused"));
         }
 
         @Test

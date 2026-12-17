@@ -47,7 +47,8 @@ import de.planmarshall.core.service.AuditSink;
  * duplicate.
  * <p>
  * An owed record is the object {@code {"event", "category", "outcome", "details": {<name>: <value>}}}; a detail value
- * is a string, an integer or an array of strings, and the details are written in the sorted order of their names.
+ * is a string, an integer, an array of strings or a non-empty nested object of those values, and the details are
+ * written in the sorted order of their names.
  *
  * @since 0.1
  */
@@ -87,7 +88,8 @@ class OwedAuditEvents {
     /**
      * @param event a record to owe
      * @return the record
-     * @throws IllegalArgumentException if a detail value is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail value is not a string, an integer, a list of strings or a non-empty
+     *                                  nested object of those values
      */
     static AuditEvent requireWritable(AuditEvent event) {
         Objects.requireNonNull(event, "event");
@@ -116,7 +118,8 @@ class OwedAuditEvents {
      * @param generator the generator, positioned where a value is written
      * @param event     the owed record
      * @throws IOException              if the generator cannot write
-     * @throws IllegalArgumentException if a detail value is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail value is not a string, an integer, a list of strings or a non-empty
+     *                                  nested object of those values
      */
     static void write(JsonGenerator generator, AuditEvent event) throws IOException {
         generator.writeStartObject();

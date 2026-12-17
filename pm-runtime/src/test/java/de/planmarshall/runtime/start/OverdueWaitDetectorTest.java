@@ -28,6 +28,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.concurrent.Ticker;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -471,7 +472,7 @@ class OverdueWaitDetectorTest {
             AuditSink failingAudit = createNiceMock(AuditSink.class);
             OverdueWaitDetector.OperatorPort failingPort = createNiceMock(OverdueWaitDetector.OperatorPort.class);
             failingAudit.append(anyObject());
-            expectLastCall().andThrow(new java.io.UncheckedIOException(new IOException("audit sink down"))).once();
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("audit sink down"))).once();
             failingAudit.append(anyObject());
             expectLastCall().andAnswer(() -> {
                 records.add((AuditEvent) getCurrentArguments()[0]);
@@ -487,7 +488,7 @@ class OverdueWaitDetectorTest {
             var now = at();
             var view = view(status);
 
-            assertThrows(java.io.UncheckedIOException.class,
+            assertThrows(UncheckedIOException.class,
                     () -> retrying.detect(view, waitFixture(expected, threshold, threshold, Duration.ZERO), now),
                     "the refused record fails the detection");
             var activity = retrying.detect(view,
@@ -552,8 +553,8 @@ class OverdueWaitDetectorTest {
             Ticker sleepTicker = createMock(Ticker.class);
             expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
             replay(sleepTicker);
-            var observer = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
-            return new OverdueWaitDetector(audit, operator, observer, new ProgressAwakeStamps());
+            spanObserver = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
+            return new OverdueWaitDetector(audit, operator, spanObserver, new ProgressAwakeStamps());
         }
 
         private void advanceTogether(Instant to) {
@@ -735,6 +736,30 @@ class OverdueWaitDetectorTest {
         }
 
         @Test
+        @DisplayName("a below-threshold wait keeps its anchor across evicted sleep spans")
+        void belowThresholdKeepsAnchorAcrossEvictedSleepSpans() {
+            var start = at();
+            var detector = clockDetector(start);
+            var expected = Duration.ofSeconds(100);
+            var waitId = waitId();
+            var planId = RuntimeGenerators.planIds().next();
+            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+                    .lastObservedChange(start).observedAt(start).build();
+            var status = status(planId, waitId, record);
+            advanceTogether(start.plusSeconds(299));
+            var first = detector.detect(view(status), wall.get());
+            for (var index = 0; index < SleepSpanObserver.MAX_SPANS + 1; index++) {
+                advanceSleep(wall.get().plusSeconds(40));
+                spanObserver.observation();
+            }
+            var after = detector.detect(view(status), wall.get());
+
+            assertAll(
+                    () -> assertNull(first.hold(), "the wait is below the threshold at first"),
+                    () -> assertNull(after.hold(), "the kept anchor excludes the evicted sleep spans"));
+        }
+
+        @Test
         @DisplayName("an overdue wait stays overdue over a sleep span")
         void overdueStaysOverdueOverSleep() {
             var start = at();
@@ -788,6 +813,7 @@ class OverdueWaitDetectorTest {
         private AtomicReference<Instant> wall;
         private AtomicLong awake;
         private AtomicLong sleep;
+        private SleepSpanObserver spanObserver;
     }
 
     @Nested

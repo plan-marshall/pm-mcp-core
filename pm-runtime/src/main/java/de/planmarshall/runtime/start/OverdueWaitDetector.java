@@ -331,7 +331,7 @@ public final class OverdueWaitDetector {
         var longRunning = effectiveWait.compareTo(longWaitThreshold) >= 0;
         var noChange = effectiveNoChange.compareTo(noChangeThreshold) >= 0;
         if (!longRunning && !noChange) {
-            release(key);
+            release(key, false);
             return new Activity(null);
         }
         var cause = longRunning ? Cause.LONG_RUNNING : Cause.NO_CHANGE;
@@ -407,8 +407,8 @@ public final class OverdueWaitDetector {
                         previous != null && previous.from().equals(from)
                                 ? previous
                                 : new AwakeAnchor(from, awakeNow,
-                                        Math.max(0L, Duration.between(from, now).toNanos()),
-                                        overlapNanos(spans, from, now)));
+                                Math.max(0L, Duration.between(from, now).toNanos()),
+                                overlapNanos(spans, from, now)));
         var awakeSince = Math.max(0L, awakeNow - anchor.awakeNanos());
         var sleepNanos = Math.min(anchor.wallElapsedNanos(), anchor.sleepNanos());
         var elapsedNanos = anchor.wallElapsedNanos() - sleepNanos + awakeSince;
@@ -450,7 +450,13 @@ public final class OverdueWaitDetector {
 
     /** Ends the episode of the scope, if one is open, and announces that the hold cleared by itself. */
     private synchronized void release(String key) {
-        anchors.remove(key);
+        release(key, true);
+    }
+
+    private synchronized void release(String key, boolean dropAnchors) {
+        if (dropAnchors) {
+            anchors.remove(key);
+        }
         var episode = overdue.remove(key);
         if (episode != null) {
             pendingReleases.computeIfAbsent(key, ignored -> new ConcurrentLinkedQueue<>()).add(episode.hold());
