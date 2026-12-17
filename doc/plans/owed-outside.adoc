@@ -1020,6 +1020,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The tagged corpus test (`CorpusSourcesTest`) imports from `de.planmarshall.corpus.sources`, validates through `SourceValidator` (in place of `CorpusValidator` with a cache root), and `pm-mcp-server` takes `pm-corpus-sources` in test scope only; no main dependency of the assembly may name it.
 |`plan-marshall-mcp` (`qualification-corpus-in-the-build`)
 |none
+
+|The route `POST /api/v1/transcriptions`, its error codes and the daemon's `Permissions-Policy`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The route `POST /api/v1/transcriptions`, its error codes and the daemon's `Permissions-Policy`; the library side (`SpeechModelCheck`, `SpeechTranscription`, `SpeechProviderClient`, the `speech` job and its budget) is built here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The `roles.speech*` unit text
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The unit text of `roles.speech`, `roles.speech-consent`, `roles.speech-check` and `roles.speech-write` (the consent, check and write states of the roles step).
+|`plan-marshall-mcp`
+|none
+
+|The SSH signing verification command's failure cause
+|PLAN-CL-74 deliverable 5 (package `transcribe`)
+|A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
+|`plan-marshall-mcp` (the CLI variant's verification command and setup)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1101,6 +1119,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `questions` values of the shipped role artifacts and the measured values handed to `pm-api` of `pm-mcp-clients`, the owed change of `question-loop-follow-up`.
 |`pm-mcp-clients` (`pm-api`), with `plan-marshall-mcp` / `question-loop-follow-up` as the measurement
 |`client-profile-measured-values`
+
+|The microphone, the browser's recognition and the per-browser choice
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The microphone capture, the browser's own speech recognition and the per-browser choice of a browser recognition; the runtime's speech side is built here.
+|`pm-mcp-clients`
+|none
+
+|The launcher's behaviour for a `speech` job
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The launcher's behaviour for a `speech` job under `pm-exec` (the runtime composes the vector and the confinement with no socket).
+|`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The three speech consent kinds in `pm-api` `ConsentKind`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|`scan_speech_model`, `transcribe_browser` and `transcribe_provider` in `pm-api` `ConsentKind`, which keeps its own copy of the enum and refuses an unknown kind; the runtime's `ConsentKind` carries them here.
+|`pm-mcp-clients` (`pm-api`)
+|none
 |===
 
 == To `plan-marshall-documentation`
@@ -1295,6 +1331,12 @@ Items only the operator can close, on their own host or in their own accounts.
 |PLAN-CL-72 deliverable 3(c) (package `question-continuation`)
 |The live resume of a suspended task in a new generation on a real harness, beside the live hold and fault-matrix measurements; every library proof of the continuation is on fixture harnesses and a fixture role.
 |the operator (a host with the harness)
+|none
+
+|The run on a real `whisper.cpp`
+|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
+|The local model is proven against a scripted stand-in program, never a real `whisper.cpp`; the run on a real program with its model is owed on an operator host.
+|the operator (a host with the real `whisper.cpp`)
 |none
 |===
 

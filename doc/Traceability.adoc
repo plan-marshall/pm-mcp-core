@@ -1889,6 +1889,26 @@ link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-pe
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
 link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
 
+Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
+`transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
+and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
+provider binding; the local model's search and check, the `speech` job and the provider's call; the `POST
+/api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
+recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java[SpeechModelCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java[SpeechTranscription],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/TranscribeMethodsTest.java[TranscribeMethodsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/TranscribeConfigurationTest.java[TranscribeConfigurationTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java[SpeechModelCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java[SpeechTranscriptionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
 
@@ -2460,6 +2480,21 @@ link:../pm-runtime/doc/developer/runtime-start.adoc#_jobs_recovery_step[Runtime 
 link:../pm-runtime/doc/developer/runtime-start.adoc#_job_drain_participant[§ The Job Drain Participant],
 link:../pm-runtime/doc/adr/runtime-job/015-the-parser-seam-carries-the-job-and-settlement-replacements.adoc[ADR runtime-job/015],
 link:../pm-runtime/doc/adr/runtime-job/017-sweep-through-the-process-handle.adoc[ADR runtime-job/017]
+
+Implementation (the `speech` job kind, prefix `s`, in the machine scope with the fixed budget `speech:transcribe`
+and the provider's one destination class on the closed outbound list; the SSH agent socket the enrolment records from
+`ssh -G` and the socket list of a CLI-variant `git` job): link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechBudget.java[SpeechBudget],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechStart.java[SpeechStart],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SshAgentResolver.java[SshAgentResolver]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechBudgetTest.java[SpeechBudgetTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechJobTest.java[SpeechJobTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SshAgentResolverTest.java[SshAgentResolverTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
 
 [#PM-EXEC-5]
 === PM-EXEC-5: Git & Provider Operations: Native and CLI Variants
@@ -3397,6 +3432,17 @@ Documentation:
 link:../pm-core/doc/developer/core-profile.adoc#_the_harness_scan_the_harness_list_and_the_verification_gate[Harness
 Profiles Developer Guide § The Harness Scan, the Harness List and the Verification Gate],
 link:../pm-core/doc/adr/core-profile/014-the-verification-is-admitted-by-one-gate.adoc[ADR core-profile/014]
+
+Implementation (the transcription consent kinds `scan_speech_model`, `transcribe_browser` and `transcribe_provider`
+and the provider binding of a `transcribe_provider` entry): link:../pm-core/src/main/java/de/planmarshall/core/config/Consent.java[Consent],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentCodec.java[ConsentCodec]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentCodecTest.java[ConsentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTest.java[ConsentSchemaParityTest]
+
+Documentation: link:../pm-core/doc/developer/core-config.adoc#_speech_transcription_values_and_consents[Config Developer Guide § Speech Transcription Values and Consents],
+link:../pm-core/doc/adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014]
 
 == link:../../plan-marshall-documentation/doc/requirements/09-technology.adoc[Technology]
 
