@@ -32,6 +32,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.EnrichmentFile;
@@ -153,6 +155,12 @@ class ArchitectureQueriesOverviewTest {
 
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment) {
+        return queries(root, modules, source, enrolment, reading());
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment,
+            BuildMapReader.Reading buildMapReading) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         for (var module : modules) {
@@ -165,12 +173,45 @@ class ArchitectureQueriesOverviewTest {
                 .modules(modules)
                 .derivation(derivation(ids))
                 .owningModule(owning)
-                .buildMapReading(reading())
+                .buildMapReading(buildMapReading)
                 .fileInventorySource(source)
                 .domainCatalog(catalog())
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(enrolment)
                 .build());
+    }
+
+    private static QueryResult<?> query(ArchitectureQueries queries, String name, String moduleId) {
+        return switch (name) {
+            case "overview" -> queries.overview();
+            case "module" -> queries.module(moduleId);
+            case "files" -> queries.files();
+            case "whichModule" -> queries.whichModule("services/" + moduleId + "/src/main/java/X.java");
+            case "neighbours" -> queries.neighbours(moduleId);
+            case "graph" -> queries.graph();
+            case "fileNeighbours" -> queries.fileNeighbours("services/" + moduleId + "/src/main/java/X.java");
+            case "impact" -> queries.impact(List.of(moduleId));
+            case "impactFootprint" -> queries.impactFootprint(List.of("services/" + moduleId
+                    + "/src/main/java/X.java"));
+            case "drift" -> queries.drift();
+            default -> throw new IllegalArgumentException("unknown query " + name);
+        };
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"overview", "module", "files", "whichModule", "neighbours", "graph",
+            "fileNeighbours", "impact", "impactFootprint", "drift"})
+    @DisplayName("every query refuses a project that is not enrolled with the closed code")
+    void everyQueryRefusesAnUnenrolledProject(String name, @TempDir Path root) {
+        var id = moduleId();
+        var queries = queries(root, List.of(module(id, id, Set.of("maven"), Set.of("pom.xml"))),
+                FileInventorySource.of(Set.of(), Set.of()), () -> false);
+
+        var refused = assertInstanceOf(QueryResult.Refused.class, query(queries, name, id),
+                "The query is refused");
+
+        assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, refused.code(),
+                "The query carries the project-not-enrolled code");
     }
 
     @Nested
@@ -484,17 +525,36 @@ class ArchitectureQueriesOverviewTest {
             var unattributed = unattributed(result);
             assertAll("The unattributed outcome",
                     () -> assertEquals(path, unattributed.path(), "The unattributed path is echoed"),
+                    () -> assertEquals("path_unattributed", unattributed.code(),
+                            "The closed outcome code is path_unattributed"),
                     () -> assertFalse(unattributed.provenance().isEmpty(), "The answer names its provenance"));
         }
 
         @Test
-        @DisplayName("refuses every query of an unenrolled project")
-        void refusesUnenrolled(@TempDir Path root) {
+        @DisplayName("answers no claim and unavailable provenance under a refused build map")
+        void answersNoClaimUnderARefusedBuildMap(@TempDir Path root) {
             var id = moduleId();
-            var result = queries(root, List.of(module(id, id, Set.of("maven"), Set.of())),
-                    FileInventorySource.of(Set.of(), Set.of()), () -> false).files();
+            var path = "services/" + id + "/src/main/java/X.java";
+            var refusal = new BuildMapRefusal(BuildMapRefusal.Code.UNSEEDED, BuildMapReader.RELATIVE_PATH,
+                    "the build map is absent");
+            var queries = queries(root, List.of(module(id, "services/" + id, Set.of("maven"), Set.of())),
+                    FileInventorySource.of(Set.of(), Set.of()), () -> true,
+                    new BuildMapReader.Reading.Refused(refusal));
 
-            refused(result);
+            var answered = answered(queries.whichModule(path));
+            var which = assertInstanceOf(ArchitectureQueries.WhichModule.class, answered.value(),
+                    "The answer carries owner and claim");
+
+            assertAll("A refused build map supplies no claim",
+                    () -> assertNull(which.buildMapClaim(), "A refused build map claims no route"),
+                    () -> assertTrue(answered.provenance().contains(
+                            new QueryResult.Provenance("build_map_route", "build_map_unavailable")),
+                            "The provenance names the unavailable build map"));
+        }
+
+        @Test
+        @DisplayName("refuses null inputs")
+        void refusesNullInputs() {
             assertThrows(NullPointerException.class, () -> new ArchitectureQueries(null),
                     "Null inputs are refused");
         }

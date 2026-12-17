@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -79,7 +80,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
     public static DriftReport compare(List<DiscoveredModuleFacts> modules, JsonValue snapshotValue) {
         Objects.requireNonNull(modules);
         Objects.requireNonNull(snapshotValue);
-        var snapshotModules = snapshotModules(snapshotValue);
+        var snapshotModules = snapshotModules(snapshotValue).orElse(null);
         var currentById = new TreeMap<String, DiscoveredModuleFacts>();
         modules.forEach(module -> currentById.put(module.moduleId(), module));
         var changed = new TreeSet<String>();
@@ -89,23 +90,25 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
                     reason -> indeterminate.put(entry.getKey(),
                             new IndeterminateModule(entry.getKey(), reason)));
         }
-        snapshotModules.ifPresent(snapshots -> addSnapshotOnlyModules(snapshots, currentById, indeterminate));
+        if (snapshotModules != null) {
+            addSnapshotOnlyModules(snapshotModules, currentById, indeterminate);
+        }
         return new DriftReport(List.copyOf(changed), List.copyOf(indeterminate.values()));
     }
 
     private static Optional<String> classify(String moduleId, DiscoveredModuleFacts current,
-            Optional<Map<String, SnapshotModule>> snapshotModules, Set<String> changed) {
-        if (snapshotModules.isEmpty()) {
+            @Nullable Map<String, SnapshotModule> snapshotModules, Set<String> changed) {
+        if (snapshotModules == null) {
             return Optional.of("the snapshot carries no modules array");
         }
-        var snapshot = snapshotModules.get().get(moduleId);
+        var snapshot = snapshotModules.get(moduleId);
         if (snapshot == null) {
             return Optional.of("the structural snapshot holds no entry for the module");
         }
-        if (snapshot.descriptorHash().isEmpty()) {
+        if (snapshot.descriptorHash() == null) {
             return Optional.of("the snapshot entry carries no descriptor_hash");
         }
-        if (!snapshot.descriptorHash().get().equals(current.descriptorHash())) {
+        if (!snapshot.descriptorHash().equals(current.descriptorHash())) {
             changed.add(moduleId);
             return Optional.empty();
         }
@@ -136,8 +139,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
                     && moduleMembers.get("module_id") instanceof JsonString(var moduleId)) {
                 Map<String, JsonValue> facts = moduleMembers.get("facts") instanceof JsonObject(var factMembers)
                         ? factMembers : Map.<String, JsonValue>of();
-                var descriptorHash = facts.get("descriptor_hash") instanceof JsonString(var hash)
-                        ? Optional.of(hash) : Optional.<String>empty();
+                var descriptorHash = facts.get("descriptor_hash") instanceof JsonString(var hash) ? hash : null;
                 byId.put(moduleId, new SnapshotModule(descriptorHash, moduleMembers, facts));
             }
         }
@@ -146,7 +148,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
 
     private static Optional<String> beyondDigestDifference(SnapshotModule snapshot, DiscoveredModuleFacts current) {
         if (snapshot.carriesJobFacts()) {
-            return Optional.of("the facts beyond the descriptor digest differ: job_facts");
+            return Optional.of("the snapshot carries job_facts beyond the descriptor digest");
         }
         if (!snapshot.buildSystems().equals(new TreeSet<>(current.buildSystems()))) {
             return Optional.of("the facts beyond the descriptor digest differ: build_systems");
@@ -175,7 +177,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
         return Optional.empty();
     }
 
-    private record SnapshotModule(Optional<String> descriptorHash, Map<String, JsonValue> moduleMembers,
+    private record SnapshotModule(@Nullable String descriptorHash, Map<String, JsonValue> moduleMembers,
             Map<String, JsonValue> facts) {
 
         boolean carriesJobFacts() {

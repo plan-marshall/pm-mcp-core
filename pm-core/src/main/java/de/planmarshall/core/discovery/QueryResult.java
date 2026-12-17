@@ -113,15 +113,17 @@ public sealed interface QueryResult<T>
      */
     record NotFound<T>(String subject, List<Provenance> provenance) implements QueryResult<T> {
 
-        /** The closed outcome code of an unknown module id. */
-        public static final String CODE = "module_not_found";
-
         /**
          * @throws NullPointerException if the subject or the provenance list is {@code null}
          */
         public NotFound {
             Objects.requireNonNull(subject);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
+        }
+
+        /** @return the closed outcome code of an unknown module id */
+        public String code() {
+            return "module_not_found";
         }
     }
 
@@ -136,15 +138,17 @@ public sealed interface QueryResult<T>
      */
     record Unattributed<T>(String path, List<Provenance> provenance) implements QueryResult<T> {
 
-        /** The closed outcome code of an unattributed path. */
-        public static final String CODE = "path_unattributed";
-
         /**
          * @throws NullPointerException if the path or the provenance list is {@code null}
          */
         public Unattributed {
             Objects.requireNonNull(path);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
+        }
+
+        /** @return the closed outcome code of an unattributed path */
+        public String code() {
+            return "path_unattributed";
         }
     }
 

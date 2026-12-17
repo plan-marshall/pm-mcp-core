@@ -104,6 +104,13 @@ class ArchitectureQueriesImpactDriftTest {
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results, JsonValue snapshotValue,
             ArchitectureQueries.EnrolmentCheck enrolment, FileInventorySource source) {
+        return queries(root, modules, results, snapshotValue, enrolment, source, reading());
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, JsonValue snapshotValue,
+            ArchitectureQueries.EnrolmentCheck enrolment, FileInventorySource source,
+            BuildMapReader.Reading buildMapReading) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
@@ -113,12 +120,22 @@ class ArchitectureQueriesImpactDriftTest {
                 .derivation(new DerivationMerge().merge(ids, withDefaultResolvers(results)))
                 .owningModule(OwningModule.of(roots,
                         new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
-                .buildMapReading(reading())
+                .buildMapReading(buildMapReading)
                 .fileInventorySource(source)
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(snapshotValue)
                 .enrolment(enrolment)
                 .build());
+    }
+
+    private static BuildMapReader.Reading verificationReading() {
+        var routes = new LinkedHashMap<String, List<BuildMapEntry>>();
+        routes.put("java", List.of(
+                new BuildMapEntry(new BuildMapRoute("services/*/src/main/*", BuildMapRole.PRODUCTION),
+                        BuildClass.COMPILE),
+                new BuildMapEntry(new BuildMapRoute("services/*/src/test/*", BuildMapRole.TEST),
+                        BuildClass.MODULE_TESTS)));
+        return new BuildMapReader.Reading.Read(new BuildMap(routes));
     }
 
     private static JsonValue snapshotValue(DiscoveredModuleFacts module) {
@@ -315,8 +332,8 @@ class ArchitectureQueriesImpactDriftTest {
         }
 
         @Test
-        @DisplayName("answers the closure and indeterminate outcomes of the impact footprint")
-        void impactFootprintOutcomes(@TempDir Path root) {
+        @DisplayName("answers the closure of the impact footprint")
+        void impactFootprintClosure(@TempDir Path root) {
             var coreId = moduleId();
             var appId = moduleId();
             var path = "services/" + coreId;
@@ -328,56 +345,167 @@ class ArchitectureQueriesImpactDriftTest {
             var source = FileInventorySource.of(Set.of(path + "/src/main/java/Core.java",
                     "services/" + appId + "/src/main/java/App.java"), Set.of());
 
-            var answered = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source)
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source)
                     .impactFootprint(List.of(path + "/src/main/java/Core.java"))).value();
-            var emptyGraph = indeterminate(queries(root, modules,
+
+            assertEquals(Set.of(coreId, appId), Set.copyOf(closure.closure()),
+                    "The footprint closure holds the owning module and its dependent");
+        }
+
+        @Test
+        @DisplayName("answers indeterminate for the footprint over an empty multi-module graph")
+        void impactFootprintIndeterminateForAnEmptyGraph(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var path = "services/" + coreId;
+            var modules = List.of(
+                    module(coreId, path, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("pom.xml", "src/main/java"), "a".repeat(64)));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/Core.java"),
+                    Set.of());
+
+            var indeterminate = indeterminate(queries(root, modules,
                     List.of(ResolverExecutionResult.ran("maven", List.of())), EMPTY_SNAPSHOT, () -> true, source)
                     .impactFootprint(List.of(path + "/src/main/java/Core.java")));
-            var unenrolled = assertInstanceOf(QueryResult.Refused.class,
-                    queries(root, modules, results, EMPTY_SNAPSHOT, () -> false, source)
+
+            assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, indeterminate.reason(),
+                    "An empty multi-module graph makes the footprint indeterminate");
+        }
+
+        @Test
+        @DisplayName("refuses the impact footprint of an unenrolled project with the closed code")
+        void impactFootprintUnenrolled(@TempDir Path root) {
+            var coreId = moduleId();
+            var path = "services/" + coreId;
+            var modules = List.of(module(coreId, path, Set.of("pom.xml", "src/main/java"), "a".repeat(64)));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/Core.java"), Set.of());
+
+            var refused = assertInstanceOf(QueryResult.Refused.class,
+                    queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                            EMPTY_SNAPSHOT, () -> false, source)
                             .impactFootprint(List.of(path + "/src/main/java/Core.java")),
                     "An unenrolled footprint is refused");
 
-            assertAll("The impact footprint outcomes",
-                    () -> assertEquals(Set.of(coreId, appId), Set.copyOf(answered.closure()),
-                            "The footprint closure holds the owning module and its dependent"),
-                    () -> assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, emptyGraph.reason(),
-                            "An empty multi-module graph makes the footprint indeterminate"),
-                    () -> assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, unenrolled.code(),
-                            "The unenrolled refusal carries the closed code"));
+            assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, refused.code(),
+                    "The refusal carries the closed project-not-enrolled code");
         }
 
         @Test
         @DisplayName("refuses the impact derivation when the build map read is refused")
-        void refusesARefusedBuildMap(@TempDir Path root) {
+        void impactRefusesARefusedBuildMap(@TempDir Path root) {
             var coreId = moduleId();
             var modules = List.of(module(coreId, "services/" + coreId, Set.of("pom.xml", "src/main/java"),
                     "a".repeat(64)));
             var refusal = new BuildMapRefusal(BuildMapRefusal.Code.UNSEEDED, BuildMapReader.RELATIVE_PATH,
                     "the build map is absent");
-            var ids = Set.of(coreId);
-            var roots = Map.of("services/" + coreId, coreId);
-            var queries = new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
-                    .projectRoot(root)
-                    .modules(modules)
-                    .derivation(new DerivationMerge().merge(ids,
-                            withDefaultResolvers(List.of(ResolverExecutionResult.ran("maven", List.of())))))
-                    .owningModule(OwningModule.of(roots,
-                            new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
-                    .buildMapReading(new BuildMapReader.Reading.Refused(refusal))
-                    .fileInventorySource(FileInventorySource.of(Set.of("services/" + coreId
-                            + "/src/main/java/Core.java"), Set.of()))
-                    .domainCatalog(DomainCatalog.of(List.of()))
-                    .snapshotValue(EMPTY_SNAPSHOT)
-                    .enrolment(() -> true)
-                    .build());
+            var source = FileInventorySource.of(Set.of("services/" + coreId + "/src/main/java/Core.java"),
+                    Set.of());
 
-            var result = queries.impact(List.of(coreId));
+            var result = queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    EMPTY_SNAPSHOT, () -> true, source, new BuildMapReader.Reading.Refused(refusal))
+                    .impact(List.of(coreId));
 
             var refused = assertInstanceOf(QueryResult.Refused.class, result,
                     "A refused build map refuses the impact derivation");
             assertEquals(BuildMapRefusal.Code.UNSEEDED.wire(), refused.code(),
                     "The impact refusal carries the build-map refusal code");
+        }
+
+        @Test
+        @DisplayName("refuses the impact footprint derivation when the build map read is refused")
+        void impactFootprintRefusesARefusedBuildMap(@TempDir Path root) {
+            var coreId = moduleId();
+            var path = "services/" + coreId;
+            var modules = List.of(module(coreId, path, Set.of("pom.xml", "src/main/java"), "a".repeat(64)));
+            var refusal = new BuildMapRefusal(BuildMapRefusal.Code.INVALID, BuildMapReader.RELATIVE_PATH,
+                    "the build map is malformed");
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/Core.java"), Set.of());
+
+            var result = queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    EMPTY_SNAPSHOT, () -> true, source, new BuildMapReader.Reading.Refused(refusal))
+                    .impactFootprint(List.of(path + "/src/main/java/Core.java"));
+
+            var refused = assertInstanceOf(QueryResult.Refused.class, result,
+                    "A refused build map refuses the impact footprint derivation");
+            assertEquals(BuildMapRefusal.Code.INVALID.wire(), refused.code(),
+                    "The footprint refusal carries the build-map refusal code");
+        }
+
+        @Test
+        @DisplayName("seeds, reverse dependents and whole-tree tests each contribute their commands")
+        void verificationIsAssertedByContent(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var namingId = moduleId();
+            var corePath = "services/" + coreId;
+            var appPath = "services/" + appId;
+            var namingPath = "services/" + namingId;
+            var modules = List.of(
+                    module(coreId, corePath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(appId, appPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(namingId, namingPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(appId, coreId, null))));
+            var source = FileInventorySource.of(Set.of(
+                    corePath + "/src/main/java/Core.java",
+                    appPath + "/src/main/java/App.java",
+                    namingPath + "/src/test/java/NamingTest.java"), Set.of());
+            var full = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source,
+                    verificationReading()).impact(List.of(coreId))).value();
+            var rootEntry = Map.of(corePath, coreId, appPath, appId, namingPath, namingId);
+            var owning = OwningModule.of(rootEntry,
+                    new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
+            var seedOnly = ((DeriveVerification.Outcome.Derived) DeriveVerification.derive(verificationReading(),
+                    owning, List.of(corePath + "/src/main/java/Core.java"), Set.of(), Map.of())).plan();
+            var direct = ((DeriveVerification.Outcome.Derived) DeriveVerification.derive(verificationReading(),
+                    owning, List.of(corePath + "/src/main/java/Core.java",
+                            appPath + "/src/main/java/App.java",
+                            namingPath + "/src/test/java/NamingTest.java"), Set.of(), Map.of())).plan();
+            var withoutDependentEdge = answered(
+                    queries(root, modules, List.of(ResolverExecutionResult.ran("maven",
+                            List.of(new RawEdge(namingId, coreId, null)))),
+                            EMPTY_SNAPSHOT, () -> true, source, verificationReading())
+                            .impact(List.of(coreId))).value();
+            var withoutTestFile = answered(
+                    queries(root, modules, results, EMPTY_SNAPSHOT, () -> true,
+                            FileInventorySource.of(Set.of(corePath + "/src/main/java/Core.java",
+                                    appPath + "/src/main/java/App.java",
+                                    namingPath + "/src/main/java/Unrelated.java"), Set.of()),
+                            verificationReading()).impact(List.of(coreId))).value();
+            var seedCommand = command("java", coreId, "compile");
+            var dependentCommand = command("java", appId, "compile");
+            var wholeTreeTestCommand = command("java", namingId, "module-tests");
+
+            assertAll("The impact verification reads its paths from the tracked listing",
+                    () -> assertTrue(full.verification().commands().contains(seedCommand),
+                            "The seed contributes its compile command"),
+                    () -> assertTrue(full.verification().commands().contains(dependentCommand),
+                            "The reverse dependent contributes its compile command"),
+                    () -> assertTrue(full.verification().commands().contains(wholeTreeTestCommand),
+                            "The whole-tree test module contributes its module-tests command"),
+                    () -> assertFalse(seedOnly.commands().contains(dependentCommand),
+                            "A seed-only mutant lacks the reverse dependent's command"),
+                    () -> assertFalse(seedOnly.commands().contains(wholeTreeTestCommand),
+                            "A seed-only mutant lacks the whole-tree test module's command"),
+                    () -> assertEquals(Set.copyOf(full.verification().commands()),
+                            Set.copyOf(direct.commands()),
+                            "Matched control: the closure commands equal the commands over the same tracked paths"),
+                    () -> assertFalse(withoutTestFile.verification().commands().contains(wholeTreeTestCommand),
+                            "Matched control: without the tracked test file the whole-tree test command is absent"),
+                    () -> assertFalse(withoutTestFile.closure().contains(namingId),
+                            "Matched control: without its tracked test source the test module is no closure member"),
+                    () -> assertFalse(withoutDependentEdge.verification().commands().contains(dependentCommand),
+                            "Matched control: without a dependent edge the dependent's command is absent"));
+        }
+
+        private static VerificationPlan.Command command(String domain, String module, String verb) {
+            return VerificationPlan.Command.builder()
+                    .domain(domain)
+                    .scope(VerificationPlan.Scope.MODULE)
+                    .module(module)
+                    .verb(verb)
+                    .kind(VerificationPlan.Kind.BUILD)
+                    .build();
         }
     }
 
@@ -442,7 +570,50 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertEquals(1, report.indeterminate().size(),
                             "The module lands in the indeterminate list"),
                     () -> assertTrue(report.indeterminate().getFirst().reason().contains("job_facts"),
-                            "The reason names the uncertified job facts"));
+                            "The reason names the uncertified job facts"),
+                    () -> assertFalse(report.indeterminate().getFirst().reason().toLowerCase().contains("changed"),
+                            "The reason does not read as a changed digest"));
+        }
+
+        @Test
+        @DisplayName("reports a snapshot-only module indeterminate")
+        void reportsASnapshotOnlyModuleIndeterminate(@TempDir Path root) {
+            var id = moduleId();
+            var extraId = moduleId();
+            var current = module(id, "services/" + id, Set.of("pom.xml", "src/main/java"), "a".repeat(64));
+            var extra = module(extraId, "services/" + extraId, Set.of("pom.xml", "src/main/java"), "a".repeat(64));
+            var snapshot = new ModuleDiscoverySnapshot("b".repeat(64), List.of(current, extra), List.of());
+
+            var report = answered(queries(root, List.of(current),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    ModuleDiscoveryFact.value(snapshot), () -> true).drift()).value();
+
+            assertAll("A module the crawl no longer discovers is indeterminate",
+                    () -> assertTrue(report.changed().isEmpty(), "Nothing is certified changed"),
+                    () -> assertTrue(report.indeterminate().stream()
+                                    .anyMatch(entry -> entry.module().equals(extraId)
+                                            && entry.reason().contains("the crawl did not discover")),
+                            "The snapshot-only module lands in the indeterminate list with its reason"));
+        }
+
+        @Test
+        @DisplayName("reports every module indeterminate when the snapshot carries no modules array")
+        void reportsASnapshotWithoutModulesArray(@TempDir Path root) {
+            var id = moduleId();
+            var current = module(id, "services/" + id, Set.of("pom.xml", "src/main/java"), "a".repeat(64));
+
+            var report = answered(queries(root, List.of(current),
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), EMPTY_SNAPSHOT, () -> true)
+                    .drift()).value();
+
+            assertAll("A snapshot without modules cannot certify a module",
+                    () -> assertTrue(report.changed().isEmpty(), "Nothing is certified changed"),
+                    () -> assertEquals(1, report.indeterminate().size(),
+                            "The module lands in the indeterminate list"),
+                    () -> assertEquals(id, report.indeterminate().getFirst().module(),
+                            "The indeterminate entry names the module"),
+                    () -> assertTrue(report.indeterminate().getFirst().reason().contains("no modules array"),
+                            "The reason names the missing modules array"));
         }
 
         @Test
