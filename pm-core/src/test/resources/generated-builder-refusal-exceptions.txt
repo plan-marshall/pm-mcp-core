@@ -63,6 +63,7 @@ de.planmarshall.core.service.JobRunner$StartRequest=null
 de.planmarshall.core.spi.Command=null
 de.planmarshall.core.spi.CommandSettlement=null
 de.planmarshall.core.spi.PrimitiveResult=null
+de.planmarshall.core.spi.ScopeEnd$PlanCancel=validated
 de.planmarshall.core.spi.ScopeEnd$PlanEnd=validated
 de.planmarshall.core.spi.ScopeStepNow$StepNow=validated
 de.planmarshall.core.spi.UsageRow=validated
