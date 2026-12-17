@@ -67,6 +67,8 @@ public final class EffectiveConfigKeys {
             key("project.integrations.sonar", OBJECT, false),
             key("project.integrations.sonar.organization", TEXT, false),
             key("project.integrations.sonar.project_key", TEXT, false),
+            key("project.integrations.github-code-scanning", OBJECT, false),
+            key("project.integrations.github-code-scanning.tools", new ConfigValueDomain.ListOf(TEXT), false),
             key("project.issues", OBJECT, false),
             key("project.issues.write_back", BOOL, true),
             key("project.merge_method", new ConfigValueDomain.Enumeration(List.of("squash", "merge", "rebase")), false),

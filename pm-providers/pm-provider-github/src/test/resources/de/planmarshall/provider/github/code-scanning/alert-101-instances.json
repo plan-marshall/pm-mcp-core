@@ -1,0 +1,9 @@
+[
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "state": "open",
+    "message": { "text": "Unsanitized input reaches SQL execution" },
+    "location": { "path": "src/main/java/App.java", "start_line": 42, "end_line": 42 }
+  }
+]

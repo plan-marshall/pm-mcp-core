@@ -28,10 +28,6 @@ import java.util.Optional;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
-import de.planmarshall.core.testing.routing.Routing;
-import de.planmarshall.provider.http.Endpoint;
-import de.planmarshall.provider.http.Json;
-import de.planmarshall.provider.http.Result;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
@@ -39,6 +35,10 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.http.Endpoint;
+import de.planmarshall.provider.http.Json;
+import de.planmarshall.provider.http.Result;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

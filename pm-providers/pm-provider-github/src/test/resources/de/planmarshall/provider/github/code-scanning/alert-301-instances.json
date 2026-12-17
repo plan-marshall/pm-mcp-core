@@ -1,0 +1,9 @@
+[
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "state": "open",
+    "message": { "text": "A token is hard-coded" },
+    "location": { "path": "web/config.js", "start_line": 2, "end_line": 2 }
+  }
+]
