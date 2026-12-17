@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -156,7 +157,7 @@ class DiscoveredModuleFactsTest {
                 () -> assertEquals("array", buildSystems.get("type"), "The member is an array"),
                 () -> assertEquals(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
                         items.get("pattern"), "The array carries the build-system id grammar"),
-                () -> assertTrue(java.util.regex.Pattern.matches(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
+                () -> assertTrue(Pattern.matches(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
                                 "marshall-plugin"),
                         "The grammar accepts the compiled hyphenated id"),
                 () -> assertFalse(items.containsKey("enum"), "No closed enumeration binds the ids"));
