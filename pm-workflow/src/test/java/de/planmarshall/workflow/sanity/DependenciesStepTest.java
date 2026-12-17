@@ -17,14 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun.DependencyListing;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
@@ -81,7 +83,7 @@ class DependenciesStepTest {
                 () -> assertTrue(result.items().stream().allMatch(SanityItem::acceptKind),
                         "every dependency item supports accept_kind"),
                 () -> assertTrue(result.items().stream().anyMatch(item -> item.key()
-                        .contains(":com.example:direct:")),
+                                .contains(":com.example:direct:")),
                         "the transitive key groups under its direct one"),
                 () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence()
                         .contains("via com.example:direct")), "the transitive item groups under its direct one"));

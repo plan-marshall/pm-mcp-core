@@ -15,12 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.sanity.SurfacerSelection.Outcome;
 import de.planmarshall.workflow.sanity.SurfacerSelection.Reason;
 import de.planmarshall.workflow.sanity.SurfacerSelection.RegisteredAspect;
@@ -116,7 +118,7 @@ class SurfacerSelectionTest {
                 () -> assertEquals(SurfacerSelection.ASCIIDOC, SurfacerSelection.contentClassOf("doc/guide.adoc"),
                         "an AsciiDoc path is its own content class"),
                 () -> assertEquals(Set.of(SurfacerSelection.ASCIIDOC, SurfacerSelection.MARKDOWN,
-                        SurfacerSelection.JAVA, SurfacerSelection.STRUCTURED_CONFIG, SurfacerSelection.OTHER),
+                                SurfacerSelection.JAVA, SurfacerSelection.STRUCTURED_CONFIG, SurfacerSelection.OTHER),
                         classes, "every path maps to its content class"));
     }
 

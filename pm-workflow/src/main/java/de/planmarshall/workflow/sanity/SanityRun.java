@@ -9,18 +9,22 @@
  */
 package de.planmarshall.workflow.sanity;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.SanityTeamFiles;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The run engine of the sanity check (Phase Workflows § Sanity Check, Steps; State Catalogue § Sanity Check): runs the
@@ -522,9 +526,9 @@ public class SanityRun {
      */
     static String digest(String text) {
         try {
-            return java.util.HexFormat.of().formatHex(
-                    java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("the runtime provides no SHA-256", e);
         }
     }

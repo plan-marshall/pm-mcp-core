@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -731,7 +732,7 @@ public class SanityTeamFiles {
             try {
                 Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.WRITE,
                         StandardOpenOption.TRUNCATE_EXISTING);
-                try (var channel = java.nio.channels.FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+                try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                     channel.force(true);
                 }
                 Files.move(temporary, directory.resolve(fileName), StandardCopyOption.ATOMIC_MOVE,

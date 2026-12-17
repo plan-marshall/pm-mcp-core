@@ -35,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.config.ConfigConsequenceClass;
 
 /**
  * The two sanity-check team files {@code .marshall/sanity/dependencies.json} and {@code .marshall/sanity/markers.json}
@@ -146,10 +147,10 @@ class SanityTeamFilesTest {
 
         assertAll("The written documents satisfy their schemas",
                 () -> assertTrue(SchemaValidation.validate(dependenciesSchema,
-                        SanityTeamFiles.serializeDependencies(baseline)).isEmpty(),
+                                SanityTeamFiles.serializeDependencies(baseline)).isEmpty(),
                         "the writer's document satisfies its schema"),
                 () -> assertTrue(SchemaValidation.validate(markersSchema,
-                        SanityTeamFiles.serializeMarkers(markers)).isEmpty(),
+                                SanityTeamFiles.serializeMarkers(markers)).isEmpty(),
                         "the markers document satisfies its schema"));
     }
 
@@ -302,10 +303,10 @@ class SanityTeamFilesTest {
     @DisplayName("both sanity team file kinds carry the refuse_lifecycle consequence class")
     void kindsCarryRefuseLifecycle() {
         assertAll("Both sanity kinds refuse the lifecycle",
-                () -> assertEquals(de.planmarshall.core.config.ConfigConsequenceClass.REFUSE_LIFECYCLE,
+                () -> assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE,
                         SanityTeamFiles.Kind.DEPENDENCIES.consequenceClass(),
                         "the dependencies kind refuses the lifecycle"),
-                () -> assertEquals(de.planmarshall.core.config.ConfigConsequenceClass.REFUSE_LIFECYCLE,
+                () -> assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE,
                         SanityTeamFiles.Kind.MARKERS.consequenceClass(),
                         "the markers kind refuses the lifecycle"),
                 () -> assertFalse(SanityTeamFiles.Kind.DEPENDENCIES.fileName().isBlank(),
