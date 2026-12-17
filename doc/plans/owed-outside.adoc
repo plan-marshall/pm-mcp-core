@@ -1096,6 +1096,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-mcp-clients` (`pm-api`), measured by `plan-marshall-mcp` / `question-loop-follow-up`
 |`client-profile-measured-values`
 
+|The shipped `pm-api` profile drift from the provisional antigravity and codex columns
+|PLAN-CL-02 deliverable 4
+|The shipped profiles drift from the provisional `antigravity` and `codex` columns of `02-placeholders.adoc` in seven cells (antigravity: `write_file` for `write_to_file`, `ask_user` for `ask_question`; codex: `write_file` for `apply_patch`, `grep` for `grep_files`, `list_files` for `list_dir`, `shell` for `exec_command`, `ask_user` for `request_user_input`), pinned in `HarnessProfileRendererTest` as known drift; either the shipped tools or the provisional table is corrected there.
+|`pm-mcp-clients` (`pm-api`)
+|none
+
 |The shipped roles' `questions` values and the measured values handed to `pm-api`
 |PLAN-CL-72 deliverable 3(c) (package `client-profile-measured-values`)
 |The `questions` values of the shipped role artifacts and the measured values handed to `pm-api` of `pm-mcp-clients`, the owed change of `question-loop-follow-up`.

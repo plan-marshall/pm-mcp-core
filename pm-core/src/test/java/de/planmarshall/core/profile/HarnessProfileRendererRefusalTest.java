@@ -133,6 +133,26 @@ class HarnessProfileRendererRefusalTest {
     }
 
     @Test
+    @DisplayName("a large closed token keeps a bounded token in the refusal and the log")
+    void boundsTheTokenOfALargeClosedToken() {
+        var tokenBound = 256;
+        var template = "{{" + "x".repeat(4_096) + "}}";
+        var boundedToken = template.substring(0, tokenBound);
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER, refusal.reason(),
+                        "the large closed token is refused as unknown"),
+                () -> assertEquals(boundedToken, refusal.token(), "the refusal keeps the bounded closed token"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                ERROR.TEMPLATE_DEFECT.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR,
+                "Template '" + TEMPLATE + "' refused at '" + boundedToken + "': unknown_placeholder");
+    }
+
+    @Test
     @DisplayName("a token that carries another token is a nested-token refusal")
     void refusesANestedToken() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:{{tool:read_file}}}}",

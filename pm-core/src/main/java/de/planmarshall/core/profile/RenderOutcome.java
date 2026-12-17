@@ -68,8 +68,8 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
      * well formed.
      *
      * @param template the template, as the caller names it
-     * @param token    the offending token, from its opening braces to its closing braces, or the bounded remainder
-     *                 from an unclosed opening pair
+     * @param token    the offending token, from its opening braces to its closing braces (or from its opening braces
+     *                 when unclosed), cut to the renderer's bound
      * @param reason   why the token does not resolve
      */
     record RenderRefusal(String template, String token, Reason reason) implements RenderOutcome {
@@ -100,7 +100,7 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
             RESIDUAL_PLACEHOLDER("residual_placeholder"),
             /** A guarded-section marker that is stray, unclosed, nested, or names no technique id of the grammar. */
             MALFORMED_TECHNIQUE_SECTION("malformed_technique_section"),
-            /** An idiom-span marker that is stray, unclosed, nested, or names no idiom name of the grammar. */
+            /** An idiom-span marker that is stray, unclosed, nested, or names no idiom name. */
             MALFORMED_IDIOM_SECTION("malformed_idiom_section");
 
             private final String code;

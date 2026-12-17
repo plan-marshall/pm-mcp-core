@@ -688,7 +688,7 @@ than binding guidance.
 The render fails closed (Rendering Invariant 1). A token outside the table, a placeholder whose profile member is absent,
 an unclosed or nested token, a skill-load directive with no URI or with a residual placeholder, a resolved value that
 still carries a raw token, a malformed guarded section (stray, unclosed, nested, or an id outside the grammar) and a
-malformed idiom span (stray, unclosed, nested, or a name outside its grammar), as well as a `rewrite` idiom without a
+malformed idiom span (stray, unclosed, nested, or a blank name), as well as a `rewrite` idiom without a
 replacement (member absent), each return a `RenderRefusal` and log `PM_CORE-201` with the template and the token; no raw
 token reaches the model. A literal `{{` outside the recognised placeholder and span forms is reserved and refused, with
 no escape, and a refusal token is bounded to 256 characters before it is stored in the refusal and logged, so a large

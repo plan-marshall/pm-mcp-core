@@ -40,7 +40,8 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * unclosed or nested token, a skill-load directive with no URI or with a residual placeholder, a resolved value that
  * still carries a raw token, and a malformed guarded section all return a {@link RenderOutcome.RenderRefusal} naming the
  * template and the token, and the template defect is logged as {@code PM_CORE-201}; no raw placeholder ever reaches the
- * output (Rendering Invariant 1).
+ * output (Rendering Invariant 1). The refused token is bounded to {@value #MAX_TOKEN_LENGTH} characters before it is
+ * stored in the refusal and logged, so a large template is never carried whole.
  * <p>
  * A section a technique guards is written between {@code {{#technique:<id>}}} and {@code {{/technique}}}. When the
  * {@link TechniqueStates} of the project say the technique is met, the span renders as it stands; when they do not, the
@@ -82,7 +83,7 @@ public final class HarnessProfileRenderer {
     private static final String SKILL_LOADING = "skill_loading";
     private static final String LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
 
-    /** The most characters of a bounded refusal token; a longer opening pair is cut before it is stored and logged. */
+    /** The most characters of a refusal token; a longer token is cut before it is stored and logged. */
     private static final int MAX_TOKEN_LENGTH = 256;
 
     /** The technique-id grammar of {@code technique_preconditions.items.technique.pattern}. */
@@ -408,7 +409,7 @@ public final class HarnessProfileRenderer {
 
     private static RenderOutcome.RenderRefusal refusal(String templateName, String token,
             RenderOutcome.RenderRefusal.Reason reason) {
-        return new RenderOutcome.RenderRefusal(templateName, token, reason);
+        return new RenderOutcome.RenderRefusal(templateName, boundToken(token), reason);
     }
 
     private static String digest(byte[] rendered) {
