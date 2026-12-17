@@ -1,0 +1,937 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.primitive;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+import de.planmarshall.core.spi.CredentialIdentity;
+import de.planmarshall.core.spi.GrantCheckPort;
+import de.planmarshall.core.spi.IssueView;
+import de.planmarshall.core.spi.ProviderReadPort;
+import de.planmarshall.core.spi.ProviderReadResult;
+import de.planmarshall.core.spi.PullRequestView;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.Lesson;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.PendingEntryRecord;
+import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.PlanOverrides;
+import de.planmarshall.core.store.PlanOverridesStore;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.SourceManifest.Kind;
+import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
+import de.planmarshall.core.store.SourceManifest.Trust;
+import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.store.StoreDigest;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The per-kind logic of a start's sources (State Catalogue § Starting from the Clients and § Source Units; Phase
+ * Workflows § Plan Source Contracts): the description, the issue, the pull request, the lesson and the local changes
+ * as sources in the entry's source directory, and the removal of a stored source. Every write is a target of the
+ * caller's {@link ScopeTransaction} of the workspace scope; the manifest is the record of the sources, so a stored
+ * source is never rewritten and a removal deletes both the source's files and its manifest entry.
+ * <p>
+ * The engine never relies on a provider module: the issue view, the pull-request view and the credential identity
+ * arrive through {@link ProviderReadPort} as data, and a cross-repository read asks {@link GrantCheckPort} first.
+ * The lesson's premise check and retirement work over the shipped {@link LessonStore}; the lesson's remedy travels in
+ * the manifest source, and a lesson derived from untrusted text is stored untrusted and unscreened.
+ *
+ * @since 0.1
+ */
+public final class StartSources {
+
+    /** The stage of a source-issue failure. */
+    public static final String SOURCE_ISSUE_FAILED = "source-issue.failed";
+
+    /** The stage of a source-pr failure. */
+    public static final String SOURCE_PR_FAILED = "source-pr.failed";
+
+    /** The stage of a source-local-changes failure. */
+    public static final String SOURCE_LOCAL_CHANGES_FAILED = "source-local-changes.failed";
+
+    /** The cause of a cross-repository read without the operator's grant. */
+    public static final String GRANT_MISSING = "grant_missing";
+
+    /** The cause of a pull request whose head is not writable. */
+    public static final String HEAD_NOT_WRITABLE = "head_not_writable";
+
+    /** The cause of a closed or merged pull request. */
+    public static final String PR_NOT_OPEN = "pr_not_open";
+
+    /** The cause of a clean checkout asked to contribute local changes. */
+    public static final String NO_LOCAL_CHANGES = "no_local_changes";
+
+    /** The transition of {@code not_now} at the local-changes confirmation. */
+    public static final String NOT_NOW_TARGET = "start.sources";
+
+    private static final String SOURCES = PendingEntryStore.SOURCES;
+    private static final String DESCRIPTION_PREFIX = "description-";
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
+    private static final Pattern PULL_MARKER = Pattern.compile("pull|pulls");
+
+    private StartSources() {
+    }
+
+    /**
+     * The chat origin of a description proposed by a chat.
+     *
+     * @param chatId the chat's id
+     * @param turnId the turn's id
+     * @since 0.1
+     */
+    public record ChatOrigin(String chatId, String turnId) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public ChatOrigin {
+            Objects.requireNonNull(chatId, "chatId");
+            Objects.requireNonNull(turnId, "turnId");
+        }
+
+        /** @return the origin record as a JSON object */
+        public String json() {
+            return "{\"kind\":\"chat\",\"chat_id\":\"%s\",\"turn_id\":\"%s\"}".formatted(escape(chatId),
+                    escape(turnId));
+        }
+
+        private static String escape(String value) {
+            return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        }
+    }
+
+    /**
+     * The outcome of storing a source.
+     *
+     * @since 0.1
+     */
+    public sealed interface StoreOutcome permits StoreOutcome.Stored, StoreOutcome.Failed, StoreOutcome.None {
+
+        /**
+         * The source was stored.
+         *
+         * @param source   the manifest source
+         * @param manifest the manifest after the store
+         * @since 0.1
+         */
+        record Stored(Source source, SourceManifest manifest) implements StoreOutcome {
+        }
+
+        /**
+         * The source failed with its cause.
+         *
+         * @param stage  the state that names the failure, for example {@code source-issue.failed}
+         * @param cause  the closed cause
+         * @param detail the detail the operator reads; {@code null} where the cause is enough
+         * @since 0.1
+         */
+        record Failed(String stage, String cause, @Nullable String detail) implements StoreOutcome {
+        }
+
+        /**
+         * Nothing was added: a removed or retired lesson, or {@code not_now}.
+         *
+         * @param target the state the source unit returns to
+         * @since 0.1
+         */
+        record None(String target) implements StoreOutcome {
+        }
+    }
+
+    /**
+     * The project's own repository.
+     *
+     * @param host  the forge host, for example {@code github.com}
+     * @param owner the owner or organisation
+     * @param name  the repository name
+     * @since 0.1
+     */
+    public record Repository(String host, String owner, String name) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if a component is blank
+         */
+        public Repository {
+            Objects.requireNonNull(host, "host");
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(name, "name");
+            if (host.isBlank() || owner.isBlank() || name.isBlank()) {
+                throw new IllegalArgumentException("A repository names its host, owner and name");
+            }
+        }
+
+        /** @return the repository's web base, without a trailing slash */
+        public String webBase() {
+            return "https://" + host + "/" + owner + "/" + name;
+        }
+    }
+
+    /**
+     * A resolved issue or pull-request reference.
+     *
+     * @param url             the URL that is the source's reference and origin
+     * @param host            the forge host
+     * @param owner           the repository's owner
+     * @param name            the repository name
+     * @param number          the issue or pull-request number
+     * @param otherRepository whether the reference names another repository than the project's own
+     * @since 0.1
+     */
+    @Builder
+    public record ResolvedReference(String url, String host, String owner, String name, int number,
+    boolean otherRepository) {
+
+        /** @return the repository target the grant check names */
+        public String target() {
+            return "https://" + host + "/" + owner + "/" + name;
+        }
+
+        /** @return the forge key of the host */
+        public String forge() {
+            return forgeOf(host);
+        }
+    }
+
+    /**
+     * Resolves an issue reference (a number or a URL) to the URL of the issue.
+     *
+     * @param reference the reference the operator named
+     * @param own       the project's own repository
+     * @return the resolved reference, or a failure with its cause
+     */
+    public static Referenced resolveIssueReference(String reference, Repository own) {
+        return resolve(reference, own, false);
+    }
+
+    /**
+     * Resolves a pull-request reference (a number or a URL) to the URL of the pull request.
+     *
+     * @param reference the reference the operator named
+     * @param own       the project's own repository
+     * @return the resolved reference, or a failure with its cause
+     */
+    public static Referenced resolvePullRequestReference(String reference, Repository own) {
+        return resolve(reference, own, true);
+    }
+
+    /**
+     * The result of resolving a reference.
+     *
+     * @since 0.1
+     */
+    public sealed interface Referenced permits Resolved, ReferenceRefused {
+    }
+
+    /**
+     * The reference resolved.
+     *
+     * @param reference the resolved reference
+     * @since 0.1
+     */
+    public record Resolved(ResolvedReference reference) implements Referenced {
+    }
+
+    /**
+     * The reference cannot be resolved.
+     *
+     * @param cause  the cause, for example {@code unknown_forge}
+     * @param detail the detail the operator reads
+     * @since 0.1
+     */
+    public record ReferenceRefused(String cause, String detail) implements Referenced {
+    }
+
+    private static Referenced resolve(String reference, Repository own, boolean pullRequest) {
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(own, "own");
+        var text = reference.trim();
+        if (NUMBER.matcher(text).matches()) {
+            int number;
+            try {
+                number = Integer.parseInt(text);
+            } catch (NumberFormatException e) {
+                return new ReferenceRefused("not_found", "the number is outside the forge's range");
+            }
+            if (number < 1) {
+                return new ReferenceRefused("not_found", "a number starts at 1");
+            }
+            var suffix = pullRequest ? "/pull/" : "/issues/";
+            return new Resolved(new ResolvedReference(own.webBase() + suffix + number, own.host(), own.owner(),
+                    own.name(), number, false));
+        }
+        URI uri;
+        try {
+            uri = URI.create(text);
+        } catch (IllegalArgumentException _) {
+            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor a URL");
+        }
+        if (uri.getScheme() == null || uri.getHost() == null || uri.getPath() == null) {
+            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor an absolute URL");
+        }
+        var segments = List.of(uri.getPath().split("/")).stream().filter(segment -> !segment.isEmpty()).toList();
+        if (segments.size() < 4) {
+            return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
+        }
+        var marker = segments.get(2).toLowerCase(Locale.ROOT);
+        var markerMatches = pullRequest ? PULL_MARKER.matcher(marker).matches() : "issues".equals(marker);
+        if (!markerMatches || !NUMBER.matcher(segments.get(3)).matches()) {
+            return new ReferenceRefused("not_readable", "the URL names no "
+                    + (pullRequest ? "pull request" : "issue"));
+        }
+        int number;
+        try {
+            number = Integer.parseInt(segments.get(3));
+        } catch (NumberFormatException e) {
+            return new ReferenceRefused("not_found", "the number is outside the forge's range");
+        }
+        var host = uri.getHost();
+        var owner = segments.get(0);
+        var name = segments.get(1);
+        boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
+                || !name.equalsIgnoreCase(own.name());
+        var base = "https://" + host + "/" + owner + "/" + name;
+        var url = base + (pullRequest ? "/pull/" : "/issues/") + number;
+        return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
+    }
+
+    /**
+     * Stores a description as {@code description-<n>.md} and its manifest entry: trusted, never screened. A second
+     * description is a new entry; a stored description is never rewritten.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entryId     the entry
+     * @param text        the description text
+     * @param origin      the chat origin; {@code null} for the operator's own description
+     * @param now         the instant the source is added
+     * @return the stored source
+     * @throws IllegalArgumentException if the entry does not exist
+     */
+    public static StoreOutcome.Stored storeDescription(ScopeTransaction transaction, PendingEntryStore entries,
+            EntryId entryId, String text, @Nullable ChatOrigin origin, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(text, "text");
+        Objects.requireNonNull(now, "now");
+        var manifest = entries.readSources(entryId)
+                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                        .formatted(entryId)));
+        var index = nextIndex(manifest, Kind.DESCRIPTION, DESCRIPTION_PREFIX, ".md");
+        var fileName = DESCRIPTION_PREFIX + index + ".md";
+        var sourceId = nextSourceId(manifest, "description_" + index);
+        var bytes = text.getBytes(StandardCharsets.UTF_8);
+        var source = Source.builder().sourceId(sourceId).kind(Kind.DESCRIPTION).reference(fileName)
+                .origin(origin == null ? "operator" : origin.json()).trust(Trust.TRUSTED)
+                .files(List.of(file(bytes, fileName))).addedAt(now).build();
+        var updated = manifest.withSource(source);
+        entries.replaceSources(transaction, entryId, updated);
+        transaction.create(entryTarget(entryId, fileName), bytes);
+        return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * Removes a stored source: its manifest entry and the source's files. The manifest stays valid under
+     * {@link SourceManifest}'s own rules.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entryId     the entry
+     * @param sourceId    the source to remove
+     * @return the manifest after the removal; empty when no source of that id is stored
+     */
+    public static Optional<SourceManifest> removeSource(ScopeTransaction transaction, PendingEntryStore entries,
+            EntryId entryId, String sourceId) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(sourceId, "sourceId");
+        var manifest = entries.readSources(entryId);
+        if (manifest.isEmpty() || manifest.get().source(sourceId).isEmpty()) {
+            return Optional.empty();
+        }
+        var source = manifest.get().source(sourceId).get();
+        var remaining = new ArrayList<Source>(manifest.get().sources());
+        remaining.remove(source);
+        var updated = new SourceManifest(manifest.get().revision() + 1, remaining);
+        entries.replaceSources(transaction, entryId, updated);
+        for (var file : source.files()) {
+            transaction.delete(entryTarget(entryId, file.path()));
+        }
+        return Optional.of(updated);
+    }
+
+    /**
+     * Stores an issue as a source: resolves the reference to the URL of the project's own repository or of the named
+     * repository (under the operator's grant), reads it through the provider port, and stores it untrusted and
+     * unscreened. An unreadable issue fails the source with its cause and stores nothing.
+     *
+     * @param transaction  the workspace transaction
+     * @param entries      the pending entry store
+     * @param entryId      the entry
+     * @param reference    the issue reference
+     * @param own          the project's own repository
+     * @param planId       the plan id for the grant check; {@code null} for a start's source, whose entry id is used
+     * @param grants       the grant-check port
+     * @param provider     the provider read port
+     * @param now          the instant the source is added
+     * @return the stored source or the failure
+     */
+    public static StoreOutcome storeIssue(ScopeTransaction transaction, PendingEntryStore entries, EntryId entryId,
+            String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
+            ProviderReadPort provider, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(own, "own");
+        Objects.requireNonNull(grants, "grants");
+        Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(now, "now");
+        var resolved = resolveIssueReference(reference, own);
+        if (resolved instanceof ReferenceRefused refused) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, refused.cause(), refused.detail());
+        }
+        var ref = ((Resolved) resolved).reference();
+        if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, GRANT_MISSING,
+                    "no grant covers " + ref.target());
+        }
+        var read = provider.readIssue(ref.url());
+        if (read instanceof ProviderReadResult.Failed<?> failed) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, failed.reason(),
+                    issueFailureDetail(failed, ref.forge()));
+        }
+        if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof IssueView issue)) {
+            throw new IllegalStateException("The provider read answered no issue view");
+        }
+        var manifest = entries.readSources(entryId)
+                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                        .formatted(entryId)));
+        var slug = slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-" + ref.number());
+        var directory = "issues/" + slug + "/";
+        var markdown = "# " + issue.title() + "\n\n" + issue.body() + "\n";
+        var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
+        var json = "{\"url\":\"" + escape(issue.url()) + "\",\"title\":\"" + escape(issue.title())
+                + "\",\"state\":\"" + escape(issue.state()) + "\",\"labels\":"
+                + stringArray(issue.labels()) + ",\"assignees\":" + stringArray(issue.assignees()) + "}\n";
+        var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
+        var sourceId = nextSourceId(manifest, "issue_" + ref.number());
+        var files = List.of(file(markdownBytes, directory + "issue.md"), file(jsonBytes, directory + "issue.json"));
+        var source = Source.builder().sourceId(sourceId).kind(Kind.ISSUE).reference(ref.url()).origin(ref.url())
+                .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
+        var updated = manifest.withSource(source);
+        entries.replaceSources(transaction, entryId, updated);
+        createParent(entries, entryId, directory + "issue.md");
+        transaction.create(entryTarget(entryId, directory + "issue.md"), markdownBytes);
+        transaction.create(entryTarget(entryId, directory + "issue.json"), jsonBytes);
+        return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * Stores a pull request as a source: resolves the reference to its URL, reads it through the provider port, stores
+     * its head and marks its changed files untrusted unless the operator authored the pull request (the operator's
+     * login is the credential identity's login or its operator login). A closed pull request fails {@code pr_not_open},
+     * a head the credential cannot write fails {@code head_not_writable}.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entryId     the entry
+     * @param reference   the pull-request reference
+     * @param own         the project's own repository
+     * @param planId      the plan id for the grant check; {@code null} for a start's source
+     * @param grants      the grant-check port
+     * @param provider    the provider read port
+     * @param now         the instant the source is added
+     * @return the stored source or the failure
+     */
+    public static StoreOutcome storePullRequest(ScopeTransaction transaction, PendingEntryStore entries,
+            EntryId entryId, String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
+            ProviderReadPort provider, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(own, "own");
+        Objects.requireNonNull(grants, "grants");
+        Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(now, "now");
+        var resolved = resolvePullRequestReference(reference, own);
+        if (resolved instanceof ReferenceRefused refused) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, refused.cause(), refused.detail());
+        }
+        var ref = ((Resolved) resolved).reference();
+        if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING, "no grant covers " + ref.target());
+        }
+        var read = provider.readPullRequest(ref.url());
+        if (read instanceof ProviderReadResult.Failed<?> failed) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, failed.reason(),
+                    issueFailureDetail(failed, ref.forge()));
+        }
+        if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof PullRequestView pullRequest)) {
+            throw new IllegalStateException("The provider read answered no pull-request view");
+        }
+        if (pullRequest.state() != PullRequestView.State.OPEN) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, PR_NOT_OPEN, "the pull request is not open");
+        }
+        if (!pullRequest.headWritable()) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, HEAD_NOT_WRITABLE, pullRequest.headSha());
+        }
+        var authored = isOperatorAuthored(pullRequest, provider.credentialIdentity(ref.forge()));
+        var manifest = entries.readSources(entryId)
+                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                        .formatted(entryId)));
+        var directory = "pull-request/" + ref.number() + "/";
+        var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
+        var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
+        var json = "{\"url\":\"" + escape(pullRequest.url()) + "\",\"head_sha\":\""
+                + escape(pullRequest.headSha()) + "\",\"head_branch\":\"" + escape(pullRequest.headBranch())
+                + "\",\"base_branch\":\"" + escape(pullRequest.baseBranch()) + "\",\"author\":\""
+                + escape(pullRequest.author()) + "\",\"changed_paths\":"
+                + stringArray(pullRequest.changedPaths()) + "}\n";
+        var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
+        var sourceId = nextSourceId(manifest, "pr_" + ref.number());
+        var files = List.of(file(markdownBytes, directory + "pull-request.md"),
+                file(jsonBytes, directory + "pull-request.json"));
+        var builder = Source.builder().sourceId(sourceId).kind(Kind.PR).reference(ref.url()).origin(ref.url())
+                .trust(authored ? Trust.TRUSTED : Trust.UNTRUSTED).files(files).addedAt(now);
+        if (!authored) {
+            builder.verdict(Verdict.UNSCREENED);
+        }
+        var source = builder.build();
+        var updated = manifest.withSource(source);
+        entries.replaceSources(transaction, entryId, updated);
+        createParent(entries, entryId, directory + "pull-request.md");
+        transaction.create(entryTarget(entryId, directory + "pull-request.md"), markdownBytes);
+        transaction.create(entryTarget(entryId, directory + "pull-request.json"), jsonBytes);
+        return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * @param pullRequest the pull request
+     * @param identity    the credential identity, if any
+     * @return whether the operator's forge login authored the pull request
+     */
+    public static boolean isOperatorAuthored(PullRequestView pullRequest, Optional<CredentialIdentity> identity) {
+        Objects.requireNonNull(pullRequest, "pullRequest");
+        Objects.requireNonNull(identity, "identity");
+        return identity.map(value -> value.effectiveOperatorLogin().equalsIgnoreCase(pullRequest.author()))
+                .orElse(false);
+    }
+
+    /**
+     * Writes the base branch of a {@code pr} start into the plan's {@code overrides.json} as the plan's own value,
+     * with the server channel (Store Schemas § Plan Overrides). The call inside the creation transaction is
+     * {@code PLAN-CL-82}'s; this write is the create target it calls.
+     *
+     * @param store      the plan's overrides store
+     * @param transaction the plan's open transaction
+     * @param baseBranch the pull request's base branch
+     * @param at         the instant of the write
+     * @return the overrides document as written
+     */
+    public static PlanOverrides writePullRequestBaseBranch(PlanOverridesStore store, ScopeTransaction transaction,
+            String baseBranch, Instant at) {
+        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(baseBranch, "baseBranch");
+        Objects.requireNonNull(at, "at");
+        if (baseBranch.isBlank()) {
+            throw new IllegalArgumentException("A pull request's base branch is never blank");
+        }
+        var current = store.read();
+        var values = current.toBuilder().baseBranch(baseBranch).build();
+        return store.write(transaction, values, current.revision(),
+                new PlanOverrides.UpdatedBy(PlanOverrides.Channel.SERVER, null), at);
+    }
+
+    /**
+     * Clears the recipe binding of an entry, the {@code back} transition's drop of a request-scoped recipe's recipe
+     * and parameters.
+     *
+     * @param record the entry's record
+     * @return the record with no recipe bound
+     */
+    public static PendingEntryRecord dropRecipeBinding(PendingEntryRecord record) {
+        Objects.requireNonNull(record, "record");
+        if (record.bootstrap().recipe() == null) {
+            return record;
+        }
+        return record.withBootstrap(record.bootstrap().toBuilder().recipe(null).build());
+    }
+
+    /**
+     * The result of checking a lesson before a start stores it.
+     *
+     * @since 0.1
+     */
+    public sealed interface LessonCheck permits LessonAvailable, LessonUnavailable {
+    }
+
+    /**
+     * The lesson is available.
+     *
+     * @param lesson the lesson
+     * @since 0.1
+     */
+    public record LessonAvailable(Lesson lesson) implements LessonCheck {
+    }
+
+    /**
+     * The lesson cannot be claimed or read, mapped from the shipped refusals of {@code LessonStore.claim}: {@code
+     * claimed}, {@code retired}, or the resolution state's wire name.
+     *
+     * @param cause the refusal cause
+     * @since 0.1
+     */
+    public record LessonUnavailable(String cause) implements LessonCheck {
+    }
+
+    /**
+     * Checks the lesson through the lesson store and its current resolution. A lesson claimed by another plan, a
+     * retired lesson, or a lesson whose resolution is not {@code found} is unavailable with the mapped cause; no new
+     * refusal state is introduced.
+     *
+     * @param store       the lesson store
+     * @param transaction an open transaction of the lesson store
+     * @param lessonId    the lesson
+     * @return the lesson or the mapped refusal cause
+     */
+    public static LessonCheck checkLesson(LessonStore store, ScopeTransaction transaction, LessonId lessonId) {
+        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(lessonId, "lessonId");
+        var resolution = store.get(transaction, lessonId);
+        return switch (resolution) {
+            case LessonResolution.Found found -> available(found.lesson());
+            case LessonResolution.EmptyShell shell -> unavailable("empty_shell");
+            default -> new LessonUnavailable(resolution.state().wireName());
+        };
+    }
+
+    private static LessonCheck available(Lesson lesson) {
+        var frontMatter = lesson.frontMatter();
+        if (frontMatter.status() == LessonFrontMatter.Status.RETIRED) {
+            return unavailable("retired");
+        }
+        if (frontMatter.claim() != null) {
+            return unavailable("claimed");
+        }
+        return new LessonAvailable(lesson);
+    }
+
+    private static LessonCheck unavailable(String cause) {
+        return new LessonUnavailable(cause);
+    }
+
+    /**
+     * The premise check of a lesson: whether every cited reference still exists in the current tree.
+     *
+     * @since 0.1
+     */
+    public sealed interface PremiseResult permits PremiseHolds, PremiseGone {
+    }
+
+    /** Every cited reference still exists. */
+    public record PremiseHolds() implements PremiseResult {
+    }
+
+    /**
+     * A premise no longer holds.
+     *
+     * @param evidence the evidence shown to the operator
+     * @since 0.1
+     */
+    public record PremiseGone(String evidence) implements PremiseResult {
+    }
+
+    /**
+     * Checks a lesson's premise: every cited reference exists in the current tree.
+     *
+     * @param cited    the cited references
+     * @param present  whether a reference is present in the current tree
+     * @return holds, or gone with the missing references as evidence
+     */
+    public static PremiseResult checkPremise(List<String> cited, Predicate<String> present) {
+        Objects.requireNonNull(cited, "cited");
+        Objects.requireNonNull(present, "present");
+        var missing = new ArrayList<String>();
+        for (var reference : cited) {
+            Objects.requireNonNull(reference, "reference");
+            if (!present.test(reference)) {
+                missing.add(reference);
+            }
+        }
+        if (missing.isEmpty()) {
+            return new PremiseHolds();
+        }
+        return new PremiseGone("missing: " + String.join(", ", missing));
+    }
+
+    /**
+     * The operator's answer to a premise wait.
+     *
+     * @since 0.1
+     */
+    public enum PremiseAnswer {
+        /** Use the lesson anyway, with the evidence. */
+        USE,
+        /** Retire the lesson in the lesson store. */
+        RETIRE,
+        /** Add nothing; the lesson stays as it is. */
+        REMOVE
+    }
+
+    /**
+     * Applies the premise answer: {@code USE} stores the lesson with the evidence, {@code RETIRE} retires it in the
+     * lesson store and adds no source, {@code REMOVE} adds nothing.
+     *
+     * @param answer      the operator's answer
+     * @param lesson      the lesson
+     * @param evidence    the evidence of the failed premise
+     * @param lessonStore the lesson store
+     * @param lessonTx    the open transaction of the lesson store for {@code RETIRE}
+     * @param lessonId    the lesson id
+     * @param now         the instant of the transition
+     * @return the stored source for {@code USE}, none otherwise
+     */
+    public static StoreOutcome premiseAnswer(PremiseAnswer answer, Lesson lesson, String evidence,
+            LessonStore lessonStore, ScopeTransaction lessonTx, LessonId lessonId, Instant now, ScopeTransaction entryTx,
+            PendingEntryStore entries, EntryId entryId) {
+        Objects.requireNonNull(answer, "answer");
+        Objects.requireNonNull(lesson, "lesson");
+        return switch (answer) {
+            case USE -> storeLesson(entryTx, entries, entryId, lesson, evidence, now);
+            case RETIRE -> {
+                Objects.requireNonNull(lessonStore, "lessonStore");
+                Objects.requireNonNull(lessonTx, "lessonTx");
+                var retired = lessonStore.retire(lessonTx, lessonId, LessonFrontMatter.Retired.builder()
+                        .at(now).by("source-lesson.premise").verdict(LessonFrontMatter.Retired.Verdict.OBSOLETE)
+                        .reason("premise no longer holds: " + evidence)
+                        .lessonState(LessonFrontMatter.Retired.LessonState.FOUND).build());
+                yield retired instanceof LessonResolution.Retired ? new StoreOutcome.None("source-lesson.done")
+                        : new StoreOutcome.Failed("source-lesson.retire", "unavailable", String.valueOf(retired));
+            }
+            case REMOVE -> new StoreOutcome.None("source-lesson.done");
+        };
+    }
+
+    /**
+     * Stores a lesson as a source: {@code lesson-<id>.md}, trusted and never screened unless the lesson is
+     * {@code derived_from_untrusted}, in which case it is stored untrusted and unscreened. The lesson's remedy travels
+     * in the manifest source: a remedy of kind {@code check} stores its statement as the reference; evidence from a
+     * failed premise travels in the origin.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entryId     the entry
+     * @param lesson      the lesson
+     * @param evidence    the premise evidence, or {@code null}
+     * @param now         the instant the source is added
+     * @return the stored source
+     */
+    public static StoreOutcome.Stored storeLesson(ScopeTransaction transaction, PendingEntryStore entries,
+            EntryId entryId, Lesson lesson, @Nullable String evidence, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(lesson, "lesson");
+        Objects.requireNonNull(now, "now");
+        var manifest = entries.readSources(entryId)
+                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                        .formatted(entryId)));
+        var frontMatter = lesson.frontMatter();
+        var lessonId = frontMatter.lessonId();
+        var fileName = "lesson-" + lessonId.value() + ".md";
+        var body = lesson.body();
+        var remedy = frontMatter.remedy();
+        var reference = remedy.kind() == LessonFrontMatter.Remedy.Kind.CHECK ? remedy.statement()
+                : "lesson " + lessonId.value();
+        var origin = evidence != null ? evidence : "lesson-store";
+        var untrusted = frontMatter.derivedFromUntrusted();
+        var bytes = body.getBytes(StandardCharsets.UTF_8);
+        var sourceId = nextSourceId(manifest, "lesson_" + slug(lessonId.value()).replace('-', '_'));
+        var builder = Source.builder().sourceId(sourceId).kind(Kind.LESSON).reference(truncate(reference, 2048))
+                .origin(truncate(origin, 512)).trust(untrusted ? Trust.UNTRUSTED : Trust.TRUSTED)
+                .files(List.of(file(bytes, fileName))).addedAt(now);
+        if (untrusted) {
+            builder.verdict(Verdict.UNSCREENED);
+        }
+        var source = builder.build();
+        var updated = manifest.withSource(source);
+        entries.replaceSources(transaction, entryId, updated);
+        createParent(entries, entryId, fileName);
+        transaction.create(entryTarget(entryId, fileName), bytes);
+        return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * Stores the local-changes source: a clean checkout fails the source {@code no_local_changes}, a changed one stores
+     * the capture request.
+     *
+     * @param transaction the workspace transaction
+     * @param entries     the pending entry store
+     * @param entryId     the entry
+     * @param hasChanges  whether the checkout has local changes
+     * @param baseBranch  the base branch the preview names
+     * @param now         the instant the source is added
+     * @return the stored source or the failure
+     */
+    public static StoreOutcome storeLocalChanges(ScopeTransaction transaction, PendingEntryStore entries,
+            EntryId entryId, boolean hasChanges, String baseBranch, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(baseBranch, "baseBranch");
+        Objects.requireNonNull(now, "now");
+        if (!hasChanges) {
+            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, NO_LOCAL_CHANGES, "the checkout has no changes");
+        }
+        var manifest = entries.readSources(entryId)
+                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                        .formatted(entryId)));
+        var fileName = "local-changes/capture-request.json";
+        var bytes = ("{\"kind\":\"capture_request\",\"base_branch\":\"" + escape(baseBranch) + "\"}\n")
+                .getBytes(StandardCharsets.UTF_8);
+        var sourceId = nextSourceId(manifest, "local_changes");
+        var source = Source.builder().sourceId(sourceId).kind(Kind.LOCAL_CHANGES)
+                .reference("refs/pm-mcp/captures/pending").origin("local_changes").trust(Trust.TRUSTED)
+                .files(List.of(file(bytes, fileName))).addedAt(now).build();
+        var updated = manifest.withSource(source);
+        entries.replaceSources(transaction, entryId, updated);
+        createParent(entries, entryId, fileName);
+        transaction.create(entryTarget(entryId, fileName), bytes);
+        return new StoreOutcome.Stored(source, updated);
+    }
+
+    /**
+     * The {@code not_now} answer of {@code source-local-changes.confirm}: it returns to {@code start.sources} and adds
+     * nothing.
+     *
+     * @return the none outcome naming {@code start.sources}
+     */
+    public static StoreOutcome.None notNow() {
+        return new StoreOutcome.None(NOT_NOW_TARGET);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static boolean granted(ResolvedReference reference, @Nullable String planId, EntryId entryId,
+            GrantCheckPort grants) {
+        var request = GrantCheckPort.Request.builder().target(reference.target()).access("read")
+                .planId(planId).entryId(planId == null ? entryId.value() : null).build();
+        return grants.isGranted(request);
+    }
+
+    private static String issueFailureDetail(ProviderReadResult.Failed<?> failed, String forge) {
+        if ("no_credential".equals(failed.reason())) {
+            return failed.detail() != null ? failed.detail()
+                    : "the issue is not public and the forge '" + forge + "' has no credential";
+        }
+        return failed.detail() != null ? failed.detail() : failed.reason();
+    }
+
+    private static String forgeOf(String host) {
+        return switch (host.toLowerCase(Locale.ROOT)) {
+            case "github.com" -> "github";
+            case "gitlab.com" -> "gitlab";
+            case "codeberg.org" -> "forgejo";
+            default -> host.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private static SourceFile file(byte[] bytes, String path) {
+        return new SourceFile(path, bytes.length, StoreDigest.of(bytes).sha256());
+    }
+
+    private static int nextIndex(SourceManifest manifest, Kind kind, String prefix, String suffix) {
+        int max = 0;
+        for (var source : manifest.sources()) {
+            if (source.kind() != kind) {
+                continue;
+            }
+            for (var stored : source.files()) {
+                var path = stored.path();
+                if (path.startsWith(prefix) && path.endsWith(suffix)) {
+                    var middle = path.substring(prefix.length(), path.length() - suffix.length());
+                    if (NUMBER.matcher(middle).matches()) {
+                        max = Math.max(max, Integer.parseInt(middle));
+                    }
+                }
+            }
+        }
+        return max + 1;
+    }
+
+    private static String nextSourceId(SourceManifest manifest, String candidate) {
+        var value = candidate;
+        var suffix = 2;
+        while (manifest.source(value).isPresent() || value.length() > 64) {
+            value = candidate.substring(0, Math.min(candidate.length(), 58)) + "_" + suffix++;
+        }
+        return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+    }
+
+    private static String slug(String value) {
+        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        return slug.isEmpty() ? "source" : slug;
+    }
+
+    private static String escape(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+    }
+
+    private static String stringArray(List<String> values) {
+        var out = new StringBuilder("[");
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) {
+                out.append(',');
+            }
+            out.append('"').append(escape(values.get(index))).append('"');
+        }
+        return out.append(']').toString();
+    }
+
+    private static String truncate(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    private static String entryTarget(EntryId entryId, String relativeToSources) {
+        return PendingEntryStore.entryPath(entryId, SOURCES + "/" + relativeToSources);
+    }
+
+    private static void createParent(PendingEntryStore entries, EntryId entryId, String relativeToSources) {
+        var target = entries.sourcesDirectory(entryId).resolve(relativeToSources).getParent();
+        try {
+            Files.createDirectories(target);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The source directory cannot be created: " + target, e);
+        }
+    }
+}

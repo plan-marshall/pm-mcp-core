@@ -1,0 +1,108 @@
+= Workflow Primitives Developer Guide
+
+:toc: left
+:toclevels: 3
+:nofooter:
+
+== Purpose
+
+`de.planmarshall.workflow.primitive` holds the framework-free plan-domain logic of the starts and the chat states
+(link:../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-bootstrap[State
+Catalogue § Starts & Source Units]; link:../../../doc/specification/workflow-dsl/05-primitives.adoc[Workflow DSL §
+Primitives]). The `.pmwf` bootstrap and source units, the `/api/v1` routes and the registration of these classes as
+primitives are `plan-marshall-mcp`'s work; this package holds the decisions and the stores they call.
+
+The split between a primitive and a pure fact function is recorded in
+link:../adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]:
+the start gate, the source offers, the source stores and the init-options need are pure functions or store helpers
+over `core.spi` ports, so no provider module and no store is reached through a class of this package except through an
+injected port or a caller-held transaction.
+
+== Main Types
+
+`StartGate`:: The start gate of `start.open` and `start-epic.open` (`open`) and the re-check of `start.create-scope`
+  before its first write (`recheck`). It decides `ready` or `refused{reason}` from facts: the machine's onboarding
+  through the shipped `SetupGate` (`machine_not_onboarded`), the project's readiness (`project_not_ready`), the team
+  configuration state (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`), and on the re-check the
+  identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included), the lifecycle fact
+  (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened
+  sources, the unclaimed lesson (mapped from `LessonStore.claim`'s refusals), the pull request head, the local-changes
+  capture and the landing that commits (`landing_not_committing` for a `landing.files` project). A dirty configuration
+  refuses a plan from a description and is admitted for a plan from local changes. The gate writes nothing, so a
+  repeated check changes nothing. The `LifecycleGate` call is wired by `PLAN-CL-13` through the `lifecycle` fact; the
+  gate adds no second onboarding rule.
+
+`StartSourceOffer`:: The facts `start.sources` offers: the kinds that combine with those stored (a pull request or the
+  local changes only with descriptions and documents, never with an issue, a lesson or each other), the local changes
+  disabled while the project's landing is `landing.files` with the reason naming the setting, and the `back` links of
+  `start.sources` (enabled while no source is stored, disabled with `source_stored` once one is stored) and of
+  `start.ready` (`start.choose` for a recipe without request sources, dropping its binding, `start.sources`
+  otherwise).
+
+`StartSources`:: The per-kind source logic over the entry's source directory: `storeDescription` writes
+  `description-<n>.md` and its manifest entry (trusted, never screened, the chat origin carried as JSON), never
+  rewriting a stored description; `removeSource` deletes the source's files and manifest entry; `storeIssue` and
+  `storePullRequest` resolve their reference to the issue or pull request URL (a number becomes the project's own
+  repository's URL), ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
+  and store untrusted, unscreened sources, with a pull request's changed files trusted only when the operator authored
+  it (the credential identity's login or operator login) and its head refused `head_not_writable`; `storeLesson`
+  carries the lesson's remedy in the manifest source (a `check` remedy as the reference) and stores an untrusted
+  lesson untrusted and unscreened; `checkPremise`, `premiseAnswer` (use anyway, retire, remove) and `checkLesson`
+  work over `LessonStore`; `storeLocalChanges` fails a clean checkout `no_local_changes` and stores the capture
+  request otherwise; `writePullRequestBaseBranch` writes the pull request's base into the plan's `overrides.json`
+  with the server channel; `dropRecipeBinding` clears a request-scoped recipe's binding.
+
+`InitOptionsNeed`:: What `init.options` asks: the posture only where neither the plan's overrides, the project nor the
+  machine sets it (through `PlanAxisLevels`), with `standard` preselected; the base branch only where no level sets it
+  and never for a `pr` start.
+
+== Ports in `core.spi`
+
+`PlanLocationPort` reads a plan's location (free only when absent); `EpicQueueRowPort` reads the non-terminal queue
+row ids of the project's epics; `GrantCheckPort` asks whether a cross-repository read is granted (its request carries
+the target, the access and either a plan id or, for a start's source, an entry id); `ProviderReadPort` returns the
+issue view, the pull-request view and the credential identity as data. The assembly wires the adapters; the ports
+carry no provider type.
+
+== Invariants
+
+* The start gate is pure: it writes nothing and its result depends only on its input facts and ports.
+* The manifest is the record of the sources: a stored source is never rewritten; a description stored a second time
+  is a new entry; removal deletes the files and the manifest entry together, and the manifest stays valid under
+  `SourceManifest`'s own rules.
+* An external source (an issue, a pull request not authored by the operator, a lesson derived from untrusted text) is
+  stored untrusted and unscreened; the re-check refuses an unscreened or suspicious source.
+* Another repository is read only when `GrantCheckPort` grants the request; the port refuses `grant_missing` until an
+  adapter is wired.
+* A pull request's changed files are never trusted unless the operator authored it; a non-writable head or a
+  non-open pull request fails the source.
+* A lesson's remedy travels in the manifest source; a lesson's claim/retire refusals map to the shipped
+  `LessonResolution` names and add no new refusal state.
+* `back` on a recipe binding, and `start.ready`'s `back` for a recipe without request sources, drops the recipe
+  binding from the entry.
+
+== Failure Modes
+
+[cols="2,3"]
+|===
+|Failure |Behaviour
+
+|A refused source
+|Returns `StoreOutcome.Failed(stage, cause, detail)` naming the state (`source-issue.failed`, `source-pr.failed`,
+`source-local-changes.failed`) and the closed cause (`grant_missing`, `head_not_writable`, `pr_not_open`,
+`no_local_changes`, or the provider cause); nothing is stored.
+
+|A missing or unstorable provider view
+|The provider port returns `ProviderReadResult.Failed`; the source fails with its cause and no source is added.
+
+|A stale or malformed store
+|The store layer refuses with its own `StoreRefusal`; the source logic does not repair it.
+|===
+
+== Testing
+
+`StartGateTest` covers the open gate and every re-check cause (EasyMock ports); `StartSourcesTest` covers the offers,
+the description store and removal, the issue and pull request ports and grant requests, the base-branch write, the
+recipe binding drop, the lesson branches and the local-changes branches; `InitOptionsNeedTest` covers the asked
+options. See also link:../../../pm-core/doc/developer/core-store.adoc#_epic_settings[Core Store § Epic Settings] for
+`EpicSettingsStore`.
