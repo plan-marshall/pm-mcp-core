@@ -591,7 +591,7 @@ class AsciidocLinkCheckerTest {
 
             var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
                     () -> AsciidocLinkChecker.extractAnchors(line),
-                    "The anchor scan of a " + line.length() + "-character line finishes within the bound");
+                    "The one-mebibyte anchor scan finishes in time");
 
             assertTrue(anchors.contains("sentinel"), "The sentinel anchor is produced after the long run");
         }
@@ -607,7 +607,7 @@ class AsciidocLinkCheckerTest {
 
             var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
                     () -> AsciidocLinkChecker.extractAnchors(text),
-                    "The heading scan of a " + line.length() + "-character line finishes within the bound");
+                    "The one-mebibyte heading scan finishes in time");
 
             assertTrue(anchors.contains("_sentinel"), "The sentinel heading anchor is produced after the run");
         }

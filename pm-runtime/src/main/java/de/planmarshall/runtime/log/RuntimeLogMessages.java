@@ -600,8 +600,8 @@ public final class RuntimeLogMessages {
         /**
          * Logged when a project path is refused by the workspace confinement ({@code PM-SEC-2}); names the outcome
          * code {@code path_traversal_rejected} and the reason of the refusal ({@code UNPARSEABLE_PATH},
-         * {@code PARENT_NAME_AFTER_MISSING_PART}, {@code CANONICALIZATION_FAILED} or {@code OUTSIDE_WORKSPACE}), never
-         * the path.
+         * {@code PARENT_NAME_AFTER_MISSING_PART}, {@code PROBE_DENIED}, {@code CANONICALIZATION_FAILED} or
+         * {@code OUTSIDE_WORKSPACE}), never the path.
          * <p>
          * The component is {@code WorkspaceConfinement}.
          */

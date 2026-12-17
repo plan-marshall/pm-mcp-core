@@ -72,6 +72,11 @@ final class BlockTracker {
         return !stack.isEmpty() && stack.peek().kind() == Kind.COMPOUND;
     }
 
+    /** @return whether the scan is inside a table block */
+    boolean insideTable() {
+        return !stack.isEmpty() && stack.peek().kind() == Kind.TABLE;
+    }
+
     /**
      * @param rawLine one line as written, without its line terminator
      * @return whether the line is the closing delimiter of the innermost open block

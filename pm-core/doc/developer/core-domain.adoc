@@ -427,8 +427,9 @@ refused by confinement because it lies outside the roots or because a filesystem
 the process may not search) reported as the warning `asciidoc.target-outside-roots` naming the target as written, never
 opened and with no existence check after the refusal — for a file target of `xref:` and of `<<file.adoc#id>>` as well,
 whose anchor is then not checked — while a missing inside target, an unparseable path, a `..` after a missing component
-and a canonicalization failure that is no denied probe (a name too long, a path through a regular file, a symlink loop)
-stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document), and an attribute
+and a canonicalization failure that is no denied probe (a name too long, a symlink loop) stay the error
+`asciidoc.target`, and a path through a regular file confines to a missing name inside the roots and stays that error
+too (the `xref:` forms the error `asciidoc.xref` for a missing document), and an attribute
 reference neither defined in the document nor a built-in attribute
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;

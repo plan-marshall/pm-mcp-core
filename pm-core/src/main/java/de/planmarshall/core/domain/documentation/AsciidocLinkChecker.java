@@ -51,9 +51,12 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
  * is skipped whole. The checked document and every anchor target are read through
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
- * refused because it lies outside the roots or through a failed canonicalization (for example a denied probe) is
- * reported as the warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the
- * refusal, while an unparseable path or a {@code ..} after a missing component stays the target error. Every finding
+ * refused because it lies outside the roots or because a filesystem probe was denied (for example a directory the
+ * process may not search) is reported as the warning {@code asciidoc.target-outside-roots} and never opened or
+ * existence-checked after the refusal — a file target of {@code xref:} or {@code <<file.adoc#id>>} refused the same
+ * way is that warning too, its anchor not checked — while an unparseable path, a {@code ..} after a missing component
+ * or a canonicalization failure that is no denied probe (a name too long, a symlink loop) stays the target error.
+ * Every finding
  * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
  * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
  * last for {@code pm-core}.
@@ -661,8 +664,9 @@ public final class AsciidocLinkChecker {
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
      * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
-     * {@code -} translated to the separator {@code _}, a run squeezed to one, a trailing separator removed, and the
-     * result prefixed with {@code _}.
+     * {@code -} translated to the separator {@code _}, every run of {@code _} (translated or already present) squeezed
+     * to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it does not already begin
+     * with {@code _}.
      *
      * @param title the heading title without its markers
      * @return the Asciidoctor section id

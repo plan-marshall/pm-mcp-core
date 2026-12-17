@@ -124,9 +124,9 @@ confined resolution is refused because it lies outside the project roots or beca
 example a directory the process may not search) is the warning `asciidoc.target-outside-roots`, naming the target as
 written and never opened or existence-checked after the refusal — for `xref:` and `<<file.adoc#id>>` file targets as
 well, whose anchor is then not checked — while a missing target inside the roots, an unparseable path, a `..` after a
-missing component and a canonicalization failure that is no denied probe (a name too long, a path through a regular
-file, a symlink loop) stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
-document). The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
+missing component and a canonicalization failure that is no denied probe (a name too long, a symlink loop) stay the
+error `asciidoc.target`, and a path through a regular file confines to a missing name inside the roots and stays that
+error too (the `xref:` forms the error `asciidoc.xref` for a missing document). The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
 heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, digits, `_`,
 `-`, space and `.` removed, then space, `.` and `-` translated to the separator `_`, every run of `_` squeezed to one, a
 trailing `_` removed, and the result prefixed with `_` only when it does not already begin with `_` (`_private fields`

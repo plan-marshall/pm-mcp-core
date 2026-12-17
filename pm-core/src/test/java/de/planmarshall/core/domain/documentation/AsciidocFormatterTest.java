@@ -38,11 +38,11 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 
 /**
  * {@link AsciidocFormatter} applies the closed list of house rules of {@code asciidoc.format} (Domain Extensions §
- * Documentation Domain Verbs): no trailing whitespace outside literal or listing blocks, exactly one newline at the
- * end of a file, a blank line between a paragraph and a following list, table or delimited block, no tab indentation
- * outside literal blocks, and no CRLF or lone CR line ending. Every changed content line is a finding with rule
- * {@code format.<rule>} while a CRLF or lone CR file carries one {@code format.line-ending} finding naming the first
- * line; the clean file is unchanged and the {@code check} form writes nothing and returns the findings.
+ * Documentation Domain Verbs): no trailing whitespace outside literal, listing and passthrough blocks, exactly one
+ * newline at the end of a file, a blank line between a paragraph and a following list, table or delimited block, no tab
+ * indentation outside literal blocks, and no CRLF or lone CR line ending. Every changed content line is a finding with
+ * rule {@code format.<rule>} while a CRLF or lone CR file carries one {@code format.line-ending} finding naming the
+ * first line; the clean file is unchanged and the {@code check} form writes nothing and returns the findings.
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/format} are written for the test: their names and the
  * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
@@ -78,7 +78,7 @@ class AsciidocFormatterTest {
 
     static Stream<Arguments> nonParagraphLines() {
         var lines = new ArrayList<Arguments>();
-        lines.add(Arguments.of("2+|A |B", "|===\n"));
+        lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
         lines.add(Arguments.of("Term::", "* item\n"));
         for (var macro : List.of("image::x.png[]", "include::p.adoc[]", "ifdef::x[]")) {
             for (var follower : List.of("* item\n", "----\ncode\n----\n")) {
@@ -179,7 +179,7 @@ class AsciidocFormatterTest {
 
         @Test
         @DisplayName("strips trailing whitespace inside comment blocks and keeps passthrough content verbatim")
-        void trailingWhitespaceInCommentAndPassthroughBlocksIsStripped() {
+        void trailingWhitespaceInCommentBlocksIsStrippedAndPassthroughIsVerbatim() {
             var source = "////\ncomment  \n////\n++++\npass  \n++++\n";
             var result = AsciidocFormatter.format(source, "comments.adoc");
             var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
@@ -203,6 +203,20 @@ class AsciidocFormatterTest {
                     () -> assertEquals(source, result.text(), "The indented delimiter gets no blank line"),
                     () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
                             "No blank-line finding is reported for the indented delimiter"));
+        }
+
+        @Test
+        @DisplayName("still inserts a blank before a list after a paragraph containing a pipe")
+        void paragraphWithPipeBeforeListNeedsBlankLine() {
+            var source = "read|write\n* item\n";
+            var result = AsciidocFormatter.format(source, "pipe.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The pipe-containing paragraph",
+                    () -> assertEquals(1, blanks.size(), "The list boundary is reported"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("read|write\n\n* item"),
+                            "The blank line is inserted before the list"));
         }
 
         @ParameterizedTest(name = "{1} after {0}")

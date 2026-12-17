@@ -40,10 +40,11 @@ not search) is the warning `asciidoc.target-outside-roots`, naming the target as
 existence-checked after the refusal; a file target of `xref:` and of the `<<file.adoc#id>>` form that the confinement
 refuses the same way is that warning as well, never opened and its anchor not checked. A missing target inside the
 roots, an unparseable path, a `..` after a missing component and a canonicalization failure that is no denied probe (a
-name too long, a path through a regular file such as `link:README.md/x[]`, a symlink loop) stay the error
-`asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document) (PLAN-AR-16, PLAN-AR-17).
+name too long, a symlink loop), or a path through a regular file such as `link:README.md/x[]` (which confines to a
+name that does not exist), stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
+document) (PLAN-AR-16, PLAN-AR-17).
 
-The hardening decisions of PLAN-AR-16 are:
+The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
 
 * *One block tracker.* The link checker and the formatter share `BlockTracker`. A delimiter starts in column 0; an
   indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; exactly three backticks
@@ -123,6 +124,7 @@ the tool's `stderr`; running the confined job is the assembly's. No dependency i
 == Source
 
 PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; PLAN-AR-16
-(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; Domain Extensions §
+(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; PLAN-AR-17
+(`plans/PLAN-AR-17-documentation-verbs-second-leftovers.md`), deliverables 1 to 5; Domain Extensions §
 Documentation Domain Verbs (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`); Core Domain
 Developer Guide (`pm-core/doc/developer/core-domain.adoc`).

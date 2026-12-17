@@ -198,10 +198,11 @@ public final class AsciidocFormatter {
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
             var eligible = !toggled && !blocks.inside();
+            var insideTable = blocks.insideTable();
             var continuation = false;
             if (eligible) {
-                continuation = isContinuation(listContext, currentText);
-                listContext = nextListContext(listContext, currentText);
+                continuation = isContinuation(listContext, currentText, insideTable);
+                listContext = nextListContext(listContext, currentText, insideTable);
             } else {
                 listContext = false;
             }
@@ -216,18 +217,18 @@ public final class AsciidocFormatter {
         content.addAll(expanded);
     }
 
-    private static boolean isContinuation(boolean listContext, String currentText) {
+    private static boolean isContinuation(boolean listContext, String currentText, boolean insideTable) {
         var stripped = currentText.strip();
         return listContext && !stripped.isEmpty() && !startsBlock(currentText) && !isBlockTitle(stripped)
-                && isParagraph(currentText);
+                && isParagraph(currentText, insideTable);
     }
 
-    private static boolean nextListContext(boolean listContext, String currentText) {
+    private static boolean nextListContext(boolean listContext, String currentText, boolean insideTable) {
         var stripped = currentText.strip();
         if (stripped.isEmpty()) {
             return false;
         }
-        return isListItem(currentText) || listContext && isParagraph(currentText);
+        return isListItem(currentText) || listContext && isParagraph(currentText, insideTable);
     }
 
     private static boolean needsBlankLine(boolean toggled, BlockTracker blocks,
@@ -237,15 +238,18 @@ public final class AsciidocFormatter {
         }
         var nextText = content.get(index + 1).text();
         var closingCompound = blocks.insideCompound() && blocks.closes(nextText);
-        return isParagraph(currentText) && startsBlock(nextText) && !closingCompound
+        return isParagraph(currentText, blocks.insideTable()) && startsBlock(nextText) && !closingCompound
                 && !(continuation && isListItem(nextText));
     }
 
-    private static boolean isParagraph(String line) {
+    private static boolean isParagraph(String line, boolean insideTable) {
+        if (insideTable) {
+            return false;
+        }
         var stripped = line.strip();
         return !(stripped.isEmpty() || startsBlock(line) || isBlockTitle(stripped) || stripped.startsWith("[")
                 || stripped.startsWith(":") || stripped.startsWith("//") || stripped.startsWith("=")
-                || stripped.startsWith("|") || isTableCellLine(stripped) || isDescriptionListTerm(stripped)
+                || stripped.startsWith("|") || isDescriptionListTerm(stripped)
                 || isBlockMacroOrConditional(stripped));
     }
 
@@ -255,22 +259,6 @@ public final class AsciidocFormatter {
 
     private static boolean startsBlock(String line) {
         return isListItem(line) || BlockTracker.isDelimiter(line);
-    }
-
-    private static boolean isTableCellLine(String stripped) {
-        var separator = stripped.indexOf('|');
-        if (separator < 0) {
-            return false;
-        }
-        for (int index = 0; index < separator; index++) {
-            var character = stripped.charAt(index);
-            if (!(Character.isDigit(character) || character == '.' || character == '+' || character == '*'
-                    || character == '<' || character == '>' || character == '^'
-                    || "adehlmrsv".indexOf(character) >= 0)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static boolean isDescriptionListTerm(String stripped) {
