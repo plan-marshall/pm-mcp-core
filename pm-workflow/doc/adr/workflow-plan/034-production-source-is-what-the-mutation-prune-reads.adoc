@@ -30,11 +30,13 @@ the step.
    `**.js`, `**.mjs`, `**.cjs`, `**.jsx`, `**.ts`, `**.tsx`, `**.py`, `**.sh`). The build files the specification names
    (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`) are code for `no-code-delta` but not
    production source for the mutation step. A path is a test source when it lies under a test tree
-   (`**/src/test/**`, `**/test/**`, `**/tests/**`, `**/__tests__/**`) or carries a test file suffix
-   (`**/*Test.java`, `**/*Tests.java`, `**/*IT.java`, `**/*Test.kt`, `**/*.test.js`, `**/*.test.mjs`,
-   `**/*.test.ts`, `**/*.spec.js`, `**/*.spec.ts`, `**/test_*.py`, `**/*_test.py`). Build scripts that are valid
-   source files of a listed language (`.gradle`, `.kts`) stay production source: keeping the mutation step on a
-   change whose role is uncertain is the fail-closed direction.
+   (`src/test/**`, `**/src/test/**`, `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `__tests__/**`,
+   `**/__tests__/**`) or carries a test file suffix at the root as well as behind `**/` (`*Test.java`,
+   `**/*Test.java`, `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt`, `**/*Test.kt`,
+   `*.test.js`, `**/*.test.js`, `*.test.mjs`, `**/*.test.mjs`, `*.test.ts`, `**/*.test.ts`, `*.spec.js`,
+   `**/*.spec.js`, `*.spec.ts`, `**/*.spec.ts`, `test_*.py`, `**/test_*.py`, `*_test.py`, `**/*_test.py`). Build
+   scripts that are valid source files of a listed language (`.gradle`, `.kts`) stay production source: keeping the
+   mutation step on a change whose role is uncertain is the fail-closed direction.
 2. *`CompositionRule.Disjoint` gains an exception list.* The record carries the third component `exceptGlobs`; in the
    rule file the `disjoint` operator accepts either the existing list of globs or an object with the required list
    `globs` and the optional list `except`. A path matching an `except` glob is exempt from the disjointness; a known
@@ -42,7 +44,7 @@ the step.
    indeterminate and never holds. The extension stays inside the closed shape of `CompositionRules`: one more
    member of the existing `disjoint` condition, not a new operator, fact or prune reason. `CompositionRules` refuses
    a `disjoint` object with no `globs` or an undeclared member as `MALFORMED`.
-3. *The shipped rule file, revision `5`, carries `no-production-delta`.* It reads `realized_footprint` with the source
+3. *The shipped rule file, revision `6`, carries `no-production-delta`.* It reads `realized_footprint` with the source
    globs and the test-source `except` list and prunes the step `default:mutation` with reason `no_production_delta`.
    The step is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry itself
    is owed to the assembly.

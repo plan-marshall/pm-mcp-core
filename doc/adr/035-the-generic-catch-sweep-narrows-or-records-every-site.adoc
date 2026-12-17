@@ -27,12 +27,12 @@ The closing register of the predecessor epic named ten sites, and a re-read at `
 or `RuntimeException | Error`. Re-read at the head of `main` (`9f279ef76`, PLAN-CL-94): all twenty-four were still
 present; `IsolationStage` moved from `:242` to `:247` at that head. PLAN-CL-17 added the `EnrolmentCheck` site and
 PLAN-CL-52 deliverable 5 re-audited every site at the branch base (`5fb473a08`); deliverable 6 then re-derived the
-`SubprocessJobRunner` lines at the merged head of `main` (`893f07586`, merged into this branch) and deliverable 5's
-self-review narrowed `IsolationStage` as well. At the head: the two `AuditSink.append` sites and `IsolationStage`'s
-preparation catch are LAZY and narrowed, the two `RuntimeException` handlers in `pm-core`'s architecture merge (added
-after the sweep and named by the specification) are recorded, and the remaining class (c) sites are `NECESSARY`. Every
-`SubprocessJobRunner` line, class and method below was re-derived by reading the file at the audit commit, and the
-context paragraph and the table agree with each other and with the code.
+`SubprocessJobRunner` lines after merging the then head of `main` (`893f07586`) into this branch. At the head: the two
+`AuditSink.append` sites are LAZY and narrowed, the two `RuntimeException` handlers in `pm-core`'s architecture merge
+(added after the sweep and named by the specification) are recorded, and the remaining class (c) sites — including
+`IsolationStage`'s last-resort placement cleanup — are `NECESSARY`, each with its evidence test. Every
+`SubprocessJobRunner` line, class and method below was re-derived by reading the file at the audit commit on this
+branch after the merge, and the context paragraph and the table agree with each other and with the code.
 
 == Decision
 
@@ -43,8 +43,7 @@ Every generic catch of production code is put in exactly one class:
   entry, so an unparseable `PATH` entry reached before a match fails the resolution closed; another runtime fault of the
   path conversion propagates. Its `cui-rewrite:disable InvalidExceptionUsageRecipe` marker is removed because the site
   is no longer a kept generic catch. The two `AuditSink.append` sites of `SubprocessJobRunner` were audited as lazy and
-  narrowed to `UncheckedIOException`, and `IsolationStage`'s preparation catch was audited as lazy and narrowed to
-  `IOException | IllegalArgumentException | SecurityException` (see the table).
+  narrowed to `UncheckedIOException` (see the table).
 * **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact` downcalls keep their
   catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an `Error` unchanged.
 * **(c) a last-resort handler recorded in this ADR**: the remaining sites keep their catch with `@SuppressWarnings`, and
@@ -96,7 +95,7 @@ unchanged:
 | `pm-runtime/.../runtime/verify/StageRunner.java:519 PendingJob.finish` | NECESSARY | `StageJob.cancel` may fail any runtime way (`StageJob.java`); the fault is suppressed onto the primary failure (or rethrown when there is none) and a retained workspace is named. `StageRunnerTest.aThrowingCancelDoesNotMaskTheOriginalFailure` and `aThrowingWaitWithAnUnsettledCancelNamesTheRetainedWorkspace` (`IllegalStateException`) fail if narrowed. |
 | `pm-runtime/.../runtime/verify/StageWorkerJobs.java:450 WorkerJob.streamFacts` | NECESSARY | `StreamFacts.read` is the assembly's port and may fail with any runtime exception (contract in `StageWorkerJobs.java`); the fault is logged (`STAGE_MEASURE_FAILED`) and answers unmeasured facts so the measure fails its stage, never the run. `StageWorkerJobsTest.aThrowingStreamReaderFailsTheStage` (`IllegalStateException`) fails if narrowed. |
 | `pm-runtime/.../runtime/verify/StageWorkerJobs.java:467 WorkerJob.relayLeft` | NECESSARY | `Relays.leftBehind` is the assembly's port and may fail with any runtime exception (contract in `StageWorkerJobs.java`); the fault is logged and answers no relay so the launch row fails on the missing measure. `StageWorkerJobsTest.aThrowingRelayObserverFailsTheStage` (`IllegalStateException`) fails if narrowed. |
-| `pm-runtime/.../runtime/verify/IsolationStage.java:245 prepare` | LAZY — narrowed to `IOException \| IllegalArgumentException \| SecurityException` | The try body starts after `DecoyPlacement.place`; it writes stage files (`Files`: `IOException` checked, `SecurityException` unchecked) and calls `ProbeWorkspace.jobDirectory` (`IllegalArgumentException`; its null stage is the constant `ISOLATION`) and `Path.resolve` (`InvalidPathException`, an `IllegalArgumentException`); the catch closes `DecoyPlacement` before rethrowing. Narrowed after self-review; no failing run id can be written because `prepare` takes no port and the stage and index constants make an undeclared runtime unreachable in the body. `IsolationStageTest.Placement.closedWhenTheStageThrows` covers the returned resource's close, not this catch. |
+| `pm-runtime/.../runtime/verify/IsolationStage.java:260 prepare` | NECESSARY | The try body starts after `DecoyPlacement.place`; it writes stage files (`Files` throws `IOException` and can fail unchecked) and calls `ProbeWorkspace.jobDirectory` (`IllegalArgumentException`/`NullPointerException` in its contract) and `setup.decoys()` collaborators; a runtime fault of the body must close `DecoyPlacement` before rethrowing or the decoys stay in the operator's home. `IsolationStageTest.Placement.closedWhenPreparationBodyThrows` injects an `IllegalStateException` through the package-private preparation hook and fails if the catch is narrowed below `RuntimeException` (the decoy in the home remains). |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299 release` | NECESSARY | `ItemWorktrees.release` is the assembly's port and may fail with any runtime exception (contract in `ItemWorktrees.java`); the fault is logged and must not replace the item's answer. `WorkerGradingHarnessTest.throwingReleaseKeepsTheAnswer` (`IllegalStateException`) fails if narrowed. |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378 rotate` | NECESSARY | The rotation reads `GradingWorkers.generation` and ends the worker through `WorkerEnding.forceEnd` -> `WorkerStarter.cancel`, whose contract allows any runtime exception (`SupervisorEnvironment.java`); the fault is logged and the worktree released in `finally` so the outcome survives. `WorkerGradingHarnessTest.aThrowingCloseIsReported` (`IllegalStateException`) fails if narrowed. |
 | `pm-core/.../core/architecture/DerivationMerge.java:202 invoke` | NECESSARY | Domain Extensions § Edge Derivation Merge, rule 5 names the `RuntimeException` handler; `ResolverCall.deriveEdges` declares `ResolverException` and an unchecked failure must become an `ERROR` result without aborting the merge. `DerivationMergeTest.Hardening.foldsAnUncheckedFailureIntoAnErrorResult` (`IllegalStateException`) fails if narrowed. |
@@ -114,7 +113,7 @@ resolution closed for a malformed `PATH` entry; it is not in the table because i
 * **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these guards sit
   around injected ports, audit sinks, process primitives and assembly seams whose contracts allow any runtime failure;
   narrowing them would let a fault replace the primary failure or skip the settlement. The two `AuditSink.append` sites
-  and `IsolationStage` are the exception: their guarded calls have a named closed set, so those catches were narrowed.
+  are the exception: that port's contract names `UncheckedIOException` alone, so those catches were narrowed.
 * **Swallowing the faults without reporting them.** Rejected: the kept handlers report the fault. The settlement and
   verification handlers rethrow it, attach it to the primary failure as suppressed, or return it as a `Failed` outcome
   (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and last-resort sites of `SubprocessJobRunner`);
@@ -127,11 +126,10 @@ resolution closed for a malformed `PATH` entry; it is not in the table because i
 
 == Consequences
 
-* The kept generic catches of production code are the 20 `NECESSARY` sites of the table and the five class (b) sites
-  (25 in all); each carries a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the
-  specification itself names none of them except the two merge handlers. The three audited LAZY sites —
-  `SubprocessJobRunner`'s two `AuditSink.append` catches and `IsolationStage`'s preparation catch — are narrowed and are
-  no longer generic catches.
+* The kept generic catches of production code are the 21 `NECESSARY` sites of the table and the five class (b) sites
+  (26 in all); each carries a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the
+  specification itself names none of them except the two merge handlers. The two audited LAZY sites of
+  `SubprocessJobRunner` catch `UncheckedIOException` only and are no longer generic catches.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a malformed `PATH`
   entry reached before a match, so an unparseable entry refuses the listing (fail closed) rather than skipping to a later
   entry; any other runtime fault of the path conversion propagates. A malformed entry (a NUL on the test fixture, or a
@@ -147,5 +145,5 @@ resolution closed for a malformed `PATH` entry; it is not in the table because i
 * plan `PLAN-CL-52-finalize-prune-and-step-order` (pm-mcp-core-closure), deliverables 5 and 6
 * operator-delegated decision of 2026-12-10; operator decision of 2026-12-16 removing the redundant `CLAUDE.md` bullet
   (the rule is not cited from `CLAUDE.md` or standing rule R20 any more)
-* Re-read at `d9f4aa11`, `4805bf456` and `9f279ef76`; line numbers re-derived at the audit commit after merging the head
-  of `main` (`893f07586`) into the branch based on `5fb473a08`
+* Re-read at `d9f4aa11`, `4805bf456` and `9f279ef76`; line numbers re-derived at the audit commit on this branch after
+  merging the then head of `main` (`893f07586`) into the branch based on `5fb473a08`

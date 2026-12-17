@@ -220,6 +220,36 @@ class MutationStepTest {
                 () -> assertTrue(filed.isEmpty(), "no finding is filed for a run without a result"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = RunStatus.class, names = {"FAILED", "INDETERMINATE"})
+    @DisplayName("a failed or indeterminate run with an underivable member set still carries the marker")
+    void failedRunUnderivableCarriesMarker(RunStatus status) {
+        var reason = "no language server for " + word();
+        var run = MutationRun.builder()
+                .status(status)
+                .killedMutants(1)
+                .survivingMutants(List.of())
+                .timedOutMutants(List.of())
+                .methodRuns(List.of())
+                .exclusions(List.of())
+                .changedMembers(new NotDerivedMembers(reason))
+                .build();
+        var filed = new ArrayList<Finding>();
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), filed::add,
+                instant());
+        var section = SurvivingMutantsSection.render(result);
+
+        assertAll(
+                () -> assertEquals(reason, result.notDerivedReason(), "the reason is carried on the result"),
+                () -> assertEquals(1, result.notMutated().size(), "the not_derived marker is not empty"),
+                () -> assertEquals(NotMutatedKind.NOT_DERIVED, result.notMutated().getFirst().kind(),
+                        "the marker carries the not_derived kind"),
+                () -> assertTrue(filed.isEmpty(), "no finding is filed for a failed run marker"),
+                () -> assertTrue(section.isPresent() && section.get().contains("not_mutated: not_derived"),
+                        "the section states not_derived with its reason"));
+    }
+
     @Test
     @DisplayName("the four not-mutated kinds are listed, timed-out never counted as killed, section rendered")
     void fourNotMutatedKindsListed() {

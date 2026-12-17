@@ -270,6 +270,18 @@ class CompositionRuleEvaluatorTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"src/test/java/A.java", "test/ExampleTest.java", "tests/test_x.py",
+                "__tests__/x.test.js", "RootTest.java", "RootTests.java", "RootIT.java", "RootTest.kt",
+                "x.test.js", "x.test.mjs", "x.test.ts", "x.spec.js", "x.spec.ts", "test_x.py", "x_test.py"})
+        @DisplayName("a realized footprint of root-level test source still prunes the mutation step alone")
+        void realizedFootprintRootLevelTestSources(String testPath) {
+            assertEquals(new RuleEffects(List.of(
+                            step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
+                    evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", testPath)).build()),
+                    "a root-level test source is no production source");
+        }
+
+        @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"pom.xml", "pm-core/pom.xml", "package.json", "web/package.json",
                 "pyproject.toml", "Dockerfile", "image/Containerfile"})
         @DisplayName("a realized footprint with one build file prunes the mutation step alone")

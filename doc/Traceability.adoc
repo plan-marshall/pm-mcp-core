@@ -1964,7 +1964,7 @@ to the shipped default with no landing call stays unpinned until the merge has a
 variant the composition bound from a recorded signal; the tripwire of PLAN-V2-288 fails when a production caller appears
 in this module (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
 events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
-refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 5, which prunes `default:mutation` with reason `no_production_delta` for a
+refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 6, which prunes `default:mutation` with reason `no_production_delta` for a
 realized footprint without production source (the source globs of the supported languages outside test trees and
 test-suffix files, the build files excluded), with the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034);
 the reading and writing of the plan's own values,
@@ -1987,6 +1987,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/NoProductionDeltaPruneTest.java[NoProductionDeltaPruneTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/FinalizeStepOrderTest.java[FinalizeStepOrderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanAxisLevelsTest.java[PlanAxisLevelsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/LandingStepCompositionTest.java[LandingStepCompositionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/LandingVariantValidationTest.java[LandingVariantValidationTest],

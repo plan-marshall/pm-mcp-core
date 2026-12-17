@@ -350,6 +350,26 @@ class IsolationStageTest {
     class Placement {
 
         @Test
+        @DisplayName("is closed when the preparation body fails with a runtime fault")
+        void closedWhenPreparationBodyThrows() throws Exception {
+            var failure = new IllegalStateException(words().next());
+            try (var decoys = DecoyServers.start(); var workspace = ProbeWorkspace.create(workspaceParent)) {
+                var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, false);
+
+                var thrown = assertThrows(IllegalStateException.class,
+                        () -> IsolationStage.prepare(setup, workspace, new AtomicReference<>(), new AtomicReference<>(),
+                                () -> {
+                                    throw failure;
+                                }),
+                        "the runtime fault of the preparation body reaches the caller");
+
+                assertAll(
+                        () -> assertEquals(failure, thrown, "the preparation body's own fault is thrown"),
+                        () -> assertTrue(decoyFiles().isEmpty(), "the decoy below the home is removed"));
+            }
+        }
+
+        @Test
         @DisplayName("is closed when the stage throws")
         void closedWhenTheStageThrows() throws Exception {
             try (var decoys = DecoyServers.start()) {

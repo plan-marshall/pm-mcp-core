@@ -22,7 +22,8 @@ job spec its job would need: which build verb, which tool, which arguments.
 
 * `SubprocessJobRunner` implements `JobRunner<JobRequest, ProbeCandidate>` and `JobStarter` in one class; both ports
   reach the same verification, records, launch, termination and settlement.
-* `JobStarter` is not changed. `JobStarter.start(StartRequest)` maps the state and its primitive to a job through the
+* `JobStarter` is not changed by this decision (its `StartRequest` was later widened with the `arguments` map of ADR
+  `core-spi/024`). `JobStarter.start(StartRequest)` maps the state and its primitive to a job through the
   caller's `PrimitiveJobs`; a primitive for which it answers no job spec, and a worker, is refused
   `primitive_without_job` as a value. The id it answers keeps the port's grammar.
 * The runner starts no worker: `start` refuses the kind `llm`, whose launch belongs to the supervisor.

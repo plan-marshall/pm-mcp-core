@@ -31,7 +31,7 @@ and plan; `adopt` prunes those plus execute and sanity-check.
 
 `CompositionRules` admits one budget binding: the literal zero. A rule may bind a budget parameter of the remediation
 schema only to `0`, which cannot raise a ceiling; every other value stays refused as `RAISES_BUDGET`. The shipped
-`land-lane` rule (revision `4` of `composition-rules.json`) binds `fix_budget=0` at every call site that declares the
+`land-lane` rule in `composition-rules.json` binds `fix_budget=0` at every call site that declares the
 argument, so the remediation calls and the sanity-check unit run a `land` plan with no fix budget and an item the
 operator answers `fix` hands the plan back. `InstancePruner` applies a rule's binding to every call that declares the
 argument, not only to a policy call; the sanity-check call site's `fix_budget` argument is part of the unit text owed to
@@ -60,7 +60,8 @@ being fixed in the branch (Phase Workflows Specification, `security-audit` row).
 
 * A `land` or `adopt` version carries no phase call state it can never enter; its pruned calls are listed in the header
   with `other_lane` and the source fact `lane`.
-* The `land-lane` rule's revision is `4`; a rule that binds a budget to a non-zero value is refused at load.
+* The `land-lane` rule remains in the shipped rule file; a rule that binds a budget to a non-zero value is refused at
+  load.
 * The security audit's findings-only run on a `land` plan is held by the `actions=[retry]` binding (not built here);
   the plan's unit text owes the sanity-check call site's `fix_budget` argument, which the rule then lowers to zero.
 * The step and lane tests over the fixture corpus assert the called and pruned phases per lane, and the land lane's

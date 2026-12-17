@@ -174,6 +174,8 @@ class NoProductionDeltaPruneTest {
         assertAll(
                 () -> assertEquals(2, realized.version(), "the first realized version follows start"),
                 () -> assertEquals(3, replanned.version(), "the replan composes version three"),
+                () -> assertEquals(List.of(), noProductionDelta(replanned),
+                        "the replan event prunes no mutation step"),
                 () -> assertEquals(4, again.version(), "the realized version is composed again after loop-back"),
                 () -> assertEquals(CompositionEvent.REALIZED, again.header().event(),
                         "the header records the realized event"),

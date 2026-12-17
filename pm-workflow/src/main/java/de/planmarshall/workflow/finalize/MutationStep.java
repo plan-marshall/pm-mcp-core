@@ -531,11 +531,15 @@ public final class MutationStep {
         Objects.requireNonNull(filer, "filer");
         Objects.requireNonNull(createdAt, "createdAt");
         if (run.status() != RunStatus.COMPLETED) {
+            var notDerived = run.changedMembers() instanceof NotDerivedMembers members ? members.reason() : null;
+            var markers = notDerived == null ? List.<NotMutated>of()
+                    : List.of(NotMutated.builder().kind(NotMutatedKind.NOT_DERIVED).reason(notDerived).build());
             return Result.builder()
                     .status(run.status())
                     .survivingMutants(List.of())
-                    .notMutated(List.of())
+                    .notMutated(markers)
                     .killedMutants(run.killedMutants())
+                    .notDerivedReason(notDerived)
                     .findings(List.of())
                     .build();
         }
