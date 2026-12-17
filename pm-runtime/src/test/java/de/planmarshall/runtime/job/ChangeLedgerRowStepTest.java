@@ -178,7 +178,7 @@ class ChangeLedgerRowStepTest {
 
     private static ParsedBuild failingBuild(List<Diagnostic> diagnostics) {
         return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false, null, false, List.of(),
-                de.planmarshall.core.build.ExaminedPopulation.of(List.of("Core Engine")));
+                ExaminedPopulation.of(List.of("Core Engine")));
     }
 
     private static ParsedBuild failedWithMeasuredFailures(List<Diagnostic> diagnostics, int failed) {
@@ -375,7 +375,7 @@ class ChangeLedgerRowStepTest {
                 Severity.ERROR, null);
         var input = inputBuilder(new ParsedBuild(List.of(onBase, planOnly),
                 BuildStatus.FAILURE, false, null, false, List.of(),
-                de.planmarshall.core.build.ExaminedPopulation.of(List.of("Core Engine"))))
+                ExaminedPopulation.of(List.of("Core Engine"))))
                 .baseDiagnostics(List.of(onBase)).build();
 
         var outcome = settle(step(input), Fate.FAILED);
