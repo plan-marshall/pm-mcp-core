@@ -66,13 +66,13 @@ outline had to reuse it for the examined population or record here why the popul
    kept as Maven printed it. The label is Maven's project name, the name the reactor itself reports.
 ** Gradle: an executed `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task
    (`test` and the `…Test` tasks such as `integrationTest`, never a cleaning task such as `cleanTest`) — excluding
-   `SKIPPED` and `NO-SOURCE` outcomes; module = the full project path without the leading colon (`:a:core:test` ->
-   `a:core`, `:b:core:test` -> `b:core`, never collapsing equal last segments), and the root project's tasks (`:test`)
-   are `root`. A run with `-x test` that printed only compile tasks marks those modules as compiled (so compile-only runs
-   can satisfy a compile population check) while certifying no test execution; non-executed outcomes (`NO-SOURCE`,
-   `SKIPPED`) and cleaning/packaging tasks (`:app:clean`, `:app:jar`) examine no module and name none. The
-   skipped-test context reads the same test-task predicate and non-executed exclusion while keeping the last project
-   segment per the ported skipped-test fixtures.
+   `SKIPPED` and `NO-SOURCE` outcomes; module = the full project path without the leading colon (`:subprojects:app-core:test`
+   -> `subprojects:app-core`, `:a:core:test` -> `a:core`, `:b:core:test` -> `b:core`, never collapsing equal last
+   segments), and the root project's tasks (`:test`) are `root`. A run with `-x test` that printed only compile tasks
+   marks those modules as compiled (so compile-only runs can satisfy a compile population check) while certifying no
+   test execution; non-executed outcomes (`NO-SOURCE`, `SKIPPED`) and cleaning/packaging tasks (`:app:clean`,
+   `:app:jar`) examine no module and name none. The skipped-test context reads the same test-task predicate and
+   non-executed exclusion.
 ** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
    `Test suite failed to run`, empty-suite errors, or a `FAIL` header without executed tests), module = the first
    non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
@@ -93,10 +93,15 @@ outline had to reuse it for the examined population or record here why the popul
   not an omission.
 * *The settlement maps footprint discovery facts to parser labels through `FootprintLabels`.* `PLAN-AR-11`'s settlement
   calls `FootprintLabels.resolve` (or `FootprintLabels.evaluate`) to convert each module's discovery facts into the
-  label its family prints (`MAVEN` project name, `GRADLE` last project segment, `JEST`/`PYTEST` first segment of a
-  test path), while `PopulationCheck` stays a plain comparison of labels and the parsers stay pure functions of log
-  text. Any underivable label, unmatchable path (`.`, `..`, absolute path, Windows path), or multi-project collision
-  (`:a:core` and `:b:core` resolving to `core`) fails closed to `UNKNOWN`.
+  label its family prints (`MAVEN` project name, `GRADLE` full project path with the leading colon removed
+  (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), `JEST`/`PYTEST` first segment of a test path),
+  while `PopulationCheck` stays a plain comparison of labels and the parsers stay pure functions of log text. The Gradle
+  footprint label and the Gradle parser's examined label are one rule, so a footprint `:x:core` against a log naming the
+  unrelated `:core:test` does not pass (the last-segment collision rule is gone). `DiscoveredModuleFacts` carries neither
+  the Maven project `<name>` nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes those two as extra
+  arguments; a missing label source resolves `UNKNOWN`, never `PASS`. Any underivable label, unmatchable path (`.`,
+  `..`, absolute path, Windows path), or colliding label (two Jest packages under `packages/`) fails closed to
+  `UNKNOWN`.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
   `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). The match is
@@ -149,7 +154,10 @@ outline had to reuse it for the examined population or record here why the popul
 == Consequences
 
 * A gate whose log names no module can never read its population as a pass; the settlement (PLAN-AR-11) decides what an
-  `UNKNOWN` population does to freshness, and this plan only supplies the verdict.
+  `UNKNOWN` population does to freshness, and this plan only supplies the verdict. `ChangeLedgerRowStep` reads
+  `testCounts` and `noTestsRan` beside the population: a lint-only log (for example `ruff`/`mypy` output or a Gradle
+  `-x test` run) may carry a measured population but no measured test execution, and it does not satisfy a `module-tests`
+  gate (`ChangeLedgerRowStepTest.lintOnlyLogDoesNotSatisfyModuleTestsGate`).
 * A footprint module the log never examined is named per module, so the remedy (a wider or corrected run) is actionable.
 * The nine table entries are a decision of this ADR: a new build system or cache directory needs the ADR amended. The
   test derives its cases from the table, so a new entry is pinned automatically — the ADR, not the test, is the record of

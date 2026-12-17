@@ -530,6 +530,9 @@ and at its merge base; a test dirties it and asserts that the next base run repl
 Fixture:: import-order churn on `test/test_shared_harness_parse_ns_{defaults,no_seam}.py`, files never edited by hand,
 recurring across plans (test-quality PLAN-183 quality-gate run, orchestrator-refactor PLAN-02 chore commit, PR body of
 review-apparatus PLAN-PR-067).
+Coverage:: `BaselineWorktreePlanTest` covers the reuse/replace/create/remove decision table, the dirty-tree replacement
+and the dirtying-base report; the real-repository lifecycle test and the port implementation remain owed to PLAN-PV-01
+and the assembly.
 Source:: plan-marshall lesson 2026-09-23-23-001.
 
 [#PM-WATCH-JOB-17]
@@ -545,6 +548,9 @@ plan finding is filed, and no remediation loop is offered; matched negative cont
 still routes to `triage_required` through `remediation.build-failure`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
+Coverage:: `BaselineRedRowTest` and `ChangeLedgerRowStepTest` cover the all-baseline red row for the same
+`worktree_sha`, its freshness acceptance, the plan-caused negative control and the baseline-debt count; the remediation
+routing of a plan-caused red remains owed to the closure epic.
 Source:: plan-marshall process-compliance inbox `truth-179-opencode-target-detection-landed-005`; truthful-signals
 PLAN-TRUTH-145 item -062.
 
@@ -571,6 +577,9 @@ beside such a covered check, a second red required check with one fingerprint th
 and enters `finalize.remediate-barrier-ci`; a base head whose provider result is green for one failing check and red
 for another ends `baseline_red_required`; a base head that `HEAD` already contains and is green for the failing check
 ends `ci_failed`, never `baseline_cleared`.
+Coverage:: the `baseline_red` verdict and proof sources are covered by `BaselineRedRowTest`,
+`ChangeLedgerRowStepTest` and `BaselineWorktreePlanTest`; the merge-barrier repeat read through `BaseResultSource` and
+its CI implementation remain owed to PLAN-CL-56 and PLAN-PV-04.
 Source:: design review.
 
 [#PM-WATCH-JOB-26]

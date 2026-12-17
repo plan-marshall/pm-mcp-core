@@ -1810,7 +1810,9 @@ The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_
 two `test_files` rows naming one path whatever their digests; the record, the codec and
 `change-ledger-record.schema.json` enforce the same bounds (ADR `core-store/121`), and
 `ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
-beside the schema.
+beside the schema. A build row also records `modules`, the module scope of the run (empty for a whole-tree run and
+every other kind); the freshness gate accepts a module-scoped row only for a required footprint it covers, while a
+whole-tree row covers every footprint.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 `settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
 — with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
