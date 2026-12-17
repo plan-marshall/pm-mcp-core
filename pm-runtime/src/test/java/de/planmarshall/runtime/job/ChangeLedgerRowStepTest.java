@@ -174,7 +174,8 @@ class ChangeLedgerRowStepTest {
     }
 
     private static ParsedBuild failingBuild(List<Diagnostic> diagnostics) {
-        return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false, null, false);
+        return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false, null, false, List.of(),
+                de.planmarshall.core.build.ExaminedPopulation.of(List.of("Core Engine")));
     }
 
     private Outcome settle(ChangeLedgerRowStep step, Fate fate) {
@@ -250,7 +251,8 @@ class ChangeLedgerRowStepTest {
         var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
         var input = inputBuilder(new ParsedBuild(List.of(onBase, planOnly),
-                BuildStatus.FAILURE, false, null, false))
+                BuildStatus.FAILURE, false, null, false, List.of(),
+                de.planmarshall.core.build.ExaminedPopulation.of(List.of("Core Engine"))))
                 .baseDiagnostics(List.of(onBase)).build();
 
         var outcome = settle(step(input), Fate.FAILED);
@@ -319,7 +321,7 @@ class ChangeLedgerRowStepTest {
     void lintOnlyLogDoesNotSatisfyModuleTestsGate() {
         gateKind = "module-tests";
         var lintParsed = new ParsedBuild(List.of(), BuildStatus.SUCCESS, true, null,
-                false, List.of(), ExaminedPopulation.of(List.of("mod")));
+                false, List.of(), ExaminedPopulation.of(List.of("Core Engine")));
         var input = inputBuilder(lintParsed).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);

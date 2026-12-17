@@ -216,7 +216,7 @@ public class BaselineWorktreePlan {
             return new RunVerdict(false, true,
                     "the job rewrote committed files in the baseline worktree and dirtied the base");
         }
-        return jobSucceeded ? new RunVerdict(true, false, "the baseline job left the worktree clean")
-                : new RunVerdict(false, false, "the baseline job failed on a clean worktree");
+        return new RunVerdict(true, false, jobSucceeded ? "the baseline job left the worktree clean"
+                : "the baseline job failed on a clean worktree");
     }
 }

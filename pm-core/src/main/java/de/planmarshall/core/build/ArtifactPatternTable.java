@@ -45,26 +45,31 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class ArtifactPatternTable {
 
+    private record Entry(String name, boolean anchored) {
+    }
+
     /**
      * The directory names of the known build output, dependency caches and tool caches, one per family the package's
-     * parsers serve.
+     * parsers serve, each with its matching scope.
      */
-    private static final List<String> ENTRIES = List.of(
-            "target", "build", "dist", ".gradle", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
-            ".ruff_cache");
+    private static final List<Entry> ENTRIES = List.of(
+            new Entry("target", false), new Entry("build", true), new Entry("dist", true),
+            new Entry(".gradle", false), new Entry("node_modules", false), new Entry("__pycache__", false),
+            new Entry(".pytest_cache", false), new Entry(".mypy_cache", false), new Entry(".ruff_cache", false));
 
     /** The directory names anchored to the start of a module directory. */
-    private static final Set<String> ANCHORED_SET = Set.of("build", "dist");
+    private static final Set<String> ANCHORED_SET = ENTRIES.stream()
+            .filter(Entry::anchored).map(Entry::name).collect(Collectors.toUnmodifiableSet());
 
     /** The directory names dropped at any depth when they are a directory. */
     private static final Set<String> ANY_DEPTH_SET = ENTRIES.stream()
-            .filter(entry -> !ANCHORED_SET.contains(entry)).collect(Collectors.toUnmodifiableSet());
+            .filter(entry -> !entry.anchored()).map(Entry::name).collect(Collectors.toUnmodifiableSet());
 
     /**
      * @return the table's directory names, in the table's order
      */
     public static List<String> entries() {
-        return ENTRIES;
+        return ENTRIES.stream().map(Entry::name).toList();
     }
 
     /**

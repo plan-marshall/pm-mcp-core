@@ -442,9 +442,9 @@ Instant recordedAt) {
             if (!failedTests.isEmpty()) {
                 throw new IllegalArgumentException("Only a 'build' row carries 'failed_tests'");
             }
-            if (!modules.isEmpty()) {
-                throw new IllegalArgumentException("Only a 'build' row carries 'modules'");
-            }
+        }
+        if (kind != Kind.BUILD && kind != Kind.BASELINE_RED && !modules.isEmpty()) {
+            throw new IllegalArgumentException("Only a 'build' or 'baseline_red' row carries 'modules'");
         }
         requireDistinctNonBlank(dirtyPaths, "dirty_paths");
         requireDistinctNonBlank(failedTests, "failed_tests");

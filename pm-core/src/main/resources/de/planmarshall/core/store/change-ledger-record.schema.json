@@ -60,10 +60,25 @@
           "head": { "type": "null" },
           "dirty_paths": { "type": "array", "maxItems": 0 },
           "test_files": { "type": "array", "maxItems": 0 },
-          "failed_tests": { "type": "array", "maxItems": 0 },
-          "modules": { "type": "array", "maxItems": 0 }
+          "failed_tests": { "type": "array", "maxItems": 0 }
         }
       }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "baseline_red" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "modules": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["build", "baseline_red"] } }, "required": ["kind"] },
+      "then": {},
+      "else": { "properties": { "modules": { "type": "array", "maxItems": 0 } } }
     }
   ],
   "properties": {
@@ -154,7 +169,7 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "\\S" },
-      "description": "For kind == 'build': the module scope of the run; empty for a whole-tree run and every other kind. The freshness gate accepts a module-scoped row only for a required footprint it covers (modules empty or containing every required module)."
+      "description": "For kind == 'build' or 'baseline_red': the module scope of the run; empty for a whole-tree run and every other kind. The freshness gate accepts a module-scoped row only for a required footprint it covers (modules empty or containing every required module)."
     },
     "baseline": {
       "type": ["object", "null"],

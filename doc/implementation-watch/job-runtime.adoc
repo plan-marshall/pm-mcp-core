@@ -597,8 +597,9 @@ _Kept: the pure schema-validated `FailureEnvelope` / `FailureEnvelopeCodec` / `E
 link:../../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java[FailureEnvelopeSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java[EvidenceDirectoryTest], and
 link:../../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest]. What remains
-owed outside `pm-core` is out-of-process `log_parser` invocation fault fallback and failure-class gathering for `ci`,
-`review`, `analysis`, `merge_conflict`, and `qgate` (`PLAN-CL-41`), so the item stays for that remainder._
+owed outside `pm-core` is the runtime build-failure gathering wiring in settlement (it does not call `FailureGathering`),
+out-of-process `log_parser` invocation fault fallback, and failure-class gathering for `ci`, `review`, `analysis`,
+`merge_conflict`, and `qgate` (`PLAN-CL-41`), so the item stays for that remainder._
 Source:: design review.
 
 [#PM-WATCH-JOB-37]

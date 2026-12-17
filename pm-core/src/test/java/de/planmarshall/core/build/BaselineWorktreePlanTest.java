@@ -42,7 +42,11 @@ class BaselineWorktreePlanTest {
 
     /** Contract: a commit id is 40 lower-case hex digits; the value behind the shape is drawn. */
     private static String commit() {
-        return "%040x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+        var builder = new StringBuilder(40);
+        for (int index = 0; index < 40; index++) {
+            builder.append(Integer.toHexString(Generators.integers(0, 15).next()));
+        }
+        return builder.toString();
     }
 
     private static String planId() {
@@ -135,11 +139,13 @@ class BaselineWorktreePlanTest {
         void dirtyingBaseIsReported() {
             var dirty = BaselineWorktreePlan.classifyRun(true, false);
             var clean = BaselineWorktreePlan.classifyRun(true, true);
+            var failedClean = BaselineWorktreePlan.classifyRun(false, true);
 
             assertAll("dirtying base",
                     () -> assertTrue(dirty.dirtyingBase(), "a dirty worktree is reported as dirtying the base"),
                     () -> assertFalse(dirty.accepted(), "a dirty job is never accepted"),
                     () -> assertTrue(clean.accepted(), "clean succeeded control is accepted"),
+                    () -> assertTrue(failedClean.accepted(), "a failed clean baseline build is proof"),
                     () -> assertFalse(clean.dirtyingBase(), "clean control does not dirty the base"));
         }
     }
@@ -156,6 +162,7 @@ class BaselineWorktreePlanTest {
             var path = path(plan, mergeBase);
             Port port = createMock(Port.class);
             expect(port.exists(path)).andReturn(false);
+            expect(port.existingMergeBase(plan)).andReturn(null);
             port.worktreeAdd(path, mergeBase);
             replay(port);
 
@@ -176,6 +183,7 @@ class BaselineWorktreePlanTest {
             var newPath = path(plan, newBase);
             var oldPath = path(plan, oldBase);
             Port port = createMock(Port.class);
+            expect(port.exists(oldPath)).andReturn(true);
             port.worktreeRemove(oldPath);
             port.worktreeAdd(newPath, newBase);
             replay(port);

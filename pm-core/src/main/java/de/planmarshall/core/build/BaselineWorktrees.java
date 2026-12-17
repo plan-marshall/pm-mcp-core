@@ -54,6 +54,13 @@ public class BaselineWorktrees {
         boolean exists(String path);
 
         /**
+         * @param planId the plan id
+         * @return the merge base of an existing baseline tree of the plan under another path, or {@code null}
+         */
+        @Nullable
+        String existingMergeBase(String planId);
+
+        /**
          * @param path the repository-relative path of the baseline worktree
          * @return the merge base commit the worktree was created at, or {@code null} when it is absent or unreadable
          */
@@ -110,6 +117,16 @@ public class BaselineWorktrees {
      * @return the decision
      */
     public static Decision decide(String planId, String mergeBase, boolean planActive, Port port) {
+        var path = BaselineWorktreePlan.path(planId, mergeBase);
+        if (planActive && !port.exists(path)) {
+            var oldBase = port.existingMergeBase(planId);
+            if (oldBase != null) {
+                return BaselineWorktreePlan.decide(planId, mergeBase,
+                        new Observation(true, oldBase, port.isClean(BaselineWorktreePlan.path(planId, oldBase)),
+                                true));
+            }
+            return BaselineWorktreePlan.decide(planId, mergeBase, Observation.absent(true));
+        }
         return BaselineWorktreePlan.decide(planId, mergeBase,
                 observe(planId, mergeBase, planActive, port));
     }
@@ -129,7 +146,7 @@ public class BaselineWorktrees {
         switch (decision.action()) {
             case CREATE -> port.worktreeAdd(decision.path(), mergeBase);
             case REPLACE -> {
-                if (decision.removePath() != null) {
+                if (decision.removePath() != null && port.exists(decision.removePath())) {
                     port.worktreeRemove(decision.removePath());
                 }
                 port.worktreeAdd(decision.path(), mergeBase);

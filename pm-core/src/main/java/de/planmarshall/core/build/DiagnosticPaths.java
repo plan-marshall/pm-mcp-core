@@ -64,11 +64,12 @@ public class DiagnosticPaths {
         while (root.length() > 1 && root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }
-        String normalizedFile = slashes(file);
-        boolean absolute = normalizedFile.startsWith("/") || normalizedFile.matches("^[A-Za-z]:/.*");
+        String rawFile = slashes(file);
+        boolean absolute = rawFile.startsWith("/") || rawFile.matches("^[A-Za-z]:/.*");
         if (!absolute) {
             return new Relativized(diagnostic, false);
         }
+        String normalizedFile = Path.of(rawFile).normalize().toString().replace('\\', '/');
         String prefix = "/".equals(root) ? "/" : root + "/";
         if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
             return new Relativized(diagnostic, true);

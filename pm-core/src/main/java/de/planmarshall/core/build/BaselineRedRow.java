@@ -90,18 +90,25 @@ public class BaselineRedRow {
      * @return the row
      * @throws IllegalArgumentException if no accepted diagnostic is present
      */
-    public static ChangeLedgerRecord row(String gateKind, String worktreeSha, String mergeBase, String baseCommit,
-            ProofSource proofSource, List<Diagnostic> accepted, Instant recordedAt) {
+    public static ChangeLedgerRecord row(String gateKind, String worktreeSha, List<String> modules, String mergeBase,
+            String baseCommit, ProofSource proofSource, List<Diagnostic> accepted,
+            List<BaselineVerdict.BaselineDebt> baselineDebt, Instant recordedAt) {
         Objects.requireNonNull(accepted, "accepted");
-        var fingerprints = fingerprintsOf(accepted);
+        Objects.requireNonNull(baselineDebt, "baselineDebt");
+        var fingerprints = new java.util.TreeSet<>(fingerprintsOf(accepted));
+        for (var debt : baselineDebt) {
+            fingerprints.add(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "coverage",
+                    debt.module(), debt.message()));
+        }
         if (fingerprints.isEmpty()) {
             throw new IllegalArgumentException("a baseline_red row names at least one accepted fingerprint");
         }
+        var acceptedFingerprints = List.copyOf(fingerprints);
         var baseline = new Baseline(gateKind, mergeBase, baseCommit, proofSource,
-                diagnosticsDigest(fingerprints), fingerprints);
+                diagnosticsDigest(acceptedFingerprints), acceptedFingerprints);
         return ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(worktreeSha)
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gateKind)
-                .outcome(Outcome.FAILED).expect(Expect.RED).expectResult(ExpectResult.EXPECTED_RED)
+                .modules(modules).outcome(Outcome.FAILED).expect(Expect.RED).expectResult(ExpectResult.EXPECTED_RED)
                 .baseline(baseline).recordedAt(recordedAt).build();
     }
 
@@ -118,14 +125,16 @@ public class BaselineRedRow {
      * @param recordedAt  the instant the row is recorded
      * @return the row, or empty when no baseline-only red is proven
      */
-    public static Optional<ChangeLedgerRecord> fromVerdict(String gateKind, String worktreeSha, String mergeBase,
-            String baseCommit, ProofSource proofSource, BaselineVerdict verdict, Instant recordedAt) {
+    public static Optional<ChangeLedgerRecord> fromVerdict(String gateKind, String worktreeSha, List<String> modules,
+            String mergeBase, String baseCommit, ProofSource proofSource, BaselineVerdict verdict,
+            Instant recordedAt) {
         Objects.requireNonNull(verdict, "verdict");
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
-                || !verdict.planCausedCoverageFailures().isEmpty() || verdict.baseline().isEmpty()) {
+                || !verdict.planCausedCoverageFailures().isEmpty()
+                || (verdict.baseline().isEmpty() && verdict.baselineDebt().isEmpty())) {
             return Optional.empty();
         }
-        return Optional.of(row(gateKind, worktreeSha, mergeBase, baseCommit, proofSource, verdict.baseline(),
-                recordedAt));
+        return Optional.of(row(gateKind, worktreeSha, modules, mergeBase, baseCommit, proofSource, verdict.baseline(),
+                verdict.baselineDebt(), recordedAt));
     }
 }

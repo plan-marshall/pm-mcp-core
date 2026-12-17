@@ -2692,9 +2692,9 @@ parsed build says it compiled and tested, carried on `ParsedBuild` and read from
 pure check that names every footprint module a run never examined and never passes a population the log did not name; the
 compiled artifact pattern table anchored to module directories for `build`/`dist`, the pure filter from a worktree's
 ignored listing to the gate's `side_state` with the sorted 100-path bound and the total count, and the seam the listing
-arrives through. The settlement step attaches the population verdict and the side state to the gate facts and stamps
-the ledger; the call of the `git.status` operation in the assembly and the completion-report listing of a plan that
-lands without CI remain outside):
+arrives through. The settlement step attaches the side state to the gate facts and uses the population check to control
+ledger stamping (the population verdict is not persisted as a gate-fact member); the call of the `git.status` operation
+in the assembly and the completion-report listing of a plan that lands without CI remain outside):
 link:../pm-core/src/main/java/de/planmarshall/core/build/ExaminedPopulation.java[ExaminedPopulation],
 link:../pm-core/src/main/java/de/planmarshall/core/build/PopulationCheck.java[PopulationCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/build/ArtifactPatternTable.java[ArtifactPatternTable],

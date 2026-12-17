@@ -284,7 +284,7 @@ List<FileRanges> files) {
         var derivedFiles = new ArrayList<FileRanges>();
         for (var entry : required.entrySet()) {
             String path = entry.getKey();
-            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, required.keySet());
+            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, normalizedChanged.keySet());
             if (reportedOpt.isEmpty()) {
                 fileNotReported.add(path);
             } else if (!reportedOpt.get().hasLineData()) {

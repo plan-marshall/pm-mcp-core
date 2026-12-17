@@ -187,7 +187,7 @@ public class FreshnessGate {
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
         var requiredModules = input.requiredModules().getOrDefault(notation, Set.of());
-        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation, requiredModules);
+        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation);
         if (latestOpt.isEmpty()) {
             return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
         }
@@ -197,7 +197,7 @@ public class FreshnessGate {
                 return FreshnessVerdict.undecidable();
             }
             if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
-                    && latest.worktreeSha().equals(input.liveWorktreeSha())) {
+                    && latest.worktreeSha().equals(input.liveWorktreeSha()) && covers(latest, requiredModules)) {
                 return FreshnessVerdict.fresh(Basis.BASELINE_RED);
             }
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
@@ -207,6 +207,9 @@ public class FreshnessGate {
         }
         if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
             return FreshnessVerdict.undecidable();
+        }
+        if (!covers(latest, requiredModules)) {
+            return FreshnessVerdict.stale(Reason.MISSING_MODULE_BUILD);
         }
         if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
                 && latest.worktreeSha().equals(input.liveWorktreeSha())) {
@@ -245,12 +248,11 @@ public class FreshnessGate {
         return false;
     }
 
-    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation,
-            Set<String> requiredModules) {
+    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation) {
         @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
             boolean gateRow = isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
-            if (gateRow && notation.equals(row.gateKind()) && covers(row, requiredModules)) {
+            if (gateRow && notation.equals(row.gateKind())) {
                 latest = row;
             }
         }
@@ -258,7 +260,7 @@ public class FreshnessGate {
     }
 
     private static boolean covers(ChangeLedgerRecord row, Set<String> requiredModules) {
-        if (requiredModules.isEmpty() || row.kind() == Kind.BASELINE_RED) {
+        if (requiredModules.isEmpty()) {
             return true;
         }
         return row.modules().isEmpty() || row.modules().containsAll(requiredModules);
