@@ -945,6 +945,29 @@ link:../pm-runtime/doc/developer/runtime-start.adoc#_the_plan_archive_step[Runti
 link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
+Implementation (of the CI-wait record, the typed top-level member `ci_waits` of the workflow state store keyed by
+the wait's state id: `CiWaitRecord` with its expected duration, the beginning, the last observed change, the last
+observation and the `Retry-After` deferral capped at 3600 seconds, its construction refusals and its observation
+transition that leaves the last observed change unchanged on a re-check without a change (`PM-WATCH-GEN-64`); the
+codec read and write in schema order with an absent member read as empty and a malformed entry refused with the member
+named, the schema member and the parity test; and the read-back of the record through `WorkflowStatusStore` after a
+restart and across a crash before the rename):
+link:../pm-core/src/main/java/de/planmarshall/core/store/CiWaitRecord.java[CiWaitRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/CiWaitRecordTest.java[CiWaitRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java[WorkflowStatusStoreTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record],
+link:../pm-core/doc/adr/core-store/123-the-ci-wait-record-is-a-typed-member.adoc[ADR core-store/123],
+link:../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store],
+link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait],
+link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#retry-after-cap[Timeouts § `Retry-After` Cap]
+
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
@@ -1312,6 +1335,24 @@ link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_staging_check[Epic Pac
 link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-workspace-as-a-value.adoc[ADR workflow-epic/001],
 link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002],
 link:../pm-workflow/doc/adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]
+
+Implementation (of the CI-wait record of a plan's status store: `ci_waits` keyed by the wait's state id with
+`CiWaitRecord` holding the expected duration, the beginning, the last observed change, the last observation and the
+`Retry-After` deferral capped at 3600 seconds, its observation transition (`PM-WATCH-GEN-64`) and its strict codec
+member in schema order; the read-back through `WorkflowStatusStore` after a restart and across a crash before the
+rename; the writer that opens and observes the record remains owed to `PLAN-CL-55` deliverable 5):
+link:../pm-core/src/main/java/de/planmarshall/core/store/CiWaitRecord.java[CiWaitRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/CiWaitRecordTest.java[CiWaitRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java[WorkflowStatusStoreTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record],
+link:../pm-core/doc/adr/core-store/123-the-ci-wait-record-is-a-typed-member.adoc[ADR core-store/123]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push

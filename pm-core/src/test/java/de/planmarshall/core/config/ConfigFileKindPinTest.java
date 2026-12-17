@@ -60,13 +60,14 @@ class ConfigFileKindPinTest {
      * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
      * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
-     * kind and cause kind constraints, and for the architecture enrichment schema
+     * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
+     * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
      * place under version 1 per PLAN-CL-74.
      */
-    private static final String PIN = "f322448ed998d8265556b1c709226e094560533c8d573f7c09a1201c2619ca5a";
+    private static final String PIN = "b42fab0d2c93d55d676af05dbcc8c5bb9b3eaf18327e71cba578ed84d95ca7c7";
 
     private static final int COUNT = 72;
 
