@@ -210,6 +210,17 @@ public final class GitMetadataGuard {
     }
 
     /**
+     * The digests the metadata of the project has now, in the baseline's vocabulary: the current side of a
+     * {@link Changed} verdict, for the facts of the cause the change raises.
+     *
+     * @param projectRoot the canonical enrolled project root
+     * @return the current digest of every part the digest walk reads, by part name
+     */
+    public SortedMap<String, String> currentDigests(Path projectRoot) {
+        return GitMetadataDigest.of(key(projectRoot));
+    }
+
+    /**
      * Moves the baseline to the metadata as it is now: the operator's act that ends a hold. An unreadable tree can be
      * accepted this way, which stores the fail-closed part as the baseline and ends the refusal.
      *
@@ -222,6 +233,36 @@ public final class GitMetadataGuard {
         synchronized (monitor(key)) {
             locked(key, store, () -> write(key, store, GitMetadataBaseline.of(GitMetadataDigest.of(key))));
         }
+    }
+
+    /**
+     * Moves the baseline to the metadata as it is now only when the live digests still equal {@code shown}, compared
+     * under the guard's monitor and the baseline store's lock; when they differ, nothing is written and {@code false}
+     * is answered. The deferred assembly adapter implements the {@code HoldActs.GitBaseline} seam over this
+     * compare-and-write operation.
+     *
+     * @param projectRoot the canonical enrolled project root
+     * @param store       the project's baseline store
+     * @param shown       the digests the operator was shown and confirmed
+     * @return {@code true} if the baseline was written, {@code false} if the metadata changed since shown or the
+     *         store could not be written
+     */
+    public boolean rebaseline(Path projectRoot, GitMetadataBaselineStore store, SortedMap<String, String> shown) {
+        var key = key(projectRoot);
+        Objects.requireNonNull(store, STORE);
+        Objects.requireNonNull(shown, "shown");
+        var written = new boolean[1];
+        synchronized (monitor(key)) {
+            locked(key, store, () -> {
+                var current = GitMetadataDigest.of(key);
+                if (!current.equals(shown)) {
+                    return;
+                }
+                write(key, store, GitMetadataBaseline.of(current));
+                written[0] = true;
+            });
+        }
+        return written[0];
     }
 
     /**

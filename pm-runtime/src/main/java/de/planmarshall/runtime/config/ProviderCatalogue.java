@@ -14,11 +14,14 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueDescriptor;
+import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueLevel;
 import de.planmarshall.core.catalogue.CatalogueLoader;
 import de.planmarshall.core.catalogue.CatalogueRequest;
@@ -72,9 +76,9 @@ public final class ProviderCatalogue {
     private static final Set<String> REQUIRED = Set.of(KEY_MEMBER, IMPLEMENTATION_MEMBER, "cli_variant", "origins",
             "display_name");
     private static final Set<String> CLI_VARIANTS = Set.of("git", "gh", "glab");
-    private static final java.util.regex.Pattern PROVIDER_ID = java.util.regex.Pattern
+    private static final Pattern PROVIDER_ID = Pattern
             .compile("^[a-z][a-z0-9-]{0,31}$");
-    private static final java.util.regex.Pattern ORIGIN = java.util.regex.Pattern
+    private static final Pattern ORIGIN = Pattern
             .compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
     /** The shipped records as parsed from the resource. */
@@ -125,8 +129,8 @@ public final class ProviderCatalogue {
                 .orElseThrow(() -> new IllegalArgumentException("The provider release has no records array"));
         var retired = root.member("retired").filter(JsonNode::isArray).map(JsonNode::elements).orElse(List.of())
                 .stream().map(node -> node.text().orElseThrow(
-                        () -> new IllegalArgumentException("A retired key is not a string")))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                () -> new IllegalArgumentException("A retired key is not a string")))
+                .collect(Collectors.toUnmodifiableSet());
         return new Release(records.elements(), retired);
     }
 
@@ -224,17 +228,17 @@ public final class ProviderCatalogue {
      * @param integrations the {@code integrations} object
      * @return one finding per key naming no record
      */
-    public static List<de.planmarshall.core.catalogue.CatalogueFinding> checkIntegrations(Catalogue catalogue,
+    public static List<CatalogueFinding> checkIntegrations(Catalogue catalogue,
             JsonNode integrations) {
         Objects.requireNonNull(catalogue, "catalogue");
         Objects.requireNonNull(integrations, "integrations");
-        var findings = new ArrayList<de.planmarshall.core.catalogue.CatalogueFinding>();
+        var findings = new ArrayList<CatalogueFinding>();
         for (var key : integrations.members().keySet()) {
             if ("provenance".equals(key) || catalogue.record(key).isPresent()) {
                 continue;
             }
-            findings.add(de.planmarshall.core.catalogue.CatalogueFinding.builder()
-                    .code(de.planmarshall.core.catalogue.CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
+            findings.add(CatalogueFinding.builder()
+                    .code(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
                     .catalogue(CATALOGUE).level(CatalogueLevel.PROJECT)
                     .file("projects/<project>/local-config.json").pointer("/integrations/" + key)
                     .reason("the key " + key + " names no provider record").build());
@@ -280,7 +284,7 @@ public final class ProviderCatalogue {
         if (origins.isEmpty() || !origins.get().isArray()) {
             return Optional.of(CatalogueValidator.Violation.at("/origins", "an array is required"));
         }
-        var seenOrigins = new java.util.HashSet<String>();
+        var seenOrigins = new HashSet<String>();
         for (var origin : origins.get().elements()) {
             if (origin.text().filter(value -> ORIGIN.matcher(value).matches()).isEmpty()) {
                 return Optional.of(CatalogueValidator.Violation.at("/origins", "not an origin host"));

@@ -64,7 +64,8 @@ public final class EnrolmentWiring {
         store = new EnrolmentStore(base);
         key = new EnrolmentKey(new FileSecretStore(base.resolve("credentials")), state, USER, new SecureRandom());
         locks = new FileLockManager(sink);
-        check = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), sink);
+        check = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), sink, cause -> {
+        });
         enrolments = new Enrolments(store, key, new EnrolmentFileCheck(USER), locks, projectId -> List.of(), sink);
     }
 }

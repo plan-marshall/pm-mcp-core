@@ -64,9 +64,9 @@ lock is taken before the queue lock and never after it. `StoredPlanPause` is the
 the plan's `WorkflowStatusStore` from the runtime base and the project, as the pause act does, and reads it through the
 lock-free `read()`, answering `true` only for the activity `paused`. A pausing plan still runs until the point its pause
 names, so its tasks stay offerable and the engine's pause points decide where it holds. A plan without a status
-document, a terminal plan and an unreadable status answer `false`: failing open keeps a plan that can run runnable
-rather than wedging it behind a store the reader cannot see. The assembly `plan-marshall-mcp` replaces
-`PlanPause.NEVER` with it.
+document and a terminal plan answer `false`; an unreadable status answers `true` (PLAN-CL-17 D6, the operator's
+fail-closed decision): a plan whose pause record cannot be read offers no task until the document reads again. The
+assembly `plan-marshall-mcp` replaces `PlanPause.NEVER` with it.
 
 `ScopeIntegrityHold` and `StoredScopeIntegrityHold`::
 Whether the scope of a task is under an integrity hold (State Catalogue § Conditions, `integrity_breach`). While the
@@ -75,8 +75,10 @@ call of its tasks `integrity_held`; the check runs after the fence and before th
 is read without a lock for the same reason as the pause, because the protocol asks it inside the queue transaction. The
 stored implementation resolves the status store of the task's scope — the plan, the epic, the workspace or the machine
 scope — and answers `true` only for the condition kind `integrity_breach`, so an epic's and the workspace's holds count
-too. Another condition, no condition, a missing status document and an unreadable one answer `false`: another
-condition's self-remedy runs while the scope works, and failing open keeps a scope that can run runnable. The condition
+too. Another condition, no condition and a missing status document answer `false`: another condition's self-remedy
+runs while the scope works. An unreadable status answers `true` (PLAN-CL-17 D6): the gate fails closed, because an
+unreadable status is exactly the damaged or tampered store the `integrity_breach` condition exists for, and no task
+of such a scope is offered. The condition
 is not raised, cleared or changed here; its raisers are the digest and git-metadata checks and the enrolment check, and
 the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow-task/006-the-held-scope-offers-nothing-and-refuses-every-call.adoc[ADR
 006]). The assembly `plan-marshall-mcp` replaces `ScopeIntegrityHold.NEVER` with it.

@@ -36,7 +36,9 @@ public enum ConsultationRefusal {
     /** A consultation task offers no consultation; a consulted task never consults. */
     CONSULTATION_DEPTH("consultation_depth"),
     /** The id seam handed out the compiled number of taken ids in a row, so no free consultation id was drawn. */
-    CONSULTATION_IDS_EXHAUSTED("consultation_ids_exhausted");
+    CONSULTATION_IDS_EXHAUSTED("consultation_ids_exhausted"),
+    /** The scope of the task is under an integrity hold; no task of it is served (PLAN-CL-17 D7). */
+    INTEGRITY_HELD("integrity_held");
 
     private final String wireName;
 
