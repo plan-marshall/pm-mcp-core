@@ -208,6 +208,7 @@ public final class FootprintBoundary {
      *                          for a boundary-only breach
      * @since 0.1
      */
+    @Builder
     public record Violated(List<String> offendingFiles, int offendingCount, Kind kind,
     Map<String, String> protectedPathDiffs) implements Verdict {
 
@@ -217,8 +218,9 @@ public final class FootprintBoundary {
          * @param kind               the kind of the breach
          * @param protectedPathDiffs the protected paths' diff digests, copied and unmodifiable
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the list is empty, longer than the limit or longer than the count, or a
-         *                                  diff names a path outside the offending files
+         * @throws IllegalArgumentException if the list is empty, longer than the limit or longer than the count, if a
+         *                                  boundary breach names a diff, or a diff names a path outside the offending
+         *                                  files
          */
         public Violated {
             offendingFiles = List.copyOf(Objects.requireNonNull(offendingFiles, "offendingFiles"));
@@ -228,6 +230,9 @@ public final class FootprintBoundary {
                     || offendingCount < offendingFiles.size()) {
                 throw new IllegalArgumentException("offendingFiles must name 1 to %d of the %d offending files"
                         .formatted(OFFENDING_FILES_LIMIT, offendingCount));
+            }
+            if (kind == Kind.BOUNDARY && !diffs.isEmpty()) {
+                throw new IllegalArgumentException("a boundary breach names no protected path diff");
             }
             if (!offendingFiles.containsAll(diffs.keySet())) {
                 throw new IllegalArgumentException("protectedPathDiffs must name only bounded offending files");

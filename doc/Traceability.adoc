@@ -3139,12 +3139,18 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptance
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/FootprintBoundaryTest.java[FootprintBoundaryTest],
 link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveTest.java[GitStageAndCommitPrimitiveTest]
 
-Documentation: link:../pm-core/doc/developer/core-store.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
+Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
 link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
 link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
+
+Documentation (the protected-path hold's share):
+link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
+link:../pm-core/doc/adr/core-store/123-the-protected-families-are-one-matcher.adoc[ADR core-store/123],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 [#PM-SEC-2]
 === PM-SEC-2: Workspace Confinement & Path Traversal Prevention

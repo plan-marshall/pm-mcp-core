@@ -262,7 +262,10 @@ class FootprintBoundaryTest {
                         "A count below the named files is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new Violated(one, 1, Kind.PROTECTED_PATH, Map.of(names.next(), "digest")),
-                        "A diff outside the bounded offenders is refused"));
+                        "A diff outside the bounded offenders is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Violated(one, 1, Kind.BOUNDARY, Map.of(one.getFirst(), "digest")),
+                        "A boundary breach naming a diff is refused"));
     }
 
     private static StagingSet cleanSet() {

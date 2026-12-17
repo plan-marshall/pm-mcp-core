@@ -73,15 +73,18 @@ class ProtectedPathsTest {
     void noDeclaredFilesParameter() {
         var publicMethods = Arrays.stream(ProtectedPaths.class.getDeclaredMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers())).toList();
+        var signatures = publicMethods.stream()
+                .map(method -> method.getName() + "/" + method.getParameterCount() + "/"
+                        + Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName)
+                                .collect(Collectors.joining(",")))
+                .sorted().toList();
 
         assertAll("The public surface of the matcher",
-                () -> assertEquals(Set.of("isProtected", "of"),
-                        publicMethods.stream().map(Method::getName).collect(Collectors.toSet()),
-                        "the matcher exposes of and isProtected only"),
-                () -> assertTrue(publicMethods.stream().allMatch(method -> method.getParameterCount() <= 2),
-                        "each public method takes at most two parameters"),
+                () -> assertEquals(List.of("isProtected/1/String", "isProtected/2/String,MatchInputs",
+                        "of/1/List", "of/2/List,MatchInputs"), signatures,
+                        "the matcher exposes the two methods and their inputs"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
-                                .anyMatch(type -> type == Collection.class || type == Set.class),
+                        .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
     }
 
@@ -198,6 +201,17 @@ class ProtectedPathsTest {
                         "the hooks directory is not protected when none is handed in"),
                 () -> assertFalse(ProtectedPaths.isProtected(control, inputs),
                         "a file outside the hooks directory is not protected"));
+    }
+
+    @Test
+    @DisplayName("a decomposed hooks directory matches the composed path")
+    void hooksDirectoryIsNormalizedToNfc() {
+        var decomposedDirectory = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFD);
+        var composedPath = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFC) + "/pre-commit";
+        var inputs = new ProtectedPaths.MatchInputs(decomposedDirectory, List.of(), Map.of());
+
+        assertTrue(ProtectedPaths.isProtected(composedPath, inputs),
+                "the decomposed directory matches the composed path");
     }
 
     @Test

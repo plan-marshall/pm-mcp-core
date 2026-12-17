@@ -366,7 +366,7 @@ shares them, in `JGitOperationsPathTest`.
 link:../../src/test/java/de/planmarshall/provider/git/CommitPathsTest.java[`CommitPathsTest`]:: The textual rule the commit and the staging set share: a
 pathspec magic, a backslash, a control character, a non-normal segment and a directory entry are refused, while a glob
 character, an option-shaped name and a plain relative name are literal commit paths.
-link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three boundary checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`), the protected-path check of a plan's commit (breach with its diff digest, accepted diff passing, declared path still raising, later different change raising again, nothing staged), the scope controls (epic and workspace commits pass), the hooks directory and admitted sanity file reaching the check, the offending-files bound and the violation invariants.
+link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three boundary checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`), the protected-path check of a plan's commit (breach with its diff digest, accepted diff passing, declared path still raising, later different change raising again), the scope controls (epic and workspace commits pass), the hooks directory and admitted sanity file reaching the check, the offending-files bound and the violation invariants.
 link:{test}/GitResolveMessagePrimitiveTest.java[`GitResolveMessagePrimitiveTest`]:: A case per mode and per presence of
 `message` and the clean-tree route; every `ready` message passes `CommitMessages.validate`.
 link:{test}/GitResolveMessagePrimitiveCallSiteTest.java[`GitResolveMessagePrimitiveCallSiteTest`]:: The fixed message of
@@ -381,7 +381,8 @@ submitted message.
 link:{test}/GitStageAndCommitPrimitiveTest.java[`GitStageAndCommitPrimitiveTest`]:: Against the real `JGitOperations` on a
 temporary repository: a plan commits exactly the listed files and leaves an unrelated dirty file, a path outside the
 worktree is a footprint violation before any staging, a protected path of a plan's commit fails with
-`footprint_violation` kind `protected_path` and its diff digest before staging while an accepted diff commits, an epic
+`footprint_violation` kind `protected_path` and its diff digest before staging (nothing staged) while an accepted diff
+commits, an epic
 stages `.marshall/archived-epics/**` only while it archives, a bound path outside the staging set is dropped, a clean
 tree is `nothing_to_commit` before a message is read and a non-empty set without one is `commit_failed`.
 link:{test}/GitStageAndCommitPrimitiveMessageTest.java[`GitStageAndCommitPrimitiveMessageTest`]:: Exactly one trailer with
