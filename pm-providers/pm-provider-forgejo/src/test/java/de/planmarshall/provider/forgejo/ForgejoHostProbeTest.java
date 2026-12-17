@@ -16,10 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-
 
 import mockwebserver3.MockResponse;
 
@@ -31,7 +31,9 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.HostProbe;
 import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.TokenSource;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 
@@ -74,11 +76,11 @@ class ForgejoHostProbeTest {
     @BeforeEach
     void start(URIBuilder uriBuilder) {
         URI root = uriBuilder.build();
-        base = root.getScheme() + "://" + root.getHost() + ":" + root.getPort() + "/";
+        base = root.getScheme() + "://" + root.getHost() + ":" + root.getPort();
         host = CoreGenerators.lowerCaseWords(4, 16).next() + ".example";
         probe = new ForgejoHostProbe(origin -> {
             clientCalls.incrementAndGet();
-            HttpClient client = new HttpClient(HttpGenerators.endpointAt(URI.create(base + "api/v1")).next(),
+            HttpClient client = new HttpClient(HttpGenerators.endpointAt(URI.create(base + "/api/v1")).next(),
                     TokenSource.NONE, Map.of());
             clients.add(client);
             return client;
@@ -93,18 +95,18 @@ class ForgejoHostProbeTest {
         return Routing.response(status, body, headers);
     }
 
-    /** @return the remote URL of the generated host */
-    private String remote() {
-        return "https://" + host + "/owner/repository.git";
+    /** @return the host of the generated probe */
+    private String probed() {
+        return host;
     }
 
     @Test
     @DisplayName("detects Codeberg from the host table without a request")
     void detectsCodebergWithoutARequest() {
-        HostProbeResult result = probe.probe("https://codeberg.org/owner/repository.git");
+        HostProbe.Answer result = probe.probe("codeberg.org");
 
         assertAll("the table answer",
-                () -> assertTrue(result.detected(), "codeberg.org is detected from the table"),
+                () -> assertTrue(result instanceof HostProbe.Answer.Detected, "codeberg.org is detected"),
                 () -> assertEquals(0, clientCalls.get(), "the table answer asks for no client"),
                 () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
     }
@@ -114,10 +116,10 @@ class ForgejoHostProbeTest {
     void detectsForgejoByItsVersion() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));
 
-        HostProbeResult result = probe.probe(remote());
+        HostProbe.Answer result = probe.probe(probed());
 
         assertAll("the Forgejo answer",
-                () -> assertTrue(result.detected(), "a Forgejo version document is detected"),
+                () -> assertTrue(result instanceof HostProbe.Answer.Detected, "a Forgejo version document is detected"),
                 () -> assertEquals(1, routing.requests().size(), "the version resource is read"));
     }
 
@@ -126,9 +128,8 @@ class ForgejoHostProbeTest {
     void detectsGiteaByItsVersion() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"1.22.0+gitea-1.22.0\"}"));
 
-        HostProbeResult result = probe.probe(remote());
-
-        assertTrue(result.detected(), "a Gitea version document is detected");
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
+                "a Gitea version document is detected");
     }
 
     @Test
@@ -136,7 +137,8 @@ class ForgejoHostProbeTest {
     void detectsAMarkerFreeGitea() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"1.22.0\"}"));
 
-        assertTrue(probe.probe(remote()).detected(), "a standard Gitea version document is detected");
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
+                "a standard Gitea version document is detected");
     }
 
     @Test
@@ -144,7 +146,7 @@ class ForgejoHostProbeTest {
     void reportsAnotherVersionDocument() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"main\",\"revision\":\"abc\"}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertEquals(HostProbe.Answer.NotThisProvider.class, probe.probe(probed()).getClass(),
                 "a version member that is no version is another provider");
     }
 
@@ -154,12 +156,12 @@ class ForgejoHostProbeTest {
         var unreachable = new ForgejoHostProbe(origin -> new HttpClient(
                 HttpGenerators.endpointAt(URI.create("http://127.0.0.1:1/api/v1")).next(), TokenSource.NONE, Map.of()));
 
-        HostProbeResult result = unreachable.probe("https://" + host + "/owner/repository.git");
+        HostProbe.Answer result = unreachable.probe(probed());
 
         assertAll("the absent answer",
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
+                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
                         "a host that does not answer is undetermined"),
-                () -> assertTrue(result.detail().contains("TRANSPORT_FAILED"),
+                () -> assertTrue(((HostProbe.Answer.Undetermined) result).reason().contains("TRANSPORT_FAILED"),
                         "the detail names the transport answer"));
     }
 
@@ -168,7 +170,7 @@ class ForgejoHostProbeTest {
     void reportsAServerError() {
         routing.on("GET", VERSION, json(503, "{}"));
 
-        assertEquals(HostProbeResult.Kind.UNDETERMINED, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Undetermined,
                 "a server error cannot be decided");
     }
 
@@ -178,7 +180,8 @@ class ForgejoHostProbeTest {
         routing.on("GET", VERSION, json(401, "{\"message\":\"nope\"}",
                 Map.of("X-Forgejo-Version", "9.0.3")));
 
-        assertTrue(probe.probe(remote()).detected(), "a Forgejo header signature detects the forge");
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
+                "a Forgejo header signature detects the forge");
     }
 
     @Test
@@ -187,15 +190,34 @@ class ForgejoHostProbeTest {
         routing.on("GET", VERSION, json(401, "{\"message\":\"token is required\",\"url\":\"https://" + host
                 + "/api/swagger\"}"));
 
-        assertTrue(probe.probe(remote()).detected(), "the Forgejo refusal body detects the forge");
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
+                "the Forgejo refusal body detects the forge");
     }
 
     @Test
-    @DisplayName("reads a bare 401 as another provider")
-    void readsABare401() {
+    @DisplayName("reads a 401 with the swagger url alone as detected")
+    void readsA401WithTheSwaggerUrlAlone() {
+        routing.on("GET", VERSION, json(401, "{\"url\":\"https://" + host + "/api/swagger\"}"));
+
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.Detected,
+                "the swagger url alone is a signature");
+    }
+
+    @Test
+    @DisplayName("reads a 401 with the token-required message alone as another provider")
+    void readsATokenMessageAloneAsAnotherProvider() {
+        routing.on("GET", VERSION, json(401, "{\"message\":\"token is required\"}"));
+
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
+                "the token-required message alone is no signature");
+    }
+
+    @Test
+    @DisplayName("reads a 401 with neither signature field as another provider")
+    void readsA401WithNeitherFieldAsAnotherProvider() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"unauthorized\"}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a 401 without a signature is another provider");
     }
 
@@ -204,27 +226,19 @@ class ForgejoHostProbeTest {
     void reportsANotFound() {
         routing.on("GET", VERSION, json(404, "{\"message\":\"Not Found\"}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a host without the resource is another provider");
     }
 
     @Test
-    @DisplayName("refuses an http remote without a request")
-    void refusesAnHttpRemote() {
-        HostProbeResult result = probe.probe("http://" + host + "/owner/repository.git");
+    @DisplayName("refuses a host that is not a plain host name without a request")
+    void refusesANonHost() {
+        HostProbe.Answer result = probe.probe("http://" + host + "/owner/repository.git");
 
-        assertAll("the cleartext remote",
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
-                        "an http remote is undetermined"),
+        assertAll("the invalid host",
+                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
+                        "a host carrying a scheme is undetermined"),
                 () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
-    }
-
-    @Test
-    @DisplayName("refuses a remote that is no https URL")
-    void refusesANonUrlRemote() {
-        HostProbeResult result = probe.probe("git@github.com:owner/repository.git");
-
-        assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(), "a scp-like remote is undetermined");
     }
 
     @Test
@@ -233,10 +247,10 @@ class ForgejoHostProbeTest {
         routing.on("GET", VERSION, json(302, "",
                 Map.of("Location", "https://evil.example/api/v1/version")));
 
-        HostProbeResult result = probe.probe(remote());
+        HostProbe.Answer result = probe.probe(probed());
 
         assertAll("the redirect",
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
+                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
                         "a cross-origin redirect is undetermined"),
                 () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
     }
@@ -244,12 +258,11 @@ class ForgejoHostProbeTest {
     @Test
     @DisplayName("reports a host of another forge from the table as another provider")
     void reportsAHostOfAnotherForgeFromTheTable() {
-        HostProbeResult result = probe.probe("https://gitlab.com/owner/repository.git");
+        HostProbe.Answer result = probe.probe("gitlab.com");
 
         assertAll("the other forge",
-                () -> assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, result.kind(),
+                () -> assertTrue(result instanceof HostProbe.Answer.NotThisProvider,
                         "a table entry of another forge is another provider"),
-                () -> assertFalse(result.detected(), "another forge is not detected"),
                 () -> assertEquals(0, routing.requests().size(), "the table answer sends no request"));
     }
 
@@ -258,9 +271,9 @@ class ForgejoHostProbeTest {
     void probesAHostWithAPort() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));
 
-        HostProbeResult result = probe.probe("https://" + host + ":8443/owner/repository.git");
+        HostProbe.Answer result = probe.probe(host + ":8443");
 
-        assertTrue(result.detected(), "a host on a non-default port is probed");
+        assertTrue(result instanceof HostProbe.Answer.Detected, "a host on a non-default port is probed");
     }
 
     @Test
@@ -268,17 +281,17 @@ class ForgejoHostProbeTest {
     void reportsA403() {
         routing.on("GET", VERSION, json(403, "{\"message\":\"forbidden\"}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a 4xx other than 401 is another provider");
     }
 
     @Test
-    @DisplayName("refuses a remote with a port outside the valid range")
+    @DisplayName("refuses a host with a port outside the valid range")
     void refusesAnOutOfRangePort() {
-        HostProbeResult result = probe.probe("https://" + host + ":99999/owner/repository.git");
+        HostProbe.Answer result = probe.probe(host + ":99999");
 
         assertAll("the out-of-range port",
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
+                () -> assertTrue(result instanceof HostProbe.Answer.Undetermined,
                         "a port outside the range is undetermined"),
                 () -> assertEquals(0, routing.requests().size(), "the refusal sends no request"));
     }
@@ -286,10 +299,10 @@ class ForgejoHostProbeTest {
     @Test
     @DisplayName("refuses a remote with user information")
     void refusesARemoteWithUserInformation() {
-        HostProbeResult result = probe.probe("https://user@" + host + "/owner/repository.git");
+        HostProbe.Answer result = probe.probe("user@" + host);
 
-        assertEquals(HostProbeResult.Kind.UNDETERMINED, result.kind(),
-                "a remote with user information is undetermined");
+        assertTrue(result instanceof HostProbe.Answer.Undetermined,
+                "a host with user information is undetermined");
     }
 
     @Test
@@ -297,18 +310,8 @@ class ForgejoHostProbeTest {
     void readsABlankVersionHeaderAsNoSignature() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"denied\"}", Map.of("X-Gitea-Version", "")));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a blank signature header is no signature");
-    }
-
-    @Test
-    @DisplayName("carries an empty detail for an absent reason")
-    void carriesAnEmptyDetailForAnAbsentReason() {
-        var result = new HostProbeResult(HostProbeResult.Kind.UNDETERMINED, null);
-
-        assertAll("the absent reason",
-                () -> assertEquals("", result.detail(), "an absent reason is the empty detail"),
-                () -> assertFalse(result.detected(), "an undetermined answer is not detected"));
     }
 
     @Test
@@ -316,7 +319,7 @@ class ForgejoHostProbeTest {
     void reportsAVersionObject() {
         routing.on("GET", VERSION, json(200, "{\"version\":{\"product\":\"forgejo\"}}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a version that is no string is no version document");
     }
 
@@ -325,7 +328,7 @@ class ForgejoHostProbeTest {
     void readsARefusalWithoutTheSignatureFields() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"unauthorized\",\"help\":\"/api/swagger\"}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "the marker outside the refusal fields is no signature");
     }
 
@@ -334,7 +337,7 @@ class ForgejoHostProbeTest {
     void readsANestedRefusalMessage() {
         routing.on("GET", VERSION, json(401, "{\"message\":{\"help\":\"/api/swagger\"}}"));
 
-        assertEquals(HostProbeResult.Kind.NOT_THIS_PROVIDER, probe.probe(remote()).kind(),
+        assertTrue(probe.probe(probed()) instanceof HostProbe.Answer.NotThisProvider,
                 "a nested message is no refusal signature");
     }
 
@@ -343,9 +346,75 @@ class ForgejoHostProbeTest {
     void sendsNoCredential() {
         routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));
 
-        probe.probe(remote());
+        probe.probe(probed());
 
         assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
                 "the probe sends no Authorization header");
+    }
+
+    @Test
+    @DisplayName("the production factory builds a client that sends no Authorization header")
+    void productionFactorySendsNoCredential() {
+        routing.on("GET", VERSION, json(200, "{\"version\":\"9.0.3+forgejo\"}"));
+        var production = new ForgejoHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("version");
+
+            assertAll("the production client",
+                    () -> assertTrue(response.isOk(), "the production client reads the version resource"),
+                    () -> assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
+                            "the production client sends no Authorization header"));
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
+    @DisplayName("the production factory's client follows no cross-origin redirect")
+    void productionFactoryFollowsNoCrossOriginRedirect() {
+        routing.on("GET", VERSION, json(302, "",
+                Map.of("Location", "http://127.0.0.1:1/api/v1/version")));
+        var production = new ForgejoHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("version");
+
+            assertAll("the production client's redirect",
+                    () -> assertFalse(response.isOk(), "the cross-origin redirect is refused"),
+                    () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
+    @DisplayName("the module-local result keeps an empty detail for an absent reason")
+    void moduleLocalResultCarriesAnEmptyDetail() {
+        var result = new HostProbeResult(HostProbeResult.Kind.UNDETERMINED, null);
+
+        assertAll("the local result",
+                () -> assertEquals("", result.detail(), "an absent reason is the empty detail"),
+                () -> assertFalse(result.detected(), "an undetermined answer is not detected"));
+    }
+
+    @Test
+    @DisplayName("the production factory builds the client for the probed host with its port")
+    void productionFactoryBuildsTheProbedOriginWithItsPort() {
+        var production = new ForgejoHostProbe();
+        HttpClient defaultPort = production.clientOfOrigin("https://" + host);
+        HttpClient customPort = production.clientOfOrigin("https://" + host + ":8443");
+        try {
+            assertAll("the production origin",
+                    () -> assertEquals("https://" + host + "/api/v1/",
+                            defaultPort.endpoint().baseUri().toString(),
+                            "the default port origin is the probed host"),
+                    () -> assertEquals("https://" + host + ":8443/api/v1/",
+                            customPort.endpoint().baseUri().toString(),
+                            "the non-default port is kept in the origin"));
+        } finally {
+            defaultPort.close();
+            customPort.close();
+        }
     }
 }

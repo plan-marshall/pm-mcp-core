@@ -26,6 +26,7 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.provider.ci.HostProbe;
 import de.planmarshall.provider.ci.Identity;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Result;
@@ -85,14 +86,14 @@ class AbsenceContractsTest {
         routing.on("GET", VERSION, Routing.json(200, "{\"version\":\"9.0.3+forgejo\"}"));
         var probe = new ForgejoHostProbe(origin -> unauthenticated());
 
-        var detected = probe.probe("https://" + host + "/owner/repository.git");
-        var unanswered = probe.probe("http://" + host + "/owner/repository.git");
+        var detected = probe.probe(host);
+        var unanswered = probe.probe("not a host");
 
         assertAll("the probe's absences",
-                () -> assertTrue(detected.detected(), "the version document is detected"),
+                () -> assertTrue(detected instanceof HostProbe.Answer.Detected, "the version document is detected"),
                 () -> assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
                         "a probe request carries no credential"),
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, unanswered.kind(),
+                () -> assertTrue(unanswered instanceof HostProbe.Answer.Undetermined,
                         "an absent answer is the undetermined value"));
     }
 
@@ -118,13 +119,13 @@ class AbsenceContractsTest {
 
     @Test
     @DisplayName("an absent remote URL is undetermined, never an exception")
-    void absentRemoteIsUndetermined() {
+    void absentHostIsUndetermined() {
         var probe = new ForgejoHostProbe(origin -> unauthenticated());
 
-        assertAll("the absent remote",
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, probe.probe("").kind(),
-                        "a blank remote is undetermined"),
-                () -> assertEquals(HostProbeResult.Kind.UNDETERMINED, probe.probe("  ").kind(),
-                        "a whitespace remote is undetermined"));
+        assertAll("the absent host",
+                () -> assertTrue(probe.probe("") instanceof HostProbe.Answer.Undetermined,
+                        "a blank host is undetermined"),
+                () -> assertTrue(probe.probe("  ") instanceof HostProbe.Answer.Undetermined,
+                        "a whitespace host is undetermined"));
     }
 }
