@@ -1,0 +1,75 @@
+= ADR 123: The Protected Families Are One Matcher
+:nofooter:
+
+== Status
+
+Accepted. Amends link:071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR 071] and stands beside
+link:091-a-declared-path-lifts-no-protection.adoc[ADR 091].
+
+== Date
+
+2026-12-17
+
+== Context
+
+`ProtectedPaths` matched only the tracked hook definitions, while
+link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths[Phase Workflows
+§ Protected Paths] names five families: `.marshall/**` with the one server-written sanity team file admitted, the
+project configuration of every harness row, the forge CI configuration, the editor and shell auto-run files, and the
+hook definitions including every tracked file below the effective `core.hooksPath`. The harness rows are not in the
+harness profile schema (`harness-profile-v1.schema.json`); the operator decided that the table is compiled into
+`pm-core` as one table holding per harness its protected project-configuration paths and its instruction files (G12,
+H19) and pinned against the table text by a golden copy naming its source path and commit (F-10). `pm-core` may not call
+`pm-runtime`, where `core.hooksPath` is read, and the matcher must stay pure.
+
+== Decision
+
+* `ProtectedPaths` matches every family in one pure class. `of(paths)` and `isProtected(path)` keep their names and
+  take no declared files; the overloads take `MatchInputs`: the effective hooks directory as a value, and the admitted
+  server-written files with the content digest of the changed path. `.marshall/sanity/<check>.json` is admitted only
+  when its path and content digest equal an `AdmittedServerFile`; every other `.marshall/**` path is protected.
+* The harness project-configuration paths are the union `HarnessIntegrationTable.protectedProjectConfigurationPaths()`;
+  no harness is selected by the workers' profile. The table is compiled data in `pm-core` `core.store`:
+  `HarnessIntegrationTable.HARNESSES` holds per harness the protected project-configuration paths and the instruction
+  files, and a test pins both against the committed golden copy
+  `pm-core/src/test/resources/de/planmarshall/core/store/harness-integration-table.golden.adoc`, which names the
+  source path and commit. Re-pinning the copy is owed outside (`PLAN-CL-01`'s register).
+* Matching stays at the repository root, case-insensitive and after Unicode NFC normalization; `CLAUDE.md` and
+  `AGENTS.md` stay unprotected.
+* `ProtectedDiffAcceptance` (path plus the digest of its accepted diff) is the value the footprint check compares; the
+  matcher itself takes no acceptance. The check reads its inputs through new `CommitSite` methods and keeps its own
+  decision; `ProtectedPaths` has its production caller in `FootprintBoundary.check`.
+
+== Alternatives Considered
+
+* Reading the harness table from the `pm-mcp-clients` checkout or from the harness profile schema: rejected by the
+  operator's decisions G12/H19 (compiled data, pinned by a golden copy) and by OBSERVED that the profile schema holds no
+  protected list.
+* Keeping a family list per harness: rejected by `PM-WATCH-PHASE-130`, since a path one harness omits still loads in
+  another (`.agents/skills/` is read by three harnesses).
+* Reading the effective `core.hooksPath` in `pm-core`: rejected because `pm-core` may not depend on `pm-runtime`;
+  the directory enters the matcher as a value the caller supplies.
+* Admitting the sanity team file by path alone: rejected because the specification admits exactly the server-written
+  file and its content; a changed content at the same path must ask again.
+* Building a second matcher for the task-level check: rejected by `PLAN-CL-47`'s hard dependency on this plan and its
+  `ProtectedDiffAcceptance`.
+
+== Consequences
+
+* The matcher reads no file and stays testable without a checkout, while the assembly supplies the hooks directory,
+  admitted server files and content digests through `CommitSite`.
+* `ProtectedPaths` has a production caller (`FootprintBoundary.check`), closing the unused-matcher carry W9; the
+  assembly's `CommitSite` implementation, the operator's `accept`/`refuse` route, the `fix` task and the question's
+  text stay owed outside (`plan-marshall-mcp`).
+* The golden copy drifts only when `pm-mcp-clients` changes the Harness Integration Table; until re-pinned the pin test
+  fails, never silently accepting a different table.
+* `CLAUDE.md` and `AGENTS.md` are instruction files, not protected paths; the instruction-file column of the compiled
+  table is read by a later plan (`PLAN-CL-60`), which compiles no table of its own.
+
+== Source
+
+PLAN-CL-53, `doc/plans/commit-boundary.adoc`;
+`doc/specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`;
+`doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130`, `#PM-WATCH-PHASE-131`;
+operator decisions of 2026-12-11 (G12, H19, F-10);
+link:../../../../pm-core/src/test/resources/de/planmarshall/core/store/harness-integration-table.golden.adoc[golden copy of the Harness Integration Table].

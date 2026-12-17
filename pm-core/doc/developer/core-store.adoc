@@ -3854,31 +3854,59 @@ A store record carries its absent state as `@Nullable`: `ScopeIntegrity.Mismatch
 
 [#_protected_paths]
 == Protected Paths
-_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
 
 `ProtectedPaths` decides which of a list of repository-relative paths are protected: a change of one waits for the
 operator's decision on its diff (link:../adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR
-071]). It is pure: it reads no file and performs no repository operation, so the boundary check that calls it decides
-when to ask. Its `of(paths)` returns the protected paths in the order given and `isProtected(path)` answers for one path;
-neither takes the plan's declared files.
+071], amended by link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091] and
+link:../adr/core-store/123-the-protected-families-are-one-matcher.adoc[ADR 123]). It is pure: it reads no file and
+performs no repository operation, so the boundary check that calls it decides when to ask. Its `of(paths)` returns the
+protected paths in the order given and `isProtected(path)` answers for one path; neither takes the plan's declared
+files. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a
+value and the admitted server-written files with the content digest of the changed path.
 
-The first family is the tracked hook definitions git runs (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`,
-§ Protected Paths): `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`, `lefthook-local.yml` and
-`.pre-commit-config.yaml`, matched at the repository root, ignoring case and after Unicode NFC normalization on every
-platform. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since
-what a commit changes is decided when it is made
-(link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]). A near miss such as `husky/x`,
-`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected.
+The families are (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`, § Protected Paths):
 
-The other families of that paragraph (`.marshall/**`, harness configuration, forge CI, editor files) are not rows of the
-matcher (link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130[PM-WATCH-PHASE-130],
-link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-131[PM-WATCH-PHASE-131]). The wiring of the matcher into the refusal before
-the next commit job is the boundary check of `git.stage-and-commit` (`FootprintBoundary`, reason `footprint_violation`),
-which is not part of this package.
+* the tracked hook definitions git runs: `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`,
+  `lefthook-local.yml` and `.pre-commit-config.yaml`, and every path below the directory the effective
+  `core.hooksPath` names, handed in through `MatchInputs.hooksDirectory`;
+* `.marshall/**`: every path below it, except the server-written sanity team file `.marshall/sanity/<check>.json`, which
+  is admitted only when it equals an `AdmittedServerFile` path and the changed path's content digest equals the
+  admitted content digest;
+* the project configuration of every harness row of `HarnessIntegrationTable`
+  (`HarnessIntegrationTable.protectedProjectConfigurationPaths()`), which covers every row's settings, command, hook
+  and MCP configuration files and its project skill directories, whichever harness the plan's workers run on;
+* the forge CI files `.github/workflows/**`, `.github/actions/**`, `.gitlab-ci.yml` and `.gitlab/ci/**`;
+* the editor and shell auto-run files `.vscode/tasks.json`, `.vscode/settings.json`, `*.code-workspace` at the root,
+  `.devcontainer/**` and `.envrc`.
 
-Tested by `ProtectedPathsTest`: each of the six patterns, a nested file, the case variants, a decomposed name, the near
-misses and the matched control (`README.md`, `CLAUDE.md`); the matcher's public surface takes no declared files, so a
-path the plan declared stays protected.
+A path is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so a
+case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a decomposed name are the same protected
+path. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
+a commit changes is decided when it is made (link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR
+091]). `CLAUDE.md` and `AGENTS.md` are not protected paths, and a near miss such as `husky/x`, `docs/lefthook.yml` or
+`.pre-commit-config.yaml.bak` is not protected either.
+
+`HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
+Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with
+`HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
+compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins both
+columns against the committed golden copy `harness-integration-table.golden.adoc` in the test resources, which names
+its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` changes the table is owed outside
+(`PLAN-CL-01`'s owed-outside register).
+
+`ProtectedDiffAcceptance` is the compared value of an operator's acceptance of a protected diff: a path plus the digest
+of its accepted diff. The footprint check of `git.stage-and-commit` compares it with the digest of the changed path's
+diff, so an acceptance covers exactly that diff and a later different change asks again. Where acceptance is kept is
+the assembly's; this repository builds the value and the comparison, and `CommitSite` hands the accepted values in.
+
+The production caller of the matcher is the footprint check of `git.stage-and-commit` (`FootprintBoundary` of
+`pm-provider-git`, reason `footprint_violation`, kind `protected_path`), which reads the inputs through `CommitSite`.
+
+Tested by `ProtectedPathsTest` (every family, the watch item's paths and case variants, the NFC form, the admitted
+sanity team file, the effective hooks directory, the near misses and the matched controls, and the public surface that
+takes no declared files), `HarnessIntegrationTableTest` (the golden pin and the table accessors) and
+`ProtectedDiffAcceptanceTest`.
 
 == The Operator's Projects
 
