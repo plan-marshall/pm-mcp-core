@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/sanity-markers.json",
+  "title": "SanityMarkers",
+  "description": "The markers team file .marshall/sanity/markers.json: the marker kinds the project accepted for every later occurrence (Phase Workflows § Sanity Check, Steps; Domain Extensions § Configuration File Kinds, Sanity-check files).",
+  "type": "object",
+  "required": ["format_version", "accepted"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "accepted": {
+      "type": "array",
+      "description": "The accepted marker kinds; each is one literal of the markers step's list.",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

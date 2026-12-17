@@ -4,3 +4,4 @@
 de.planmarshall.workflow.ast.CallFrame=commandId has no placeholder and null is accepted
 de.planmarshall.workflow.epic.DecompositionChecks$Context=header is nullable and has no placeholder
 de.planmarshall.workflow.epic.EpicRegisters$Submit=trigger is nullable and has no placeholder
+de.planmarshall.workflow.sanity.SanityRun$Input=intent is nullable and has no placeholder

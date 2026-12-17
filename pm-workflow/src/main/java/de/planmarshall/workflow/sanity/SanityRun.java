@@ -1,0 +1,539 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.sanity;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.SanityTeamFiles;
+
+/**
+ * The run engine of the sanity check (Phase Workflows § Sanity Check, Steps; State Catalogue § Sanity Check): runs the
+ * steps in order over the values handed into its {@link Input}, re-runs an indeterminate step within the compiled
+ * server-rule retry budget, filters the items a decision covers, and builds the inputs of the one question of a run.
+ * <p>
+ * A step that returns {@code indeterminate} (an unreadable input, a failing listing, an unreadable ledger) ends the run
+ * {@code indeterminate}, never {@code clean}; the run re-runs only the indeterminate steps, at most
+ * {@link #SERVER_RULE_RETRY_BUDGET} times, and returns the final results with the retries spent. Otherwise an item is
+ * filtered out when the {@link ItemDecisions} port answers {@code accept} or {@code accept_kind} for its key; an item
+ * answered {@code fix} stays in the result and in the question. The question groups every remaining item by step, in
+ * step order, with its evidence. The engine reads no model, no network and no git: the git read adapter is owed to
+ * {@code plan-marshall-mcp}.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class SanityRun {
+
+    /** The compiled server-rule retry budget: two retries of a bounded server rule (Timeouts & Budgets § Server-Rule Retry Budget). */
+    public static final int SERVER_RULE_RETRY_BUDGET = 2;
+
+    /**
+     * The state of a run.
+     *
+     * @since 0.1
+     */
+    public enum State {
+
+        /** Every step was clean and no item stayed undecided. */
+        CLEAN("clean"),
+
+        /** At least one undecided item or fix-answered item stayed. */
+        ITEMS("items"),
+
+        /** At least one step could not read what it needs; never clean. */
+        INDETERMINATE("indeterminate");
+
+        private final String wireName;
+
+        State(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the state in the specification */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a state
+         * @return the state of that name; empty when none has it
+         */
+        public static Optional<State> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The answer recorded for an item.
+     *
+     * @since 0.1
+     */
+    public enum Answer {
+
+        /** The item is accepted for its occurrence. */
+        ACCEPT("accept"),
+
+        /** The kind is accepted for every later occurrence; where the step supports it. */
+        ACCEPT_KIND("accept_kind"),
+
+        /** The item is answered fix; a still-found item stays in the result. */
+        FIX("fix");
+
+        private final String wireName;
+
+        Answer(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the answer in the specification */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of an answer
+         * @return the answer of that name; empty when none has it
+         */
+        public static Optional<Answer> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The decided-once lookup: the answer a decision already recorded for an item key. The decision-log record
+     * {@code sanity.item} of {@code PLAN-CL-32} feeds it; until that writer lands the decisions come through this port.
+     *
+     * @since 0.1
+     */
+    public interface ItemDecisions {
+
+        /**
+         * @param key an item key
+         * @return the answer recorded for that key; empty when the plan holds no decision for it
+         */
+        Optional<Answer> answer(String key);
+    }
+
+    /**
+     * The instruction-rule table over the NFKC copy of a text. The table lives in {@code pm-runtime} (the ingestion
+     * validator's stage 4), which {@code pm-workflow} may not depend on, so the run takes it through this port and calls
+     * it only when the plan read untrusted text.
+     *
+     * @since 0.1
+     */
+    public interface InstructionRules {
+
+        /**
+         * @param nfkcText the NFKC copy of an added line
+         * @return the rule ids the text matches; empty when none matches
+         */
+        List<String> match(String nfkcText);
+    }
+
+    /**
+     * The port that delivers the offline listing of each module of the build that ran.
+     *
+     * @since 0.1
+     */
+    public interface DependencyListing {
+
+        /**
+         * @return the offline listing of every module, or a failed listing naming its cause
+         */
+        Listing list();
+    }
+
+    /**
+     * One added line of a file against the base ref, or of a commit.
+     *
+     * @param line the line number in the file (or in the added part of the commit's diff)
+     * @param text the line's text, without its line end
+     * @since 0.1
+     */
+    public record AddedLine(int line, String text) {
+
+        /**
+         * @throws NullPointerException if the text is {@code null}
+         */
+        public AddedLine {
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
+     * The lines added to one file against the base ref.
+     *
+     * @param path  the repository-relative file path
+     * @param lines the added lines, in file order
+     * @since 0.1
+     */
+    public record FileAdditions(String path, List<AddedLine> lines) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public FileAdditions {
+            Objects.requireNonNull(path, "path");
+            lines = List.copyOf(Objects.requireNonNull(lines, "lines"));
+        }
+    }
+
+    /**
+     * The lines one commit of {@code base_ref..HEAD} adds, with the commit's message.
+     *
+     * @param commit  the commit SHA
+     * @param files   the added lines per file of that commit
+     * @param message the commit message
+     * @since 0.1
+     */
+    public record CommitAdditions(String commit, List<FileAdditions> files, String message) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public CommitAdditions {
+            Objects.requireNonNull(commit, "commit");
+            files = List.copyOf(Objects.requireNonNull(files, "files"));
+            Objects.requireNonNull(message, "message");
+        }
+    }
+
+    /**
+     * The git inputs of a run as values: the added lines per file against the base ref, the lines each commit of
+     * {@code base_ref..HEAD} adds and each commit message; an unreadable input is marked as such.
+     *
+     * @param files     the added lines per file against the base ref
+     * @param commits   the commits of {@code base_ref..HEAD}, each with its added lines and message
+     * @param unreadable why the git input could not be read; {@code null} when it is readable
+     * @since 0.1
+     */
+    @Builder
+    public record GitInput(List<FileAdditions> files, List<CommitAdditions> commits, @Nullable String unreadable) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public GitInput {
+            files = List.copyOf(Objects.requireNonNull(files, "files"));
+            commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
+        }
+
+        /**
+         * @param reason why the git input could not be read
+         * @return an unreadable git input
+         */
+        public static GitInput unreadable(String reason) {
+            Objects.requireNonNull(reason, "reason");
+            return new GitInput(List.of(), List.of(), reason);
+        }
+
+        /** @return whether the git input was read */
+        public boolean readable() {
+            return unreadable == null;
+        }
+    }
+
+    /**
+     * The change-ledger input of a run: the rows of {@code change-ledger.jsonl}, or why the ledger could not be read.
+     *
+     * @param rows       the rows of the change ledger
+     * @param unreadable why the ledger could not be read; {@code null} when it is readable
+     * @since 0.1
+     */
+    public record LedgerInput(List<ChangeLedgerRecord> rows, @Nullable String unreadable) {
+
+        /**
+         * @throws NullPointerException if the rows are {@code null}
+         */
+        public LedgerInput {
+            rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        }
+
+        /**
+         * @param reason why the ledger could not be read
+         * @return an unreadable ledger input
+         */
+        public static LedgerInput unreadable(String reason) {
+            Objects.requireNonNull(reason, "reason");
+            return new LedgerInput(List.of(), reason);
+        }
+
+        /** @return whether the ledger was read */
+        public boolean readable() {
+            return unreadable == null;
+        }
+    }
+
+    /**
+     * One resolved coordinate of a module's offline build listing.
+     *
+     * @param group     the group or scope
+     * @param artifact  the artifact name
+     * @param version   the resolved version
+     * @param scope     the dependency scope, empty when the build tool reports none
+     * @param plugin    whether the coordinate is a build plugin
+     * @param broughtBy for a transitive dependency, the {@code group:artifact} of the direct dependency that brings
+     *                  it; {@code null} for a direct dependency or a plugin
+     * @since 0.1
+     */
+    @Builder
+    public record ListedCoordinate(String group, String artifact, String version, String scope, boolean plugin,
+    @Nullable String broughtBy) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public ListedCoordinate {
+            Objects.requireNonNull(group, "group");
+            Objects.requireNonNull(artifact, "artifact");
+            Objects.requireNonNull(version, "version");
+            Objects.requireNonNull(scope, "scope");
+        }
+
+        /** @return the coordinate identity {@code group:artifact} */
+        public String id() {
+            return group + ":" + artifact;
+        }
+    }
+
+    /**
+     * The offline listing of one module.
+     *
+     * @param module      the module id
+     * @param coordinates the resolved dependencies and build plugins
+     * @since 0.1
+     */
+    public record ModuleListing(String module, List<ListedCoordinate> coordinates) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public ModuleListing {
+            Objects.requireNonNull(module, "module");
+            coordinates = List.copyOf(Objects.requireNonNull(coordinates, "coordinates"));
+        }
+    }
+
+    /**
+     * The offline listing of every module of the build that ran.
+     *
+     * @param modules the module listings
+     * @param failure why the listing failed; {@code null} when it was read
+     * @since 0.1
+     */
+    public record Listing(List<ModuleListing> modules, @Nullable String failure) {
+
+        /**
+         * @throws NullPointerException if the modules are {@code null}
+         */
+        public Listing {
+            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
+        }
+
+        /**
+         * @param reason why the listing failed
+         * @return a failed listing
+         */
+        public static Listing failed(String reason) {
+            Objects.requireNonNull(reason, "reason");
+            return new Listing(List.of(), reason);
+        }
+
+        /** @return whether the listing was read */
+        public boolean readable() {
+            return failure == null;
+        }
+    }
+
+    /**
+     * The values and ports one run hands to its steps.
+     *
+     * @param git               the git inputs as values; an unreadable input is marked
+     * @param baseline          the accepted dependencies baseline (empty when the file is absent)
+     * @param markers           the accepted marker kinds (empty when the file is absent)
+     * @param readUntrustedText whether the plan read text marked untrusted
+     * @param instructionRules  the instruction-rule port; called only when the plan read untrusted text
+     * @param dependencyListing  the offline-listing port; {@code null} when no listing was requested
+     * @param ledger            the change-ledger input
+     * @param intent            the plan's intent record, or {@code null}
+     * @param redactionValues   the exact values of the redaction registry
+     * @param decisions         the decided-once lookup, or {@code null} when no decision is recorded
+     * @since 0.1
+     */
+    @Builder(toBuilder = true)
+    public record Input(GitInput git, SanityTeamFiles.Dependencies baseline, SanityTeamFiles.Markers markers,
+    boolean readUntrustedText, @Nullable InstructionRules instructionRules,
+    @Nullable DependencyListing dependencyListing, LedgerInput ledger, @Nullable IntentRecord intent,
+    List<String> redactionValues, @Nullable ItemDecisions decisions) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public Input {
+            Objects.requireNonNull(git, "git");
+            Objects.requireNonNull(baseline, "baseline");
+            Objects.requireNonNull(markers, "markers");
+            Objects.requireNonNull(ledger, "ledger");
+            redactionValues = List.copyOf(Objects.requireNonNull(redactionValues, "redactionValues"));
+        }
+
+        /**
+         * @param git  the git inputs
+         * @param ledger the change-ledger input
+         * @return an input with an empty baseline, no accepted marker, no redaction values and no ports
+         */
+        public static Input minimal(GitInput git, LedgerInput ledger) {
+            return Input.builder().git(git).baseline(SanityTeamFiles.Dependencies.empty())
+                    .markers(SanityTeamFiles.Markers.empty()).ledger(ledger).redactionValues(List.of()).build();
+        }
+    }
+
+    /**
+     * One group of the question: the undecided items of one step, with their evidence.
+     *
+     * @param step  the step id
+     * @param items the items of that step
+     * @since 0.1
+     */
+    public record QuestionGroup(String step, List<SanityItem> items) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public QuestionGroup {
+            Objects.requireNonNull(step, "step");
+            items = List.copyOf(Objects.requireNonNull(items, "items"));
+        }
+    }
+
+    /**
+     * The outcome of a run.
+     *
+     * @param state       the state of the run
+     * @param stepResults one result per run step, in step order, with decided items filtered out
+     * @param question    the question groups of the undecided items; empty unless the state is {@code items}
+     * @param cause       the cause of an {@code indeterminate} run; {@code null} otherwise
+     * @param retriesUsed how many retry rounds the indeterminate steps spent
+     * @since 0.1
+     */
+    @Builder
+    public record Result(State state, List<SanityStepResult> stepResults, List<QuestionGroup> question,
+    @Nullable String cause, int retriesUsed) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public Result {
+            Objects.requireNonNull(state, "state");
+            stepResults = List.copyOf(Objects.requireNonNull(stepResults, "stepResults"));
+            question = List.copyOf(Objects.requireNonNull(question, "question"));
+        }
+    }
+
+    /**
+     * Runs every registered step of the registry.
+     *
+     * @param registry the step registry
+     * @param input    the inputs
+     * @return the run result
+     */
+    public static Result run(SanityStepRegistry registry, Input input) {
+        Objects.requireNonNull(registry, "registry");
+        return run(registry.steps(), input);
+    }
+
+    /**
+     * Runs the steps in order; an indeterminate step is re-run within the server-rule retry budget.
+     *
+     * @param steps the steps to run, in order
+     * @param input the inputs
+     * @return the run result
+     */
+    public static Result run(List<SanityStep> steps, Input input) {
+        Objects.requireNonNull(steps, "steps");
+        Objects.requireNonNull(input, "input");
+        var results = new ArrayList<SanityStepResult>();
+        for (var step : steps) {
+            Objects.requireNonNull(step, "steps[]");
+            results.add(Objects.requireNonNull(step.run(input), "step result"));
+        }
+        var retriesUsed = 0;
+        while (indeterminateCause(results).isPresent() && retriesUsed < SERVER_RULE_RETRY_BUDGET) {
+            for (var index = 0; index < steps.size(); index++) {
+                if (results.get(index).state() == SanityStepResult.State.INDETERMINATE) {
+                    results.set(index, Objects.requireNonNull(steps.get(index).run(input), "step result"));
+                }
+            }
+            retriesUsed++;
+        }
+        var filtered = new ArrayList<SanityStepResult>();
+        for (var result : results) {
+            var remaining = result.items().stream().filter(item -> !decided(input, item)).toList();
+            var state = result.state();
+            if (state == SanityStepResult.State.ITEMS && remaining.isEmpty()) {
+                state = SanityStepResult.State.CLEAN;
+            }
+            filtered.add(SanityStepResult.builder().step(result.step()).state(state).items(remaining)
+                    .cause(result.cause()).build());
+        }
+        var cause = indeterminateCause(filtered);
+        if (cause.isPresent()) {
+            return Result.builder().state(State.INDETERMINATE).stepResults(filtered).question(List.of())
+                    .cause(cause.get()).retriesUsed(retriesUsed).build();
+        }
+        var question = new ArrayList<QuestionGroup>();
+        for (var result : filtered) {
+            if (!result.items().isEmpty()) {
+                question.add(new QuestionGroup(result.step(), result.items()));
+            }
+        }
+        return Result.builder().state(question.isEmpty() ? State.CLEAN : State.ITEMS).stepResults(filtered)
+                .question(question).retriesUsed(retriesUsed).build();
+    }
+
+    private static Optional<String> indeterminateCause(List<SanityStepResult> results) {
+        for (var result : results) {
+            if (result.state() == SanityStepResult.State.INDETERMINATE) {
+                return Optional.of(result.cause() == null ? result.step() + " indeterminate" : result.cause());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * @param text a text
+     * @return the lower-case hex SHA-256 digest of the text's UTF-8 bytes
+     */
+    static String digest(String text) {
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("the runtime provides no SHA-256", e);
+        }
+    }
+
+    private static boolean decided(Input input, SanityItem item) {
+        if (input.decisions() == null) {
+            return false;
+        }
+        var answer = input.decisions().answer(item.key());
+        return answer.isPresent() && answer.get() != Answer.FIX;
+    }
+}

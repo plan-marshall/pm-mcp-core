@@ -67,11 +67,13 @@ class ConfigFileKindPinTest {
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
      * place under version 1 per PLAN-CL-74; in place under version 1 for
      * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
-     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
+     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019), and
+     * for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
+     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
      */
-    private static final String PIN = "63ad85b63557f57ae81144fe4f8a55e8a2043060e0b7e1062bc7db37fc1294eb";
+    private static final String PIN = "2ee8fa0254450d44d1391f236bee7fb06a530dab1d8a362697e9cb319168d5d7";
 
-    private static final int COUNT = 72;
+    private static final int COUNT = 74;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
