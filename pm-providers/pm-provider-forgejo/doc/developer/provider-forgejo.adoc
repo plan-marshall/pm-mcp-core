@@ -181,37 +181,37 @@ stated as fact:
 
 == The Host Probe
 
-`ForgejoHostProbe` decides whether the host of a git remote is a Forgejo or Gitea forge, for the derived fact
-`ci_provider`. `codeberg.org` is `DETECTED` from the built-in host table of `ForgeUrl.BUILT_IN_HOSTS` without a request.
+`ForgejoHostProbe` decides whether a host is a Forgejo or Gitea forge, for the derived fact `ci_provider`.
+`codeberg.org` is `Detected(forgejo)` from the built-in host table of `ForgeUrl.BUILT_IN_HOSTS` without a request.
 Every other host is asked for its version document, `GET https://<host>/api/v1/version`, through the shared HTTP base:
 
 * **unauthenticated** — no credential, no `Authorization` header, ever;
-* **HTTPS only** — a non-https remote, an `http` remote, or a host that answers only over plain HTTP is `UNDETERMINED`;
-* **no redirect out of the origin** — a cross-origin redirect is refused by the base and is `UNDETERMINED`, not followed
+* **HTTPS only** — the probe builds the https origin from the host; a malformed host (a scheme, path, user information
+  or a port outside the valid range) is `Undetermined` before any request, and no cleartext request is sent;
+* **no redirect out of the origin** — a cross-origin redirect is refused by the base and is `Undetermined`, not followed
   and not retried (link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]).
 
-`DETECTED` is the host table's own answer, a `200` whose body is a version document — a version string at the lineage's
+`Detected` is the host table's own answer, a `200` whose body is a version document — a version string at the lineage's
 own `/api/v1/version` route, as `1.22.0` on a standard Gitea or Codeberg's
 `17.0.0-166-9de2751+gitea-1.22.0` — or a `401` that carries a Forgejo/Gitea signature (the
-`X-Forgejo-Version`/`X-Gitea-Version` header, or a body with the forge's `/api/swagger` URL or its `token is required`
-message). `NOT_THIS_PROVIDER` is a host-table entry of another forge, a `200` whose version member is no string or no
-version shape, a `404`, another `4xx`, or a bare `401`. `UNDETERMINED` is everything that cannot be decided: a malformed
-or non-https remote, a port outside the valid range, a transport failure, a rate limit, a redirect out of the origin and
-a server error.
+`X-Forgejo-Version`/`X-Gitea-Version` header, or a body with the forge's `/api/swagger` URL; the `token is required`
+message alone is not a signature). `NotThisProvider` is a host-table entry of another forge, a `200` whose version member
+is no string or no version shape, a `404`, another `4xx`, or a bare `401`. `Undetermined` is everything that cannot be
+decided: a malformed host, a port outside the valid range, a transport failure, a rate limit, a redirect out of the
+origin and a server error.
 
-The registration of the fact kind, the shared probe interface of `pm-provider-ci`, the calls of the other two forges'
-probes and the closed-list row of this outbound call are PLAN-PV-08's. The probe's request shape for that row is one
-`GET https://<host>/api/v1/version`, no credential, no redirect followed.
+The shared probe interface and the fact-kind constants live in `pm-provider-ci`; the other two forges' probes live in
+their provider modules. The closed-list row of this outbound call is drafted in this plan's pull request for the
+operator and not edited here. The probe's request shape for that row is one `GET https://<host>/api/v1/version`, no
+credential, no redirect followed.
 
 == The Operations Forgejo Does Not Serve
 
-Every operation of the closed list that this adapter does not implement answers the contract's closed
-`unsupported` value (`UnsupportedOperation.of`), never an empty success and never a failure of the call:
-`ci.merge`, `ci.enqueue`, `ci.queue-membership`, `ci.checks`, `ci.pr-create` (creation and body edit), `ci.pr-find`,
-`ci.pr-close`, `ci.cancel-run`, and the four granted reads `ci.org-repos`, `ci.code-search`, `ci.repo-file` and
-`ci.labels`. PLAN-PV-08 replaces each answer with its mapping.
-`ForgejoCiProviderTest.everyUnimplementedOperationIsUnsupported` derives the expected set from `CiProvider` at run time,
-so an operation a later plan adds to the interface is covered without editing the test.
+`ci.cancel-run` and `ci.code-search` answer the contract's closed `unsupported` value (`UnsupportedOperation.of`), never
+an empty success and never a failure of the call: Forgejo offers no run-cancel endpoint and no instance code-search API.
+All other operations of the closed list are implemented by their Forgejo mappings above.
+`ForgejoCiProviderTest.everyUnimplementedOperationIsUnsupported` pins the supported method set explicitly and asserts
+that only `cancelRun` and `codeSearch` are unimplemented and that both answer the closed unsupported value.
 
 == Invariants and Failure Modes
 
@@ -227,8 +227,9 @@ so an operation a later plan adds to the interface is covered without editing th
 
 == Tests
 
-`ForgejoClientTest`, `ForgejoCiProviderTest`, `ForgejoHostProbeTest` and `AbsenceContractsTest` run against a mock Forgejo
-API through `@EnableMockWebServer` and the shared routing helper. The provider test walks the shared observation rows of
+`ForgejoClientTest`, `ForgejoCiProviderTest`, `ForgejoOperationsTest`, `ForgejoHostProbeTest` and `AbsenceContractsTest`
+run against a mock Forgejo API through `@EnableMockWebServer` and the shared routing helper. The provider test walks the
+shared observation rows of
 `pm-provider-ci:tests` (`PullRequestObservationRows`) for the state, the base branch, `behind`, the merge commit, the head
 commit and the author, and asserts Forgejo's closed answers for the two queue members, because a forge without a queue
 has no row of that axis. `AssertionMessageScanTest` guards the assertion-message rule for this module's test tree.

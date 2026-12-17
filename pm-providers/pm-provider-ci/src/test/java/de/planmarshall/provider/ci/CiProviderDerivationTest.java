@@ -151,4 +151,22 @@ class CiProviderDerivationTest {
                         "the outcome is ci_provider_undetermined"));
         verify(probe);
     }
+
+    @Test
+    @DisplayName("refuses a detected provider outside the three-value set as undetermined")
+    void detectedProviderOutsideTheValueSetIsUndetermined() {
+        String host = CoreGenerators.lowerCaseWords(3, 10).next() + ".example";
+        HostProbe probe = createMock(HostProbe.class);
+        expect(probe.probe(host)).andReturn(HostProbe.detected("bitbucket"));
+        replay(probe);
+        var derivation = CiProviderDerivation.withDefaultHosts(List.of(probe));
+
+        var result = derivation.derive(host);
+
+        assertAll("the value outside the closed set",
+                () -> assertFalse(result.isDerived(), "a provider outside the value set is refused"),
+                () -> assertEquals(CiProviderDerivation.UNDETERMINED_OUTCOME, result.outcome(),
+                        "the outcome is the undetermined outcome"));
+        verify(probe);
+    }
 }

@@ -136,7 +136,8 @@ public final class CiProviderDerivation {
         }
         var detected = new ArrayList<String>();
         for (HostProbe probe : probes) {
-            if (probe.probe(Objects.requireNonNull(host)) instanceof HostProbe.Answer.Detected(String provider)) {
+            if (probe.probe(Objects.requireNonNull(host)) instanceof HostProbe.Answer.Detected(String provider)
+                    && VALUE_SET.contains(provider)) {
                 detected.add(provider);
             }
         }

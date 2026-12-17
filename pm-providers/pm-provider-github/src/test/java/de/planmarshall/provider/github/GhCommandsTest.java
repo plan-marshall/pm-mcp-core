@@ -112,24 +112,22 @@ class GhCommandsTest {
     @DisplayName("reads the review threads over the GraphQL api with host, cursor and balanced braces")
     void readsReviewThreads() {
         var invocation = gh.reviewThreads(number);
-        String query = invocation.argv().stream().filter(argument -> argument.startsWith("query=")).findFirst()
+        String queryArgument = invocation.argv().stream().filter(argument -> argument.startsWith("query=")).findFirst()
                 .orElseThrow();
+        String query = queryArgument.substring("query=".length());
         long opening = query.chars().filter(character -> character == '{').count();
         long closing = query.chars().filter(character -> character == '}').count();
 
         assertAll("the review-thread read",
-                () -> assertEquals("gh", invocation.argv().getFirst(), "the vector starts with gh"),
-                () -> assertEquals("graphql", invocation.argv().get(2), "the read uses the GraphQL api"),
-                () -> assertTrue(invocation.argv().contains(host), "the read carries the configured host"),
-                () -> assertTrue(invocation.argv().contains("--hostname"), "the read names the host flag"),
+                () -> assertEquals(List.of("gh", "api", "graphql", "--hostname", host, "--paginate", "-f",
+                                queryArgument, "-f", "owner=" + owner, "-f", "name=" + repository, "-F",
+                                "number=" + number), invocation.argv(),
+                        "the read vector carries the host, query and variables"),
                 () -> assertTrue(query.contains("$endCursor"), "the query declares the pagination cursor"),
                 () -> assertTrue(query.contains("pageInfo{hasNextPage endCursor}"), "the query reads the page info"),
                 () -> assertEquals(2, query.split("pageInfo", -1).length - 1,
                         "the query reads the page info on comments too"),
-                () -> assertEquals(opening, closing, "the query braces are balanced"),
-                () -> assertTrue(invocation.argv().contains("owner=" + owner), "the owner variable is bound"),
-                () -> assertTrue(invocation.argv().contains("name=" + repository), "the name variable is bound"),
-                () -> assertTrue(invocation.argv().contains("number=" + number), "the number variable is bound"));
+                () -> assertEquals(opening, closing, "the query braces are balanced"));
     }
 
     @Test
@@ -170,16 +168,18 @@ class GhCommandsTest {
         String target = "main";
         String title = CoreGenerators.lowerCaseWords(3, 8).next();
         String body = CoreGenerators.lowerCaseWords(3, 8).next();
+        List<String> readyVector = List.of("gh", "pr", "create", "--repo", slug(), "--head", source, "--base",
+                target, "--title", title, "--body-file", "-");
+        List<String> draftVector = new ArrayList<>(readyVector);
+        draftVector.add("--draft");
 
         var draft = gh.createPullRequest(source, target, title, body, true);
         var ready = gh.createPullRequest(source, target, title, body, false);
 
         assertAll("the creation vectors",
-                () -> assertEquals(body, draft.stdin(), "the body travels on stdin"),
-                () -> assertTrue(draft.argv().contains("--draft"), "a draft carries the draft flag"),
-                () -> assertFalse(ready.argv().contains("--draft"), "a ready pull request carries no draft flag"),
-                () -> assertTrue(draft.argv().contains("--body-file"),
-                        "the body is read from the stdin marker"));
+                () -> assertEquals(draftVector, draft.argv(), "the draft vector carries the draft flag"),
+                () -> assertEquals(readyVector, ready.argv(), "the ready vector omits the draft flag"),
+                () -> assertEquals(body, draft.stdin(), "the body travels on stdin"));
     }
 
     @Test
@@ -188,20 +188,16 @@ class GhCommandsTest {
         var view = gh.prView(number);
         var own = gh.prList("feature/x", null);
         var fork = gh.prList("feature/x", "fork-owner");
+        List<String> listVector = List.of("gh", "pr", "list", "--repo", slug(), "--head", "feature/x", "--state",
+                "all", "--limit", "1000", "--json", "number,state,url,headRepositoryOwner,headRefName");
 
         assertAll("the view and list vectors",
-                () -> assertTrue(view.argv().contains("--json"), "the view names the observation fields"),
-                () -> assertTrue(view.argv().getLast().contains("mergeStateStatus"),
-                        "the view carries the merge state field"),
-                () -> assertFalse(view.argv().getLast().contains("isInMergeQueue"),
-                        "the view carries no unsupported json field"),
-                () -> assertTrue(own.argv().contains("feature/x"), "the list filters by head branch"),
-                () -> assertTrue(own.argv().contains("--limit"), "the list carries its row bound"),
-                () -> assertTrue(own.argv().getLast().contains("headRepositoryOwner"),
-                        "the list returns the head owner for the caller's filter"),
-                () -> assertTrue(fork.argv().contains("feature/x"), "a fork head lists by branch alone"),
-                () -> assertFalse(fork.argv().contains("fork-owner:feature/x"),
-                        "the unsupported owner:branch filter is never emitted"));
+                () -> assertEquals(List.of("gh", "pr", "view", Integer.toString(number), "--repo", slug(), "--json",
+                                "state,baseRefName,headRefName,headRefOid,mergeable,mergeStateStatus,mergeCommit,"
+                                        + "reviewDecision,statusCheckRollup,url"), view.argv(),
+                        "the view vector carries the supported observation fields"),
+                () -> assertEquals(listVector, own.argv(), "the own-owner list vector is exact"),
+                () -> assertEquals(listVector, fork.argv(), "the fork list omits the unsupported owner filter"));
     }
 
     @Test
@@ -226,21 +222,18 @@ class GhCommandsTest {
         String ref = "refs/heads/main";
 
         assertAll("the read vectors",
-                () -> assertTrue(gh.checkRead(sha).argv().contains("repos/" + owner + "/" + repository
-                                + "/commits/" + sha + "/check-runs?per_page=100"),
-                        "the check read names the commit check runs"),
-                () -> assertTrue(gh.codeScanningAlerts(ref).argv().contains(
-                                "repos/" + owner + "/" + repository
-                                        + "/code-scanning/alerts?state=open&ref=refs%2Fheads%2Fmain"),
-                        "the alert read names the state and ref"),
-                () -> assertTrue(gh.codeScanningAlertInstances(alert).argv().contains(
-                                "repos/" + owner + "/" + repository + "/code-scanning/alerts/" + alert
-                                        + "/instances?per_page=100"),
-                        "the instance read names the alert"),
-                () -> assertTrue(gh.codeScanningAnalyses(ref, "CodeQL").argv().contains(
-                                "repos/" + owner + "/" + repository
-                                        + "/code-scanning/analyses?ref=refs%2Fheads%2Fmain&tool_name=CodeQL"),
-                        "the analysis read names the ref and tool"));
+                () -> assertEquals(api("repos/" + owner + "/" + repository
+                                + "/commits/" + sha + "/check-runs?per_page=100", "--paginate"),
+                        gh.checkRead(sha).argv(), "the check read vector is exact"),
+                () -> assertEquals(api("repos/" + owner + "/" + repository
+                                + "/code-scanning/alerts?state=open&ref=refs%2Fheads%2Fmain", "--paginate"),
+                        gh.codeScanningAlerts(ref).argv(), "the alert read vector is exact"),
+                () -> assertEquals(api("repos/" + owner + "/" + repository + "/code-scanning/alerts/" + alert
+                                + "/instances?per_page=100", "--paginate"), gh.codeScanningAlertInstances(alert).argv(),
+                        "the instance read vector is exact"),
+                () -> assertEquals(api("repos/" + owner + "/" + repository
+                                + "/code-scanning/analyses?ref=refs%2Fheads%2Fmain&tool_name=CodeQL", "--paginate"),
+                        gh.codeScanningAnalyses(ref, "CodeQL").argv(), "the analysis read vector is exact"));
     }
 
     @Test

@@ -81,7 +81,7 @@ deleted fork).
 
 |link:{src}/MergeMethod.java[`MergeMethod`]
 |The merge method of `ci.merge`: `SQUASH`, `MERGE`, `REBASE`, the value domain of the project key `merge_method`
-({@code squash}, {@code merge}, {@code rebase}), read through `wireName()`.
+(`squash`, `merge`, `rebase`), read through `wireName()`.
 
 |link:{src}/MergeOutcome.java[`MergeOutcome`]
 |The closed outcome of `ci.merge` and of `ci.enqueue`: `ACCEPTED` with an optional merge commit, `ENQUEUED`,
@@ -291,10 +291,10 @@ are the table's contract (PLAN-PV-04 deliverable 5):
   `GitHubCiOperationsTest`, `GitLabCiProviderTest` and `GitLabCiOperationsTest`) whose method name or `@DisplayName`, case-insensitively and with every non-alphanumeric
   character removed, contains one of the row's Owner-cell method names in the same normalisation
   (`ci.queue-membership` → `queueMembership` → `queuemembership`). No annotation is added to production code.
-* *The closed `unsupported` answer* is recorded in the Owner cell of a row as `unsupported: github` or
-  `unsupported: gitlab` where an adapter answers `Result.Outcome.UNSUPPORTED` for that operation; the adapter's
-  conformance test refuses an operation it declares unsupported for a row that does not say so, so the answer is
-  always the table's and never a silent default. `PLAN-PV-05` (Forgejo) and `PLAN-PV-08` use it.
+* *The closed `unsupported` answer* is recorded in the Owner cell of a row as `unsupported: github`,
+  `unsupported: gitlab` or `unsupported: forgejo` where an adapter answers `Result.Outcome.UNSUPPORTED` for that
+  operation; the adapter's conformance test refuses an operation it declares unsupported for a row that does not say so,
+  so the answer is always the table's and never a silent default. `PLAN-PV-05` (Forgejo) and `PLAN-PV-08` use it.
 
 [#the-check-read]
 == The Check Read (`ci.checks`)
@@ -310,7 +310,8 @@ green, however green the checks it did see, and a complete empty check list is n
 answers `false` for both while `CheckRuns.hasChecks()` reports whether any check was seen, so the result type itself
 carries the rule (module ADR `provider-ci/020`). A response that lacks a required member is `FAILED`, never a
 defaulted value. GitLab maps the commit's statuses and the jobs of the commit's pipelines. Forgejo maps the commit
-statuses ({@code GET /repos/{o}/{r}/commits/{ref}/statuses}); a page at the cap is `PAGE_CAP` and never green.
+statuses (`GET /repos/{o}/{r}/commits/{ref}/statuses`), keeping the latest status of each context from the
+history; a page at the cap is `PAGE_CAP` and never green.
 
 [#the-pull-request-creation]
 == The Pull-Request Creation (`ci.pr-create`)
@@ -428,8 +429,9 @@ _Requirements: link:{spec}/store-schemas/09-derived-facts-and-build-timings.adoc
 Facts]_
 
 `CiProviderDerivation` carries the spec constants of the derived fact — the kind `DerivedFactKind.CI_PROVIDER` and the
-three-value set `github`, `gitlab`, `forgejo` (the provider ids the `project.ci_provider` configuration key accepts) —
-and derives the value from a host over the closed `HostProbe` interface
+three-value set `github`, `gitlab`, `forgejo` (the derivation's output values; the `project.ci_provider` override is a
+provider id from the effective catalogue and its configuration domain is a text domain) — and derives the value from a
+host over the closed `HostProbe` interface
 (link:../adr/provider-ci/024-the-ci-provider-fact-is-derived-over-a-closed-probe-interface.adoc[module ADR 024]). The
 three built-in hosts answer from the host table alone without a request. Another host is asked of all three probes; one
 `Detected` provider is the answer, two or more `Detected` answers are undetermined (fail closed, never decided by order)

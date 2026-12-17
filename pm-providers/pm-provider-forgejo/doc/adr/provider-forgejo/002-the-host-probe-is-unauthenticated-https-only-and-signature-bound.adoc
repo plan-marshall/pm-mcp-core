@@ -36,8 +36,9 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
 
 * The probe is unauthenticated: it resolves no credential and sends no `Authorization` header, ever. Every request of a
   probe is made with `TokenSource.NONE`.
-* The probe is HTTPS only. A remote URL that is not `https`, and a host that answers only over plain HTTP, are
-  `UNDETERMINED`; the probe sends no cleartext request.
+* The probe is HTTPS only. The shared `HostProbe` receives a host, never a URL, and the probe builds the https origin
+  from it; a malformed host (a scheme, path, user information or an out-of-range port) is `UNDETERMINED`, and the probe
+  sends no cleartext request.
 * A redirect to another origin is `UNDETERMINED`: the shared base refuses it, and the probe neither follows it nor
   retries it. A same-origin redirect stays the base's own handling.
 * The three answers are exhaustive: `DETECTED`, `NOT_THIS_PROVIDER`, `UNDETERMINED`.
@@ -45,8 +46,8 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
     `version` names Forgejo or Gitea, or a `401` carries a Forgejo or Gitea signature.
   * `NOT_THIS_PROVIDER` — the host table names another forge; a `200` that is no Forgejo or Gitea version document; a
     `404`; a `4xx` other than `401`; or a `401` without a signature.
-  * `UNDETERMINED` — a non-https or malformed remote, a transport failure, a rate limit, a redirect out of the origin,
-    a server error.
+  * `UNDETERMINED` — a malformed host, a port outside the valid range, a transport failure, a rate limit, a redirect out
+    of the origin, a server error.
 * The `401` signature is the Forgejo/Gitea lineage's own: the `X-Forgejo-Version` or `X-Gitea-Version` header, or a body
   whose `url` member ends in `/api/swagger`. The `token is required` message alone is not a signature: it is weak
   evidence on any host (operator, `handle-open` of 2026-12-16, item 4), so the code, its Javadoc and this ADR state one

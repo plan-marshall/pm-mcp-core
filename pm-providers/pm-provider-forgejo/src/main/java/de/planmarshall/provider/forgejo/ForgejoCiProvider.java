@@ -66,10 +66,11 @@ import org.jspecify.annotations.Nullable;
  * {@code ci.whoami} reads {@code GET /user} and answers the token kind {@code forgejo_access_token}; Forgejo has no
  * GitHub App, so the identity carries no operator login and the login the read reports is the operator's.
  * <p>
- * Every other operation of the closed list — the merge, the enqueue, the queue membership, the check read, the
- * pull-request creation, body edit, find, close and run cancel of PLAN-PV-03 and PLAN-PV-04, and the four granted reads
- * of PLAN-PV-07 — answers the contract's closed {@link UnsupportedOperation unsupported} value until PLAN-PV-08 maps
- * it: this provider never answers one of them with an empty success or a failure of its own.
+ * The finalize operations of PLAN-PV-03 and PLAN-PV-04 — merge, enqueue, queue membership, checks, pull-request
+ * creation, body edit, find and close — and the granted reads of PLAN-PV-07 — org-repos, repo-file, labels and
+ * code-search — are implemented by their Forgejo mappings above. Only {@code ci.cancel-run} (no run-cancel endpoint)
+ * and {@code ci.code-search} (no instance search API) answer the contract's closed
+ * {@link UnsupportedOperation unsupported} value.
  *
  * @since 0.1
  */

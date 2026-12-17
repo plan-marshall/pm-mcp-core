@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
  * <p>
  * Three absences are contracts, not accidents. The host probe sends <b>no credential</b>: the derivation must work
  * before one exists for the host, so no {@code Authorization} header is ever put on a probe request. An absent answer
- * is the {@link HostProbeResult.Kind#UNDETERMINED} value, never an exception. And {@code ci.whoami} without a repository
+ * is the {@link HostProbe.Answer.Undetermined} value, never an exception. And {@code ci.whoami} without a repository
  * reports an <b>empty</b> permission map, never a failure, because no repository names no permission.
  * <p>
  * The probe resource, the status and the {@code Authorization} header are Forgejo's and HTTP's contract; the login, the

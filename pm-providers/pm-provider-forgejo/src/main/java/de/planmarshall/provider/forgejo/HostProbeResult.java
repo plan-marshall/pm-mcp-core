@@ -15,9 +15,10 @@ import java.util.Objects;
  * The closed answer of the Forgejo host probe: whether the probed host is a Forgejo or Gitea forge, whether it answered
  * as something else, or whether the probe could not decide.
  * <p>
- * The value is module-local: PLAN-PV-08 adapts it to the shared probe interface of {@code pm-provider-ci} and decides
- * what the derivation records. The three kinds are exhaustive, so a caller that matches on them handles every answer,
- * and a probe never reports "not this provider" for a host it could not read.
+ * The value is module-local: {@link ForgejoHostProbe} answers the shared {@code HostProbe} interface of
+ * {@code pm-provider-ci} through an adaptation of this result, kept for the module-local contract tests and the probe's
+ * earlier callers. The three kinds are exhaustive, so a caller that matches on them handles every answer, and a probe
+ * never reports "not this provider" for a host it could not read.
  *
  * @param kind   the answer's kind
  * @param detail the reason of the kind, for the report; the probe's own text, never a remote body

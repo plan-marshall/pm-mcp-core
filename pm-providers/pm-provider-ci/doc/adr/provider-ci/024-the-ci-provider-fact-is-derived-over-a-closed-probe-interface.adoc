@@ -5,7 +5,7 @@
 
 Accepted. The GitHub Enterprise meta-document shape and the GitLab version-document shape are documented API shapes; no
 recorded response of a live GitHub Enterprise or GitLab host is carried in this repository and the GitHub Enterprise
-probe's signature rule is an assumption (see ADR `provider-github/008`).
+probe's signature rule is an assumption (the probes are documented with their provider modules).
 
 == Date
 
@@ -65,7 +65,7 @@ answers are undetermined (fail closed, never decided by order), that each probe 
 == Consequences
 
 * The assembly registers the kind and feeds the effective provider catalogue's host table into `CiProviderDerivation`
-  and the three probes; the plan builds no `pm-core` production edit.
+  and the three probes; no `pm-core` production file is part of this change.
 * A host the table does not name costs three unauthenticated requests; a conflict answers undetermined, never a guess.
 * The closed list of outbound calls (a specification list owned by the operator) needs one row per probe request; this
   plan drafts the three rows in its pull request and does not edit the list.
