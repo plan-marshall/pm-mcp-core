@@ -147,7 +147,7 @@ class SpeechJobTest {
 
     @Test
     @DisplayName("a speech job whose program changed after its check is refused and records nothing spawned")
-    void digestMismatch() throws IOException {
+    void digestMismatch() throws Exception {
         var candidate = digested();
         Files.writeString(program, SPEECH_SCRIPT + "# changed\n");
 

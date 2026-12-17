@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -67,7 +68,7 @@ class SpeechBudgetTest {
                 .status(Status.ENDED).fate(Fate.TIMED_OUT).outcomeRow(3).confinement(Confinement.UNAVAILABLE)
                 .createdAt(Instant.EPOCH).endedAt(Instant.EPOCH.plusSeconds(60)).clampedValues(List.of()).build();
 
-        var decision = TimingFeedRule.decide(job, TimingFeedFacts.of(java.time.Duration.ofSeconds(60)));
+        var decision = TimingFeedRule.decide(job, TimingFeedFacts.of(Duration.ofSeconds(60)));
 
         assertAll(
                 () -> assertTrue(TimingFeedRule.hasFixedBudget(job), "the speech budget is fixed by its kind"),

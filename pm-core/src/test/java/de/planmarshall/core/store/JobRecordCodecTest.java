@@ -541,7 +541,8 @@ class JobRecordCodecTest {
         }
 
         @Test
-        @DisplayName("a queued or refused job was never spawned, and the status refused goes with the fate refused")        void settlementRules() {
+        @DisplayName("a queued or refused job was never spawned, and the status refused goes with the fate refused")
+        void settlementRules() {
             var queuedJob = queued(BUILD_ID, PLAN_SCOPE);
             var refusedJob = refused(BUILD_ID, PLAN_SCOPE);
 

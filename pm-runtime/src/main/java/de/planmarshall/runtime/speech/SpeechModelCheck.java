@@ -96,7 +96,7 @@ public class SpeechModelCheck {
             if (!SHA256.matcher(sha256).matches()) {
                 throw new IllegalArgumentException("Not a SHA-256 digest of the local model: " + sha256);
             }
-            if (!(realTimeFactor > 0.0) || Double.isInfinite(realTimeFactor)) {
+            if (realTimeFactor <= 0.0 || Double.isInfinite(realTimeFactor)) {
                 throw new IllegalArgumentException("The real-time factor is positive and finite: " + realTimeFactor);
             }
         }
@@ -158,14 +158,14 @@ public class SpeechModelCheck {
      * @throws IllegalArgumentException if the sample length is not positive or the took-time is negative
      */
     public static Result evaluate(Path path, String sha256, long sampleMillis, double sampleLength) {
-        if (!(sampleLength > 0.0) || Double.isInfinite(sampleLength)) {
+        if (sampleLength <= 0.0 || Double.isInfinite(sampleLength)) {
             throw new IllegalArgumentException("The sample length is positive: " + sampleLength);
         }
         if (sampleMillis < 0) {
             throw new IllegalArgumentException("The sample took a negative time: " + sampleMillis);
         }
         var factor = (sampleMillis / 1000.0) / sampleLength;
-        if (!(factor > 0.0)) {
+        if (factor <= 0.0) {
             throw new IllegalArgumentException("The real-time factor is positive: " + factor);
         }
         return new Result(path, sha256, factor, longestRecording(factor));
@@ -176,7 +176,7 @@ public class SpeechModelCheck {
      * @return the longest recording in time where the factor is above {@code 0.5}; {@code null} for a fast program
      */
     static @Nullable Duration longestRecording(double realTimeFactor) {
-        if (!(realTimeFactor > SLOW_FACTOR)) {
+        if (realTimeFactor <= SLOW_FACTOR) {
             return null;
         }
         var millis = Math.min(TranscriptionBounds.MAX_RECORDING.toMillis(),

@@ -139,7 +139,7 @@ public class SshAgentResolver {
 
     private static @Nullable String expand(String value, Map<String, String> environment, Path home, String host) {
         String expanded = value;
-        if (expanded.equals("~") || expanded.startsWith("~/")) {
+        if ("~".equals(expanded) || expanded.startsWith("~/")) {
             expanded = home.resolve(expanded.length() > 2 ? expanded.substring(2) : "").toString();
         } else if (expanded.startsWith("~")) {
             return null;

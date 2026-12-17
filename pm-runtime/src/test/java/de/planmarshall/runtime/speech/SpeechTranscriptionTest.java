@@ -120,7 +120,7 @@ class SpeechTranscriptionTest {
 
     @Test
     @DisplayName("a recording is transcribed by the local model and the text is kept nowhere")
-    void transcribesAndKeepsNothing() throws IOException {
+    void transcribesAndKeepsNothing() throws Exception {
         var recording = new SpeechTranscription.Recording("operator dictated words".getBytes(UTF_8),
                 Duration.ofSeconds(3));
 
@@ -160,7 +160,7 @@ class SpeechTranscriptionTest {
 
     @Test
     @DisplayName("a failed local model is answered with its reason and the log keeps no text")
-    void failingModelAnsweredWithReason() throws IOException {
+    void failingModelAnsweredWithReason() throws Exception {
         install(FAILING);
         var recording = new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1));
 

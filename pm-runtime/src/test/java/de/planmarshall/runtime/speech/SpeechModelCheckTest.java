@@ -15,8 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -25,8 +26,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -43,7 +42,7 @@ class SpeechModelCheckTest {
 
     @Test
     @DisplayName("the whisper.cpp program of the login PATH is found, another speech program is not")
-    void findsWhisper() throws IOException {
+    void findsWhisper() throws Exception {
         var empty = temp.resolve(CoreGenerators.lowerCaseWords(4, 10).next());
         var directory = temp.resolve(CoreGenerators.lowerCaseWords(4, 10).next());
         Files.createDirectories(empty);

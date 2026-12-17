@@ -77,7 +77,7 @@ class SshAgentResolverTest {
 
     @Test
     @DisplayName("another environment reference and none resolve as the configuration names")
-    void otherReferencesAndNone() throws IOException {
+    void otherReferencesAndNone() throws Exception {
         var other = Files.createDirectories(temp.resolve("other")).resolve("agent.sock");
         Files.writeString(other, "socket");
         environment.put("MY_AGENT", other.toString());
@@ -92,7 +92,7 @@ class SshAgentResolverTest {
 
     @Test
     @DisplayName("a path with ~ or % tokens resolves against home and the host")
-    void pathTokens() throws IOException {
+    void pathTokens() throws Exception {
         var homeAgent = Files.createDirectories(home.resolve("run")).resolve("ssh-agent.sock");
         Files.writeString(homeAgent, "socket");
         var tilde = identity("~/run/ssh-agent.sock");
@@ -108,7 +108,7 @@ class SshAgentResolverTest {
 
     @Test
     @DisplayName("a missing socket and an unsupported reference are reported with their cause")
-    void missingSocketAndBadReference() throws IOException {
+    void missingSocketAndBadReference() throws Exception {
         Files.delete(defaultAgent);
         var missing = identity("SSH_AUTH_SOCK");
         var unsupported = identity("~/run/%z.sock");
@@ -122,7 +122,7 @@ class SshAgentResolverTest {
 
     @Test
     @DisplayName("a FIDO key without a reachable agent names the cause; with an agent it does not")
-    void fidoKeyWithoutAgent() throws IOException {
+    void fidoKeyWithoutAgent() throws Exception {
         var present = identity("SSH_AUTH_SOCK");
         Files.delete(defaultAgent);
         var missing = identity("SSH_AUTH_SOCK");
@@ -138,7 +138,7 @@ class SshAgentResolverTest {
 
     @Test
     @DisplayName("a git job that signs with SSH lists the recorded agent socket and not SSH_AUTH_SOCK")
-    void gitJobListsRecordedSocket() throws IOException {
+    void gitJobListsRecordedSocket() throws Exception {
         var recorded = Files.createDirectories(temp.resolve("recorded")).resolve("agent.sock");
         Files.writeString(recorded, "socket");
         var project = Files.createDirectories(temp.resolve("project"));

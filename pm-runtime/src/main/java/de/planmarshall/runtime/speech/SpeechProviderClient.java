@@ -133,9 +133,9 @@ public final class SpeechProviderClient {
         var uri = uri(call.baseUrl());
         var boundary = "pm-mcp-" + UUID.randomUUID().toString().replace("-", "");
         try (var handler = HttpHandler.builder().uri(uri)
-                .connectionTimeoutSeconds(CONNECT_TIMEOUT_SECONDS)
-                .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
-                .allowInsecureHttp(true).build()) {
+                     .connectionTimeoutSeconds(CONNECT_TIMEOUT_SECONDS)
+                     .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
+                     .allowInsecureHttp(true).build()) {
             var request = handler.requestBuilder().uri(uri)
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (call.credential() != null) {

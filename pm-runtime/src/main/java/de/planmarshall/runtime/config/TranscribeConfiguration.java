@@ -87,7 +87,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
             if (!SHA256.matcher(sha256).matches()) {
                 throw new IllegalArgumentException("Not a SHA-256 digest of the local model: " + sha256);
             }
-            if (!(realTimeFactor > 0.0) || Double.isInfinite(realTimeFactor)) {
+            if (realTimeFactor <= 0.0 || Double.isInfinite(realTimeFactor)) {
                 throw new IllegalArgumentException(
                         "The real-time factor must be a positive number: " + realTimeFactor);
             }

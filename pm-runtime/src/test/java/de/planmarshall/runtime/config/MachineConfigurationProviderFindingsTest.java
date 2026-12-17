@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +81,7 @@ class MachineConfigurationProviderFindingsTest {
 
     @Test
     @DisplayName("the store reads such a document and rewrites it without the key")
-    void storeRewritesWithoutTheKey() throws IOException {
+    void storeRewritesWithoutTheKey() throws Exception {
         Files.writeString(file, document("{\"" + ghost + "\":{\"available\":true}}"));
 
         var snapshot = store.read();
