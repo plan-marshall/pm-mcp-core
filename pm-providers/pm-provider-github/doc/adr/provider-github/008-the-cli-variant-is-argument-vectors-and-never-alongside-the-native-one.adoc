@@ -1,0 +1,57 @@
+= ADR 008: The `gh` CLI Variant Is Argument Vectors and Never Alongside the Native One
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+Requirement PM-EXEC-5 allows exactly one variant per integration, native or CLI; the Module Structure Specification
+names `pm-provider-github` as the native adapter and the `gh` CLI adapter. `pm-provider-gitlab` already composes the
+`glab` argument vectors in `GlabCommands` (server-side, no execution). The GitHub integration has no CLI vectors yet.
+The operator delegated the decision of scope (2026-12-10, more than 70 % confident): `GhCommands` mirrors the whole of
+`GlabCommands` and adds the operations `GlabCommands` lacks.
+
+== Decision
+
+* `GhCommands` composes `gh` argument vectors — each a `List<String>`, never a shell string — over `gh api` (REST and
+  GraphQL), `gh pr merge`, `gh pr view/list/close` and `gh run cancel`. A body is never an argument: a pull-request body
+  travels on standard input (`--body-file -`), the GraphQL reply/solve payload as a JSON body on `--input -`.
+* The repository is validated as exactly one `owner/name` pair of plain segments (a path-like repository with extra
+  segments or a leading dash is refused); numbers must be positive; hosts, branches, owners, commits, thread ids, titles
+  and comments are validated before they enter the vector, and no value may start with `-` and be read as a flag; an
+  overlong text is refused.
+* The merge vector always carries `--match-head-commit <sha>`; the enqueue adds `--auto` beside the same bind.
+* The vectors mirror `GlabCommands` (merge, enqueue, the review-thread read with reply and resolve, the job log read, the
+  token identity, pull-request creation) and add `pr view` with the observation fields, `pr list --head`, `pr close
+  --comment`, `run cancel`, the check read and the code-scanning reads (`alerts`, `alert instances`, `analyses`).
+* The class runs nothing: executing a CLI job is the assembly's (`plan-marshall-mcp`, owed outside).
+* The CLI variant is selected only by the integration's one-variant setting and never alongside the native variant;
+  PM-EXEC-5 forbids running both for one integration. GitLab's equivalent vectors for the operations `GlabCommands`
+  lacks are out of scope and recorded as owed outside.
+
+== Alternatives Considered
+
+* *Only the code-scanning reads.* Rejected by the operator's delegated decision: mirroring `GlabCommands` keeps one
+  shape for both CLI variants.
+* *A shell string or a temporary body file.* Rejected: a shell string invites injection and a file is not a vector;
+  standard input carries every body.
+* *Validating only the repository and trusting the rest.* Rejected: a branch, title or commit starting with `-` would be
+  read as a flag.
+* *Both variants active together.* Rejected: PM-EXEC-5 requires exactly one variant per integration.
+
+== Consequences
+
+The matched negative control asserts that native-only operations (`prObserve`, `issueView`, `issueComment`, `orgRepos`)
+get no CLI vector. The module README names `GhCommands`. The assembly selects one variant and executes the vector; none
+of this plan is claimed to run a CLI job.
+
+== Source
+
+PLAN-PV-08 deliverable 5; requirement PM-EXEC-5 (`06-execution.adoc:64-78`); Module Structure Specification
+(`module-structure.adoc:173,595-600`); operator-delegated decision of 2026-12-10; `GlabCommands`.
