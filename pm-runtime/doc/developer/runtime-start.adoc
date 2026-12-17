@@ -362,8 +362,11 @@ cause `no_change` clears with the next observed change and a later stall is a ne
 `long_running` stands until the wait ends; a release announces `plan.hold_released`. The detector writes no store and
 the status gains no member. `OverdueNeedsOperator` implements `NeedsOperatorSource` for the kind `overdue` over the
 open holds, contributing one entry with the count and the address of the first, and none at zero. The acts
-`observe_now` and `cancel_run` are built over the ports `WaitObservation` and `RunCancelPort`; the provider adapters
-and the endpoints are owed to `plan-marshall-mcp`
+`observe_now` (the wait observes what it awaits at once through the `WaitObservation` port) and `cancel_run`
+(confirmed first; cancels the runs of the head through the `RunCancelPort` port) are offered beside the scope's
+cancel, audited with channel and device, and answered with the hold as it then stands; the route of the wait is
+unchanged until an act is taken. The provider adapters of the two ports and the endpoints are owed to
+`plan-marshall-mcp`
 (link:../adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR runtime-start/032]).
 
 [#_holds_and_their_acts]
@@ -427,12 +430,13 @@ report before the hand-off, marks it complete only when the sink accepted it, an
 detector can report; a failed report for another scope stays pending and is retried on the next act without stopping
 the clearing sweep, which processes the presented scope last so an interrupted sweep can be repeated without moving
 the baseline a second time. `Hold.offeredActs()` lists the act names of a hold — for `stalled` its two acts, for `integrity_hold`
-`accept-edit`/`rebaseline` per cause, for `overdue` `observe_now`/`cancel_run`, for `held` `retry` beside the item's
-own acts (the clients'), for `landing_failed` `retry` and where relevant `give_up`, and for every hold of a plan or
-epic `cancel`; the names offered and dispatched are the constants of `HoldActs`, so the two paths cannot drift. The acts whose
-seam is not built here (`condition`'s reason-named dialogues, `held`'s item acts, `landing_failed`, `overdue`) are
-refused `seam_owed` until their seams land; the endpoints, verbs and renderings are `plan-marshall-mcp`'s and
-`pm-mcp-clients`' (link:../adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR 030]).
+`accept-edit`/`rebaseline` per cause, for `overdue` `observe_now`/`cancel_run` (built over the `WaitObservation` and
+`RunCancelPort` ports by `OverdueActs`; the provider adapters are owed to `plan-marshall-mcp`), for `held` `retry`
+beside the item's own acts (the clients'), for `landing_failed` `retry` and where relevant `give_up`, and for every hold
+of a plan or epic `cancel`; the names offered and dispatched are the constants of `HoldActs` and `OverdueActs`, so the
+two paths cannot drift. The acts whose seam is not built here (`condition`'s reason-named dialogues, `held`'s item
+acts, `landing_failed`) are refused `seam_owed` until their seams land; the endpoints, verbs and renderings are
+`plan-marshall-mcp`'s and `pm-mcp-clients`' (link:../adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR 030]).
 
 [#_the_audit_chain_seam]
 == The Audit Chain Seam

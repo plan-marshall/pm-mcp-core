@@ -162,7 +162,10 @@
  * the audit sink and announces the hold, a change of cause continues the same episode and appends no second record,
  * and a release announces {@code plan.hold_released}. The hold carries its {@code awaited} wait, its cause facts and
  * the scope's position and is never stored. {@link de.planmarshall.runtime.start.OverdueNeedsOperator} implements
- * {@code NeedsOperatorSource} for the kind {@code overdue} over the current holds.
+ * {@code NeedsOperatorSource} for the kind {@code overdue} over the current holds. The acts {@code observe_now} and
+ * {@code cancel_run} are built over the ports {@link de.planmarshall.runtime.start.WaitObservation} and
+ * {@link de.planmarshall.runtime.start.RunCancelPort} by {@link de.planmarshall.runtime.start.OverdueActs}; the
+ * provider adapters and the endpoints are owed to the assembly.
  * <p>
  * The version-mismatch detection ({@link de.planmarshall.runtime.start.RelayVersionCheck}) compares the
  * {@code PM-MCP-Relay-Version} header of every relayed request with the version of the runtime; a request without

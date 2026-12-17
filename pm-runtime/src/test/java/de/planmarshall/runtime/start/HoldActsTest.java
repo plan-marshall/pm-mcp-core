@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.start;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.newCapture;
@@ -119,9 +120,16 @@ class HoldActsTest {
     private final AuditSink audit = createMock(AuditSink.class);
     private final LockManager locks = createMock(LockManager.class);
 
+    private static OverdueActs overdueActs() {
+        WaitObservation observation = EasyMock.createNiceMock(WaitObservation.class);
+        RunCancelPort cancel = EasyMock.createNiceMock(RunCancelPort.class);
+        EasyMock.replay(observation, cancel);
+        return new OverdueActs(observation, cancel);
+    }
+
     private HoldActs acts() {
         return new HoldActs(base, PROJECT_ID, locks, audit, Clock.fixed(AT, ZoneOffset.UTC),
-                currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline);
+                currentHolds, stepNow, workers, scopeEnd, reports, enrolments, gitBaseline, overdueActs());
     }
 
     private static Hold stalledHold() {
@@ -306,7 +314,7 @@ class HoldActsTest {
         storeLocks = new FileLockManager(sink);
         return new HoldActs(base, PROJECT_ID, storeLocks, sink,
                 Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
-                enrol, git);
+                enrol, git, overdueActs());
     }
 
     private static WorkflowStatus.Integrity storeCause(byte[] recorded, byte[] current) {
@@ -698,7 +706,8 @@ class HoldActsTest {
                 EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null).once();
         var firstActs = storeActs(git, enrol);
         var secondActs = new HoldActs(base, PROJECT_ID, storeLocks, AuditSinkDoubles.capturing(),
-                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports, enrol, git);
+                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports, enrol, git,
+                overdueActs());
         commitBreachedPlan(PLAN, List.of(gitCause()), null);
         var hold = firstActs.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
         replay(git, enrol, reports);
@@ -934,7 +943,7 @@ class HoldActsTest {
         LockManager locksMock = createMock(LockManager.class);
         var capturingActs = new HoldActs(base, PROJECT_ID, locksMock, sink,
                 Clock.fixed(AT, ZoneOffset.UTC), currentHolds, stepNow, workers, scopeEnd, reports,
-                enrolments, gitBaseline);
+                enrolments, gitBaseline, overdueActs());
         var hold = stalledHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(stepNow.stepNow(EasyMock.anyObject(ScopeStepNow.StepNow.class)))
@@ -1218,5 +1227,49 @@ class HoldActsTest {
         var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the unconfirmed accept is refused");
         assertEquals("unconfirmed", refused.refusal(), "the refusal names the missing confirmation");
         verify(git, enrol);
+    }
+
+    @Test
+    @DisplayName("an overdue hold offers observe_now and cancel_run beside cancel and dispatches observe_now")
+    void overdueHoldDispatchesObserveNow() {
+        WaitObservation observation = createMock(WaitObservation.class);
+        RunCancelPort cancel = createNiceMock(RunCancelPort.class);
+        expect(observation.observeNow(EasyMock.anyObject())).andReturn(WaitObservation.Result.observed()).once();
+        replay(observation, cancel);
+        var hold = Hold.builder()
+                .holdId("overdue:plan:" + PLAN + ":1")
+                .kind(HoldKind.OVERDUE)
+                .cause(Hold.Cause.NO_CHANGE)
+                .since(AT)
+                .tried(List.of())
+                .awaited(Awaited.builder().kind(Awaited.Kind.WAIT).id("wait-one").since(AT).duration(
+                        java.time.Duration.ofSeconds(60)).lastObservedChange(AT).build())
+                .scopeType(AuditRecord.Scope.PLAN)
+                .scopeId(PLAN)
+                .state("execute.review")
+                .callPath(List.of())
+                .facts(Map.of())
+                .build();
+        CurrentHold localCurrent = createMock(CurrentHold.class);
+        expect(localCurrent.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).times(2);
+        AuditSink localAudit = createMock(AuditSink.class);
+        localAudit.append(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
+        replay(localCurrent, localAudit);
+        var target = new HoldActs(base, PROJECT_ID, createNiceMock(LockManager.class), localAudit,
+                Clock.fixed(AT, ZoneOffset.UTC), localCurrent, createNiceMock(ScopeStepNow.class),
+                createNiceMock(StalledWorkerEnd.class), createNiceMock(ScopeEnd.class),
+                createNiceMock(ReportSink.class), createNiceMock(HoldActs.EnrolmentRebaseline.class),
+                createNiceMock(GitBaseline.class), new OverdueActs(observation, cancel));
+
+        var outcome = target.act(new ActRequest(hold, "observe_now", ScopeEnd.Channel.CLI, null, REASON,
+                false, Map.of(), AT));
+
+        assertAll(
+                () -> assertEquals(List.of("observe_now", "cancel_run", "cancel"), hold.offeredActs(),
+                        "the overdue hold offers its two acts and the scope cancel"),
+                () -> assertInstanceOf(HoldActs.Outcome.StillHeld.class, outcome,
+                        "the hold is answered as it then stands"));
+        verify(observation, cancel, localCurrent, localAudit);
     }
 }

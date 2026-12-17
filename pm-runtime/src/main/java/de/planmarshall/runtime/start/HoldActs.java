@@ -247,6 +247,7 @@ public final class HoldActs {
     private final ReportSink reports;
     private final EnrolmentRebaseline enrolments;
     private final GitBaseline gitBaseline;
+    private final OverdueActs overdueActs;
     /**
      * Serializes the integrity resolutions that release the scope lock before their baseline move and cause clear,
      * shared by every instance of this JVM (two instances for one project serialize on the same monitor).
@@ -286,13 +287,14 @@ public final class HoldActs {
      *                      (the self-clear report stays with the detector path's port)
      * @param enrolments    the re-baseline of the project's enrolment file
      * @param gitBaseline   the git-metadata baseline of the project
+     * @param overdueActs   the acts of the hold {@code overdue}, over the observation and run-cancel ports
      * @throws NullPointerException if an argument is {@code null}
      */
     @SuppressWarnings("java:S107") // the act surface is built once by the assembly from its runtime seams; the
     // seams stay explicit collaborators so no class of this module reaches into the engine or the assembly.
     public HoldActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             CurrentHold currentHolds, ScopeStepNow stepNow, StalledWorkerEnd workers, ScopeEnd scopeEnd,
-            ReportSink reports, EnrolmentRebaseline enrolments, GitBaseline gitBaseline) {
+            ReportSink reports, EnrolmentRebaseline enrolments, GitBaseline gitBaseline, OverdueActs overdueActs) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -305,6 +307,7 @@ public final class HoldActs {
         this.reports = Objects.requireNonNull(reports, "reports");
         this.enrolments = Objects.requireNonNull(enrolments, "enrolments");
         this.gitBaseline = Objects.requireNonNull(gitBaseline, "gitBaseline");
+        this.overdueActs = Objects.requireNonNull(overdueActs, "overdueActs");
     }
 
     /**
@@ -368,7 +371,8 @@ public final class HoldActs {
         return switch (presented.kind()) {
             case STALLED -> new Routed(stalledAct(request, presented), false);
             case INTEGRITY_HOLD -> integrityAct(request, presented);
-            case OVERDUE, CONDITION, HELD, LANDING_FAILED -> new Routed(refused("seam_owed",
+            case OVERDUE -> new Routed(overdueActs.act(request, presented), false);
+            case CONDITION, HELD, LANDING_FAILED -> new Routed(refused("seam_owed",
                     "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam"),
                     false);
         };

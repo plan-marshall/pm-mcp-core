@@ -557,7 +557,7 @@ class OverdueWaitDetectorTest {
                     () -> assertNull(below.hold(), "one second below the threshold is not overdue"),
                     () -> assertEquals(Hold.Cause.NO_CHANGE, hold.cause(), "the cause is no_change"),
                     () -> assertEquals("no_change", event.details().get("cause"), "the record names no_change"),
-                    () -> assertEquals("ci", event.details().get("wait_reason"), "the record names ci"),
+                    () -> assertEquals("ci", event.details().get("wait_reason"), "the record names the wait reason"),
                     () -> assertEquals(1, records.size(), "one plan_overdue record is written"),
                     () -> assertEquals(planId, event.details().get("scope_id"), "the record names the plan"),
                     () -> assertEquals(Awaited.Kind.WAIT, hold.awaited().kind(), "the hold awaits a wait"),

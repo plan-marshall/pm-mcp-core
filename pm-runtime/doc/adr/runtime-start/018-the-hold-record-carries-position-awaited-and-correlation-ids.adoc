@@ -102,4 +102,4 @@ rules.
   Log, Stall and overdue records]
 * link:../../../../doc/specification/hypermedia-format/01-representation-and-link-forms.adoc#call-path-breadcrumb[Hypermedia
   Format Specification, Call-Path Breadcrumb]
-* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 1
+* Work package the package `stall-clocks-and-overdue-waits` (done), task 1

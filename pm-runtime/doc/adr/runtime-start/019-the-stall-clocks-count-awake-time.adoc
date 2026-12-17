@@ -145,4 +145,4 @@ library, the `de.cuioss.tools.concurrent` classes of the existing dependency car
   Specification, Clock Gap Threshold]
 * link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
   Runtime Specification, Wait Attribution]
-* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 2
+* Work package the package `stall-clocks-and-overdue-waits` (done), task 2

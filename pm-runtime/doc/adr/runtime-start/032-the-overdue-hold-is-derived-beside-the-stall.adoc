@@ -40,6 +40,10 @@ record of PLAN-CL-18 supplies the expected duration, the beginning, the last obs
    `plan.hold_released`.
 5. `OverdueNeedsOperator` implements `NeedsOperatorSource` for the kind `overdue` over the open holds, contributing
    one entry with the count of overdue holds and the local-API address of the first, and none at zero.
+6. `OverdueActs` serves the two acts of the hold: `observe_now` calls the `WaitObservation` port, `cancel_run` is
+   confirmed first and calls the `RunCancelPort` port; the shared act surface audits both with their channel and device
+   and answers with the hold as it stands, and the route of the wait is unchanged until an act is taken. The provider
+   adapters and the endpoints are owed to the assembly; a provider module never depends on `pm-runtime`.
 
 The encoding of a nested `awaited` object widened `AuditRecord` and `AuditCodec` details to admit a nested object of
 strings, integers, booleans, string lists or further nested objects; the schema already declares `details` as an open

@@ -91,7 +91,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:process-and-overview.adoc[`process-and-overview`]
 |The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources
 |`open`
-|`phase-sub-workflows` (the plan's history); `plan-and-epic-control` (the activity, the holds)
+|`phase-sub-workflows` (the plan's history)
 |Milestones 7 and 10; the client work of `pm-mcp-clients`
 
 |link:project-onboarding-unit.adoc[`project-onboarding-unit`]
@@ -160,16 +160,16 @@ The register of everything this repository owes to, or waits for from, another r
 |nothing
 |Milestone 12
 
-|link:plan-and-epic-control.adoc[`plan-and-epic-control`]
+|`plan-and-epic-control`
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
-|`open`
+|`done`
 |`epic-ledger-records`; `project-onboarding-unit`
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
 |The epic as a resource and its actions: next plan, archive check, cancel; the release of a project
 |`open`
-|`epic-ledger-records`; `plan-and-epic-control` (coupling: the bullet _Holds and their acts_ there offers the epic cancel built here as an integrity hold's resolution _abort_; recorded on this edge, not as a reverse dependency)
+|`epic-ledger-records`
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-decomposition.adoc[`epic-decomposition`]
@@ -187,13 +187,13 @@ The register of everything this repository owes to, or waits for from, another r
 |link:epic-auto.adoc[`epic-auto`]
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
 |`open`
-|`epic-ledger-records`; `plan-and-epic-control` (the operator's acts on a plan); `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
+|`epic-ledger-records`; `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
 |Reports to the operator: the record, its catalogue and store, read per machine, the endpoints, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
 |`open`
-|`plan-and-epic-control` (the plan's outcomes, its end, and its holds); `epic-resource-and-release` (the end of an epic, the release of a project); `epic-auto`; `decision-engine`; `start-source-intake` (a screened source flagged)
+|`epic-resource-and-release` (the end of an epic, the release of a project); `epic-auto`; `decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:runtime-control.adoc[`runtime-control`]
@@ -211,7 +211,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:runtime-metrics.adoc[`runtime-metrics`]
 |What the runtime is doing: the metrics registry maintained where things happen, the closed catalogue, the snapshot endpoints and the stream
 |`open`
-|`plan-and-epic-control` (held and paused)
+|nothing
 |Milestone 2; the client work of `pm-mcp-clients`
 
 |`stall-clocks-and-overdue-waits`
@@ -229,7 +229,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:cleanup.adoc[`cleanup`]
 |One cleanup of the machine: the durations per kind of work history, the daily check with its report, the cleanup job with its summary and details, delete with its audit, remind, and the kept list; the retention of work history replaced, the technical residue left to the sweeps with its figures shown
 |`blocked`
-|`operator-reports`; `plan-and-epic-control` (the archives of plans); `epic-resource-and-release` (the archives of epics, the release; the unenrolment); `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
+|`operator-reports`; `epic-resource-and-release` (the archives of epics, the release; the unenrolment); `chat` (ended work, read-only); `runtime-metrics` (the token figures kept); `project-onboarding-unit` (the project's values)
 |Milestone 10; the client work of `pm-mcp-clients`
 
 |link:task-envelope-execution.adoc[`task-envelope-execution`]
