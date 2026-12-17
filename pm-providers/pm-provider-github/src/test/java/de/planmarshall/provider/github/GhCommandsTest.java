@@ -256,6 +256,8 @@ class GhCommandsTest {
                         "-title", "", false), "a title starting with dash is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> gh.createPullRequest("head", "base",
                         longTitle, "", false), "an overlong title is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> gh.createPullRequest("head", "base",
+                        "\u2003", "", false), "a Unicode-blank title is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> gh.merge(0, sha, MergeMethod.MERGE),
                         "a non-positive number is refused"));
     }

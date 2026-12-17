@@ -622,6 +622,7 @@ public final class ForgejoClient {
         var latest = new LinkedHashMap<String, StatusRow>();
         var ids = new LinkedHashMap<String, Long>();
         int entriesSeen = 0;
+        Integer total = null;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(repositoryOrFail() + "/commits/"
@@ -642,8 +643,11 @@ public final class ForgejoClient {
                         Json.at(entry, "id").filter(Number.class::isInstance).map(Number.class::cast)
                                 .map(Number::longValue).orElse(null));
             }
-            if (endsList(listPage, entriesSeen)) {
-                complete = true;
+            if (listPage.total() != null) {
+                total = listPage.total();
+            }
+            if (endsList(listPage, entriesSeen, total)) {
+                complete = total == null || entriesSeen >= total;
                 break;
             }
         }
@@ -693,6 +697,7 @@ public final class ForgejoClient {
      */
     public Result<PullRequestRowsRead> pullRequests() {
         var rows = new ArrayList<PullRequestRow>();
+        Integer total = null;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(repositoryOrFail() + "/pulls?state=all", page);
@@ -707,8 +712,11 @@ public final class ForgejoClient {
                 }
                 rows.add(Objects.requireNonNull(row.value()));
             }
-            if (endsList(listPage, rows.size())) {
-                complete = true;
+            if (listPage.total() != null) {
+                total = listPage.total();
+            }
+            if (endsList(listPage, rows.size(), total)) {
+                complete = total == null || rows.size() >= total;
                 break;
             }
         }
@@ -891,6 +899,7 @@ public final class ForgejoClient {
     public Result<OrganisationRead> organisationRepositories(String organisation) {
         String path = "orgs/" + URLEncoder.encode(organisation, StandardCharsets.UTF_8) + "/repos";
         var repositories = new ArrayList<OrganisationRow>();
+        Integer total = null;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(path, page);
@@ -909,8 +918,11 @@ public final class ForgejoClient {
                 }
                 repositories.add(Objects.requireNonNull(row.value()));
             }
-            if (endsList(listPage, repositories.size())) {
-                complete = true;
+            if (listPage.total() != null) {
+                total = listPage.total();
+            }
+            if (endsList(listPage, repositories.size(), total)) {
+                complete = total == null || repositories.size() >= total;
                 break;
             }
         }
@@ -989,6 +1001,7 @@ public final class ForgejoClient {
      */
     public Result<LabelsRead> labels() {
         var labels = new ArrayList<String>();
+        Integer total = null;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(repositoryOrFail() + "/labels", page);
@@ -1003,8 +1016,11 @@ public final class ForgejoClient {
                 }
                 labels.add(name.get());
             }
-            if (endsList(listPage, labels.size())) {
-                complete = true;
+            if (listPage.total() != null) {
+                total = listPage.total();
+            }
+            if (endsList(listPage, labels.size(), total)) {
+                complete = total == null || labels.size() >= total;
                 break;
             }
         }
@@ -1039,15 +1055,17 @@ public final class ForgejoClient {
                 answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(null), header.isPresent()));
     }
 
-    private static boolean endsList(ListPage page, int collected) {
+    private static boolean endsList(ListPage page, int collected, @Nullable Integer total) {
         if (page.entries().isEmpty()) {
             return true;
+        }
+        if (total != null && collected < total) {
+            return false;
         }
         if (page.endReported() && !page.hasMore()) {
             return true;
         }
-        boolean totalSaysMore = page.total() != null && collected < page.total();
-        return !totalSaysMore && !page.hasMore();
+        return total != null || !page.hasMore();
     }
 
     private static String errorText(Response response) {

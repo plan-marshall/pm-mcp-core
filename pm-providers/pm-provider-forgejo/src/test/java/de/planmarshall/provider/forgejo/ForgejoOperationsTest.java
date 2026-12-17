@@ -348,6 +348,35 @@ class ForgejoOperationsTest {
     }
 
     @Test
+    @DisplayName("checks report an incomplete read when the reported total is not reached")
+    void checksIncompleteBelowTheReportedTotal() {
+        enqueue(json(200, "[{\"context\":\"build\",\"status\":\"success\"}]",
+                Map.of("X-Total-Count", "2", "X-HasMore", "false")));
+        enqueue(json(200, "[]"));
+
+        Result<CheckRuns> result = provider.checks(repository, commit());
+
+        assertAll("the total not reached",
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, result.value().completeness(),
+                        "a read below the reported total is incomplete"),
+                () -> assertFalse(result.value().green(), "an incomplete read is never green"),
+                () -> assertFalse(result.complete(), "the result mirrors the incompleteness"));
+    }
+
+    @Test
+    @DisplayName("a list that reaches its reported total is complete without another page")
+    void labelsReachTheReportedTotal() {
+        enqueue(json(200, "[{\"name\":\"bug\"}]", Map.of("X-Total-Count", "1")));
+
+        Result<RepositoryLabels> result = provider.labels(GrantedTarget.repository(repository));
+
+        assertAll("the total reached",
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "a list that reaches the total is complete"),
+                () -> assertTrue(result.complete(), "the result is complete"));
+    }
+
+    @Test
     @DisplayName("a list page with a null entry is refused instead of throwing")
     void nullListEntryRefused() {
         enqueue(json(200, "[null]"));

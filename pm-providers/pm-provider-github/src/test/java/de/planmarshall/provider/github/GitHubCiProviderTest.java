@@ -80,6 +80,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -2822,34 +2823,17 @@ class GitHubCiProviderTest {
                 () -> assertTrue(result.complete(), "the result is complete"));
     }
 
-    @Test
-    @DisplayName("orgRepos with an App credential stays NOT_VISIBLE for a selected subset")
-    void appOrgReposSelectedSubsetIsNotVisible(URIBuilder uriBuilder) {
-        long installationId = Generators.integers(100, 999_999).next();
-        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
-        Instant now = Instant.ofEpochSecond(1_750_000_000L);
-        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
-                Routing.json(200, "{\"id\":" + installationId + "}"));
-        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
-                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
-                        + now.plusSeconds(3600) + "\"}"));
-        granted.on("GET", ORGANISATION_PATH,
-                Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
-        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
-        granted.on("GET", "/installation/repositories?per_page=100",
-                Routing.json(200, "{\"total_count\":1,\"repository_selection\":\"selected\"}"));
-
-        Result<OrganisationRepositories> result = appProviderWithOrgTokens(uriBuilder, now).orgRepos(GRANT);
-
-        assertAll("the selected subset",
-                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
-                        "a selected subset is not_visible"),
-                () -> assertFalse(result.complete(), "the result is incomplete"));
+    static Stream<Arguments> appOrgNotVisibleRows() {
+        return Stream.of(
+                Arguments.of("selected subset", "{\"total_count\":1,\"repository_selection\":\"selected\"}"),
+                Arguments.of("absent selection", "{\"total_count\":1}"),
+                Arguments.of("below total", "{\"total_count\":2,\"repository_selection\":\"all\"}"));
     }
 
-    @Test
-    @DisplayName("orgRepos with an App credential stays NOT_VISIBLE when the selection member is absent")
-    void appOrgReposAbsentSelectionIsNotVisible(URIBuilder uriBuilder) {
+    @ParameterizedTest(name = "the {0} installation stays NOT_VISIBLE")
+    @MethodSource("appOrgNotVisibleRows")
+    @DisplayName("orgRepos with an App credential stays NOT_VISIBLE unless the installation proves the whole set")
+    void appOrgReposNotVisibleUnlessProven(String label, String installationAnswer, URIBuilder uriBuilder) {
         long installationId = Generators.integers(100, 999_999).next();
         String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
         Instant now = Instant.ofEpochSecond(1_750_000_000L);
@@ -2861,39 +2845,13 @@ class GitHubCiProviderTest {
         granted.on("GET", ORGANISATION_PATH,
                 Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
         granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
-        granted.on("GET", "/installation/repositories?per_page=100",
-                Routing.json(200, "{\"total_count\":1}"));
+        granted.on("GET", "/installation/repositories?per_page=100", Routing.json(200, installationAnswer));
 
         Result<OrganisationRepositories> result = appProviderWithOrgTokens(uriBuilder, now).orgRepos(GRANT);
 
-        assertAll("the absent selection member",
+        assertAll("the " + label + " installation",
                 () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
-                        "an absent selection member is not_visible"),
-                () -> assertFalse(result.complete(), "the result is incomplete"));
-    }
-
-    @Test
-    @DisplayName("orgRepos with an App credential stays NOT_VISIBLE when the list is below the total")
-    void appOrgReposListBelowTotalIsNotVisible(URIBuilder uriBuilder) {
-        long installationId = Generators.integers(100, 999_999).next();
-        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
-        Instant now = Instant.ofEpochSecond(1_750_000_000L);
-        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
-                Routing.json(200, "{\"id\":" + installationId + "}"));
-        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
-                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
-                        + now.plusSeconds(3600) + "\"}"));
-        granted.on("GET", ORGANISATION_PATH,
-                Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
-        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
-        granted.on("GET", "/installation/repositories?per_page=100",
-                Routing.json(200, "{\"total_count\":2,\"repository_selection\":\"all\"}"));
-
-        Result<OrganisationRepositories> result = appProviderWithOrgTokens(uriBuilder, now).orgRepos(GRANT);
-
-        assertAll("the list below the total",
-                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
-                        "a list below the installation total is not_visible"),
+                        "an unproven installation is not_visible"),
                 () -> assertFalse(result.complete(), "the result is incomplete"));
     }
 

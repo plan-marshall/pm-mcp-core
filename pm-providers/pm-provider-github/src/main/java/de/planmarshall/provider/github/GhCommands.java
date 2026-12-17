@@ -48,8 +48,7 @@ public final class GhCommands {
     private static final Pattern BRANCH = Pattern.compile("[A-Za-z0-9._/][A-Za-z0-9._/-]{0,254}");
     private static final Pattern SHA = Pattern.compile("[0-9a-fA-F]{7,64}");
     private static final Pattern THREAD_ID = Pattern.compile("[A-Za-z0-9_=-]{1,128}");
-    private static final int MAX_TEXT_LENGTH = 4096;
-    private static final Pattern ARGUMENT_TEXT = Pattern.compile("(?s)(?!\\s*$)[^-].{0," + (MAX_TEXT_LENGTH - 1) + "}");
+    private static final Pattern ARGUMENT_TEXT = Pattern.compile("(?sU)(?!\\s*$)[^-].{0,4095}");
     private static final String REPO_FLAG = "--repo";
     private static final String HOSTNAME_FLAG = "--hostname";
     private static final String REPOS_PREFIX = "repos/";
