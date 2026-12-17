@@ -325,7 +325,7 @@ public final class ModuleGraph {
         var status = report.get();
         return status.status() == ResolverStatus.RAN
                 || (status.status() == ResolverStatus.NOT_RUN && status.nonRunReason() == NonRunReason.ABSENT
-                        && resolver.absentIsClean());
+                && resolver.absentIsClean());
     }
 
     /**

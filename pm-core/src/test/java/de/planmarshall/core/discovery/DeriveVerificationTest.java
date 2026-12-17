@@ -31,7 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.BuildClass;
@@ -321,11 +321,11 @@ class DeriveVerificationTest {
         }
 
         @ParameterizedTest(name = "refuses absolute spelling {0}")
-        @CsvSource(textBlock = """
-                /
-                ///
-                \\
-                """)
+        @ValueSource(strings = {
+                "/",
+                "///",
+                "\\"
+        })
         @DisplayName("refuses every absolute root spelling for the root module")
         void refusesEveryAbsoluteRootSpelling(String path) {
             var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
