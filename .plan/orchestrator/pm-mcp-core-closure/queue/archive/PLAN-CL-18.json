@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-18",
+  "slug": "ci-wait-record",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-18-ci-wait-record",
+  "pr": "#1031",
+  "landing": "landings/PLAN-CL-18.md",
+  "seq": 18
+}
