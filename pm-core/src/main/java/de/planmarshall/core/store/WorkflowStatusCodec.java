@@ -299,11 +299,7 @@ public class WorkflowStatusCodec {
             case OUTLINE_LOOP_BACKS -> generator.writeNumberField(member, status.outlineLoopBacks());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
-            case CI_WAITS -> {
-                if (!status.ciWaits().isEmpty()) {
-                    writeCiWaits(generator, status.ciWaits());
-                }
-            }
+            case CI_WAITS -> writeCiWaits(generator, status.ciWaits());
             case ACTIVE_JOBS -> writeJobs(generator, status.activeJobs());
             case ACTIVE_JOB -> writeActiveJob(generator, status.activeJob());
             case ACTIVE_TASKS -> writeTasks(generator, status.activeTasks());
@@ -493,6 +489,9 @@ public class WorkflowStatusCodec {
     }
 
     private static void writeCiWaits(JsonGenerator generator, Map<String, CiWaitRecord> waits) throws IOException {
+        if (waits.isEmpty()) {
+            return;
+        }
         generator.writeObjectFieldStart(CI_WAITS);
         for (var entry : waits.entrySet()) {
             var wait = entry.getValue();
