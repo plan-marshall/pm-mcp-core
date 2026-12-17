@@ -68,7 +68,8 @@ values), the scope's creation and phase instants (`created_at`, `phase_entered_a
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
-(`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>) and
+(`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>), the CI-wait records (`ci_waits`, see
+<<_the_ci_wait_record>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
 one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
@@ -77,6 +78,7 @@ constructor checks every closed value, so a copy with a value outside the schema
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
 `PlanPauseRecord`:: The typed value of the member `pause`: the point (`now`, `after_task` or `after_phase`), the request instant, the instant the point was reached (`null` while pausing), the channel and the web device. Its constructor owns the schema's closed values and the device grammar (see <<_the_operators_pause_and_the_activity_it_derives>>).
+`CiWaitRecord`:: The typed value of one entry of the member `ci_waits`, keyed by the wait's state id: the expected duration, the instant the wait began (`since`), the instant of the last observed change (`last_change`), the instant of the last observation (`observed_at`) and the deferral instant (`retry_after`, `null` when none is in force). Its constructor owns the bounds and `observe` is the observation transition (see <<_the_ci_wait_record>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
 captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
@@ -171,6 +173,25 @@ One member of the schema is not in the codec until the plan that owns it adds it
 (PLAN-CL-42, with the outline review); a document carrying it is refused as an undeclared member until then.
 `WorkflowStatusSchemaParityTest` excludes exactly the members the codec does not carry yet, so a member is covered by the
 parity as soon as its plan adds it.
+
+=== The CI-Wait Record
+
+`ci_waits` is the typed top-level member of the workflow state store that holds the CI-wait record of each wait, keyed
+by the wait's state id (PM-WF-13; Timeouts § CI Wait and § `Retry-After` Cap). Its value is a `CiWaitRecord`: the
+expected duration (in whole seconds in the document), the instant the wait began, the instant of the last observed
+change, the instant of the last observation and the `Retry-After` deferral instant. The member is optional in a document
+and reads as the empty map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
+
+A writer adds and updates a wait as a transition of the same status document: it opens the record with the expected
+duration it was handed (this package never computes it), the instant the wait began and the first observation, calls
+`observe(observedAt, changed, statedRetryAfter)` for every later observation, puts the returned record into the map
+under the wait's state id and writes the status through `WorkflowStatusStore` in the scope's `ScopeTransaction` under
+the scope lock. `observe` moves `last_change` only when the observation saw a change — an observation that saw no change
+leaves the stamp exactly as it was (`PM-WATCH-GEN-64`) — always moves `observed_at`, and honours a stated deferral up to
+`CiWaitRecord.RETRY_AFTER_CAP` (`3600` seconds) after the observation that stated it. The constructor refuses a negative
+expected duration, a last change before the beginning, an observation before the last change and a deferral beyond the
+cap; the codec reads and writes the members in schema order. This package stores and reads the record and builds no
+writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 

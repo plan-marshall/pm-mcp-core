@@ -1,0 +1,83 @@
+= ADR 123: The CI-Wait Record Is a Typed Top-Level Member Keyed by the Wait's State Id
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+A CI wait has no deadline. The hold `overdue` of `PLAN-CL-19` measures the wait against the expected duration recorded
+with it, the instant it began and the instant of the last observed change, and a provider's `Retry-After` defers the
+next observation up to the compiled cap of `3600` seconds (`doc/specification/timeouts/01-job-budgets-and-waits.adoc`,
+CI Wait and `Retry-After` Cap; `PM-WF-13`). The workflow state store `mcp/status.json` held none of these facts: its
+free-form `facts` object and its `active_jobs` entries record a job's id, kind, status and start instant only, and a CI
+wait belongs to the wait's state, which outlives the individual job records of its observations. The status document's
+codec types only the engine-owned members and keeps every other member of the closed schema as raw JSON text (ADR
+`core-store/001`), so the record has to be typed to be read and checked strictly and to round-trip after a restart.
+
+== Decision
+
+`ci_waits` is a typed top-level member of `WorkflowStatus`, an object keyed by the wait's state id whose values are
+`CiWaitRecord` records. The record holds the expected duration in whole seconds (`expected_duration_seconds`), the
+instant the wait began (`since`), the instant of the last observed change (`last_change`), the instant of the last
+observation (`observed_at`) and the deferral instant (`retry_after`, `null` when none is in force). The codec reads and
+writes the entries strictly in schema order, and `status.schema.json` changes in place with format version 1.
+
+The constructor validates the record: a negative expected duration, a last observed change before `since`, an
+observation instant before the last observed change and a deferral after `observed_at` plus the compiled cap
+`CiWaitRecord.RETRY_AFTER_CAP` of `3600` seconds are refused. A deferral beyond the cap is refused because the
+specification bounds what a stated `Retry-After` or rate-limit reset may defer the next poll to the cap from the
+observation that stated it; the writer records only the honoured, capped instant, so an uncapped instant in the store
+would be a deferral the specification never grants.
+
+An observation is one transition through `CiWaitRecord.observe(observedAt, changed, statedRetryAfter)`: an observation
+that saw a change moves `last_change` to `observedAt`, while one that saw no change leaves `last_change` exactly as it
+was (`PM-WATCH-GEN-64`: a re-check only brings a deadline closer). Every observation moves `observed_at`, which is the
+baseline the cap is measured from, and a stated deferral beyond `observedAt` plus the cap is clamped to the cap.
+
+The record's members map onto the hold record's `awaited{kind, id, since, duration, last_change}`: the map key is the
+wait's state id (`id`), the kind is the wait kind, `expected_duration_seconds` is `duration`, `since` is `since` and
+`last_change` is `last_change`. `observed_at` and `retry_after` belong to the record alone.
+
+== Alternatives Considered
+
+1. *Extend the `active_jobs` entries with the wait's facts*: add the expected duration, last observed change and
+   deferral to each job entry. _Rejected_: a CI wait belongs to the wait's state, not to one job record; a wait spans
+   several observations and job records, and extending `active_jobs` would tie the wait's facts to a job's lifetime
+   and mix two owners of the member. The top-level member keyed by the wait's state id lets the wait outlive its jobs
+   and leaves `active_jobs` to the jobs of the current job state.
+2. *Keep the record as a retained (raw) member*: carry the members verbatim without typing them. _Rejected_: a retained
+   member is neither validated nor typed; a malformed duration, deferral or ordering would enter the store unseen and a
+   reader would parse it again at every use. The codec types engine-owned members as they are built (ADR
+   `core-store/001`).
+3. *Store the deferral as a duration from the wait's beginning*: compare the instant against `since` plus the cap.
+   _Rejected_: the specification measures the cap from the observation that stated the deferral, and a wait can outlive
+   the cap; the observation instant `observed_at` is the baseline the cap is measured from.
+4. *Refuse a stated deferral beyond the cap instead of clamping it at the observation*: _Rejected_: the provider's
+   stated instant is honoured up to the cap — the next poll runs at the cap at the latest — so the observation
+   transition clamps it; the constructor refuses only a record built directly with an uncapped deferral.
+
+== Consequences
+
+* `WorkflowStatus` gains the map `ciWaits` (empty by default) and the helper `ciWait(stateId)` returning an
+  `Optional<CiWaitRecord>`; existing builder constructions without the member stay valid and read it as empty.
+* `WorkflowStatusCodec.MEMBERS` and the schema carry `ci_waits` after `steps`; `WorkflowStatusSchemaParityTest` fails
+  when the schema and the codec drift apart.
+* A writer opens a record with the expected duration it is handed, calls `observe` for each observation and writes it
+  under the wait's state id in the scope transaction; this package builds no writer (the writer is `PLAN-CL-55`
+  deliverable 5, and the `Retry-After` provider report is `PLAN-PV-02`'s).
+* A document written before the member existed reads as an empty map, and a document with the member round-trips byte
+  for byte after the canonical writer.
+* Format version 1 is replaced in place (R13); there is no reader for an older version.
+
+== Source
+
+* Work package: `doc/plans/ci-contract-finalize-operations.adoc`, task 5 (the CI-wait record; retired with this plan).
+* Specification: link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#retry-after-cap[§ `Retry-After` Cap].
+* Related ADR: link:001-engine-owned-members-typed-remainder-verbatim.adoc[ADR core-store/001].
+* Developer guide: link:../developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record].

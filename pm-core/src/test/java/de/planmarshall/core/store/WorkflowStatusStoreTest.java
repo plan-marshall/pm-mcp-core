@@ -25,6 +25,7 @@ import java.io.Serial;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -269,6 +270,66 @@ class WorkflowStatusStoreTest {
                         "the store should hold one whole document"),
                 () -> assertEquals(Optional.of(expected), store.read(), "the store should read that document"),
                 () -> assertFalse(Files.exists(scope.journalFile()), "nothing is left to recover"));
+    }
+
+    @Nested
+    @DisplayName("the CI-wait record across a restart")
+    class CiWaitRestart {
+
+        @Test
+        @DisplayName("a CI-wait record written to mcp/status.json is read back identically by a new store")
+        void ciWaitRecordSurvivesRestart() {
+            var since = instant();
+            var lastChange = since.plusSeconds(Generators.longs(0, 3_600).next());
+            var observedAt = lastChange.plusSeconds(Generators.longs(0, 3_600).next());
+            var retryAfter = observedAt.plusSeconds(Generators.longs(0, 3_600).next());
+            var record = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(Generators.longs(0, 10_000).next()))
+                    .since(since).lastObservedChange(lastChange).observedAt(observedAt).retryAfter(retryAfter).build();
+            var status = planStatus(MERGE_GATE).withCiWaits(Map.of(MERGE_GATE, record));
+
+            commit(status);
+
+            var read = new WorkflowStatusStore(JournalScope.plan(base, PROJECT, PLAN)).read().orElseThrow();
+            var readRecord = read.ciWait(MERGE_GATE).orElseThrow();
+            assertAll(
+                    () -> assertEquals(record, readRecord, "the CI-wait record is read back identically"),
+                    () -> assertEquals(record.expectedDuration(), readRecord.expectedDuration(),
+                            "the expected duration survives the restart"),
+                    () -> assertEquals(record.since(), readRecord.since(), "the beginning survives the restart"),
+                    () -> assertEquals(record.lastObservedChange(), readRecord.lastObservedChange(),
+                            "the last observed change survives the restart"),
+                    () -> assertEquals(Optional.of(retryAfter), readRecord.deferral(),
+                            "the deferral survives the restart"));
+        }
+
+        @Test
+        @DisplayName("a crash after the temporary file and before the rename leaves the old content readable")
+        void crashBeforeRenameLeavesOldContentReadable() {
+            var previous = planStatus(MERGE_GATE);
+            commit(previous);
+            var at = instant();
+            var record = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(3_600)).since(at)
+                    .lastObservedChange(at).observedAt(at).build();
+            var next = planStatus(MERGE_SYNC).withCiWaits(Map.of(MERGE_SYNC, record));
+
+            assertThrows(StopWrite.class, () -> commit(next, (step, target) -> {
+                if (step == Step.JOURNAL) {
+                    throw new StopWrite(step);
+                }
+            }), "the hook should stop the write before the rename");
+
+            var oldAfterCrash = new WorkflowStatusStore(JournalScope.plan(base, PROJECT, PLAN)).read().orElseThrow();
+            assertAll(
+                    () -> assertEquals(Optional.of(previous), Optional.of(oldAfterCrash),
+                            "the old content is readable after the crash before the rename"),
+                    () -> assertTrue(store.read().map(status -> status.ciWaits().isEmpty()).orElse(false),
+                            "the old status carries no CI-wait record"));
+            recover();
+
+            var recovered = new WorkflowStatusStore(JournalScope.plan(base, PROJECT, PLAN)).read().orElseThrow();
+            assertEquals(Optional.of(record), recovered.ciWait(MERGE_SYNC),
+                    "the recovery rolls the staged write forward");
+        }
     }
 
     @Nested
