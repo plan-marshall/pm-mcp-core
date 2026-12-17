@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -245,8 +246,8 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a red not provably baseline-only is plan-caused and writes no baseline_red row")
-    void planCausedRedWritesNoBaselineRow() {
+    @DisplayName("a red not provably baseline-only is plan-caused and records a failed build row, never baseline_red")
+    void planCausedRedWritesFailedBuildRow() {
         var onBase = diagnostic();
         var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
@@ -257,25 +258,116 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
+        var rows = rows();
         assertAll("plan-caused red",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
-                () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertEquals(input.worktreeSha(), rows.getFirst().worktreeSha(),
+                        "the failed row carries the gate's worktree_sha"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("plan-caused"),
                         "the report records the plan-caused remainder"));
     }
 
     @Test
-    @DisplayName("an unobtainable base result attributes every diagnostic to the plan and says so")
+    @DisplayName("an unobtainable base result attributes every diagnostic to the plan and records a failed row")
     void unobtainableBaseIsFailClosed() {
         var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
+        var rows = rows();
         assertAll("fail-closed base",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
-                () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("could not be obtained"),
                         "the facts say the base could not be obtained"));
+    }
+
+    @Test
+    @DisplayName("a later passing run stamps its fresh row over the earlier failed build row")
+    void laterPassingRunReplacesFailedEvidence() {
+        var sha = digest();
+        var derived = derived();
+        var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var failedInput = inputBuilder(failingBuild(List.of(planOnly)))
+                .worktreeSha(sha).derived(derived).baseDiagnostics(null).build();
+        settle(step(failedInput), Fate.FAILED);
+
+        var passingInput = inputBuilder(passingBuild()).worktreeSha(sha).derived(derived).build();
+        var outcome = step(passingInput).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        var rows = rows();
+        assertAll("later passing run",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(2, rows.size(), "the passing run appends its fresh row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the earlier failed row stays in the ledger"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getLast().outcome(),
+                        "the latest row is the succeeded fresh row"));
+    }
+
+    @Test
+    @DisplayName("a failed gate whose population does not attribute baseline debt still records a failed row")
+    void failedGateWithPopulationProblemRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic())))
+                .footprintModules(List.of(ModuleInput.maven("mod/core", null))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("population problem red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("baseline attribution withheld from the ledger"),
+                        "the report says baseline attribution was withheld"));
+    }
+
+    @Test
+    @DisplayName("a successful run with UNKNOWN gate coverage stamps no fresh row")
+    void unknownGateCoverageStampsNoFreshRow() {
+        var facts = GateFacts.derive(List.of(), List.of(), List.of(), Set.of("quality-gate"),
+                Set.of("quality-gate"));
+        var input = inputBuilder(passingBuild()).baseFacts(facts).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("unknown gate coverage",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("gate coverage UNKNOWN"),
+                        "the report names the unknown gate coverage"),
+                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped without complete coverage"));
+    }
+
+    @Test
+    @DisplayName("a successful run with PARTIAL gate coverage stamps no fresh row")
+    void partialGateCoverageStampsNoFreshRow() {
+        var facts = GateFacts.derive(List.of(),
+                List.of(new GateFacts.DegradedDimension("tests", "scope degraded")), List.of(),
+                Set.of("quality-gate"), Set.of("quality-gate"));
+        var input = inputBuilder(passingBuild()).baseFacts(facts).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("partial gate coverage",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("gate coverage PARTIAL"),
+                        "the report names the partial gate coverage"),
+                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped for a partial gate"));
     }
 
     @Test

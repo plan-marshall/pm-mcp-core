@@ -24,7 +24,7 @@ The four members are refused on every kind but `build` in `ChangeLedgerRecord`, 
 `allOf` if/then/else block, the schema branch requiring them null or empty on another kind. `ChangeLedgerRecord`
 refuses a malformed `head` (not a 40-hex commit id), a malformed `test_files.diff_digest` (not a 64-hex SHA-256), a
 blank or duplicate path in `dirty_paths`, `test_files` or `failed_tests`, and two `test_files` rows naming one path
-whatever their digests; the schema adds the same non-blank pattern and `uniqueItems` bounds. `ChangeLedgerRecord.TestFile`
+whatever their digests; the schema adds the non-blank pattern and `uniqueItems` for identical entries. `ChangeLedgerRecord.TestFile`
 refuses a blank path. `ChangeLedgerSchemaParityTest` is extended over the nested `test_files` properties and the
 patterns of `head` and `diff_digest`, with a build row written with a non-empty `test_files`. No writer set these
 members on a non-build row, so the refusal is fail-closed and the format version stays 1 (R13).
@@ -34,7 +34,8 @@ members on a non-build row, so the refusal is fail-closed and the format version
 * *Leave the members accepted on other kinds.* Not taken: the schema descriptions call them build-only, and
   accepting them on a change or job row makes a freshness gate read a forged build row.
 * *Enforce only in the record.* Not taken: a hand-written JSON line skipped the record through the schema parity check;
-  the record, codec and schema state one rule.
+  the record and codec carry the full one-path rule, and the schema states the shared non-blank and whole-entry
+  bounds.
 * *Add `uniqueItems` alone for the test files.* Not taken: two rows for one path with different digests are distinct
   array items, so the record and codec refuse a repeated path explicitly.
 

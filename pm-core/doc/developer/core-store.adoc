@@ -1808,8 +1808,9 @@ carries how the git invocation failed and never satisfies a freshness gate (ADR 
 The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_tests` — are refused on every kind but
 `build`, and a build row refuses a malformed `head` (anything but a 40-hex commit id), a malformed
 `test_files.diff_digest` (anything but a 64-hex SHA-256), a blank or duplicate path in any of the three path lists and
-two `test_files` rows naming one path whatever their digests; the record, the codec and
-`change-ledger-record.schema.json` enforce the same bounds (ADR `core-store/121`), and
+two `test_files` rows naming one path whatever their digests. The record and codec enforce all of those bounds;
+`change-ledger-record.schema.json` enforces the non-blank patterns, the build-only refusal and `uniqueItems` for
+identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/121`), and
 `ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
 beside the schema. A build row also records `modules`, the module scope of the run (empty for a whole-tree run and
 every other kind); the freshness gate accepts a module-scoped row only for a required footprint it covers, while a

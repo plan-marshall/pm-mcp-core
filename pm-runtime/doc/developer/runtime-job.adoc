@@ -695,9 +695,11 @@ job's parsed build, footprint modules, ignored side-state paths, coverage record
 The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it persists the gate facts through `JobRecordStore.writeGateFacts` and stamps
-exactly one row: a passing whole-tree gate stamps its fresh `build` row once (never twice), an all-baseline red writes
-its `baseline_red` row for the same `worktree_sha` and completes done with `assurance_verdict: degraded`, and a red not
-provably baseline-only writes no baseline row and records its plan-caused remainder. A `module-tests` gate needs
+exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
+twice), an all-baseline red writes its `baseline_red` row for the same `worktree_sha` and completes done with
+`assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
+failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a later passing run stamps its
+fresh row over it. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. A `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is
 not a pass. A store failure the step can name is `Outcome.Failed` (ADR `runtime-job/030`).
 

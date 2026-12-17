@@ -222,6 +222,56 @@ class UncoveredChangesTest {
     }
 
     @Test
+    @DisplayName("joins distinct exact report keys and keeps shared suffix competition ambiguous")
+    void joinsDistinctExactKeysAndRejectsSharedSuffixCompetition() {
+        var repoRoot = Path.of("/workspace/repo").toAbsolutePath().normalize();
+        var rootSlash = repoRoot.toString().replace('\\', '/');
+        var bothLcov = LcovReportParser.parse("""
+                SF:%s/src/app.js
+                LF:2
+                LH:1
+                DA:7,1
+                DA:8,0
+                end_of_record
+                SF:%s/module/src/app.js
+                LF:2
+                LH:1
+                DA:3,1
+                DA:4,0
+                end_of_record
+                """.formatted(rootSlash, rootSlash));
+        var rootOnlyLcov = LcovReportParser.parse("""
+                SF:%s/src/app.js
+                LF:2
+                LH:1
+                DA:7,1
+                DA:8,0
+                end_of_record
+                """.formatted(rootSlash));
+        var bothReports = CoverageReportFixtures.reportOf(bothLcov).lineRecords();
+        var rootOnlyReport = CoverageReportFixtures.reportOf(rootOnlyLcov).lineRecords();
+        var bothChanged = Map.<String, Set<Integer>>of(
+                "src/app.js", Set.of(8), "module/src/app.js", Set.of(4));
+
+        var distinctExact = UncoveredChanges.join(bothReports, ChangedLineSet.of(bothChanged), repoRoot, false);
+        var competing = UncoveredChanges.join(rootOnlyReport, ChangedLineSet.of(bothChanged), repoRoot, false);
+
+        assertAll(
+                () -> assertEquals(Status.DERIVED, distinctExact.status(),
+                        "distinct exact report keys both resolve"),
+                () -> assertEquals(List.of(
+                        new FileRanges("module/src/app.js", List.of(new LineRange(4, 4))),
+                        new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
+                        distinctExact.files(), "both files keep their uncovered ranges"),
+                () -> assertEquals(Status.NOT_DERIVED, competing.status(),
+                        "one exact key claimed by two paths is ambiguous"),
+                () -> assertEquals(NotDerivedReason.FILE_NOT_REPORTED, competing.reason(),
+                        "shared suffix competition reports file_not_reported"),
+                () -> assertEquals(List.of("module/src/app.js", "src/app.js"), competing.unresolvedFiles(),
+                        "both competing changed paths are listed"));
+    }
+
+    @Test
     @DisplayName("matches absolute LCOV and Istanbul keys against repo-relative changed paths when repoRoot is supplied")
     void joinsAbsoluteReportKeysUsingRepoRoot() {
         var repoRoot = Path.of("/workspace/repo").toAbsolutePath().normalize();

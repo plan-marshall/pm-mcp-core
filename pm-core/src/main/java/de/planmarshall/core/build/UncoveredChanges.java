@@ -317,10 +317,12 @@ List<FileRanges> files) {
         Map<String, FileLines> reported = lineRecords.files();
         FileLines exact = reported.get(changedPath);
         if (exact != null) {
-            long exactCandidates = allChangedPaths.stream()
-                    .filter(candidate -> candidate.equals(changedPath) || candidate.endsWith("/" + changedPath))
+            long competingWithoutExactKey = allChangedPaths.stream()
+                    .filter(candidate -> !candidate.equals(changedPath))
+                    .filter(candidate -> candidate.endsWith("/" + changedPath))
+                    .filter(candidate -> !reported.containsKey(candidate))
                     .count();
-            return exactCandidates == 1 ? Optional.of(exact) : Optional.empty();
+            return competingWithoutExactKey == 0 ? Optional.of(exact) : Optional.empty();
         }
         List<Map.Entry<String, FileLines>> suffixMatches = new ArrayList<>();
         for (var entry : reported.entrySet()) {

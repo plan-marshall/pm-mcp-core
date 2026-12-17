@@ -148,7 +148,7 @@
     "test_files": {
       "type": "array",
       "uniqueItems": true,
-      "description": "For kind == 'build': every test file the plan changed against base_ref, each with a non-blank path and the SHA-256 digest of the plan's own diff of it; empty otherwise, and one path may occur once. The sanity check's fix-proof finds a criterion's red run in these identities (Phase Workflows, Sanity Check, fix-proof).",
+      "description": "For kind == 'build': every test file the plan changed against base_ref, each with a non-blank path and the SHA-256 digest of the plan's own diff of it; empty otherwise. The record and codec refuse two entries naming one path whatever their digests; the schema's uniqueItems refuses identical entries only. The sanity check's fix-proof finds a criterion's red run in these identities (Phase Workflows, Sanity Check, fix-proof).",
       "items": {
         "type": "object",
         "required": ["path", "diff_digest"],

@@ -25,10 +25,12 @@ replacement seam of `JobSettlement.of(store, lockManager, replacements)` by the 
 through the `GateInputs` seam, applies `FootprintLabels`/`PopulationCheck`, `SideStateFilter`, the uncovered-changes
 join (with the staleness flag derived from the report's modification time against the job's start) and
 `BaselineVerdictEngine`, persists the gate facts through `JobRecordStore.writeGateFacts`, and stamps exactly one row: a
-passing whole-tree gate gets its fresh `build` row once (an existing row for the same gate, tree and head is not
-stamped again), an all-baseline red gets its `baseline_red` row through `BaselineRedRow` for the same `worktree_sha`
-and completes done with `assurance_verdict: degraded`, and a red not provably baseline-only writes no baseline row and
-records its plan-caused remainder. A store failure is `Outcome.Failed`. The step is the single row writer; neither
+passing whole-tree gate with `GateCoverage.COMPLETE` and measured evidence gets its fresh `build` row once (an existing
+succeeded row for the same gate, tree and head is not stamped again), an all-baseline red gets its `baseline_red` row
+through `BaselineRedRow` for the same `worktree_sha` and completes done with `assurance_verdict: degraded`, and a red
+not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same `worktree_sha`
+and gate, never a `baseline_red` row; a later passing run stamps a fresh succeeded row over it. A store failure is
+`Outcome.Failed`. The step is the single row writer; neither
 the pure derivations nor another settlement step stamps the row.
 
 == Alternatives Considered
@@ -39,6 +41,11 @@ the pure derivations nor another settlement step stamps the row.
   tree and head.
 * *Treat an unmeasured test run as a pass for `module-tests`.* Not taken: a lint-only log's measured population is not
   test evidence; the settlement reads `testCounts` and `noTestsRan` beside the population.
+* *Stamp a fresh row for UNKNOWN or PARTIAL gate coverage.* Not taken: `UNKNOWN` certifies nothing and `PARTIAL` is
+  not a full pass.
+* *Leave an earlier successful row authoritative after a plan-caused red.* Not taken: the freshness gate reads the
+  latest build row and would report `FRESH` from the earlier success; the failed `build` row makes the latest build
+  row of the notation failed (`last_build_failed`).
 
 == Consequences
 
