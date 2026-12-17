@@ -34,11 +34,14 @@ and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`E
 and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
 `asciidoc.target`, `asciidoc.target-outside-roots`, `asciidoc.attribute` and `asciidoc.unreadable` for the link
 checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
-`link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project
-roots or through a failed canonicalization (a denied probe, for example) is the warning
-`asciidoc.target-outside-roots`, naming the target as written and never opened or existence-checked after the
-refusal, while a missing target inside the roots, an unparseable path or a `..` after a missing component stays the
-error `asciidoc.target` (PLAN-AR-16).
+`link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project roots
+(`OUTSIDE_WORKSPACE`) or because a filesystem probe was denied (`PROBE_DENIED`, for example a directory the process may
+not search) is the warning `asciidoc.target-outside-roots`, naming the target as written and never opened or
+existence-checked after the refusal; a file target of `xref:` and of the `<<file.adoc#id>>` form that the confinement
+refuses the same way is that warning as well, never opened and its anchor not checked. A missing target inside the
+roots, an unparseable path, a `..` after a missing component and a canonicalization failure that is no denied probe (a
+name too long, a path through a regular file such as `link:README.md/x[]`, a symlink loop) stay the error
+`asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document) (PLAN-AR-16, PLAN-AR-17).
 
 The hardening decisions of PLAN-AR-16 are:
 

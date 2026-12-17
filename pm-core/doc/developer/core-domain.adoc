@@ -421,10 +421,13 @@ gives `_three_layer_analysis` and `Intro.` gives `_intro`, as a real Asciidoctor
 such as `_intro_2`; the document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a
 heading title are outside the checker's scope, as ADR core-domain/006 records), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
-refused by confinement because it lies outside the roots or through a failed canonicalization (such as a denied probe)
-reported as the warning `asciidoc.target-outside-roots` naming the target as written, never opened and with no
-existence check after the refusal, while a missing inside target, an unparseable path or a `..` after a missing
-component stays the target error, and an attribute reference neither defined in the document nor a built-in attribute
+refused by confinement because it lies outside the roots or because a filesystem probe was denied (such as a directory
+the process may not search) reported as the warning `asciidoc.target-outside-roots` naming the target as written, never
+opened and with no existence check after the refusal — for a file target of `xref:` and of `<<file.adoc#id>>` as well,
+whose anchor is then not checked — while a missing inside target, an unparseable path, a `..` after a missing component
+and a canonicalization failure that is no denied probe (a name too long, a path through a regular file, a symlink loop)
+stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document), and an attribute
+reference neither defined in the document nor a built-in attribute
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
 `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are absent). The checked document and anchor

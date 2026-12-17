@@ -259,6 +259,11 @@ public final class AsciidocLinkChecker {
             return;
         }
         var resolved = resolve(scan, targetDocument);
+        if (resolved.outsideRoots()) {
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
+                    "xref target '" + token + "' is outside the project roots");
+            return;
+        }
         if (resolved.path().isEmpty() || !Files.isRegularFile(resolved.path().get())) {
             addFinding(scan, line, Severity.ERROR, RULE_XREF,
                     "xref target document '" + token + "' does not exist");
@@ -491,7 +496,7 @@ public final class AsciidocLinkChecker {
                 return Resolution.confined(path);
             }
             var outside = outcome instanceof Rejected(var reason)
-                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.CANONICALIZATION_FAILED);
+                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.PROBE_DENIED);
             return Resolution.unresolved(outside);
         } catch (InvalidPathException _) {
             return Resolution.unresolved(false);

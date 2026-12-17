@@ -833,5 +833,59 @@ class AsciidocLinkCheckerTest {
                     () -> assertEquals(Severity.ERROR, finding(findings, 4).severity(),
                             "A missing inside target is an error"));
         }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps in-root canonicalization failures as missing-target errors")
+        void inRootCanonicalizationFailuresAreMissingTargets(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("README.md"), CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
+            Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));
+            Files.createSymbolicLink(root.resolve("loop-b"), root.resolve("loop-a"));
+            Files.writeString(root.resolve("source.adoc"), "See link:README.md/x[through-file].\nSee link:"
+                    + "a".repeat(10_000) + "[long].\nSee link:loop-a[loop].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The in-root canonicalization failures",
+                    () -> assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                            "A path through a regular file is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 1).severity(),
+                            "A path through a regular file is an error"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
+                            "A name too long is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
+                            "A name too long is an error"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 3).rule(),
+                            "A symlink loop is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 3).severity(),
+                            "A symlink loop is an error"));
+        }
+
+        @Test
+        @DisplayName("reports an xref and angle target outside the roots as a warning")
+        void xrefTargetsOutsideTheRootsAreWarnings(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(base.resolve("outside.adoc"), "= Outside\n\n== Section\n", UTF_8);
+            Files.writeString(root.resolve("source.adoc"), """
+                    See xref:../outside.adoc#missing[missing].
+                    See <<../outside.adoc#missing>>.
+                    """, UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The outside xref targets",
+                    () -> assertEquals(2, findings.size(), "Both outside xref forms yield one finding each"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "An outside xref target uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "An outside xref target is a warning"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "An outside angle target uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
+                            "An outside angle target is a warning"));
+        }
     }
 }
