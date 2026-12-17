@@ -18,8 +18,6 @@ import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
-import de.planmarshall.core.store.LessonFrontMatter;
-import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.setup.SetupGate;

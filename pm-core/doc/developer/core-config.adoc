@@ -366,7 +366,7 @@ unit verification of the checkout's workflow units.
 
 `ConfigUnit` is the read-model projection of one process unit the project loads (its unit, file, digest, origin,
 default revision, verification and findings), and `ConfigConsequenceClass` is the closed set of what an invalid file
-of a kind does: `refuse_lifecycle` (the two team files), `use_denied`/`refuse_use` (the act that needs the file),
+of a kind does: `refuse_lifecycle` (the two team files), `refuse_use` (the act that needs the file),
 `degrade` (the operator file, never folded into the defaults) and `advisory` (redundant keys and step findings).
 `ConfigFileReader.Kind` carries the consequence class of each of the three read kinds; `ConfigConsequenceClassTest`
 pins the rows.

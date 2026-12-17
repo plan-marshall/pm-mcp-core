@@ -51,7 +51,6 @@ public class StartSourceOffer {
     /** The reason naming the project's setting {@code landing}. */
     public static final String LANDING_SETTING = "landing=landing.files";
 
-    private static final Set<Kind> EXCLUSIVE = Set.of(Kind.ISSUE, Kind.LESSON, Kind.PR, Kind.LOCAL_CHANGES);
     private static final Set<Kind> COMBINABLE_WITH_EXCLUSIVE = Set.of(Kind.DESCRIPTION, Kind.DOCUMENTS);
 
     /**

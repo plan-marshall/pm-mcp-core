@@ -77,15 +77,23 @@ class EpicSettingsStoreTest {
         assertFalse(read.settings().autoStart(), "The project value should win over the machine value");
         assertEquals(7, read.settings().overlapMaxFiles(), "The project unset overlap should take machine 7");
         assertEquals(3L, read.revision(), "The document revision should be read");
+
+        var machineFalse = new EpicSettingsStore(storeFile, locks, new MachineDefaults(1, false, 0));
+        assertFalse(machineFalse.read().settings().autoStart(),
+                "The machine auto_start false should win over the default");
     }
 
     @Test
     @DisplayName("Should refuse a value outside its bound")
-    void refusesOutOfBoundValue() {
+    void refusesOutOfBoundValue() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> new Settings(0, true, 0),
                 "A scope below 1 should be refused");
         assertThrows(IllegalArgumentException.class, () -> new Settings(1, true, 21),
                 "An overlap above 20 should be refused");
+        Files.writeString(file, "{\"format_version\":1,\"revision\":1,"
+                + "\"settings\":{\"epic\":{\"overlap_max_files\":21}}}", UTF_8);
+        assertThrows(StoreRefusal.class, store::read,
+                "An out-of-bound document value should be refused on read");
     }
 
     @Test

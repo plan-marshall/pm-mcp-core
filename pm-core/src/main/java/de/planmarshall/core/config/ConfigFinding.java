@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  * carries a {@code null} pointer.
  *
  * @param file             the file the finding names
- * @param pointer          the JSON pointer of the value, {@code null} when the finding has no file position
+ * @param pointer          the JSON pointer of the value; empty for a document-wide finding and set for every finding
+ *                         this repository raises, resolver findings included
  * @param code             the finding's code
  * @param reason           what is wrong, naming the file, the value and any versions involved
  * @param consequenceClass what an invalid file of the kind does

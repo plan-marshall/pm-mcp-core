@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -27,13 +28,13 @@ import java.util.Optional;
 import java.util.function.Function;
 
 
-import org.junit.jupiter.api.BeforeEach;
-
 import org.easymock.EasyMock;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -242,8 +243,7 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var stored = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.storeIssue(tx, entries, entryId, "13", OWN, null,
-                        de.planmarshall.core.spi.GrantCheckPort.none(), provider, NOW),
+                StartSources.storeIssue(tx, entries, entryId, "13", OWN, null, GrantCheckPort.none(), provider, NOW),
                 "The issue with control characters should store"));
 
         var jsonPath = entries.sourcesDirectory(entryId).resolve("issues");
@@ -253,7 +253,7 @@ class StartSourceNetworkTest {
                 issueFile.path().substring("issues/".length())));
         assertTrue(text.contains("\\r\\n\\t"), "The stored JSON should escape control characters");
         assertTrue(text.contains("\\\"b"), "The stored JSON should escape quotes");
-        var parsed = de.planmarshall.core.profile.JsonDocument.parse(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), "issue.json");
+        var parsed = JsonDocument.parse(text.getBytes(StandardCharsets.UTF_8), "issue.json");
         assertTrue(parsed.isObject(), "The stored issue JSON should parse as an object");
     }
 

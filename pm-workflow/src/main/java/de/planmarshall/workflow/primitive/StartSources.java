@@ -121,7 +121,7 @@ public class StartSources {
         }
 
         private static String escape(String value) {
-            return value.replace("\\", "\\\\").replace("\"", "\\\"");
+            return StartSources.escape(value);
         }
     }
 
@@ -748,9 +748,9 @@ public class StartSources {
                         .lessonState(LessonFrontMatter.Retired.LessonState.FOUND).build());
                 yield retired instanceof LessonResolution.Retired ? new StoreOutcome.None("source-lesson.done")
                         : retired instanceof LessonResolution.Unavailable unavailable
-                                ? new StoreOutcome.Failed("source-lesson.choose", unavailable.refusal().wireName(),
-                                        String.valueOf(unavailable.claimingPlan()))
-                                : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null);
+                        ? new StoreOutcome.Failed("source-lesson.choose", unavailable.refusal().wireName(),
+                        unavailable.claimingPlan())
+                        : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null);
             }
             case REMOVE -> new StoreOutcome.None("source-lesson.done");
         };

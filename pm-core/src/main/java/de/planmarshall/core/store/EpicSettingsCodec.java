@@ -17,13 +17,12 @@ import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 
-import com.fasterxml.jackson.core.JsonEncoding;
-import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
 import lombok.Builder;
@@ -81,7 +80,7 @@ public class EpicSettingsCodec {
         Objects.requireNonNull(document, "document");
         var reader = new DocumentReader(file);
         try {
-            reader.read(document, null);
+            reader.read(document);
         } catch (StrictJson.Malformed e) {
             throw StoreRefusal.unreadable(file, 1, String.valueOf(e.getMessage()), e);
         }
@@ -102,9 +101,9 @@ public class EpicSettingsCodec {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(settings, "settings");
         var current = read(file, document);
-        var raw = new String(document, java.nio.charset.StandardCharsets.UTF_8);
+        var raw = new String(document, StandardCharsets.UTF_8);
         var spliced = splice(raw, current.revision() + 1, settings);
-        return spliced.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return spliced.getBytes(StandardCharsets.UTF_8);
     }
 
     /**
@@ -156,7 +155,7 @@ public class EpicSettingsCodec {
         }
         var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
                 + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
-        var edits = new java.util.ArrayList<Edit>();
+        var edits = new ArrayList<Edit>();
         edits.add(new Edit(revisionStart, revisionEnd, Long.toString(nextRevision)));
         if (settingsStart >= 0) {
             var settingsText = raw.substring(settingsStart, settingsEnd);
@@ -276,105 +275,49 @@ public class EpicSettingsCodec {
         private @Nullable Integer scope;
         private @Nullable Boolean autoStart;
         private @Nullable Integer overlap;
-        private byte @Nullable [] rewritten;
 
         DocumentReader(Path file) {
             this.file = file;
         }
 
-        void read(byte[] document, EpicSettingsStore.@Nullable Settings replacement) {
+        void read(byte[] document) {
             try (var parser = StrictJson.factory().createParser(document)) {
                 if (parser.nextToken() != JsonToken.START_OBJECT) {
                     throw unreadable("the local configuration is not a JSON object");
                 }
                 var seen = new HashSet<String>();
-                var out = new ByteArrayOutputStream();
-                try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
-                    generator.writeStartObject();
-                    var settingsSeen = copyTopLevel(parser, generator, replacement, seen);
-                    requireVersionAndRevision(seen);
-                    if (replacement != null && !settingsSeen) {
-                        generator.writeObjectFieldStart(FIELD_SETTINGS);
-                        writeEpic(generator, replacement);
-                        generator.writeEndObject();
+                while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                    var field = nextField(parser, seen);
+                    switch (field) {
+                        case FIELD_FORMAT_VERSION -> readFormatVersion(parser);
+                        case FIELD_REVISION -> revision = integer(parser, FIELD_REVISION);
+                        case FIELD_SETTINGS -> readSettings(parser);
+                        default -> parser.skipChildren();
                     }
-                    generator.writeEndObject();
                 }
-                if (replacement == null) {
-                    return;
-                }
-                rewritten = out.toByteArray();
+                requireVersionAndRevision(seen);
             } catch (IOException e) {
                 throw StoreRefusal.unreadable(file, 1, String.valueOf(e.getMessage()), e);
             }
         }
 
-        private boolean copyTopLevel(JsonParser parser, JsonGenerator generator,
-                EpicSettingsStore.@Nullable Settings replacement, HashSet<String> seen) throws IOException {
-            var settingsSeen = false;
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var field = nextField(parser, seen);
-                switch (field) {
-                    case FIELD_FORMAT_VERSION -> copyFormatVersion(parser, generator);
-                    case FIELD_REVISION -> copyRevision(parser, generator, replacement);
-                    case FIELD_SETTINGS -> {
-                        settingsSeen = true;
-                        copySettings(parser, generator, replacement);
-                    }
-                    default -> copyMember(parser, generator, field);
-                }
-            }
-            return settingsSeen;
-        }
-
-        private static void copyFormatVersion(JsonParser parser, JsonGenerator generator) throws IOException {
+        private static void readFormatVersion(JsonParser parser) throws IOException {
             if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT || parser.getIntValue() != 1) {
                 throw unreadable("'format_version' is not 1");
             }
-            generator.writeNumberField(FIELD_FORMAT_VERSION, 1);
         }
 
-        private void copyRevision(JsonParser parser, JsonGenerator generator,
-                EpicSettingsStore.@Nullable Settings replacement) throws IOException {
-            var documentRevision = integer(parser, FIELD_REVISION);
-            if (replacement == null) {
-                this.revision = documentRevision;
-                generator.writeNumberField(FIELD_REVISION, documentRevision);
-                return;
-            }
-            try {
-                generator.writeNumberField(FIELD_REVISION, Math.addExact(documentRevision, 1));
-            } catch (ArithmeticException e) {
-                throw unreadable("'revision' cannot be incremented", e);
-            }
-        }
-
-        private void copySettings(JsonParser parser, JsonGenerator generator,
-                EpicSettingsStore.@Nullable Settings replacement) throws IOException {
-            generator.writeFieldName(FIELD_SETTINGS);
+        private void readSettings(JsonParser parser) throws IOException {
             requireObject(parser, FIELD_SETTINGS);
-            generator.writeStartObject();
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
                 if (FIELD_EPIC.equals(field)) {
                     readEpic(parser);
-                    if (replacement != null) {
-                        writeEpic(generator, replacement);
-                    } else {
-                        generator.writeFieldName(FIELD_EPIC);
-                        // the original block is re-serialized from the read values below
-                        writeReadEpic(generator);
-                    }
-                    continue;
+                } else {
+                    parser.skipChildren();
                 }
-                generator.writeFieldName(field);
-                generator.copyCurrentStructure(parser);
             }
-            if (replacement != null && !seen.contains(FIELD_EPIC)) {
-                writeEpic(generator, replacement);
-            }
-            generator.writeEndObject();
         }
 
         private void readEpic(JsonParser parser) throws IOException {
@@ -398,34 +341,6 @@ public class EpicSettingsCodec {
                 throw unreadable("'%s' lies outside its bound: %d".formatted(field, value));
             }
             return value;
-        }
-
-        private void writeReadEpic(JsonGenerator generator) throws IOException {
-            generator.writeStartObject();
-            if (scope != null) {
-                generator.writeNumberField(FIELD_SCOPE, scope);
-            }
-            if (autoStart != null) {
-                generator.writeBooleanField(FIELD_AUTO_START, autoStart);
-            }
-            if (overlap != null) {
-                generator.writeNumberField(FIELD_OVERLAP, overlap);
-            }
-            generator.writeEndObject();
-        }
-
-        private static void writeEpic(JsonGenerator generator, EpicSettingsStore.Settings settings)
-                throws IOException {
-            generator.writeObjectFieldStart(FIELD_EPIC);
-            generator.writeNumberField(FIELD_SCOPE, settings.parallelizationScope());
-            generator.writeBooleanField(FIELD_AUTO_START, settings.autoStart());
-            generator.writeNumberField(FIELD_OVERLAP, settings.overlapMaxFiles());
-            generator.writeEndObject();
-        }
-
-        private static void copyMember(JsonParser parser, JsonGenerator generator, String field) throws IOException {
-            generator.writeFieldName(field);
-            generator.copyCurrentStructure(parser);
         }
 
         private static void requireVersionAndRevision(HashSet<String> seen) {

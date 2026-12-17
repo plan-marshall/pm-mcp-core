@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -98,14 +99,23 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.keySet().containsAll(java.util.Set.of(
-                "de/planmarshall/runtime/config/machine-config.schema.json",
-                "de/planmarshall/runtime/credentials/credential-file.schema.json",
-                "de/planmarshall/runtime/launch/harnesses.schema.json",
-                "de/planmarshall/runtime/launch/install-records.schema.json",
-                "de/planmarshall/runtime/launch/host-tools.schema.json",
-                "de/planmarshall/runtime/start/login-environment.schema.json")),
-                "The pin should cover the named kinds of the kind table");
+        assertTrue(PINS.keySet().containsAll(Set.of(
+                        "de/planmarshall/runtime/config/machine-config.schema.json",
+                        "de/planmarshall/runtime/config/provider-v1.schema.json",
+                        "de/planmarshall/runtime/credentials/credential-file.schema.json",
+                        "de/planmarshall/runtime/credentials/credential-store-move.schema.json",
+                        "de/planmarshall/runtime/job/launch-report.schema.json",
+                        "de/planmarshall/runtime/job/log-parser-facts-v1.schema.json",
+                        "de/planmarshall/runtime/job/project-script-input-v1.schema.json",
+                        "de/planmarshall/runtime/job/project-script-output-v1.schema.json",
+                        "de/planmarshall/runtime/launch/harnesses.schema.json",
+                        "de/planmarshall/runtime/launch/install-records.schema.json",
+                        "de/planmarshall/runtime/launch/host-tools.schema.json",
+                        "de/planmarshall/runtime/security/web-devices.schema.json",
+                        "de/planmarshall/runtime/start/login-environment.schema.json",
+                        "de/planmarshall/runtime/start/runtime.schema.json",
+                        "de/planmarshall/runtime/start/upgrade.schema.json")),
+                "The pin should cover every named kind of the kind table");
     }
 
     @Test

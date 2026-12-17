@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -87,12 +88,15 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.keySet().containsAll(java.util.Set.of(
-                "de/planmarshall/workflow/plan/composition-record.schema.json",
-                "de/planmarshall/workflow/plan/plan-instance-header.schema.json",
-                "de/planmarshall/workflow/model/job-result-v1.schema.json",
-                "de/planmarshall/workflow/question/decision-envelope-v1.schema.json")),
-                "The pin should cover the named kinds of the kind table");
+        assertTrue(PINS.keySet().containsAll(Set.of(
+                        "de/planmarshall/workflow/plan/composition-record.schema.json",
+                        "de/planmarshall/workflow/plan/plan-instance-header.schema.json",
+                        "de/planmarshall/workflow/model/job-result-v1.schema.json",
+                        "de/planmarshall/workflow/question/decision-envelope-v1.schema.json",
+                        "de/planmarshall/workflow/question/question-envelope-v1.schema.json",
+                        "de/planmarshall/workflow/screening/batch-v1.schema.json",
+                        "de/planmarshall/workflow/screening/screen-verdict-v1.schema.json")),
+                "The pin should cover every named kind of the kind table");
     }
 
     @Test
