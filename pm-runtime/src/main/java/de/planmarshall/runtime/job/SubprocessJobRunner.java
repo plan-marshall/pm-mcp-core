@@ -2373,8 +2373,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (recorded) {
             LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         }
-        report.stoppedAt().ifPresent(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step,
-                ((Outcome.Failed) steps.getLast().outcome()).reason()));
+        report.steps().stream().filter(step -> step.outcome() instanceof Outcome.Failed)
+                .forEach(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step.name(),
+                        ((Outcome.Failed) step.outcome()).reason()));
         return recorded;
     }
 

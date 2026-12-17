@@ -181,6 +181,44 @@ class FreshnessGateTest {
         }
     }
 
+    @Test
+    @DisplayName("a module-scoped row does not satisfy a footprint with another module")
+    void moduleScopeIsAFactOfTheRow() {
+        var sha = sha256();
+        var scopedRow = ChangeLedgerRecord.builder()
+                .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .gateKind("module-tests").outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
+        var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
+        var requiredBoth = baseInput(List.of(scopedRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of("pm-core", "pm-runtime"))).build();
+        var requiredCore = baseInput(List.of(scopedRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of("pm-core"))).build();
+        var wholeTree = baseInput(List.of(wholeTreeRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of("pm-core", "pm-runtime"))).build();
+        var wholeTreeOnly = baseInput(List.of(scopedRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of())).build();
+        var wholeTreeForWholeTree = baseInput(List.of(wholeTreeRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of())).build();
+
+        assertAll("module scope",
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(requiredBoth).status(),
+                        "a pm-core row misses a pm-core and pm-runtime footprint"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(requiredCore).status(),
+                        "the same row satisfies a pm-core footprint"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTree).status(),
+                        "a whole-tree row covers every footprint"),
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(wholeTreeOnly).status(),
+                        "an explicit whole-tree requirement refuses a scoped row"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTreeForWholeTree).status(),
+                        "whole-tree row satisfies a whole-tree requirement"));
+    }
+
     @Nested
     @DisplayName("Stale and undecidable verdicts")
     class StaleAndUndecidable {

@@ -1911,13 +1911,15 @@ Hazard:: Repository content can steer a coding agent into a broad allow rule tha
 listed but never reviewed, and after the merge the operator's own harness sessions load it. The guard misses it when
 it matches paths of one harness only: OpenCode also reads `.claude/skills/` and `.agents/skills/`, so a path that one
 harness's list omits still loads in another.
-Guard:: The commit check derives the protected harness paths from every row of the harness integration table,
-whichever harness the plan's workers run on; a declaration never lifts the protection. Fixtures: a task that adds an
-allow rule to `.claude/settings.json` holds the commit for one operator decision showing the diff of exactly that path,
-and `refuse` reverts it by a bounded `fix` task so that nothing of it is committed; the same for a skill under
-`.agents/skills/` on a project whose workers run on Claude Code, and for the same change named in `declared_files`.
-Matched controls: `accept` commits exactly the shown diff, and a later different change of the path asks again; a
-changed `CLAUDE.md` is recorded as an unplanned change only.
+Guard:: The matcher `ProtectedPaths` covers the project configuration of every row of the compiled
+`HarnessIntegrationTable` (including a skill under `.agents/skills/`) and takes no declaration, and the footprint
+check of `git.stage-and-commit` (`FootprintBoundary.check`) holds a plan's commit that touches one with kind
+`protected_path`; `ProtectedPathsTest`, `HarnessIntegrationTableTest`, `FootprintBoundaryTest` and
+`GitStageAndCommitPrimitiveTest` cover it, with the matched controls that `CLAUDE.md` and `AGENTS.md` are not
+protected. The assembly `plan-marshall-mcp` still owes the end-to-end guard: the operator's `accept`/`refuse` route
+showing the diff of exactly those paths, the bounded `fix` task that reverts a refused change so nothing of it is
+committed, the question's unit text, and recording a changed `CLAUDE.md` as an unplanned change only; the watch
+stays until that lands.
 Source:: Article analysis `obsidian-second-brain-approval-to-abuse` of plan-marshall-documentation (arXiv:2610.22987:
 58 of 100 synthetic cases reached an allow rule sufficient for the attacker's goal).
 
@@ -1931,12 +1933,13 @@ or `.GitHub/workflows/x.yml` changes the protected file through a case-insensiti
 check sees an unprotected path; or the list is kept per harness and misses the forge files, so a workflow step that
 posts the repository's secrets runs at the push of the plan's branch, before any review.
 Guard:: The matcher covers the forge CI and editor families as it covers the hook-definition family (ignoring case,
-after NFC normalisation), and the commit check runs over them. Fixtures on a case-insensitive and a case-sensitive file system: a change to `.github/workflows/ci.yml`, `.gitlab-ci.yml`,
-`.vscode/tasks.json`, `.envrc`, and to `.CLAUDE/settings.json` and `.GITHUB/workflows/ci.yml` each holds the commit for
-the operator's decision on its diff, and nothing is committed or pushed before it; a path in NFD form of a protected
-name is matched too, and a declaration in the outline changes none of it. Matched controls: the operator's `accept`
-commits exactly the shown diff; a changed `.github/ISSUE_TEMPLATE/bug.md` and a changed `docs/vscode-tasks.md` are
-recorded as unplanned changes only.
+after NFC normalisation), and the commit check runs over them; `ProtectedPathsTest` covers `.github/workflows/ci.yml`,
+`.gitlab-ci.yml`, `.vscode/tasks.json`, `.envrc`, `.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml` and an NFD form,
+with the matched controls `.github/ISSUE_TEMPLATE/bug.md` and `docs/vscode-tasks.md`, and the footprint check covers
+the hold, the accepted diff and the later different change. The assembly `plan-marshall-mcp` still owes the
+end-to-end guard: the operator's `accept`/`refuse` route and the bounded `fix` task on a case-insensitive and a
+case-sensitive file system, with a changed control recorded as an unplanned change only; the watch stays until that
+lands.
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-agentic` of plan-marshall-documentation.
 
 [#PM-WATCH-PHASE-132]

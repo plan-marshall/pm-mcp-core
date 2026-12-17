@@ -4,6 +4,8 @@
 # validates its components and the placeholders are no valid value). Only refusal parity is proved for
 # these records; an entry here is not a substitute for the equality assertion of a record it carried.
 de.planmarshall.core.analysis.AnalysisResult=null
+de.planmarshall.core.build.BaseResultSource$Result=validated
+de.planmarshall.core.build.BaselineWorktreePlan$Decision=validated
 de.planmarshall.core.build.BuildRowMembers$Derived=validated
 de.planmarshall.core.build.CoverageReport=null
 de.planmarshall.core.build.FreshnessVerdict=validated

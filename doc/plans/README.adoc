@@ -268,10 +268,10 @@ The register of everything this repository owes to, or waits for from, another r
 |nothing
 |Milestone 14
 
-|link:build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`]
-|The native build output and coverage parsers, `failed_unparsed`, the gate honesty checks with their coverage facts and baseline separation, the build-neutral derivation of the freshness gate and the build row's new members, and the adaptive timeout and failure evidence
-|`open`
-|`domain-extensions-and-architecture` (the build map)
+|`build-parsers-and-gate-honesty`
+|The native build output and coverage parsers, `failed_unparsed`, the gate honesty checks with their coverage facts, examined population, side state and baseline separation with the settlement step `ChangeLedgerRowStep` that persists the gate facts and stamps the fresh or `baseline_red` row, the baseline proof sources and worktree lifecycle, the build-neutral derivation of the freshness gate and the build row's members including its module scope, and the adaptive timeout and failure evidence; the CI and git port implementations, the assembly wiring and the completion-report listing remain in link:owed-outside.adoc[the owed-outside register]
+|`done`
+|
 |Milestone 6
 
 |`configuration-model`
@@ -307,7 +307,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
 |The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` in the landing, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
+|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
 |Milestone 10
 
 |link:security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`]
@@ -335,8 +335,8 @@ The register of everything this repository owes to, or waits for from, another r
 |Milestone 10
 
 |link:commit-boundary.adoc[`commit-boundary`]
-|The commit boundary: the protected-path decision at the commit check and the lift removal (a path the outline declares lifts no protection)
-|`open`
+|The commit boundary: the protected-path decision at the commit check (every protected family in `ProtectedPaths`, the compiled and pinned `HarnessIntegrationTable`, `ProtectedDiffAcceptance`, and the footprint check's hold of a plan's commit) and the lift removal (a path the outline declares lifts no protection); the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite` implementation are owed outside
+|`done`
 |nothing
 |Milestone 10
 

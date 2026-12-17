@@ -11,12 +11,15 @@ package de.planmarshall.provider.git.primitive;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.core.store.ProtectedDiffAcceptance;
+import de.planmarshall.core.store.ProtectedPaths;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.provider.git.GitOperations.Identity;
 
@@ -131,6 +134,51 @@ public interface CommitSite {
      *         enforced confinement and for every other scope
      */
     List<String> mainCheckoutBreaches(WorkflowExecutionContext context);
+
+    /**
+     * The protected-path check's changed paths: every path the commit changes, with the digest of that path's diff.
+     * The digest is what a {@link ProtectedDiffAcceptance} compares, so an acceptance covers exactly the diff the
+     * operator accepted and a later different change asks again.
+     *
+     * @param context the call
+     * @return the changed repository-relative paths with the digest of each path's diff
+     */
+    Map<String, String> changedPathDiffs(WorkflowExecutionContext context);
+
+    /**
+     * The content digest of every changed path, by repository-relative path, so the matcher can admit a
+     * server-written file only for the exact content the server wrote.
+     *
+     * @param context the call
+     * @return the changed repository-relative paths with the digest of their current content
+     */
+    Map<String, String> changedPathContentDigests(WorkflowExecutionContext context);
+
+    /**
+     * The operator's accepted protected diffs for this commit's scope.
+     *
+     * @param context the call
+     * @return the accepted values, each a path and the digest of its accepted diff
+     */
+    List<ProtectedDiffAcceptance> acceptedProtectedDiffs(WorkflowExecutionContext context);
+
+    /**
+     * The effective hooks directory the project's git configuration names ({@code core.hooksPath}); the matcher reads
+     * no file and takes the value.
+     *
+     * @param context the call
+     * @return the repository-relative hooks directory, or empty when the effective configuration names none
+     */
+    Optional<String> effectiveHooksDirectory(WorkflowExecutionContext context);
+
+    /**
+     * The server-written files the protected-path check admits under {@code .marshall/sanity/<check>.json}, each by
+     * its path and the digest of the content the server wrote.
+     *
+     * @param context the call
+     * @return the admitted server-written files; empty when the server wrote none for this commit
+     */
+    List<ProtectedPaths.AdmittedServerFile> admittedServerFiles(WorkflowExecutionContext context);
 
     /**
      * The summary of a diff: the facts of {@code git.diff-summary}.

@@ -1809,7 +1809,9 @@ wait by the same derivation (ADR 108).
 `BuildTimings`, `BuildTimingsCodec`, `BuildTimingsStore`:: The learned budgets `build-timings.json` of a project: per
 budget key the clean, poisoned and cold baselines, the one-shot escalation and the instant of the last observation.
 `observe` feeds the max-biased blend `floor(0.8 * max(L, d) + 0.2 * min(L, d))` into the baseline of the run's kind and
-clears the escalation; `escalate` sets `E = max(t, min(2 * t, C))` for a timed-out run, which never feeds a baseline.
+clears the escalation; `escalate` sets `E = max(t, min(2 * t, C))` for a timed-out run, which never feeds a baseline;
+`clearEscalation` clears the one-shot escalation of a finished run the rule fed nothing for, leaving a key without an
+escalation untouched.
 `WorkerBudget`:: The allocation of one worker's budget over the key `llm:<role>`: escalation, else operator, else the
 learned value scaled by `1.25`, else the role floor — never below the role's `budget_floor_seconds`, whose compiled
 minimum is `60`. The fixed probe budgets are unchanged (`runtime.job.ProbeBudget`).
@@ -1826,6 +1828,17 @@ same tree, the latest succeeded build row whose changed paths since its recorded
 scope and appends through `ScopeTransaction.append`, which repairs a torn tail and draws the digest entry of the scope,
 so a line is journaled with the other stores of the same decision and never rewritten; a digest of `unavailable`
 carries how the git invocation failed and never satisfies a freshness gate (ADR 044).
+The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_tests` — are refused on every kind but
+`build`, and a build row refuses a malformed `head` (anything but a 40-hex commit id), a malformed
+`test_files.diff_digest` (anything but a 64-hex SHA-256), a blank or duplicate path in any of the three path lists and
+two `test_files` rows naming one path whatever their digests. The record and codec enforce all of those bounds;
+`change-ledger-record.schema.json` enforces the non-blank patterns, the build-only refusal and `uniqueItems` for
+identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/121`), and
+`ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
+beside the schema. A `build` or `baseline_red` row also records `modules`, the module scope of the run (empty for a
+whole-tree run and every other kind); the freshness gate accepts a module-scoped row only for a required footprint it
+covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
+`baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 `settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
 — with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
@@ -1886,15 +1899,26 @@ link:../adr/core-store/043-qualification-settings-replaced-in-place.adoc[ADR 043
 
 |A `commit` row without its `commit_sha`
 |`ChangeLedgerRecord` throws `IllegalArgumentException`; the line is not appended.
+
+|A non-build row carrying `head`, `dirty_paths`, `test_files` or `failed_tests`, or a build row with a malformed
+`head`, digest, blank path or duplicate path
+|`ChangeLedgerRecord` throws `IllegalArgumentException`; the codec refuses the line and the schema the document; the line
+is not appended.
 |===
+
+`JobRecordStore.writeGateFacts` writes the `gate_facts` member of a settled build job's record under the scope lock
+after the fate is durable, keeping every other member as stored; the change-ledger settlement step persists the gate
+facts through it.
 
 Tested by `UsagePointersTest` (each column of a recorded output, a missing figure with its reason, a not-applicable
 component counting zero, an unparsed output), `MetricsStoreTest` (the round trip, a second row of the task refused, a
 refused task's row, the foreign row kept, the inconsistent total refused, the sidecar entry and the out-of-band edit of the store, the row partition of a plan, an epic and the
 workspace), `BuildTimingsStoreTest` (the first observation, the blend, the escalation and its clearing, a timeout feeding
 no baseline), `WorkerBudgetTest` (the first match of the four sources and the floor), `ChangeLedgerTest` (the round trip,
-the unavailable digest, the task-diff and baseline rules, a refused line reported with its number, the sidecar entry and
-the out-of-band edit of the ledger) and `QualificationSettingsStoreTest` (the defaults and the revision, the block
+the unavailable digest, the task-diff and baseline rules, the refusal of build-only members on another kind, blank and
+duplicate path bounds in record, codec and schema, a refused line reported with its number, the sidecar entry and the
+out-of-band edit of the ledger), `ChangeLedgerSchemaParityTest` (the record, codec and schema members including the
+nested `test_files` members and the patterns of `head` and `diff_digest`) and `QualificationSettingsStoreTest` (the defaults and the revision, the block
 replaced alone, the revision incremented, a stale revision refused, the absent document refused, a role skipped twice
 refused).
 
@@ -3782,8 +3806,8 @@ read and the aggregate carries its coverage.
 * link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]: the protected-path matcher takes no
   declared files; a declared path stays protected. It supersedes ADR 071's lift of a declared path.
 * link:../adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR 093]: the
-  change-ledger build row records `head`, `dirty_paths`, `test_files` and `failed_tests`, the freshness gate derives
-  build-neutrality from it, and the `freshness_reconcile` stamp is removed.
+  change-ledger build row records `head`, `dirty_paths`, `test_files`, `failed_tests` and its `modules` scope (ADR
+  121), the freshness gate derives build-neutrality from it, and the `freshness_reconcile` stamp is removed.
 
 == The Intent Record
 
@@ -3881,31 +3905,62 @@ A store record carries its absent state as `@Nullable`: `ScopeIntegrity.Mismatch
 
 [#_protected_paths]
 == Protected Paths
-_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
 
 `ProtectedPaths` decides which of a list of repository-relative paths are protected: a change of one waits for the
 operator's decision on its diff (link:../adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR
-071]). It is pure: it reads no file and performs no repository operation, so the boundary check that calls it decides
-when to ask. Its `of(paths)` returns the protected paths in the order given and `isProtected(path)` answers for one path;
-neither takes the plan's declared files.
+071], amended by link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091] and
+link:../adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR 124]). It is pure: it reads no file and
+performs no repository operation, so the boundary check that calls it decides when to ask. Its `of(paths)` returns the
+protected paths in the order given and `isProtected(path)` answers for one path; neither takes the plan's declared
+files. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a
+value and the admitted server-written files with the content digest of the changed path.
 
-The first family is the tracked hook definitions git runs (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`,
-§ Protected Paths): `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`, `lefthook-local.yml` and
-`.pre-commit-config.yaml`, matched at the repository root, ignoring case and after Unicode NFC normalization on every
-platform. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since
-what a commit changes is decided when it is made
-(link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]). A near miss such as `husky/x`,
-`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected.
+The families are (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`, § Protected Paths):
 
-The other families of that paragraph (`.marshall/**`, harness configuration, forge CI, editor files) are not rows of the
-matcher (link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130[PM-WATCH-PHASE-130],
-link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-131[PM-WATCH-PHASE-131]). The wiring of the matcher into the refusal before
-the next commit job is the boundary check of `git.stage-and-commit` (`FootprintBoundary`, reason `footprint_violation`),
-which is not part of this package.
+* the tracked hook definitions git runs: `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`,
+  `lefthook-local.yml` and `.pre-commit-config.yaml`, and every path below the directory the effective
+  `core.hooksPath` names, handed in through `MatchInputs.hooksDirectory`;
+* `.marshall/**`: every path below it, except the server-written sanity team file `.marshall/sanity/<check>.json`, which
+  is admitted only when it equals an `AdmittedServerFile` path and the changed path's content digest equals the
+  admitted content digest;
+* the project configuration of every harness row of `HarnessIntegrationTable`
+  (`HarnessIntegrationTable.protectedProjectConfigurationPaths()`), which covers every row's settings, command, hook
+  and MCP configuration files and its project skill directories, whichever harness the plan's workers run on;
+* the forge CI files `.github/workflows/**`, `.github/actions/**`, `.gitlab-ci.yml` and `.gitlab/ci/**`;
+* the editor and shell auto-run files `.vscode/tasks.json`, `.vscode/settings.json`, `*.code-workspace` at the root,
+  `.devcontainer/**` and `.envrc`.
 
-Tested by `ProtectedPathsTest`: each of the six patterns, a nested file, the case variants, a decomposed name, the near
-misses and the matched control (`README.md`, `CLAUDE.md`); the matcher's public surface takes no declared files, so a
-path the plan declared stays protected.
+A path is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so a
+case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a decomposed name are the same protected
+path. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
+a commit changes is decided when it is made (link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR
+091]). The effective hooks directory enters as a value, normalized and lexically resolved: `.` and `./` name the
+repository root (protecting every path, the admitted sanity file included), `..` segments are resolved, a path that
+climbs above the root or is absolute matches nothing, and the directory check is independent of the `.marshall`
+sanity-file admission. `CLAUDE.md` and `AGENTS.md` are not protected paths, and a near miss such as `husky/x`,
+`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected either.
+
+`HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
+Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with
+`HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
+compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins both
+columns against the committed golden copy `harness-integration-table.golden.adoc` in the test resources, which names
+its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` changes the table is owed outside
+(`PLAN-CL-01`'s owed-outside register).
+
+`ProtectedDiffAcceptance` is the compared value of an operator's acceptance of a protected diff: a path plus the digest
+of its accepted diff. The footprint check of `git.stage-and-commit` compares it with the digest of the changed path's
+diff, so an acceptance covers exactly that diff and a later different change asks again. Where acceptance is kept is
+the assembly's; this repository builds the value and the comparison, and `CommitSite` hands the accepted values in.
+
+The production caller of the matcher is the footprint check of `git.stage-and-commit` (`FootprintBoundary` of
+`pm-provider-git`, reason `footprint_violation`, kind `protected_path`), which reads the inputs through `CommitSite`.
+
+Tested by `ProtectedPathsTest` (every family, the watch item's paths and case variants, the NFC form, the admitted
+sanity team file, the effective hooks directory, the near misses and the matched controls, and the public surface that
+takes no declared files), `HarnessIntegrationTableTest` (the golden pin and the table accessors) and
+`ProtectedDiffAcceptanceTest`.
 
 == The Operator's Projects
 

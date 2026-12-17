@@ -458,7 +458,7 @@ class JobSettlementTest {
 
         @ParameterizedTest(name = "crash at {0}")
         @EnumSource(Name.class)
-        @DisplayName("a crash at any step stops the later ones; a released slot never precedes the recorded fate")
+        @DisplayName("a failed fate stops every step; other failures still release the slot and remove the job-private directory")
         void crashInjection(Name crash) {
             var settled = runningJobWithSlot();
             var steps = new ArrayList<SettlementStep>();
@@ -474,16 +474,41 @@ class JobSettlementTest {
 
             var fateRecorded = fateRecorded();
             var slotReleased = !slotHeld();
+            boolean cleanupExpected = crash != Name.FATE;
             assertAll(
-                    () -> assertEquals(Optional.of(crash), report.stoppedAt(), "the settlement stopped at the crash"),
-                    () -> assertFalse(report.complete(), "the crashed settlement did not complete"),
-                    () -> assertEquals(crash.ordinal() + 1, report.steps().size(),
-                            "no step after the crash ran"),
-                    () -> assertEquals(crash.compareTo(Name.FATE) > 0, fateRecorded,
-                            "the fate is recorded only before the crash"),
-                    () -> assertEquals(crash.compareTo(Name.SLOT_RELEASE) > 0, slotReleased,
-                            "the slot is released only before the crash"),
-                    () -> assertTrue(fateRecorded || !slotReleased, "a released slot precedes the recorded fate"));
+                    () -> assertEquals(Optional.of(crash), report.stoppedAt(), "the report names the failed step"),
+                    () -> assertEquals(List.of(crash), report.failedSteps(), "every failed step is named"),
+                    () -> assertFalse(report.complete(), "the failed settlement did not complete"),
+                    () -> assertEquals(crash != Name.FATE, fateRecorded, "the fate is recorded unless it failed"),
+                    () -> assertEquals(cleanupExpected && crash != Name.SLOT_RELEASE, slotReleased,
+                            "the slot is released after any earlier failure only"),
+                    () -> assertTrue(fateRecorded || !slotReleased, "a released slot precedes the recorded fate"),
+                    () -> assertEquals(crash == Name.FATE, report.steps().size() == 1,
+                            "a failed fate stops every later step"),
+                    () -> assertEquals(cleanupExpected,
+                            report.steps().stream().anyMatch(step -> step.name() == Name.JOB_PRIVATE_DIRECTORY),
+                            "the job-private directory runs after any earlier failure"));
+        }
+
+        static Stream<Name> earlierSteps() {
+            return Arrays.stream(Name.values())
+                    .filter(name -> name.ordinal() > Name.FATE.ordinal()
+                            && name.ordinal() < Name.SLOT_RELEASE.ordinal());
+        }
+
+        @ParameterizedTest(name = "failed {0}")
+        @MethodSource("earlierSteps")
+        @DisplayName("each earlier step failure through the replacement seam still releases the slot")
+        void earlierStepFailureStillReleasesTheSlot(Name earlier) {
+            var report = JobSettlement.of(records, lockManager, Map.of(earlier, failing(earlier)))
+                    .settle(runningJobWithSlot());
+
+            assertAll("earlier failure releases the slot",
+                    () -> assertTrue(fateRecorded(), "the fate was recorded"),
+                    () -> assertFalse(slotHeld(), "the slot was released despite the earlier failure"),
+                    () -> assertEquals(List.of(earlier), report.failedSteps(), "the report names the failed step"),
+                    () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
+                            "the slot release step ran"));
         }
 
         @Test
@@ -511,8 +536,10 @@ class JobSettlementTest {
 
             assertAll(
                     () -> assertEquals(Optional.of(Name.SLOT_RELEASE), report.stoppedAt(),
-                            "the settlement stopped at the release"),
-                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().getLast().outcome(),
+                            "the report names the failed release"),
+                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().stream()
+                                    .filter(step -> step.name() == Name.SLOT_RELEASE).findFirst().orElseThrow()
+                                    .outcome(),
                             "the release step failed"),
                     () -> assertTrue(fateRecorded(), "the fate was recorded before"));
         }
@@ -574,26 +601,24 @@ class JobSettlementTest {
         }
 
         @Test
-        @DisplayName("a failed replacement stops the settlement at its place")
-        void failedReplacementStopsTheSettlement() {
+        @DisplayName("a failed replacement still releases the slot and names the failed step")
+        void failedReplacementStillReleasesSlot() {
             var report = JobSettlement.of(records, lockManager, Map.of(Name.TIMING_OBSERVATION,
                     failing(Name.TIMING_OBSERVATION))).settle(runningJobWithSlot());
 
-            var fateRecorded = fateRecorded();
-            var slotHeld = slotHeld();
             assertAll(
                     () -> assertEquals(Optional.of(Name.TIMING_OBSERVATION), report.stoppedAt(),
-                            "the settlement stopped at the replaced step"),
+                            "the report names the failed replaced step"),
                     () -> assertFalse(report.complete(), "the settlement did not complete"),
-                    () -> assertFalse(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
-                            "no step after the failure ran"),
-                    () -> assertTrue(fateRecorded, "the fate was recorded before the failure"),
-                    () -> assertTrue(slotHeld, "the slot was not released after the failure"));
+                    () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
+                            "the slot release ran after the failure"),
+                    () -> assertTrue(fateRecorded(), "the fate was recorded before the failure"),
+                    () -> assertFalse(slotHeld(), "the slot was released after the failure"));
         }
 
         @Test
-        @DisplayName("a replacement step that throws a store exception stops the settlement")
-        void throwingReplacementStopsTheSettlement() {
+        @DisplayName("a replacement step that throws a store exception still releases the slot")
+        void throwingReplacementStillReleasesSlot() {
             var message = Generators.letterStrings(1, 32).next();
             var throwing = step(Name.TIMING_OBSERVATION, settled -> {
                 throw new UncheckedIOException(new IOException(message));
@@ -604,14 +629,17 @@ class JobSettlementTest {
 
             assertAll(
                     () -> assertEquals(Optional.of(Name.TIMING_OBSERVATION), report.stoppedAt(),
-                            "the store failure stopped the settlement"),
-                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().getLast().outcome(),
-                            "the store failure is a failed step"));
+                            "the store failure is reported at the step"),
+                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().stream()
+                                    .filter(step -> step.name() == Name.TIMING_OBSERVATION).findFirst().orElseThrow()
+                                    .outcome(),
+                            "the store failure is a failed step"),
+                    () -> assertFalse(slotHeld(), "the slot was released after the throwing step"));
         }
 
         @Test
-        @DisplayName("a replacement step that throws a runtime fault is a failed step")
-        void runtimeFaultReplacementStopsTheSettlement() {
+        @DisplayName("a replacement step that throws a runtime fault still releases the slot")
+        void runtimeFaultReplacementStillReleasesSlot() {
             var message = Generators.letterStrings(1, 32).next();
             var throwing = step(Name.TIMING_OBSERVATION, settled -> {
                 throw new IllegalStateException(message);
@@ -622,9 +650,12 @@ class JobSettlementTest {
 
             assertAll(
                     () -> assertEquals(Optional.of(Name.TIMING_OBSERVATION), report.stoppedAt(),
-                            "the runtime fault stopped the settlement"),
-                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().getLast().outcome(),
-                            "the runtime fault is a failed step"));
+                            "the runtime fault is reported at the step"),
+                    () -> assertInstanceOf(Outcome.Failed.class, report.steps().stream()
+                                    .filter(step -> step.name() == Name.TIMING_OBSERVATION).findFirst().orElseThrow()
+                                    .outcome(),
+                            "the runtime fault is a failed step"),
+                    () -> assertFalse(slotHeld(), "the slot was released after the runtime fault"));
         }
 
         @Test
