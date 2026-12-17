@@ -15,7 +15,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -225,7 +227,7 @@ public class BuildSystemRecordValidator {
         }
 
         private <T> T enumValue(JsonNode node, String pointer, String name,
-                java.util.function.Function<String, java.util.Optional<T>> parser, T[] values) {
+                Function<String, Optional<T>> parser, T[] values) {
             var value = text(node, pointer, name, 128);
             return parser.apply(value).orElseThrow(() -> BuildSystemRecordRefusal.invalid(document, pointer,
                     "'%s' has the undeclared value '%s'".formatted(name, value)));
@@ -365,7 +367,7 @@ public class BuildSystemRecordValidator {
                     "the record requires '%s'".formatted(name)));
         }
 
-        private java.util.Optional<JsonNode> optional(JsonNode node, String name) {
+        private Optional<JsonNode> optional(JsonNode node, String name) {
             return node.member(name);
         }
 

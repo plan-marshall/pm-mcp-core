@@ -147,16 +147,14 @@ class DiscoveredModuleFactsTest {
         var properties = SchemaResource.object(module.get("properties"));
         var required = SchemaResource.array(module.get("required")).stream().map(String::valueOf).toList();
         var buildSystems = SchemaResource.object(properties.get("build_systems"));
-        var declared = SchemaResource.object(buildSystems.get("items")).get("enum");
-        var expected = DomainDescriptorValidator.BUILD_SYSTEMS.stream().filter(value -> !"none".equals(value))
-                .sorted().toList();
-        var enumValues = SchemaResource.array(declared).stream().map(String::valueOf).sorted().toList();
+        var items = SchemaResource.object(buildSystems.get("items"));
 
         assertAll(
                 () -> assertTrue(required.contains("build_systems"), "The record requires the array"),
                 () -> assertFalse(properties.containsKey("build_system"), "The single string member is gone"),
                 () -> assertEquals("array", buildSystems.get("type"), "The member is an array"),
-                () -> assertEquals(expected, enumValues, "The array carries the build-system values"),
-                () -> assertFalse(enumValues.contains("none"), "None is the empty array, not a value"));
+                () -> assertEquals(DomainDescriptorValidator.IMPLEMENTATION_ID_PATTERN, items.get("pattern"),
+                        "The array carries the build-system id grammar"),
+                () -> assertFalse(items.containsKey("enum"), "No closed enumeration binds the ids"));
     }
 }

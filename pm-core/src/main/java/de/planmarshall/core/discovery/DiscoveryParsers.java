@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
@@ -19,6 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveryJobOutput;
 
@@ -104,7 +107,7 @@ public final class DiscoveryParsers {
             }
             var pomPath = ModuleDiscovery.POM.equals(fileName.toString()) ? declared
                     : declared.resolve(ModuleDiscovery.POM);
-            if (pomPath.startsWith(root) && Files.exists(pomPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            if (pomPath.startsWith(root) && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
                 ModuleDiscovery.addMember(root, members, MAVEN, pomPath.getParent());
             }
         }
@@ -327,7 +330,8 @@ public final class DiscoveryParsers {
                 Map<String, ModuleDiscovery.Facts> modules);
     }
 
-    private record CompiledParser(String id, @org.jspecify.annotations.Nullable OutputParse output,
+    @Builder
+    private record CompiledParser(String id, @Nullable OutputParse output,
     ReactorMembers members, ModuleParse parse) implements Parser {
 
         @Override

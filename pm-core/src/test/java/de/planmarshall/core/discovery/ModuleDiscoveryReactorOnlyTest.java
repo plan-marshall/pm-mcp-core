@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.build.IgnoredPathSource;
-import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -42,7 +41,7 @@ class ModuleDiscoveryReactorOnlyTest {
             """;
 
     private static ModuleDiscoverySnapshot discover(Path root, List<String> ignoredPaths) {
-        IgnoredPathSource source = () -> ignoredPaths;
+        var source = IgnoredPathSource.of(ignoredPaths);
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, source);
         assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "An enrolled root is discovered");
         return ((DiscoveryOutcome.Discovered) outcome).snapshot();
@@ -54,7 +53,7 @@ class ModuleDiscoveryReactorOnlyTest {
 
     @Test
     @DisplayName("a pyproject test root holding Maven, Gradle and npm fixture reactors yields the root alone")
-    void testRootHoldingFixtureReactorsYieldsRootAlone(@TempDir Path root) throws Exception {
+    void rootHoldingFixtureReactorsYieldsRootAlone(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", PYPROJECT_WITH_TESTS);
         DiscoveryFixtures.file(root, "tests/maven/pom.xml", """
                 <project>
@@ -77,16 +76,16 @@ class ModuleDiscoveryReactorOnlyTest {
                 () -> assertFalse(hasModuleAt(snapshot, "tests/npm"), "The npm fixture reactor is excluded"),
                 () -> assertFalse(hasModuleAt(snapshot, ".opencode"), "The ignored harness package is not crawled"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.path().equals("tests/maven/pom.xml")
-                                && diagnostic.message().contains("test root")),
+                                .anyMatch(diagnostic -> "tests/maven/pom.xml".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
                         "The excluded Maven descriptor names its test root"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.path().equals("tests/gradle/settings.gradle")
-                                && diagnostic.message().contains("test root")),
+                                .anyMatch(diagnostic -> "tests/gradle/settings.gradle".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
                         "The excluded Gradle descriptor names its test root"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.path().equals("tests/npm/package.json")
-                                && diagnostic.message().contains("test root")),
+                                .anyMatch(diagnostic -> "tests/npm/package.json".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
                         "The excluded npm descriptor names its test root"));
     }
 
@@ -116,8 +115,8 @@ class ModuleDiscoveryReactorOnlyTest {
                 () -> assertFalse(hasModuleAt(snapshot, "src/testFixtures/fixture"),
                         "The src/test* fixture is no module"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.path().equals("src/testFixtures/fixture/pom.xml")
-                                && diagnostic.message().contains("test root")),
+                                .anyMatch(diagnostic -> "src/testFixtures/fixture/pom.xml".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
                         "The src/test* exclusion names its tree kind"));
     }
 
@@ -132,8 +131,8 @@ class ModuleDiscoveryReactorOnlyTest {
         assertAll(
                 () -> assertFalse(hasModuleAt(snapshot, "fixtures"), "The fixture directory is no module"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.path().equals("fixtures/package.json")
-                                && diagnostic.message().contains("fixture directory")),
+                                .anyMatch(diagnostic -> "fixtures/package.json".equals(diagnostic.path())
+                                        && diagnostic.message().contains("fixture directory")),
                         "The exclusion names the fixture directory"));
     }
 
@@ -170,7 +169,7 @@ class ModuleDiscoveryReactorOnlyTest {
         var snapshot = discover(root, List.of(".opencode/"));
 
         assertTrue(hasModuleAt(snapshot, "generated"),
-                "A tracked path the source does not list as ignored is still a module");
+                "Tracked path not listed ignored stays module");
     }
 
     @Test
@@ -190,9 +189,7 @@ class ModuleDiscoveryReactorOnlyTest {
     void unreadableIgnoredPathsAreDiagnosed(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", "[project]\nname = \"root\"\n");
         DiscoveryFixtures.file(root, ".opencode/package.json", "{ \"name\": \"harness-package\" }");
-        IgnoredPathSource failing = () -> {
-            throw new IllegalStateException("git status failed");
-        };
+        var failing = IgnoredPathSource.unreadable("git status failed");
 
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, failing);
         var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
@@ -201,8 +198,8 @@ class ModuleDiscoveryReactorOnlyTest {
                 () -> assertTrue(snapshot.module("root").isPresent(),
                         "The crawl still discovers the root module"),
                 () -> assertTrue(snapshot.diagnostics().stream()
-                        .anyMatch(diagnostic -> diagnostic.message().contains("the ignored paths cannot be read")
-                                && diagnostic.message().contains("git status failed")),
-                        "The diagnostic names the cause of the unreadable ignored paths"));
+                                .anyMatch(diagnostic -> diagnostic.message().contains("the ignored paths cannot be read")
+                                        && diagnostic.message().contains("git status failed")),
+                        "Diagnostic names unreadable ignored cause"));
     }
 }

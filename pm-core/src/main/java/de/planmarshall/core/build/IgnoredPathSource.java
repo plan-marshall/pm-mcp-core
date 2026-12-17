@@ -33,4 +33,22 @@ public interface IgnoredPathSource {
      *         own order
      */
     List<String> ignoredPaths();
+
+    /**
+     * @param ignoredPaths the ignored paths as values
+     * @return a source that answers those values
+     */
+    static IgnoredPathSource of(List<String> ignoredPaths) {
+        return () -> ignoredPaths;
+    }
+
+    /**
+     * @param reason the cause the read fails with
+     * @return a source whose read fails with the cause
+     */
+    static IgnoredPathSource unreadable(String reason) {
+        return () -> {
+            throw new IllegalStateException(reason);
+        };
+    }
 }

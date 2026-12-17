@@ -188,7 +188,7 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertTrue(closure.reverseDependents().contains(appId),
                             "The transitive reverse dependent is listed"),
                     () -> assertTrue(closure.repositoryWideTestModules().contains(namingId),
-                            "The repository-wide test module is listed from the tracked listing"),
+                            "The whole-tree test is listed from tracked"),
                     () -> assertTrue(answered.provenance().stream()
                                     .anyMatch(entry -> "file_listing".equals(entry.source())),
                             "The impact answer names the tracked listing source"),
@@ -349,7 +349,7 @@ class ArchitectureQueriesImpactDriftTest {
                     .impactFootprint(List.of(path + "/src/main/java/Core.java"))).value();
 
             assertEquals(Set.of(coreId, appId), Set.copyOf(closure.closure()),
-                    "The footprint closure holds the owning module and its dependent");
+                    "Closure holds the owning module and dependent");
         }
 
         @Test
@@ -369,7 +369,7 @@ class ArchitectureQueriesImpactDriftTest {
                     .impactFootprint(List.of(path + "/src/main/java/Core.java")));
 
             assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, indeterminate.reason(),
-                    "An empty multi-module graph makes the footprint indeterminate");
+                    "An empty graph makes footprint indeterminate");
         }
 
         @Test
@@ -463,7 +463,7 @@ class ArchitectureQueriesImpactDriftTest {
                             namingPath + "/src/test/java/NamingTest.java"), Set.of(), Map.of())).plan();
             var withoutDependentEdge = answered(
                     queries(root, modules, List.of(ResolverExecutionResult.ran("maven",
-                            List.of(new RawEdge(namingId, coreId, null)))),
+                                    List.of(new RawEdge(namingId, coreId, null)))),
                             EMPTY_SNAPSHOT, () -> true, source, verificationReading())
                             .impact(List.of(coreId))).value();
             var withoutTestFile = answered(
@@ -482,20 +482,20 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertTrue(full.verification().commands().contains(dependentCommand),
                             "The reverse dependent contributes its compile command"),
                     () -> assertTrue(full.verification().commands().contains(wholeTreeTestCommand),
-                            "The whole-tree test module contributes its module-tests command"),
+                            "Whole-tree test contributes module-tests"),
                     () -> assertFalse(seedOnly.commands().contains(dependentCommand),
                             "A seed-only mutant lacks the reverse dependent's command"),
                     () -> assertFalse(seedOnly.commands().contains(wholeTreeTestCommand),
-                            "A seed-only mutant lacks the whole-tree test module's command"),
+                            "Seed-only mutant lacks whole-tree test command"),
                     () -> assertEquals(Set.copyOf(full.verification().commands()),
                             Set.copyOf(direct.commands()),
-                            "Matched control: the closure commands equal the commands over the same tracked paths"),
+                            "Closure commands equal direct commands over paths"),
                     () -> assertFalse(withoutTestFile.verification().commands().contains(wholeTreeTestCommand),
-                            "Matched control: without the tracked test file the whole-tree test command is absent"),
+                            "Without the test file its command is absent"),
                     () -> assertFalse(withoutTestFile.closure().contains(namingId),
-                            "Matched control: without its tracked test source the test module is no closure member"),
+                            "Without tracked test file it is not closure"),
                     () -> assertFalse(withoutDependentEdge.verification().commands().contains(dependentCommand),
-                            "Matched control: without a dependent edge the dependent's command is absent"));
+                            "Without dependent edge its command is absent"));
         }
 
         private static VerificationPlan.Command command(String domain, String module, String verb) {
@@ -593,7 +593,7 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertTrue(report.indeterminate().stream()
                                     .anyMatch(entry -> entry.module().equals(extraId)
                                             && entry.reason().contains("the crawl did not discover")),
-                            "The snapshot-only module lands in the indeterminate list with its reason"));
+                            "Snapshot-only module lands indeterminate"));
         }
 
         @Test

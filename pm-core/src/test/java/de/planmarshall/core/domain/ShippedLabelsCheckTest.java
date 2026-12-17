@@ -14,19 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-
-import de.planmarshall.core.domain.ShippedLabelsCheck.Violation;
 
 /**
  * {@link ShippedLabelsCheck} reports every label violation of a directory of descriptors and accepts the clean matched
@@ -38,14 +35,14 @@ class ShippedLabelsCheckTest {
     private static Path fixtures() {
         try {
             return Path.of(ShippedLabelsCheckTest.class.getClassLoader().getResource("labels").toURI());
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             throw new IllegalStateException("The labels fixture directory resolves", e);
         }
     }
 
     @Test
     @DisplayName("the clean descriptor alone reports no violation")
-    void cleanDescriptorReportsNoViolation(@TempDir Path directory) throws IOException {
+    void cleanDescriptorReportsNoViolation(@TempDir Path directory) throws Exception {
         Files.copy(fixtures().resolve("clean.json"), directory.resolve("clean.json"));
 
         var violations = ShippedLabelsCheck.check(directory);
@@ -81,7 +78,7 @@ class ShippedLabelsCheckTest {
     @DisplayName("an optional-skill violation names the skill and the descriptor")
     void optionalSkillViolationNamesTheSkillAndDescriptor() {
         var violations = ShippedLabelsCheck.check(fixtures()).stream()
-                .filter(violation -> violation.rule().equals(ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY))
+                .filter(violation -> ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY.equals(violation.rule()))
                 .toList();
 
         assertAll(

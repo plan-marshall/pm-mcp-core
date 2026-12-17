@@ -11,6 +11,7 @@ package de.planmarshall.core.domain;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import lombok.Builder;
@@ -45,8 +46,8 @@ public record KitDeclaration(String ecosystem, @Nullable KitTechnology technolog
     }
 
     /** @return the technology declaration; empty when the descriptor is an ecosystem */
-    public java.util.Optional<KitTechnology> technologyDeclaration() {
-        return java.util.Optional.ofNullable(technology);
+    public Optional<KitTechnology> technologyDeclaration() {
+        return Optional.ofNullable(technology);
     }
 
     /**

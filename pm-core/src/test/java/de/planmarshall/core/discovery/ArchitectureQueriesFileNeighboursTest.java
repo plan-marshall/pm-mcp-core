@@ -264,13 +264,13 @@ class ArchitectureQueriesFileNeighboursTest {
 
             assertAll("The file-neighbours answer names its sources",
                     () -> assertTrue(answer.provenance().contains(
-                            new QueryResult.Provenance("paired_file", "file_listing")),
+                                    new QueryResult.Provenance("paired_file", "file_listing")),
                             "The paired file names the tracked listing"),
                     () -> assertTrue(answer.provenance().contains(
-                            new QueryResult.Provenance("owning_module", "module_discovery")),
+                                    new QueryResult.Provenance("owning_module", "module_discovery")),
                             "The owning module names the module discovery facts"),
                     () -> assertTrue(answer.provenance().contains(
-                            new QueryResult.Provenance("adjacent_modules", "derivation_merge")),
+                                    new QueryResult.Provenance("adjacent_modules", "derivation_merge")),
                             "The adjacency names the derivation merge"));
         }
 

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -117,8 +118,8 @@ public class DomainDescriptorValidator {
     /** The id grammar the schema's implementation members carry; the closed set is the handed registry's. */
     static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
 
-    /** The kit label grammar of the identifier registry. */
-    static final String KIT_LABEL_PATTERN = "^[a-z][a-z0-9-]{1,31}$";
+    /** The kit label grammar of the identifier registry, the one role-name grammar. */
+    static final String KIT_LABEL_PATTERN = RoleName.PATTERN.pattern();
 
     /** The {@code provides} grammar of the identifier registry: {@code <kind>:<subject>}. */
     static final String PROVIDES_PATTERN = "^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$";
@@ -237,7 +238,7 @@ public class DomainDescriptorValidator {
 
         private Checker(String document, DomainDescriptorRegistries registries) {
             this.document = document;
-            this.registries = java.util.Objects.requireNonNull(registries, "registries");
+            this.registries = Objects.requireNonNull(registries, "registries");
         }
 
         private DomainDescriptor check(JsonNode root) {

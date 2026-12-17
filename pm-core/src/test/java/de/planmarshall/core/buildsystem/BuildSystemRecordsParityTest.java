@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +26,7 @@ import de.planmarshall.core.build.CoverageFormat;
 import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.discovery.DiscoveryTemplates;
+import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
@@ -58,14 +59,14 @@ class BuildSystemRecordsParityTest {
         assertAll(
                 () -> assertEquals(List.of("maven", "gradle", "npm", "pyproject"), List.copyOf(RECORDS.ids()),
                         "The shipped records are the four build systems"),
-                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject"), BuildSystemRecords.COMPILED_LOG_PARSERS,
+                () -> assertEquals(BuildSystemRecords.COMPILED_LOG_PARSERS, Set.of("maven", "gradle", "npm", "pyproject"),
                         "The compiled log parser ids are the four build systems"));
     }
 
     @Test
     @DisplayName("the wrappers equal the wrapper names compiled in ProjectEnrolment")
     void wrappersEqualTheCompiledWrapperNames() {
-        var compiledNames = java.util.Arrays.stream(WrapperName.values()).map(WrapperName::wireName).toList();
+        var compiledNames = Arrays.stream(WrapperName.values()).map(WrapperName::wireName).toList();
         var shippedNames = RECORDS.records().stream().flatMap(record -> record.wrappers().stream()).toList();
 
         assertAll(
@@ -116,7 +117,7 @@ class BuildSystemRecordsParityTest {
                 () -> assertEquals(expected.get("pyproject"), globs("pyproject"),
                         "pyproject declares pyproject.toml"),
                 () -> RECORDS.records().forEach(record -> record.classifyGlobs()
-                        .forEach(glob -> assertEquals(de.planmarshall.core.domain.BuildMapRole.CONFIG, glob.role(),
+                        .forEach(glob -> assertEquals(BuildMapRole.CONFIG, glob.role(),
                                 "A descriptor route has the config role"))));
     }
 
@@ -144,7 +145,7 @@ class BuildSystemRecordsParityTest {
                         Set.copyOf(DiscoveryParsers.compiled().ids()), "The discovery registry ids are the four"),
                 () -> assertEquals(Set.of("jacoco", "cobertura", "lcov", "istanbul"),
                         Set.copyOf(CoverageParsers.compiled().ids()), "The coverage registry ids are the formats"),
-                () -> assertEquals(java.util.Arrays.stream(CoverageFormat.values()).map(CoverageFormat::id).toList(),
+                () -> assertEquals(Arrays.stream(CoverageFormat.values()).map(CoverageFormat::id).toList(),
                         List.copyOf(CoverageParsers.compiled().ids()), "The coverage ids follow the formats"));
     }
 

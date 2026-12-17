@@ -17,9 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -172,9 +174,9 @@ class DomainDescriptorSchemaParityTest {
     }
 
     private static List<String> skillUris(String document) {
-        var matches = java.util.regex.Pattern.compile("skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*")
+        var matches = Pattern.compile("skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*")
                 .matcher(document);
-        var found = new java.util.ArrayList<String>();
+        var found = new ArrayList<String>();
         while (matches.find()) {
             found.add(matches.group());
         }

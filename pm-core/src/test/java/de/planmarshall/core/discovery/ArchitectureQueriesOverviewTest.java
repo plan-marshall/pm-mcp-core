@@ -548,7 +548,7 @@ class ArchitectureQueriesOverviewTest {
             assertAll("A refused build map supplies no claim",
                     () -> assertNull(which.buildMapClaim(), "A refused build map claims no route"),
                     () -> assertTrue(answered.provenance().contains(
-                            new QueryResult.Provenance("build_map_route", "build_map_unavailable")),
+                                    new QueryResult.Provenance("build_map_route", "build_map_unavailable")),
                             "The provenance names the unavailable build map"));
         }
 

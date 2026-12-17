@@ -72,7 +72,7 @@ public class ShippedLabelsCheck {
     public static final String RULE_TECHNOLOGY_DETECTION_RULE = "technology_detection_rule";
 
     private static final Pattern SKILL_URI = Pattern.compile(
-            "skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*");
+            DomainDescriptorValidator.SKILL_REF_PATTERN.replace("^", "").replace("$", ""));
 
     /**
      * One violation of the shipped label rules.
@@ -232,7 +232,7 @@ public class ShippedLabelsCheck {
             var ecosystem = technologies.get(declaration.technology());
             if (ecosystem == null || !ecosystem.equals(kit.ecosystem())) {
                 violations.add(new Violation(descriptor, RULE_TECHNOLOGY_ECOSYSTEM,
-                        ("the technology '%s' of skill '%s' belongs to ecosystem '%s', not '%s'")
+                        "the technology '%s' of skill '%s' belongs to ecosystem '%s', not '%s'"
                                 .formatted(declaration.technology(), skill, ecosystem,
                                         kit.ecosystem())));
             }
@@ -251,7 +251,7 @@ public class ShippedLabelsCheck {
                 testing.addAll(skills.optionals());
                 if (!testing.isEmpty()) {
                     violations.add(new Violation(descriptor, RULE_DOCS_TESTING_ACTIVITY,
-                            ("the docs skills %s carry the testing activity '%s'")
+                            "the docs skills %s carry the testing activity '%s'"
                                     .formatted(testing, profile.wire())));
                 }
             });

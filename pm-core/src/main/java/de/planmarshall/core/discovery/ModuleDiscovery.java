@@ -15,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
@@ -22,7 +23,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -39,6 +39,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.IgnoredPathSource;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.ConfinementOutcome;
@@ -101,8 +102,8 @@ public final class ModuleDiscovery {
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
     /** The build-system records of the shipped catalogue. */
-    private static final de.planmarshall.core.buildsystem.BuildSystemRecords RECORDS =
-            de.planmarshall.core.buildsystem.BuildSystemRecords.compiled();
+    private static final BuildSystemRecords RECORDS =
+            BuildSystemRecords.compiled();
 
     /** The descriptor file names the crawl reads, mapped to the build system each attributes, from the records. */
     private static final Map<String, String> DESCRIPTORS = descriptorBuildSystems();
@@ -201,7 +202,9 @@ public final class ModuleDiscovery {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
-        } catch (RuntimeException e) {
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
                     "the ignored paths cannot be read: " + (e.getMessage() == null ? e.getClass().getSimpleName()
                             : e.getMessage())));
@@ -223,7 +226,7 @@ public final class ModuleDiscovery {
             while (normalized.endsWith("/") && normalized.length() > 1) {
                 normalized = normalized.substring(0, normalized.length() - 1);
             }
-            if (!normalized.isEmpty() && !normalized.startsWith("/") && !normalized.equals("..")
+            if (!normalized.isEmpty() && !normalized.startsWith("/") && !"..".equals(normalized)
                     && !normalized.startsWith("../")) {
                 ignored.add(normalized);
             }
@@ -363,7 +366,7 @@ public final class ModuleDiscovery {
                 Path candidate;
                 try {
                     candidate = moduleRoot.resolve(testRoot).normalize();
-                } catch (java.nio.file.InvalidPathException _) {
+                } catch (InvalidPathException _) {
                     continue;
                 }
                 if (candidate.startsWith(root) && !candidate.equals(moduleRoot)
@@ -535,7 +538,7 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static java.util.Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
+    private static Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
         return RECORDS.find(buildSystemId)
                 .flatMap(record -> COMPILED_PARSERS.find(record.discovery()));
     }
