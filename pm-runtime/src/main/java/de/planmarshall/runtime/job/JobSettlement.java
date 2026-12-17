@@ -31,8 +31,12 @@ import de.planmarshall.runtime.job.SettlementStep.Settled;
  * order of {@link Name}, whatever order they are given in, the fate of the job record first and the release of its
  * slot after it, so a released slot never precedes the recorded fate.
  * <p>
- * The first step that fails stops the settlement, and no later step runs. Of the steps after the fate, this runtime
- * implements only the slot release: the worker queue task record with its task lease release is a named seam, and the
+ * After the fate is recorded, the slot release ({@code SLOT_RELEASE}) and the removal of the job-private directory
+ * ({@code JOB_PRIVATE_DIRECTORY}) run even when an earlier step ({@code WORKER_QUEUE_TASK}, {@code METRICS_ROW},
+ * {@code CHANGE_LEDGER_ROW}, {@code TIMING_OBSERVATION}) returned {@code Failed} or threw, and the report names every
+ * failed step; a {@code Failed} {@code FATE} still stops every later step, because its record stays for the recovery.
+ * Of the steps after the fate, this runtime implements only the slot release: the worker queue task record with its
+ * task lease release is a named seam, and the
  * slot is named by the caller of the settlement. The runner settles its own jobs without a slot, and the recovery of
  * {@code runtime.start} names it through {@code JobRecoveryStep.Slots}, whose {@code Slots.NONE} names none. The jobs
  * part of that recovery skips every settled job, so the slot of a job whose fate is recorded and whose slot release did
@@ -166,7 +170,7 @@ public final class JobSettlement {
     /**
      * The report of a settlement: the steps that ran, in their order.
      *
-     * @param steps the reports of the steps that ran; the last one is the failed step when the settlement stopped
+     * @param steps the reports of the steps that ran, in the fixed write order
      * @since 0.1
      */
     public record Report(List<StepReport> steps) {
@@ -176,20 +180,32 @@ public final class JobSettlement {
             steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
         }
 
-        /** @return the step that failed and stopped the settlement; empty when every step ran */
+        /**
+         * @return the first failed step; empty when no step failed (a failed fate is first and last)
+         */
         public Optional<Name> stoppedAt() {
-            return steps.isEmpty() || !(steps.getLast().outcome() instanceof Outcome.Failed) ? Optional.empty()
-                    : Optional.of(steps.getLast().name());
+            return steps.stream().filter(step -> step.outcome() instanceof Outcome.Failed)
+                    .map(StepReport::name).findFirst();
+        }
+
+        /**
+         * @return every failed step of the settlement, in write order
+         */
+        public List<Name> failedSteps() {
+            return steps.stream().filter(step -> step.outcome() instanceof Outcome.Failed)
+                    .map(StepReport::name).toList();
         }
 
         /** @return whether every step ran and none failed */
         public boolean complete() {
-            return steps.size() == Name.values().length && stoppedAt().isEmpty();
+            return steps.size() == Name.values().length && failedSteps().isEmpty();
         }
     }
 
     /**
-     * Settles a job: runs the steps in their fixed order until one fails.
+     * Settles a job: runs the steps in their fixed order. A failed fate stops every later step; after the fate is
+     * recorded, a failed or throwing earlier step leaves the slot release and the job-private directory running, and
+     * every failed step is reported.
      *
      * @param settled the settled record of the job and the slot it held
      * @return what each step that ran did
@@ -197,14 +213,25 @@ public final class JobSettlement {
     public Report settle(Settled settled) {
         Objects.requireNonNull(settled, "settled");
         var reports = new ArrayList<StepReport>();
+        boolean failed = false;
         for (var step : steps) {
+            if (failed && !cleanupStep(step.name())) {
+                continue;
+            }
             var outcome = run(step, settled);
             reports.add(new StepReport(step.name(), outcome));
             if (outcome instanceof Outcome.Failed) {
-                break;
+                failed = true;
+                if (step.name() == Name.FATE) {
+                    break;
+                }
             }
         }
         return new Report(reports);
+    }
+
+    private static boolean cleanupStep(Name name) {
+        return name == Name.SLOT_RELEASE || name == Name.JOB_PRIVATE_DIRECTORY;
     }
 
     /**
