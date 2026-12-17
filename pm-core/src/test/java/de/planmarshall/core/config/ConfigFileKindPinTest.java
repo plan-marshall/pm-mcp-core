@@ -65,7 +65,7 @@ class ConfigFileKindPinTest {
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
      * place under version 1 per PLAN-CL-74.
      */
-    private static final String PIN = "0ffa873885d2d514694687fca2342f2320f98170c363cc46960b363245f5143e";
+    private static final String PIN = "71cd843ce50a1b9f271d3df6e471b7a68a15794092193e9a4728cefa4c63ac37";
 
     private static final int COUNT = 72;
 

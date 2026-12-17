@@ -55,7 +55,7 @@ Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) 
     public record ProviderBinding(String providerId, String baseUrl) {
 
         private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
-        private static final Pattern BASE_URL = Pattern.compile("https?://[^/@]+/?");
+        private static final Pattern BASE_URL = Pattern.compile("https://[^/@]+/?");
 
         /**
          * @throws NullPointerException     if either component is {@code null}

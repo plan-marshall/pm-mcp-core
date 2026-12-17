@@ -136,6 +136,9 @@ public final class SpeechTranscription {
         var jobId = ((JobRunner.StartResult.Started) started).jobId();
         var settled = runner.awaitSettled(jobId, TranscriptionBounds.TIMEOUT.plus(SETTLE_MARGIN));
         if (settled.isEmpty()) {
+            runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            runner.awaitSettled(jobId, Duration.ofSeconds(5));
+            takeAndScrubLog(jobId);
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED,
                     "the speech job %s did not settle".formatted(jobId.value()));
         }

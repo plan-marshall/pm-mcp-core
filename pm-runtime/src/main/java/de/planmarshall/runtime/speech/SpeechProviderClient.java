@@ -77,13 +77,18 @@ public final class SpeechProviderClient {
             Objects.requireNonNull(modelId, "modelId");
             Objects.requireNonNull(wav, "wav");
             Objects.requireNonNull(duration, "duration");
-            if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-                throw new IllegalArgumentException("Not an HTTP(S) base URL of the speech provider: " + baseUrl);
+            if (!allowedProviderUrl(baseUrl)) {
+                throw new IllegalArgumentException("Not an HTTPS base URL of the speech provider: " + baseUrl);
             }
             if (modelId.isBlank()) {
                 throw new IllegalArgumentException("The speech provider model id is blank");
             }
             wav = wav.clone();
+        }
+
+        private static boolean allowedProviderUrl(String baseUrl) {
+            return baseUrl.startsWith("https://") || baseUrl.startsWith("http://127.0.0.1:")
+                    || baseUrl.startsWith("http://[::1]:");
         }
 
         /** @return a copy of the recording bytes */
@@ -148,10 +153,11 @@ public final class SpeechProviderClient {
         }
         var uri = uri(call.baseUrl());
         var boundary = "pm-mcp-" + UUID.randomUUID().toString().replace("-", "");
+        var loopbackCleartext = "http".equalsIgnoreCase(uri.getScheme());
         try (var handler = HttpHandler.builder().uri(uri)
                      .connectionTimeoutSeconds(CONNECT_TIMEOUT_SECONDS)
                      .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
-                     .allowInsecureHttp(true).build()) {
+                     .allowInsecureHttp(loopbackCleartext).build()) {
             var request = handler.requestBuilder().uri(uri)
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (call.credential() != null) {

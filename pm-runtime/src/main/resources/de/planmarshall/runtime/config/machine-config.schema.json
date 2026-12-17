@@ -218,7 +218,7 @@
           "description": "The speech provider the machine may call behind the transcribe_provider consent.",
           "properties": {
             "provider_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-            "base_url": { "type": "string", "format": "uri", "pattern": "^https?://[^/@]+/?$" },
+            "base_url": { "type": "string", "format": "uri", "pattern": "^https://[^/@]+/?$" },
             "model_id": { "type": "string", "minLength": 1, "maxLength": 128 },
             "credential_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" }
           }
