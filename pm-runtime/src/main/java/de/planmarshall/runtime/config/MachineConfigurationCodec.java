@@ -88,6 +88,16 @@ public class MachineConfigurationCodec {
     private static final String FIELD_REPORTS_AFTER_DAYS = "reports_after_days";
     private static final String FIELD_UNENROLLED_AFTER_DAYS = "unenrolled_after_days";
     private static final String FIELD_REMIND_AFTER_DAYS = "remind_after_days";
+    private static final String FIELD_TRANSCRIBE = "transcribe";
+    private static final String FIELD_METHODS = "methods";
+    private static final String FIELD_LOCAL_MODEL = "local_model";
+    private static final String FIELD_PATH = "path";
+    private static final String FIELD_SHA256 = "sha256";
+    private static final String FIELD_REAL_TIME_FACTOR = "real_time_factor";
+    private static final String FIELD_PROVIDER = "provider";
+    private static final String FIELD_PROVIDER_ID = "provider_id";
+    private static final String FIELD_BASE_URL = "base_url";
+    private static final String FIELD_MODEL_ID = "model_id";
     private static final String NEVER = "never";
 
     /** The lowest and highest {@code max_build_slots} the schema admits. */
@@ -123,12 +133,15 @@ public class MachineConfigurationCodec {
      *                      and {@link CleanupDurations#defaults()} applies
      * @param planDefaults  the machine's default of each plan behaviour axis; {@code null} where the document records no
      *                      {@code plan_defaults} member and {@link PlanDefaults#shipped()} applies
+     * @param transcribe    the machine's speech transcription value; {@code null} where the document records no
+     *                      {@code transcribe} member and {@link TranscribeConfiguration#off()} applies
      * @param revision      the {@code revision} of the document
      * @since 0.1
      */
     @Builder
     public record Document(ProviderDefaults providers, @Nullable DocumentsMode documentsMode,
-    @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults, long revision) {
+    @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults,
+    @Nullable TranscribeConfiguration transcribe, long revision) {
     }
 
     /**
@@ -156,7 +169,7 @@ public class MachineConfigurationCodec {
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
         var pass = new Pass(file, Replacement.NONE, key, sink);
         pass.run(document);
-        return new Document(pass.providers, pass.documentsMode, pass.cleanup, pass.planDefaults,
+        return new Document(pass.providers, pass.documentsMode, pass.cleanup, pass.planDefaults, pass.transcribe,
                 pass.readRevision);
     }
 
@@ -190,7 +203,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(providers, null, null, null, revision), key,
+        var pass = new Pass(file, new Replacement(providers, null, null, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -227,7 +240,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, mode, null, null, revision), key,
+        var pass = new Pass(file, new Replacement(null, mode, null, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -263,7 +276,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(durations, FIELD_CLEANUP);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, durations, null, revision), key,
+        var pass = new Pass(file, new Replacement(null, null, durations, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -300,7 +313,44 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, null, defaults, revision), key,
+        var pass = new Pass(file, new Replacement(null, null, null, defaults, null, revision), key,
+                audit);
+        pass.run(document);
+        return pass.rewritten;
+    }
+
+    /**
+     * Replaces the machine's speech transcription value, keeps every other member and writes the given revision.
+     *
+     * @param file       the document's file, named by a refusal
+     * @param document   the document, UTF-8 encoded
+     * @param transcribe the transcription value to record
+     * @param revision   the revision to write
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeTranscribe(Path file, byte[] document, TranscribeConfiguration transcribe,
+            long revision) {
+        return writeTranscribe(file, document, transcribe, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file       the document's file, named by a refusal
+     * @param document   the document, UTF-8 encoded
+     * @param transcribe the transcription value to record
+     * @param revision   the revision to write
+     * @param key        the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit      the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeTranscribe(Path file, byte[] document, TranscribeConfiguration transcribe,
+            long revision, @Nullable SecretKey key, CatalogueAudit audit) {
+        Objects.requireNonNull(file, ARG_FILE);
+        Objects.requireNonNull(document, ARG_DOCUMENT);
+        Objects.requireNonNull(transcribe, FIELD_TRANSCRIBE);
+        StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
+        var pass = new Pass(file, new Replacement(null, null, null, null, transcribe, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -312,7 +362,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] create(ProviderDefaults providers) {
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
-        return create(new Replacement(providers, null, null, null, 1));
+        return create(new Replacement(providers, null, null, null, null, 1));
     }
 
     /**
@@ -321,7 +371,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createDocumentsMode(DocumentsMode mode) {
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
-        return create(new Replacement(null, mode, null, null, 1));
+        return create(new Replacement(null, mode, null, null, null, 1));
     }
 
     /**
@@ -330,7 +380,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createCleanup(CleanupDurations durations) {
         Objects.requireNonNull(durations, FIELD_CLEANUP);
-        return create(new Replacement(null, null, durations, null, 1));
+        return create(new Replacement(null, null, durations, null, null, 1));
     }
 
     /**
@@ -339,7 +389,17 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createPlanDefaults(PlanDefaults defaults) {
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
-        return create(new Replacement(null, null, null, defaults, 1));
+        return create(new Replacement(null, null, null, defaults, null, 1));
+    }
+
+    /**
+     * @param transcribe the speech transcription value of the new document
+     * @return a machine configuration document at revision 1 holding only the required members and the transcription
+     *         value
+     */
+    public static byte[] createTranscribe(TranscribeConfiguration transcribe) {
+        Objects.requireNonNull(transcribe, FIELD_TRANSCRIBE);
+        return create(new Replacement(null, null, null, null, transcribe, 1));
     }
 
     private static byte[] create(Replacement replacement) {
@@ -361,6 +421,9 @@ public class MachineConfigurationCodec {
             }
             if (replacement.planDefaults() != null) {
                 writePlanDefaults(generator, replacement.planDefaults());
+            }
+            if (replacement.transcribe() != null) {
+                writeTranscribe(generator, replacement.transcribe());
             }
             generator.writeEndObject();
         } catch (IOException e) {
@@ -418,6 +481,46 @@ public class MachineConfigurationCodec {
         generator.writeEndObject();
     }
 
+    private static void writeTranscribe(JsonGenerator generator, TranscribeConfiguration transcribe)
+            throws IOException {
+        generator.writeObjectFieldStart(FIELD_TRANSCRIBE);
+        writeMethods(generator, transcribe.methods());
+        if (transcribe.localModel() != null) {
+            writeLocalModel(generator, transcribe.localModel());
+        }
+        if (transcribe.provider() != null) {
+            writeSpeechProvider(generator, transcribe.provider());
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeMethods(JsonGenerator generator, List<String> methods) throws IOException {
+        generator.writeArrayFieldStart(FIELD_METHODS);
+        for (var method : methods) {
+            generator.writeString(method);
+        }
+        generator.writeEndArray();
+    }
+
+    private static void writeLocalModel(JsonGenerator generator, TranscribeConfiguration.LocalModel model)
+            throws IOException {
+        generator.writeObjectFieldStart(FIELD_LOCAL_MODEL);
+        generator.writeStringField(FIELD_PATH, model.path());
+        generator.writeStringField(FIELD_SHA256, model.sha256());
+        generator.writeNumberField(FIELD_REAL_TIME_FACTOR, model.realTimeFactor());
+        generator.writeEndObject();
+    }
+
+    private static void writeSpeechProvider(JsonGenerator generator, TranscribeConfiguration.SpeechProvider provider)
+            throws IOException {
+        generator.writeObjectFieldStart(FIELD_PROVIDER);
+        generator.writeStringField(FIELD_PROVIDER_ID, provider.providerId());
+        generator.writeStringField(FIELD_BASE_URL, provider.baseUrl());
+        generator.writeStringField(FIELD_MODEL_ID, provider.modelId());
+        generator.writeStringField(FIELD_CREDENTIAL_KEY, provider.credentialKey());
+        generator.writeEndObject();
+    }
+
     private static void writeProvider(JsonGenerator generator, Provider provider, ProviderDefault def)
             throws IOException {
         generator.writeObjectFieldStart(provider.wireName());
@@ -457,13 +560,15 @@ public class MachineConfigurationCodec {
      * @param mode         the documents mode to write, or {@code null}
      * @param cleanup      the cleanup durations to write, or {@code null}
      * @param planDefaults the plan defaults to write, or {@code null}
+     * @param transcribe   the transcription value to write, or {@code null}
      * @param revision     the revision to write
      */
     @Builder
     private record Replacement(@Nullable ProviderDefaults providers, @Nullable DocumentsMode mode,
-    @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults, long revision) {
+    @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults,
+    @Nullable TranscribeConfiguration transcribe, long revision) {
 
-        static final Replacement NONE = new Replacement(null, null, null, null, -1);
+        static final Replacement NONE = new Replacement(null, null, null, null, null, -1);
     }
 
     /** One pass over the document: it reads what this codec owns and, when a write is asked for, composes the new one. */
@@ -474,6 +579,7 @@ public class MachineConfigurationCodec {
         private final @Nullable DocumentsMode replacementMode;
         private final @Nullable CleanupDurations replacementCleanup;
         private final @Nullable PlanDefaults replacementPlanDefaults;
+        private final @Nullable TranscribeConfiguration replacementTranscribe;
         private final long writeRevision;
         private final @Nullable SecretKey integrityKey;
         private final CatalogueAudit audit;
@@ -481,6 +587,7 @@ public class MachineConfigurationCodec {
         private @Nullable DocumentsMode documentsMode;
         private @Nullable CleanupDurations cleanup;
         private @Nullable PlanDefaults planDefaults;
+        private @Nullable TranscribeConfiguration transcribe;
         private long readRevision;
         private byte @Nullable [] rewritten = null;
 
@@ -490,6 +597,7 @@ public class MachineConfigurationCodec {
             this.replacementMode = replacement.mode();
             this.replacementCleanup = replacement.cleanup();
             this.replacementPlanDefaults = replacement.planDefaults();
+            this.replacementTranscribe = replacement.transcribe();
             this.writeRevision = replacement.revision();
             this.integrityKey = integrityKey;
             this.audit = audit;
@@ -497,7 +605,7 @@ public class MachineConfigurationCodec {
 
         private boolean writing() {
             return replacement != null || replacementMode != null || replacementCleanup != null
-                    || replacementPlanDefaults != null;
+                    || replacementPlanDefaults != null || replacementTranscribe != null;
         }
 
         void run(byte[] document) {
@@ -518,6 +626,7 @@ public class MachineConfigurationCodec {
                             case FIELD_SOURCES -> copySources(parser, generator);
                             case FIELD_CLEANUP -> copyCleanup(parser, generator);
                             case FIELD_PLAN_DEFAULTS -> copyPlanDefaults(parser, generator);
+                            case FIELD_TRANSCRIBE -> copyTranscribe(parser, generator);
                             case FIELD_MAX_BUILD_SLOTS -> copyBoundedInteger(parser, generator, field,
                                     MIN_BUILD_SLOTS, MAX_BUILD_SLOTS);
                             case FIELD_LSP_IDLE_TIMEOUT_SECONDS -> copyBoundedInteger(parser, generator, field,
@@ -554,6 +663,9 @@ public class MachineConfigurationCodec {
             }
             if (replacementPlanDefaults != null && !seen.contains(FIELD_PLAN_DEFAULTS)) {
                 writePlanDefaults(generator, replacementPlanDefaults);
+            }
+            if (replacementTranscribe != null && !seen.contains(FIELD_TRANSCRIBE)) {
+                writeTranscribe(generator, replacementTranscribe);
             }
         }
 
@@ -715,6 +827,118 @@ public class MachineConfigurationCodec {
                 generator.writeStringField(FIELD_POSTURE, posture);
             }
             generator.writeEndObject();
+        }
+
+        /**
+         * Reads the machine's transcription value and writes the member back: the replacement where a write asks for
+         * one, the members read otherwise.
+         */
+        private void copyTranscribe(JsonParser parser, JsonGenerator generator) throws IOException {
+            requireObject(parser, FIELD_TRANSCRIBE);
+            var seen = new HashSet<String>();
+            var methods = List.<String>of();
+            TranscribeConfiguration.@Nullable LocalModel localModel = null;
+            TranscribeConfiguration.@Nullable SpeechProvider provider = null;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = nextField(parser, seen);
+                switch (field) {
+                    case FIELD_METHODS -> methods = transcribeMethods(parser);
+                    case FIELD_LOCAL_MODEL -> localModel = localModel(parser);
+                    case FIELD_PROVIDER -> provider = speechProvider(parser);
+                    default -> throw undeclared(field);
+                }
+            }
+            try {
+                transcribe = new TranscribeConfiguration(methods, localModel, provider);
+            } catch (IllegalArgumentException e) {
+                throw unreadable("%s: %s".formatted(FIELD_TRANSCRIBE, e.getMessage()), e);
+            }
+            if (replacementTranscribe != null) {
+                writeTranscribe(generator, replacementTranscribe);
+                return;
+            }
+            generator.writeObjectFieldStart(FIELD_TRANSCRIBE);
+            if (seen.contains(FIELD_METHODS)) {
+                writeMethods(generator, methods);
+            }
+            if (localModel != null) {
+                writeLocalModel(generator, localModel);
+            }
+            if (provider != null) {
+                writeSpeechProvider(generator, provider);
+            }
+            generator.writeEndObject();
+        }
+
+        private static List<String> transcribeMethods(JsonParser parser) throws IOException {
+            if (parser.currentToken() != JsonToken.START_ARRAY) {
+                throw unreadable("'%s' must be an array".formatted(FIELD_METHODS));
+            }
+            var methods = new ArrayList<String>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                    throw unreadable("a method of '%s' must be a string".formatted(FIELD_METHODS));
+                }
+                methods.add(parser.getText());
+            }
+            return methods;
+        }
+
+        private static TranscribeConfiguration.LocalModel localModel(JsonParser parser) throws IOException {
+            requireObject(parser, FIELD_LOCAL_MODEL);
+            var seen = new HashSet<String>();
+            @Nullable String path = null;
+            @Nullable String sha256 = null;
+            var factor = Double.NaN;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = nextField(parser, seen);
+                switch (field) {
+                    case FIELD_PATH -> path = string(parser, field);
+                    case FIELD_SHA256 -> sha256 = string(parser, field);
+                    case FIELD_REAL_TIME_FACTOR -> factor = number(parser, field);
+                    default -> throw undeclared(field);
+                }
+            }
+            requireFields(seen, FIELD_LOCAL_MODEL, FIELD_PATH, FIELD_SHA256, FIELD_REAL_TIME_FACTOR);
+            try {
+                return new TranscribeConfiguration.LocalModel(path, sha256, factor);
+            } catch (IllegalArgumentException | NullPointerException e) {
+                throw unreadable("%s: %s".formatted(FIELD_LOCAL_MODEL, e.getMessage()), e);
+            }
+        }
+
+        private static TranscribeConfiguration.SpeechProvider speechProvider(JsonParser parser) throws IOException {
+            requireObject(parser, FIELD_PROVIDER);
+            var seen = new HashSet<String>();
+            @Nullable String providerId = null;
+            @Nullable String baseUrl = null;
+            @Nullable String modelId = null;
+            @Nullable String credentialKey = null;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = nextField(parser, seen);
+                switch (field) {
+                    case FIELD_PROVIDER_ID -> providerId = string(parser, field);
+                    case FIELD_BASE_URL -> baseUrl = string(parser, field);
+                    case FIELD_MODEL_ID -> modelId = string(parser, field);
+                    case FIELD_CREDENTIAL_KEY -> credentialKey = string(parser, field);
+                    default -> throw undeclared(field);
+                }
+            }
+            requireFields(seen, FIELD_PROVIDER, FIELD_PROVIDER_ID, FIELD_BASE_URL, FIELD_MODEL_ID,
+                    FIELD_CREDENTIAL_KEY);
+            try {
+                return new TranscribeConfiguration.SpeechProvider(providerId, baseUrl, modelId, credentialKey);
+            } catch (IllegalArgumentException | NullPointerException e) {
+                throw unreadable("%s: %s".formatted(FIELD_PROVIDER, e.getMessage()), e);
+            }
+        }
+
+        private static double number(JsonParser parser, String field) throws IOException {
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT
+                    && parser.currentToken() != JsonToken.VALUE_NUMBER_FLOAT) {
+                throw unreadable("'%s' must be a number".formatted(field));
+            }
+            return parser.getDoubleValue();
         }
 
         private static String planDefaultValue(JsonParser parser, String field, List<String> admitted)
