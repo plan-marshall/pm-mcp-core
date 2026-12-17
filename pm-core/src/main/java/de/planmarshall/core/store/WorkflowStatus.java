@@ -41,8 +41,9 @@ import de.planmarshall.core.id.RoleName;
  * workspace's setup aspect
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
  * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
- * ({@code retry_counters}), the bindings of the current state ({@code active_job}, {@code active_jobs},
- * {@code active_tasks}), the condition overlay ({@code pending_condition}) and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
+ * ({@code retry_counters}), the CI-wait records ({@code ci_waits}), the bindings of the current state
+ * ({@code active_job}, {@code active_jobs}, {@code active_tasks}), the condition overlay ({@code pending_condition})
+ * and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
  * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
  * component owns; a later component types a member by moving it from the retained set to the typed set, without a
  * format change. The one member the schema declares and a later plan owns ({@code outline_review_revisions}) is
@@ -74,6 +75,7 @@ import de.planmarshall.core.id.RoleName;
  *                           current state is none of them
  * @param activeJobs         the jobs of the current job state by name; empty when there is none
  * @param activeTasks        the queue tasks of the current task state by entity; empty when there is none
+ * @param ciWaits            the CI-wait records by the wait's state id; empty when there is none
  * @param pendingCondition   the condition overlay of the current state; {@code null} when there is none
  * @param outcome            the plan's outcome, set exactly once the phase is {@code completed} or {@code aborted} and
  *                           naming that phase; {@code null} before, and for every scope that is not a plan
@@ -108,6 +110,7 @@ RetryCounters retryCounters,
 @Nullable ActiveJob activeJob,
 Map<String, JobEntry> activeJobs,
 Map<String, TaskEntry> activeTasks,
+Map<String, CiWaitRecord> ciWaits,
 @Nullable PendingCondition pendingCondition,
 Map<String, Slot> slots,
 @Nullable PlanOutcome outcome,
@@ -241,6 +244,8 @@ Map<String, String> retained) {
         activeJobs = orderedCopy(activeJobs, "activeJobs", (name, job) -> requireNonBlank(name, "active_jobs key"));
         activeTasks = orderedCopy(activeTasks, "activeTasks",
                 (entity, task) -> requireNonBlank(entity, "active_tasks key"));
+        ciWaits = ciWaits == null ? Map.of()
+                : orderedCopy(ciWaits, "ciWaits", (stateId, wait) -> requireNonBlank(stateId, "ci_waits key"));
         slots = slots == null ? Map.of() : orderedCopy(slots, "slots", (key, slot) -> requireNonBlank(key, "slots key"));
         requirePlanOutcome(scopeType, phase, outcome);
         requireTerminalReason(scopeType, terminalReason);
@@ -262,6 +267,18 @@ Map<String, String> retained) {
     /** @return the condition overlay of the current state; empty when there is none */
     public Optional<PendingCondition> condition() {
         return Optional.ofNullable(pendingCondition);
+    }
+
+    /**
+     * The CI-wait record of a wait state.
+     *
+     * @param stateId the state id the wait is keyed by
+     * @return the record of that wait; empty when the scope holds none for that state
+     * @throws NullPointerException if the state id is {@code null}
+     */
+    public Optional<CiWaitRecord> ciWait(String stateId) {
+        Objects.requireNonNull(stateId, "stateId");
+        return Optional.ofNullable(ciWaits.get(stateId));
     }
 
     /**

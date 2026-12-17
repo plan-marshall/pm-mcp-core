@@ -59,7 +59,8 @@ class ConfigFileKindPinTest {
      * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
      * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
-     * kind and cause kind constraints, and for the architecture enrichment schema
+     * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
+     * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
@@ -67,7 +68,7 @@ class ConfigFileKindPinTest {
      * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
      * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "c6895ec98c86902d5614e145910bdb741fe56c1d921918d7ffa1c6911d0e0b37";
+    private static final String PIN = "7f9f5a10f831d5a5b01344a8ed32ef28c9aee11aaf86c3af333b39efc17dd839";
 
     private static final int COUNT = 72;
 

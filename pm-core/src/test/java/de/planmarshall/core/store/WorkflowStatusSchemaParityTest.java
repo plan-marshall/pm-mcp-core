@@ -206,6 +206,88 @@ class WorkflowStatusSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the ci_waits schema declares the members the codec writes and requires")
+    void ciWaitMembersEqualSchema() {
+        var ciWaits = SchemaResource.object(properties.get("ci_waits"));
+        var waitSchema = SchemaResource.object(ciWaits.get("additionalProperties"));
+        var schemaProperties = SchemaResource.object(waitSchema.get("properties"));
+        var written = emittedCiWaitMembers();
+
+        assertAll(
+                () -> assertEquals("object", String.valueOf(ciWaits.get("type")),
+                        "ci_waits should be an object keyed by the wait state"),
+                () -> assertEquals(written, List.copyOf(schemaProperties.keySet()),
+                        "the ci_waits members should be in codec write order"),
+                () -> assertEquals(Set.copyOf(written),
+                        Set.copyOf(names(SchemaResource.array(waitSchema.get("required")))),
+                        "the ci_waits members should all be required"),
+                () -> assertEquals(Set.copyOf(written), requiredCiWaitMembers(written),
+                        "the ci_waits required members should match the codec"),
+                () -> assertEquals(0, minimum(schemaProperties.get("expected_duration_seconds")),
+                        "the expected duration should be non-negative"));
+    }
+
+    private static Set<String> requiredCiWaitMembers(List<String> emitted) {
+        var required = new HashSet<String>();
+        for (var member : emitted) {
+            var document = WorkflowStatusCodecTest.withCiWait(ciWaitWithout(member));
+            try {
+                WorkflowStatusCodecTest.read(document);
+            } catch (StoreRefusal _) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    private static List<String> emittedCiWaitMembers() {
+        var status = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.withCiWait(WorkflowStatusCodecTest.CI_WAIT));
+        var written = new String(WorkflowStatusCodec.write(status), UTF_8);
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "ci_waits".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    parser.nextToken();
+                    var members = new ArrayList<String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        members.add(parser.currentName());
+                        parser.nextToken();
+                        parser.skipChildren();
+                    }
+                    return members;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no ci_waits object");
+    }
+
+    private static String ciWaitWithout(String excluded) {
+        var members = new LinkedHashMap<String, String>();
+        try (JsonParser parser = new JsonFactory().createParser(WorkflowStatusCodecTest.CI_WAIT)) {
+            parser.nextToken();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var member = parser.currentName();
+                var token = parser.nextToken();
+                if (token == JsonToken.VALUE_NULL) {
+                    members.put(member, "null");
+                } else if (token == JsonToken.VALUE_NUMBER_INT) {
+                    members.put(member, parser.getText());
+                } else {
+                    members.put(member, "\"" + parser.getText() + "\"");
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the ci-wait fixture cannot be read", e);
+        }
+        members.remove(excluded);
+        return members.entrySet().stream().map(member -> "\"" + member.getKey() + "\":" + member.getValue())
+                .collect(Collectors.joining(",", "{", "}"));
+    }
+
+    @Test
     @DisplayName("the phases of the status are the values of the phase enum of the schema")
     void phasesEqualSchema() {
         var expected = enumOf("phase");
@@ -511,6 +593,14 @@ class WorkflowStatusSchemaParityTest {
 
     private static int maximum(Object declaration) {
         return ((Number) SchemaResource.object(declaration).get("maximum")).intValue();
+    }
+
+    private static int minimum(Object declaration) {
+        return ((Number) SchemaResource.object(declaration).get("minimum")).intValue();
+    }
+
+    private static List<String> names(Collection<?> values) {
+        return values.stream().map(String::valueOf).toList();
     }
 
     private static int minimumLength(Object declaration) {
