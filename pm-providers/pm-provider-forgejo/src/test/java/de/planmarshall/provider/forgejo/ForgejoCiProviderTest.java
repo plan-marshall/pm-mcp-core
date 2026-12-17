@@ -854,9 +854,11 @@ class ForgejoCiProviderTest {
     }
 
     @Test
-    @DisplayName("every operation Forgejo does not implement answers the closed unsupported value")
+    @DisplayName("the operations Forgejo cannot perform answer the closed unsupported value")
     void everyUnimplementedOperationIsUnsupported() {
-        Set<String> implemented = Set.of("id", "whoami", "issueView", "issueComment", "prView", "prObserve");
+        Set<String> implemented = Set.of("id", "whoami", "issueView", "issueComment", "prView", "prObserve",
+                "merge", "enqueue", "queueMembership", "checks", "createPullRequest", "editPullRequestBody",
+                "findPullRequests", "closePullRequest", "orgRepos", "repoFile", "labels");
         var unimplemented = new TreeSet<String>();
         var unsupported = new TreeSet<String>();
         for (Method method : CiProvider.class.getMethods()) {
@@ -870,7 +872,8 @@ class ForgejoCiProviderTest {
         }
 
         assertAll("the unsupported answers",
-                () -> assertFalse(unimplemented.isEmpty(), "the interface declares unimplemented operations"),
+                () -> assertEquals(Set.of("cancelRun", "codeSearch"), unimplemented,
+                        "only the cancel and the code search are unimplemented"),
                 () -> assertEquals(unimplemented, unsupported, "every unimplemented operation is unsupported"));
     }
 

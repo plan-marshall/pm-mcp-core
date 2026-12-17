@@ -68,6 +68,8 @@ public enum MergeRefusal {
     public static final String GITHUB = "github";
     /** The forge id of GitLab, the key of its rows. */
     public static final String GITLAB = "gitlab";
+    /** The forge id of Forgejo, the key of its rows. */
+    public static final String FORGEJO = "forgejo";
 
     private static final List<Row> ROWS = rowsOf();
 
@@ -154,6 +156,21 @@ public enum MergeRefusal {
         rows.add(new Row(GITLAB, 406, "conflict", CONFLICT));
         rows.add(new Row(GITLAB, 400, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 400, "not mergeable", BLOCKED));
+        // Forgejo's merge refusals. No recorded response shows these texts; they are assumptions of the Forgejo
+        // refusal ADR (provider-forgejo/003), and an unmapped text falls to UNKNOWN, never to a guessed class.
+        rows.add(new Row(FORGEJO, 405, "\" is failing", CHECKS_FAILED));
+        rows.add(new Row(FORGEJO, 405, "required status check", CHECKS_PENDING));
+        rows.add(new Row(FORGEJO, 405, "is expected", CHECKS_PENDING));
+        rows.add(new Row(FORGEJO, 405, "review required", REVIEW_REQUIRED));
+        rows.add(new Row(FORGEJO, 405, "approving review", REVIEW_REQUIRED));
+        rows.add(new Row(FORGEJO, 405, "draft", DRAFT));
+        rows.add(new Row(FORGEJO, 405, "conflict", CONFLICT));
+        rows.add(new Row(FORGEJO, 405, "behind", BEHIND));
+        rows.add(new Row(FORGEJO, 405, "not allowed", METHOD_NOT_ALLOWED));
+        rows.add(new Row(FORGEJO, 405, "blocked", BLOCKED));
+        rows.add(new Row(FORGEJO, 422, "conflict", CONFLICT));
+        rows.add(new Row(FORGEJO, 422, "draft", DRAFT));
+        rows.add(new Row(FORGEJO, 422, "not allowed", METHOD_NOT_ALLOWED));
         return List.copyOf(rows);
     }
 }

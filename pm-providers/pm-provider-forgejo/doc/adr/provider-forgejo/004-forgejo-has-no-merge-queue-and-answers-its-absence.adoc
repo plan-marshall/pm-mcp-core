@@ -1,0 +1,45 @@
+= ADR 004: Forgejo Has No Merge Queue and Answers Its Absence
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+The merge path asks a forge's queue for the membership read and refuses an enqueue a queue cannot take.
+Forgejo/Gitea has no merge queue (PLAN-PV-05 settled `merge_queue_required` `null` and `queue_state` `NOT_QUEUED`),
+and its auto-merge schedule stays unobservable through the pull-request read. The contract still has `ci.enqueue` and
+`ci.queue-membership`; a provider without a queue must answer both as the contract states and never invent a queue.
+
+== Decision
+
+* `ci.enqueue` answers `MergeOutcome.NOT_MERGEABLE` with `MergeRefusal.BLOCKED`: the dispatch chose a queue that does not
+  exist, which no retry repairs (the same hand-back as an unavailable queue, ADR `provider-ci/019`), and sends no forge
+  request.
+* `ci.queue-membership` answers `QueueMembership.absent(true)`: there is no queue, so no pull request is in it and the
+  read is complete, with no forge request.
+* `ci.pr-observe` keeps `queue_state` `NOT_QUEUED` and `merge_queue_required` `null`.
+* A blank expected head or another origin is still refused as `Result.REJECTED` before the answer.
+
+== Alternatives Considered
+
+* *Invent a queue endpoint or a synthetic queued state.* Rejected: Forgejo has no merge queue and the membership read
+  must never fabricate an entry.
+* *Answer `queue_required` for an absent queue.* Rejected: `queue_required` makes the state re-enter `ci.enqueue` until
+  the retry budget is spent; `blocked` is the hand-back (ADR `provider-ci/019`).
+* *Answer `unsupported` for the queue operations.* Rejected: the contract has a closed answer for a provider without a
+  queue; `unsupported` is for an operation the contract cannot map at all (`ci.cancel-run`, `ci.code-search`).
+
+== Consequences
+
+A dispatch that asks Forgejo to enqueue gets a terminal hand-back; queue membership reads never fail or fabricate an
+entry.
+
+== Source
+
+PLAN-PV-08 deliverable 1; `QueueMembership`; `MergeOutcome`; ADR `provider-ci/019`; PLAN-PV-05 ADR `provider-forgejo/001`.

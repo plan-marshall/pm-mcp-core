@@ -47,7 +47,7 @@ class MergeRefusalTest {
         var mapped = MergeRefusal.rows().stream().map(MergeRefusal.Row::refusal).collect(Collectors.toSet());
 
         assertAll("the table's coverage",
-                () -> assertEquals(Set.of(MergeRefusal.CONFLICT, MergeRefusal.QUEUE_REQUIRED,
+                () -> assertEquals(Set.of(MergeRefusal.CONFLICT, MergeRefusal.BEHIND, MergeRefusal.QUEUE_REQUIRED,
                                 MergeRefusal.CHECKS_PENDING, MergeRefusal.CHECKS_FAILED, MergeRefusal.REVIEW_REQUIRED,
                                 MergeRefusal.BLOCKED, MergeRefusal.DRAFT, MergeRefusal.METHOD_NOT_ALLOWED), mapped,
                         "the text-classifiable members have a row"),
@@ -60,8 +60,9 @@ class MergeRefusalTest {
     void rowsAreWellFormed() {
         for (MergeRefusal.Row row : MergeRefusal.rows()) {
             assertAll("the row of " + row.forge(),
-                    () -> assertTrue(Set.of(MergeRefusal.GITHUB, MergeRefusal.GITLAB).contains(row.forge()),
-                            "a row names GitHub or GitLab"),
+                    () -> assertTrue(Set.of(MergeRefusal.GITHUB, MergeRefusal.GITLAB, MergeRefusal.FORGEJO)
+                                    .contains(row.forge()),
+                            "a row names a provider's forge"),
                     () -> assertTrue(row.status() >= 400,
                             "a row's status is a refusal status"),
                     () -> assertFalse(row.fragment().isBlank(), "a row's fragment is never blank"),
@@ -95,7 +96,9 @@ class MergeRefusalTest {
                 () -> assertEquals(Set.of(405, 422), MergeRefusal.statuses(MergeRefusal.GITHUB),
                         "GitHub's table names its refusal statuses"),
                 () -> assertEquals(Set.of(400, 405, 406), MergeRefusal.statuses(MergeRefusal.GITLAB),
-                        "GitLab's table statuses omit the follow-up-only 422"));
+                        "GitLab's table statuses omit the follow-up-only 422"),
+                () -> assertEquals(Set.of(405, 422), MergeRefusal.statuses(MergeRefusal.FORGEJO),
+                        "Forgejo's table names its refusal statuses"));
         for (MergeRefusal.Row row : MergeRefusal.rows()) {
             assertEquals(Optional.of(row.refusal()),
                     MergeRefusal.bySignature(row.forge(), row.status(), "prefix " + row.fragment() + " suffix"),
