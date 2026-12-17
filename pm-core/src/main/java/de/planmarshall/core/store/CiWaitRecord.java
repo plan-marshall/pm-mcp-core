@@ -116,6 +116,10 @@ public record CiWaitRecord(Duration expectedDuration, Instant since, Instant las
      */
     public CiWaitRecord observe(Instant observedAt, boolean changed, @Nullable Instant statedRetryAfter) {
         Objects.requireNonNull(observedAt, "observedAt");
+        if (observedAt.isBefore(this.observedAt)) {
+            throw new IllegalArgumentException("'ci_waits.observed_at' is before the previous observation: %s < %s"
+                    .formatted(observedAt, this.observedAt));
+        }
         var lastChange = changed ? observedAt : lastObservedChange;
         var deferral = statedRetryAfter == null ? null
                 : statedRetryAfter.isAfter(observedAt.plus(RETRY_AFTER_CAP)) ? observedAt.plus(RETRY_AFTER_CAP)

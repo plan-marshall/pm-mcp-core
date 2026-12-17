@@ -71,9 +71,7 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * waiver requests {@code waiver_requests[]}, each by the closed schema of the {@link WaiverRequest}. An absent
  * {@code waiver_requests} is read as the empty list: no request was filed, and an absent {@code ci_waits} as the empty
  * map: no wait is recorded. Every other member the closed schema declares and the codec carries is captured as the raw
- * JSON
- * text it was read
- * with. A member the schema does not declare, a declared member the codec does not carry yet
+ * JSON text it was read with. A member the schema does not declare, a declared member the codec does not carry yet
  * ({@code outline_review_revisions}), a member twice, a missing required member and a value
  * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
  * rewritten by a refusal.

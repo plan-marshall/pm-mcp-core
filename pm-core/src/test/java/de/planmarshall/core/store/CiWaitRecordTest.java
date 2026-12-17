@@ -174,6 +174,18 @@ class CiWaitRecordTest {
         }
 
         @Test
+        @DisplayName("an observation before the previous observation is refused")
+        void observationBeforePreviousRefused() {
+            var before = record();
+            var earlier = before.observedAt().minusSeconds(Generators.integers(1, 600).next());
+
+            var refused = assertThrows(IllegalArgumentException.class, () -> before.observe(earlier, true),
+                    "a regressing observation is refused");
+
+            assertTrue(refused.getMessage().contains("'ci_waits.observed_at'"), "the refusal names the member");
+        }
+
+        @Test
         @DisplayName("an observation that states no deferral clears the one in force")
         void observationClearsDeferral() {
             var at = instant();

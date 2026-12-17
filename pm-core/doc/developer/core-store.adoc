@@ -187,10 +187,11 @@ duration it was handed (this package never computes it), the instant the wait be
 `observe(observedAt, changed, statedRetryAfter)` for every later observation, puts the returned record into the map
 under the wait's state id and writes the status through `WorkflowStatusStore` in the scope's `ScopeTransaction` under
 the scope lock. `observe` moves `last_change` only when the observation saw a change — an observation that saw no change
-leaves the stamp exactly as it was (`PM-WATCH-GEN-64`) — always moves `observed_at`, and honours a stated deferral up to
-`CiWaitRecord.RETRY_AFTER_CAP` (`3600` seconds) after the observation that stated it. The constructor refuses a negative
-expected duration, a last change before the beginning, an observation before the last change and a deferral beyond the
-cap; the codec reads and writes the members in schema order. This package stores and reads the record and builds no
+leaves the stamp exactly as it was (`PM-WATCH-GEN-64`) — moves `observed_at` to the observation instant (an observation
+before the previous one is refused), and honours a stated deferral up to `CiWaitRecord.RETRY_AFTER_CAP` (`3600` seconds)
+after the observation that stated it. The constructor refuses a negative expected duration, a last change before the
+beginning, an observation before the last change and a deferral beyond the cap; the codec reads the members strictly and
+writes them in schema order. This package stores and reads the record and builds no
 writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
