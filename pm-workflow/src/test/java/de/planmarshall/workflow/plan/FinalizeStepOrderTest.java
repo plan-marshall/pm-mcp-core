@@ -10,7 +10,6 @@
 package de.planmarshall.workflow.plan;
 
 import static de.planmarshall.workflow.plan.PlanFixtures.request;
-import static de.planmarshall.workflow.plan.PlanFixtures.start;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,6 +20,7 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -131,7 +131,7 @@ class FinalizeStepOrderTest {
                         "the unbound landing step leaves the kept steps"),
                 () -> assertEquals(List.of(new PrunedElement(Kind.STEP, pruned, PruneReason.PLAN_DEFAULT,
                                 "plan.axes.landing")), landingStepPrunes,
-                        "the unbound landing step is pruned plan_default with the binding level"),
+                        "the unbound landing step is pruned with its binding level"),
                 () -> assertEquals(List.of(), HeaderSchemaCheck.check(instance.header()),
                         "the composed header passes its schema"));
     }

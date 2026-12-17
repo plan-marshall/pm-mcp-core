@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -26,6 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -98,7 +102,7 @@ class MutationStepTest {
 
         assertAll(
                 () -> assertEquals(Decision.NOT_CONFIGURED, decision, "the step is not configured"),
-                () -> assertFalse(Decision.NOT_CONFIGURED == Decision.RUN, "the step does not run"));
+                () -> assertNotSame(Decision.NOT_CONFIGURED, Decision.RUN, "the step does not run"));
     }
 
     @Test
@@ -154,8 +158,8 @@ class MutationStepTest {
                 () -> assertEquals(MutationStep.PRIMITIVE_ID, captured.get().primitiveId(),
                         "the primitive is the mutation build job"),
                 () -> assertEquals(Map.of(MutationStep.ARGUMENT_VERB, MutationStep.VERB,
-                                MutationStep.ARGUMENT_CLASSES, java.util.stream.Stream.of(className, secondClass)
-                                        .sorted().collect(java.util.stream.Collectors.joining(","))),
+                                MutationStep.ARGUMENT_CLASSES, Stream.of(className, secondClass)
+                                        .sorted().collect(Collectors.joining(","))),
                         captured.get().arguments(), "the verb and the changed production classes are arguments"));
     }
 
@@ -189,7 +193,7 @@ class MutationStepTest {
                 () -> assertEquals(List.of(first.line(), second.line()),
                         filed.stream().map(Finding::line).toList(), "each finding carries its line"),
                 () -> assertTrue(filed.getFirst().summary().contains(first.className())
-                                && filed.getFirst().summary().contains(first.mutator()),
+                        && filed.getFirst().summary().contains(first.mutator()),
                         "the finding summary names its class and mutator"),
                 () -> assertTrue(filed.stream().allMatch(finding -> finding.createdAt().equals(createdAt)),
                         "every finding carries the creation instant"));
@@ -263,11 +267,11 @@ class MutationStepTest {
                                         && setting.equals(entry.setting())),
                         "the excluded kind names its setting"),
                 () -> assertTrue(section.contains("not_mutated: no_mutant")
-                                && section.contains("not_mutated: no_viable_mutant")
-                                && section.contains("not_mutated: timed_out")
-                                && section.contains("not_mutated: excluded")
-                                && section.contains(setting),
-                        "the section lists all four kinds with their markers and setting"),
+                        && section.contains("not_mutated: no_viable_mutant")
+                        && section.contains("not_mutated: timed_out")
+                        && section.contains("not_mutated: excluded")
+                        && section.contains(setting),
+                        "the section lists every kind with its marker and setting"),
                 () -> assertEquals(4, filed.size(), "four not_mutated findings are filed"),
                 () -> assertTrue(filed.stream().allMatch(
                                 finding -> finding.findingType() == FindingType.NOT_MUTATED),
@@ -290,7 +294,7 @@ class MutationStepTest {
                 () -> assertEquals(reason, result.notDerivedReason(), "the reason is carried on the result"),
                 () -> assertTrue(section.isPresent(), "the section is not omitted for a not_derived result"),
                 () -> assertTrue(section.get().contains("not_mutated: not_derived")
-                                && section.get().contains(reason),
+                        && section.get().contains(reason),
                         "the section states not_derived with its reason"));
     }
 
@@ -313,7 +317,7 @@ class MutationStepTest {
                 () -> assertTrue(result.survivingMutants().isEmpty(), "no survivor is reported"),
                 () -> assertEquals(2, result.killedMutants(), "the two killed mutants are counted"),
                 () -> assertTrue(SurvivingMutantsSection.render(result).isEmpty(), "the section is omitted"),
-                () -> assertTrue(filed.isEmpty(), "no finding is filed"),
+                () -> assertTrue(filed.isEmpty(), "no finding is filed for the fully mutated change"),
                 () -> assertInstanceOf(SurvivingMutant.class, mutant, "the control fixture is a surviving mutant"));
     }
 }

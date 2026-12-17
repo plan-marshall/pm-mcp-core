@@ -20,11 +20,11 @@ import java.util.function.Supplier;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.FindingType;
+import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
-import de.planmarshall.core.findings.FindingStatus;
-import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.spi.JobStarter;
 import lombok.Builder;
@@ -118,7 +118,7 @@ public final class MutationStep {
      * @since 0.1
      */
     public record DecisionInput(List<String> finalVerification, boolean earlierStepsPassed,
-            boolean mutationVerbSupported) {
+    boolean mutationVerbSupported) {
 
         /**
          * @throws NullPointerException if the final-verification list is {@code null}
@@ -351,8 +351,8 @@ public final class MutationStep {
      */
     @Builder
     public record MutationRun(RunStatus status, int killedMutants, List<SurvivingMutant> survivingMutants,
-            List<SurvivingMutant> timedOutMutants, List<MethodRun> methodRuns, List<Exclusion> exclusions,
-            ChangedMembers changedMembers) {
+    List<SurvivingMutant> timedOutMutants, List<MethodRun> methodRuns, List<Exclusion> exclusions,
+    ChangedMembers changedMembers) {
 
         /**
          * @throws NullPointerException     if a component or an element is {@code null}
@@ -413,7 +413,7 @@ public final class MutationStep {
      */
     @Builder
     public record NotMutated(NotMutatedKind kind, String className, @Nullable String methodName,
-            @Nullable Integer line, @Nullable String mutator, @Nullable String setting) {
+    @Nullable Integer line, @Nullable String mutator, @Nullable String setting) {
 
         /**
          * @throws NullPointerException if the kind or class name is {@code null}
@@ -448,7 +448,7 @@ public final class MutationStep {
      * @since 0.1
      */
     public record ReviewCodeFacts(List<SurvivingMutant> survivingMutants, List<NotMutated> notMutated,
-            @Nullable String notDerivedReason) {
+    @Nullable String notDerivedReason) {
     }
 
     /**
@@ -466,7 +466,7 @@ public final class MutationStep {
      */
     @Builder
     public record Result(RunStatus status, List<SurvivingMutant> survivingMutants, List<NotMutated> notMutated,
-            int killedMutants, @Nullable String notDerivedReason, List<Finding> findings) {
+    int killedMutants, @Nullable String notDerivedReason, List<Finding> findings) {
 
         /**
          * @throws NullPointerException if the status or a list is {@code null}

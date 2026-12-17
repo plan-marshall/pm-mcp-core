@@ -238,7 +238,7 @@ class CompositionRuleEvaluatorTest {
                             step("default:adr-propose", PruneReason.NO_CODE_DELTA, REALIZED),
                             step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
                     evaluate(facts().realizedFootprint(docs).build()),
-                    "a documentation-only change prunes simplify, the ADR and mutation");
+                    "a docs-only change prunes simplify, ADR and mutation");
         }
 
         @Test

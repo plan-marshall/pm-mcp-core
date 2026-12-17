@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -68,10 +69,10 @@ class SurvivingMutantsSectionTest {
                 () -> assertTrue(section.startsWith(SurvivingMutantsSection.HEADING),
                         "the section starts with its heading"),
                 () -> assertTrue(section.contains(first.className() + ":" + first.line())
-                                && section.contains(first.mutator()),
+                        && section.contains(first.mutator()),
                         "the first mutant names its class, line and mutator"),
                 () -> assertTrue(section.contains(second.className() + ":" + second.line())
-                                && section.contains(second.mutator()),
+                        && section.contains(second.mutator()),
                         "the second mutant names its class, line and mutator"),
                 () -> assertEquals(3, section.split("\n").length, "the section has the heading and two lines"));
     }
