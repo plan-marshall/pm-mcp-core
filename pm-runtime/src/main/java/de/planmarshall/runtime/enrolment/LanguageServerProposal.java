@@ -149,7 +149,7 @@ public final class LanguageServerProposal {
     }
 
     private static Optional<Path> findInEntry(String entry, String executable) {
-        if (entry == null || entry.isEmpty()) {
+        if (entry.isEmpty()) {
             return Optional.empty();
         }
         Path directory;

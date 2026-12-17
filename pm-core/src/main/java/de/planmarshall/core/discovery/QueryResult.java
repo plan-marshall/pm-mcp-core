@@ -115,14 +115,14 @@ public sealed interface QueryResult<T>
     record NotFound<T>(String subject, List<Provenance> provenance, String code) implements QueryResult<T> {
 
         /** The closed outcome code of an unknown module id. */
-        public static final String CODE = "module_not_found";
+        private static final String NOT_FOUND_CODE = "module_not_found";
 
         /**
          * @param subject    the unknown subject
          * @param provenance the provenance of the facts the answer relies on
          */
         public NotFound(String subject, List<Provenance> provenance) {
-            this(subject, provenance, CODE);
+            this(subject, provenance, NOT_FOUND_CODE);
         }
 
         /**
@@ -148,14 +148,14 @@ public sealed interface QueryResult<T>
     record Unattributed<T>(String path, List<Provenance> provenance, String code) implements QueryResult<T> {
 
         /** The closed outcome code of a path no module root and no claim bounds. */
-        public static final String CODE = "path_unattributed";
+        private static final String UNATTRIBUTED_CODE = "path_unattributed";
 
         /**
          * @param path       the path as the query received it
          * @param provenance the provenance of the facts the answer relies on
          */
         public Unattributed(String path, List<Provenance> provenance) {
-            this(path, provenance, CODE);
+            this(path, provenance, UNATTRIBUTED_CODE);
         }
 
         /**
