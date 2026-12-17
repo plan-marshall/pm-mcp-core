@@ -205,10 +205,6 @@ public final class ModuleDiscovery {
                             : e.getMessage())));
             return Set.of();
         }
-        if (paths == null) {
-            diagnostics.add(new DiscoveryDiagnostic(ROOT, "the ignored paths cannot be read"));
-            return Set.of();
-        }
         var ignored = new LinkedHashSet<String>();
         for (var path : paths) {
             normalizeIgnored(path).ifPresent(ignored::add);
