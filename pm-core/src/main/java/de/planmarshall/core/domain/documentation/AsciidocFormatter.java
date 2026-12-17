@@ -266,15 +266,14 @@ public final class AsciidocFormatter {
         var styleLetters = 0;
         for (int index = 0; index < separator; index++) {
             var character = stripped.charAt(index);
-            if (Character.isDigit(character) || character == '.' || character == '+' || character == '*'
-                    || character == '<' || character == '>' || character == '^') {
-                continue;
-            }
-            if ("adehlmrsv".indexOf(character) >= 0 && styleLetters == 0) {
+            var punctuation = Character.isDigit(character) || character == '.' || character == '+'
+                    || character == '*' || character == '<' || character == '>' || character == '^';
+            if (!punctuation) {
+                if ("adehlmrsv".indexOf(character) < 0 || styleLetters > 0) {
+                    return false;
+                }
                 styleLetters++;
-                continue;
             }
-            return false;
         }
         return true;
     }

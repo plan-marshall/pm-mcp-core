@@ -133,22 +133,38 @@ final class BlockTracker {
         var candidate = stripped.charAt(0);
         var run = runLength(stripped, candidate);
         if (candidate == '`') {
-            return run == 3 && stripped.indexOf('`', run) < 0
-                    ? Optional.of(new Delimiter('`', 3, Kind.LITERAL_STYLE)) : Optional.empty();
+            return backtickFence(stripped, run);
         }
         if (COMPOUND_DELIMITER_CHARACTERS.indexOf(candidate) >= 0) {
-            return run == stripped.length() && run >= 4
-                    ? Optional.of(new Delimiter(candidate, run, Kind.COMPOUND)) : Optional.empty();
+            return compoundDelimiter(stripped, candidate, run);
         }
         if (TABLE_DELIMITER_SEPARATORS.indexOf(candidate) >= 0) {
-            return stripped.length() >= 4 && allSame(stripped, '=', 1)
-                    ? Optional.of(new Delimiter(candidate, stripped.length(), Kind.TABLE)) : Optional.empty();
+            return tableDelimiter(stripped, candidate);
         }
         if (REPEATED_DELIMITER_CHARACTERS.indexOf(candidate) >= 0) {
-            return run == stripped.length() && run >= 4
-                    ? Optional.of(new Delimiter(candidate, run, Kind.LITERAL_STYLE)) : Optional.empty();
+            return literalStyleDelimiter(stripped, candidate, run);
         }
         return Optional.empty();
+    }
+
+    private static Optional<Delimiter> backtickFence(String stripped, int run) {
+        return run == 3 && stripped.indexOf('`', run) < 0
+                ? Optional.of(new Delimiter('`', 3, Kind.LITERAL_STYLE)) : Optional.empty();
+    }
+
+    private static Optional<Delimiter> compoundDelimiter(String stripped, char marker, int run) {
+        return run == stripped.length() && run >= 4
+                ? Optional.of(new Delimiter(marker, run, Kind.COMPOUND)) : Optional.empty();
+    }
+
+    private static Optional<Delimiter> tableDelimiter(String stripped, char marker) {
+        return stripped.length() >= 4 && allSame(stripped, '=', 1)
+                ? Optional.of(new Delimiter(marker, stripped.length(), Kind.TABLE)) : Optional.empty();
+    }
+
+    private static Optional<Delimiter> literalStyleDelimiter(String stripped, char marker, int run) {
+        return run == stripped.length() && run >= 4
+                ? Optional.of(new Delimiter(marker, run, Kind.LITERAL_STYLE)) : Optional.empty();
     }
 
     private static boolean matches(Delimiter delimiter, String stripped) {
