@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.http.Json;
 
 /**
@@ -49,12 +50,19 @@ public final class GhCommands {
     private static final Pattern THREAD_ID = Pattern.compile("[A-Za-z0-9_=-]{1,128}");
     private static final int MAX_TEXT_LENGTH = 4096;
     private static final String REPO_FLAG = "--repo";
+    private static final String REPOS_PREFIX = "repos/";
+    private static final String PAGINATE_FLAG = "--paginate";
+    private static final String THREAD_ID_KEY = "threadId";
     private static final String VIEW_FIELDS = "state,baseRefName,headRefName,headRefOid,mergeable,mergeStateStatus,"
-            + "isInMergeQueue,mergeCommit,reviewDecision,statusCheckRollup,url";
+            + "mergeCommit,reviewDecision,statusCheckRollup,url";
     private static final String LIST_FIELDS = "number,state,url,headRepositoryOwner,headRefName";
-    private static final String REVIEW_THREADS_QUERY = "query($owner:String!,$name:String!,$number:Int!){"
-            + "repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{"
-            + "id isResolved comments(first:100){nodes{author{login} body path line}}}}}}}}";
+    private static final String LIST_LIMIT = "1000";
+    private static final String REVIEW_THREADS_QUERY = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String){"
+            + "repository(owner:$owner,name:$name){"
+            + "pullRequest(number:$number){"
+            + "reviewThreads(first:100,after:$endCursor){"
+            + "pageInfo{hasNextPage endCursor}"
+            + "nodes{id isResolved comments(first:100){nodes{author{login} body path line}}}}}}}";
     private static final String REPLY_MUTATION = "mutation($threadId:ID!,$body:String!){"
             + "addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){"
             + "comment{id body}}}";
@@ -62,7 +70,7 @@ public final class GhCommands {
             + "resolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}";
 
     private final String hostname;
-    private final String repository;
+    private final String repoPath;
     private final String repoSlug;
 
     /**
@@ -90,31 +98,44 @@ public final class GhCommands {
      */
     public GhCommands(String hostname, String repository) {
         this.hostname = requireMatch(HOST, hostname, "hostname");
-        this.repository = requireMatch(REPOSITORY, repository, "repository");
-        this.repoSlug = this.hostname + "/" + this.repository;
+        this.repoPath = requireMatch(REPOSITORY, repository, "repository");
+        this.repoSlug = this.hostname + "/" + this.repoPath;
     }
 
     /**
      * @param number the pull-request number
      * @param sha    the expected head commit
+     * @param method the merge strategy {@code gh pr merge} carries as its strategy flag
      * @return the merge invocation, with the head bound by {@code --match-head-commit}
      */
-    public Invocation merge(long number, String sha) {
+    public Invocation merge(long number, String sha, MergeMethod method) {
+        Objects.requireNonNull(method, "method");
         var argv = new ArrayList<>(List.of("gh", "pr", "merge", Long.toString(positive(number)),
-                REPO_FLAG, repoSlug, "--match-head-commit", requireMatch(SHA, sha, "sha")));
+                REPO_FLAG, repoSlug, strategyFlag(method), "--match-head-commit", requireMatch(SHA, sha, "sha")));
         return new Invocation(argv, null);
     }
 
     /**
      * @param number the pull-request number
      * @param sha    the expected head commit
+     * @param method the merge strategy {@code gh pr merge} carries as its strategy flag
      * @return the merge-queue enqueue invocation, with auto-merge and the head bound by
      *         {@code --match-head-commit}
      */
-    public Invocation enqueue(long number, String sha) {
+    public Invocation enqueue(long number, String sha, MergeMethod method) {
+        Objects.requireNonNull(method, "method");
         var argv = new ArrayList<>(List.of("gh", "pr", "merge", Long.toString(positive(number)),
-                REPO_FLAG, repoSlug, "--auto", "--match-head-commit", requireMatch(SHA, sha, "sha")));
+                REPO_FLAG, repoSlug, "--auto", strategyFlag(method), "--match-head-commit",
+                requireMatch(SHA, sha, "sha")));
         return new Invocation(argv, null);
+    }
+
+    private static String strategyFlag(MergeMethod method) {
+        return switch (method) {
+            case MERGE -> "--merge";
+            case SQUASH -> "--squash";
+            case REBASE -> "--rebase";
+        };
     }
 
     /**
@@ -123,7 +144,7 @@ public final class GhCommands {
      */
     public Invocation reviewThreads(long number) {
         var argv = new ArrayList<>(graphqlBase());
-        argv.addAll(List.of("-F", "owner=" + repositoryOwner(), "-F", "name=" + repositoryName(), "-F",
+        argv.addAll(List.of("-f", "owner=" + repositoryOwner(), "-f", "name=" + repositoryName(), "-F",
                 "number=" + positive(number)));
         return new Invocation(argv, null);
     }
@@ -135,11 +156,11 @@ public final class GhCommands {
      * @return the review-thread reply invocation
      */
     public Invocation reply(long number, String threadId, String body) {
-        requireMatch(THREAD_ID, threadId, "threadId");
+        requireMatch(THREAD_ID, threadId, THREAD_ID_KEY);
         Objects.requireNonNull(body, "body");
         positive(number);
         var variables = new LinkedHashMap<String, Object>();
-        variables.put("threadId", threadId);
+        variables.put(THREAD_ID_KEY, threadId);
         variables.put("body", body);
         return graphqlMutation(REPLY_MUTATION, variables);
     }
@@ -150,10 +171,10 @@ public final class GhCommands {
      * @return the review-thread resolve invocation
      */
     public Invocation resolve(long number, String threadId) {
-        requireMatch(THREAD_ID, threadId, "threadId");
+        requireMatch(THREAD_ID, threadId, THREAD_ID_KEY);
         positive(number);
         var variables = new LinkedHashMap<String, Object>();
-        variables.put("threadId", threadId);
+        variables.put(THREAD_ID_KEY, threadId);
         return graphqlMutation(RESOLVE_MUTATION, variables);
     }
 
@@ -162,7 +183,7 @@ public final class GhCommands {
      * @return the job log read invocation
      */
     public Invocation jobTrace(long jobId) {
-        return read(List.of("repos/" + repository + "/actions/jobs/" + positive(jobId) + "/logs"));
+        return read(List.of(REPOS_PREFIX + repoPath + "/actions/jobs/" + positive(jobId) + "/logs"));
     }
 
     /**
@@ -204,17 +225,21 @@ public final class GhCommands {
     }
 
     /**
+     * Lists the pull requests of one head branch. {@code gh pr list --head} accepts no {@code owner:branch} filter,
+     * so the vector names the branch alone and the answer carries {@code headRepositoryOwner} for the caller to apply
+     * the head-owner filter; the list is bounded at {@value #LIST_LIMIT} rows, so a full answer is a cut list.
+     *
      * @param headBranch the head branch
      * @param headOwner  the owner of the head repository, or {@code null} for the repository's own owner
      * @return the pull-request list invocation filtered by head branch
      */
     public Invocation prList(String headBranch, @Nullable String headOwner) {
         String branch = requireMatch(BRANCH, headBranch, "headBranch");
-        String head = headOwner == null || headOwner.isBlank()
-                ? branch
-                : requireMatch(OWNER, headOwner, "headOwner") + ":" + branch;
-        return new Invocation(List.of("gh", "pr", "list", REPO_FLAG, repoSlug, "--head", head, "--state", "all",
-                "--json", LIST_FIELDS), null);
+        if (headOwner != null && !headOwner.isBlank()) {
+            requireMatch(OWNER, headOwner, "headOwner");
+        }
+        return new Invocation(List.of("gh", "pr", "list", REPO_FLAG, repoSlug, "--head", branch, "--state", "all",
+                "--limit", LIST_LIMIT, "--json", LIST_FIELDS), null);
     }
 
     /**
@@ -243,7 +268,8 @@ public final class GhCommands {
      */
     public Invocation checkRead(String commitSha) {
         String sha = requireMatch(SHA, commitSha, "commitSha");
-        return read(List.of("repos/" + repository + "/commits/" + sha + "/check-runs?per_page=100", "--paginate"));
+        return read(List.of(REPOS_PREFIX + repoPath + "/commits/" + sha + "/check-runs?per_page=100",
+                PAGINATE_FLAG));
     }
 
     /**
@@ -252,8 +278,8 @@ public final class GhCommands {
      */
     public Invocation codeScanningAlerts(String ref) {
         String checkedRef = requireEncodedValue(ref, "ref");
-        return read(List.of("repos/" + repository + "/code-scanning/alerts?state=open&ref=" + checkedRef,
-                "--paginate"));
+        return read(List.of(REPOS_PREFIX + repoPath + "/code-scanning/alerts?state=open&ref=" + checkedRef,
+                PAGINATE_FLAG));
     }
 
     /**
@@ -261,8 +287,8 @@ public final class GhCommands {
      * @return the code-scanning alert instances read invocation
      */
     public Invocation codeScanningAlertInstances(long alertNumber) {
-        return read(List.of("repos/" + repository + "/code-scanning/alerts/" + positive(alertNumber)
-                + "/instances?per_page=100", "--paginate"));
+        return read(List.of(REPOS_PREFIX + repoPath + "/code-scanning/alerts/" + positive(alertNumber)
+                + "/instances?per_page=100", PAGINATE_FLAG));
     }
 
     /**
@@ -273,16 +299,18 @@ public final class GhCommands {
     public Invocation codeScanningAnalyses(String ref, String toolName) {
         String checkedRef = requireEncodedValue(ref, "ref");
         String tool = requireArgumentText(toolName, "toolName");
-        return read(List.of("repos/" + repository + "/code-scanning/analyses?ref=" + checkedRef
-                + "&tool_name=" + URLEncoder.encode(tool, StandardCharsets.UTF_8), "--paginate"));
+        return read(List.of(REPOS_PREFIX + repoPath + "/code-scanning/analyses?ref=" + checkedRef
+                + "&tool_name=" + URLEncoder.encode(tool, StandardCharsets.UTF_8), PAGINATE_FLAG));
     }
 
     private List<String> graphqlBase() {
-        return new ArrayList<>(List.of("gh", "api", "graphql", "--paginate", "-f", "query=" + REVIEW_THREADS_QUERY));
+        return new ArrayList<>(List.of("gh", "api", "graphql", "--hostname", hostname, PAGINATE_FLAG, "-f",
+                "query=" + REVIEW_THREADS_QUERY));
     }
 
     private Invocation graphqlMutation(String query, Map<String, Object> variables) {
-        var argv = new ArrayList<>(List.of("gh", "api", "graphql", "--method", "POST", "--input", "-"));
+        var argv = new ArrayList<>(List.of("gh", "api", "graphql", "--hostname", hostname, "--method", "POST",
+                "--input", "-"));
         var payload = new LinkedHashMap<String, Object>();
         payload.put("query", query);
         payload.put("variables", variables);
@@ -300,11 +328,11 @@ public final class GhCommands {
     }
 
     private String repositoryOwner() {
-        return repository.substring(0, repository.indexOf('/'));
+        return repoPath.substring(0, repoPath.indexOf('/'));
     }
 
     private String repositoryName() {
-        return repository.substring(repository.indexOf('/') + 1);
+        return repoPath.substring(repoPath.indexOf('/') + 1);
     }
 
     private static long positive(long id) {
@@ -315,10 +343,14 @@ public final class GhCommands {
     }
 
     private static String requireArgumentText(@Nullable String value, String name) {
-        if (value == null || value.isBlank() || value.length() > MAX_TEXT_LENGTH || value.startsWith("-")) {
+        if (value == null || !isArgumentText(value)) {
             throw new IllegalArgumentException("invalid " + name);
         }
         return value;
+    }
+
+    private static boolean isArgumentText(String value) {
+        return !value.isBlank() && !value.startsWith("-") && value.length() <= MAX_TEXT_LENGTH;
     }
 
     private static String requireEncodedValue(@Nullable String value, String name) {

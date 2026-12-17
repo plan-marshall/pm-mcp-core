@@ -11,7 +11,6 @@ package de.planmarshall.provider.ci;
 
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,9 +33,6 @@ public interface HostProbe {
     /** The provider id of Forgejo. */
     String FORGEJO = "forgejo";
 
-    /** The host name shape of a probed host: DNS labels, without a scheme, path or user information. */
-    Pattern HOST_SHAPE = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-            + "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*");
     /** The longest host name accepted. */
     int MAX_HOST_LENGTH = 253;
     /** The highest port number accepted. */
@@ -141,9 +137,52 @@ public interface HostProbe {
             }
             port = parsed;
         }
-        if (name.length() > MAX_HOST_LENGTH || !HOST_SHAPE.matcher(name).matches()) {
+        if (name.length() > MAX_HOST_LENGTH || !isHostName(name)) {
             return Optional.empty();
         }
         return Optional.of(new HostAddress(name.toLowerCase(Locale.ROOT), port));
+    }
+
+    /**
+     * A host name is one or more dot-separated DNS labels, each 1 to 63 characters, alphanumeric at both ends and
+     * alphanumeric or hyphen within, without a scheme, path or user information.
+     *
+     * @param name the candidate host name
+     * @return whether the name has the host shape
+     */
+    private static boolean isHostName(String name) {
+        int start = 0;
+        while (start <= name.length()) {
+            int dot = name.indexOf('.', start);
+            int end = dot < 0 ? name.length() : dot;
+            if (!isHostLabel(name, start, end)) {
+                return false;
+            }
+            if (dot < 0) {
+                return true;
+            }
+            start = dot + 1;
+        }
+        return false;
+    }
+
+    private static boolean isHostLabel(String name, int start, int end) {
+        int length = end - start;
+        if (length < 1 || length > 63 || !isAlphaNumeric(name.charAt(start))
+                || !isAlphaNumeric(name.charAt(end - 1))) {
+            return false;
+        }
+        for (int i = start + 1; i < end - 1; i++) {
+            char character = name.charAt(i);
+            if (!isAlphaNumeric(character) && character != '-') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAlphaNumeric(char character) {
+        return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
+                || character >= '0' && character <= '9';
     }
 }

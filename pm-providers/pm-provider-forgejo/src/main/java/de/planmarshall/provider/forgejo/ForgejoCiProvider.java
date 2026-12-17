@@ -329,14 +329,23 @@ public final class ForgejoCiProvider implements CiProvider {
         if (refusal.isPresent()) {
             return Result.of(Result.Outcome.REJECTED, refusal.get());
         }
+        if (creation.draft()) {
+            return Result.of(Result.Outcome.REJECTED,
+                    "Forgejo creates a draft only through a configured title prefix");
+        }
         RepositoryRef repository = creation.repository();
         ForgejoClient client = client(repository);
         Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests();
         if (!existing.isOk()) {
             return existing.asFailure();
         }
+        ForgejoClient.PullRequestRowsRead rows = Objects.requireNonNull(existing.value());
+        if (!rows.complete()) {
+            return Result.of(Result.Outcome.FAILED,
+                    "the existing-pull-request read reached its page cap");
+        }
         String owner = repository.ownerOrPath();
-        boolean openExists = Objects.requireNonNull(existing.value()).rows().stream()
+        boolean openExists = rows.rows().stream()
                 .anyMatch(row -> row.state() == PullRequest.State.OPEN
                         && row.headRef().equals(creation.headBranch()) && headOwnerMatches(row, owner));
         if (openExists) {

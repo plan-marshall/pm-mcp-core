@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.http.Json;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -71,33 +72,58 @@ class GhCommandsTest {
     }
 
     @Test
-    @DisplayName("merges with the head bound by --match-head-commit")
+    @DisplayName("merges with the head bound by --match-head-commit and the strategy flag")
     void mergesWithHeadBound() {
-        var invocation = gh.merge(number, sha);
+        var invocation = gh.merge(number, sha, MergeMethod.SQUASH);
 
         assertAll("the merge vector",
                 () -> assertEquals(List.of("gh", "pr", "merge", Integer.toString(number), "--repo", slug(),
-                        "--match-head-commit", sha), invocation.argv(), "the merge vector carries the head bind"),
+                                "--squash", "--match-head-commit", sha), invocation.argv(),
+                        "the merge vector carries the strategy and the head bind"),
                 () -> assertNull(invocation.stdin(), "the merge carries no stdin payload"));
     }
 
     @Test
-    @DisplayName("enqueues with auto-merge and the head bind")
-    void enqueuesWithHeadBound() {
-        var invocation = gh.enqueue(number, sha);
+    @DisplayName("every merge method carries its own strategy flag on merge and enqueue")
+    void everyMergeMethodCarriesItsStrategyFlag() {
+        Map<MergeMethod, String> flags = Map.of(MergeMethod.MERGE, "--merge", MergeMethod.SQUASH, "--squash",
+                MergeMethod.REBASE, "--rebase");
 
-        assertEquals(List.of("gh", "pr", "merge", Integer.toString(number), "--repo", slug(), "--auto",
-                "--match-head-commit", sha), invocation.argv(), "the enqueue vector carries auto and head bind");
+        assertAll("the merge strategies",
+                () -> flags.forEach((method, flag) -> assertAll("the strategy " + method,
+                        () -> assertTrue(gh.merge(number, sha, method).argv().contains(flag),
+                                "the merge vector carries the strategy flag"),
+                        () -> assertTrue(gh.enqueue(number, sha, method).argv().contains(flag),
+                                "the enqueue vector carries the strategy flag"))));
     }
 
     @Test
-    @DisplayName("reads the review threads over the GraphQL api")
+    @DisplayName("enqueues with auto-merge, the strategy flag and the head bind")
+    void enqueuesWithHeadBound() {
+        var invocation = gh.enqueue(number, sha, MergeMethod.MERGE);
+
+        assertEquals(List.of("gh", "pr", "merge", Integer.toString(number), "--repo", slug(), "--auto", "--merge",
+                        "--match-head-commit", sha), invocation.argv(),
+                "the enqueue vector carries auto, strategy and head bind");
+    }
+
+    @Test
+    @DisplayName("reads the review threads over the GraphQL api with host, cursor and balanced braces")
     void readsReviewThreads() {
         var invocation = gh.reviewThreads(number);
+        String query = invocation.argv().stream().filter(argument -> argument.startsWith("query=")).findFirst()
+                .orElseThrow();
+        long opening = query.chars().filter(character -> character == '{').count();
+        long closing = query.chars().filter(character -> character == '}').count();
 
         assertAll("the review-thread read",
                 () -> assertEquals("gh", invocation.argv().getFirst(), "the vector starts with gh"),
                 () -> assertEquals("graphql", invocation.argv().get(2), "the read uses the GraphQL api"),
+                () -> assertTrue(invocation.argv().contains(host), "the read carries the configured host"),
+                () -> assertTrue(invocation.argv().contains("--hostname"), "the read names the host flag"),
+                () -> assertTrue(query.contains("$endCursor"), "the query declares the pagination cursor"),
+                () -> assertTrue(query.contains("pageInfo{hasNextPage endCursor}"), "the query reads the page info"),
+                () -> assertEquals(opening, closing, "the query braces are balanced"),
                 () -> assertTrue(invocation.argv().contains("owner=" + owner), "the owner variable is bound"),
                 () -> assertTrue(invocation.argv().contains("name=" + repository), "the name variable is bound"),
                 () -> assertTrue(invocation.argv().contains("number=" + number), "the number variable is bound"));
@@ -112,12 +138,13 @@ class GhCommandsTest {
         var resolve = gh.resolve(number, thread);
 
         assertAll("the thread mutations",
-                () -> assertEquals(List.of("gh", "api", "graphql", "--method", "POST", "--input", "-"),
-                        reply.argv(), "the reply vector streams the GraphQL payload"),
+                () -> assertEquals(List.of("gh", "api", "graphql", "--hostname", host, "--method", "POST",
+                        "--input", "-"), reply.argv(), "the reply vector streams the GraphQL payload to the host"),
                 () -> assertTrue(reply.stdin() != null && reply.stdin().contains(thread),
                         "the reply payload names the thread"),
-                () -> assertEquals(List.of("gh", "api", "graphql", "--method", "POST", "--input", "-"),
-                        resolve.argv(), "the resolve vector streams the GraphQL payload"),
+                () -> assertEquals(List.of("gh", "api", "graphql", "--hostname", host, "--method", "POST",
+                                "--input", "-"), resolve.argv(),
+                        "the resolve vector streams the GraphQL payload to the host"),
                 () -> assertTrue(resolve.stdin() != null && resolve.stdin().contains(thread),
                         "the resolve payload names the thread"));
     }
@@ -163,8 +190,15 @@ class GhCommandsTest {
                 () -> assertTrue(view.argv().contains("--json"), "the view names the observation fields"),
                 () -> assertTrue(view.argv().getLast().contains("mergeStateStatus"),
                         "the view carries the merge state field"),
+                () -> assertFalse(view.argv().getLast().contains("isInMergeQueue"),
+                        "the view carries no unsupported json field"),
                 () -> assertTrue(own.argv().contains("feature/x"), "the list filters by head branch"),
-                () -> assertTrue(fork.argv().contains("fork-owner:feature/x"), "a fork head carries its owner"));
+                () -> assertTrue(own.argv().contains("--limit"), "the list carries its row bound"),
+                () -> assertTrue(own.argv().getLast().contains("headRepositoryOwner"),
+                        "the list returns the head owner for the caller's filter"),
+                () -> assertTrue(fork.argv().contains("feature/x"), "a fork head lists by branch alone"),
+                () -> assertFalse(fork.argv().contains("fork-owner:feature/x"),
+                        "the unsupported owner:branch filter is never emitted"));
     }
 
     @Test
@@ -216,15 +250,17 @@ class GhCommandsTest {
                         "a repository with extra segments is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new GhCommands(host, "-owner/repo"),
                         "a repository starting with dash is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> gh.merge(number, "-" + sha),
-                        "a sha starting with dash is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> gh.merge(number, "-" + sha,
+                        MergeMethod.MERGE), "a sha starting with dash is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> gh.prList("-branch", null),
                         "a branch starting with dash is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> gh.prList("feature", "-owner"),
+                        "a head owner starting with dash is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> gh.createPullRequest("head", "base",
                         "-title", "", false), "a title starting with dash is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> gh.createPullRequest("head", "base",
                         longTitle, "", false), "an overlong title is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> gh.merge(0, sha),
+                () -> assertThrows(IllegalArgumentException.class, () -> gh.merge(0, sha, MergeMethod.MERGE),
                         "a non-positive number is refused"));
     }
 

@@ -90,6 +90,9 @@ public final class ForgejoClient {
     private static final String TOTAL_COUNT = "x-total-count";
     /** The header with which Forgejo states whether another page follows. */
     private static final String HAS_MORE = "x-hasmore";
+    private static final String ISSUES_PATH = "/issues/";
+    private static final String COMMENTS_PATH = "/comments";
+    private static final String PULLS_PATH = "/pulls/";
     /** The prefix of a refusal of a pull-request answer that lacks a required member. */
     private static final String NO_PULL_REQUEST_MEMBER = "the pull-request response carries no ";
 
@@ -259,7 +262,7 @@ public final class ForgejoClient {
      * @return the issue; {@code NOT_FOUND} when no issue has the index
      */
     public Result<Issue> issue(int index) {
-        Response response = http.get(repositoryOrFail() + "/issues/" + index);
+        Response response = http.get(repositoryOrFail() + ISSUES_PATH + index);
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -302,7 +305,8 @@ public final class ForgejoClient {
         if (!issue.isOk()) {
             return issue.asFailure();
         }
-        Response response = http.send("POST", repositoryOrFail() + "/issues/" + index + "/comments",
+        Response response = http.send("POST",
+                repositoryOrFail() + ISSUES_PATH + index + COMMENTS_PATH,
                 Json.write(Map.of(BODY, body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
@@ -320,7 +324,7 @@ public final class ForgejoClient {
      *         not JSON or lacks a required member
      */
     public Result<PullRequestPayload> pullRequest(int index) {
-        Response response = http.get(repositoryOrFail() + "/pulls/" + index);
+        Response response = http.get(repositoryOrFail() + PULLS_PATH + index);
         if (!response.isOk()) {
             return Result.failed(response);
         }
@@ -440,7 +444,7 @@ public final class ForgejoClient {
      * @return the page; {@code FAILED} when the answer is not a JSON array or an entry carries no file name
      */
     private Result<FilesPage> filesPage(int index, int page) {
-        ResponseWithHeaders answer = http.getWithHeaders(repositoryOrFail() + "/pulls/" + index + "/files?limit="
+        ResponseWithHeaders answer = http.getWithHeaders(repositoryOrFail() + PULLS_PATH + index + "/files?limit="
                 + PAGE_SIZE + "&page=" + page);
         Response response = answer.response();
         if (!response.isOk()) {
@@ -489,10 +493,8 @@ public final class ForgejoClient {
      * @throws IllegalStateException when the client is the identity-only one, which addresses none
      */
     private String repositoryOrFail() {
-        if (repository == null) {
-            throw new IllegalStateException("the client addresses no repository");
-        }
-        return repository;
+        return Optional.ofNullable(repository)
+                .orElseThrow(() -> new IllegalStateException("the client addresses no repository"));
     }
 
     /**
@@ -561,7 +563,7 @@ public final class ForgejoClient {
      */
     public Result<MergeAnswer> merge(int index, String expectedHeadSha, MergeMethod method) {
         var body = Map.<String, Object>of("Do", method.wireName(), "head_commit_id", expectedHeadSha);
-        Response response = http.send("POST", repositoryOrFail() + "/pulls/" + index + "/merge",
+        Response response = http.send("POST", repositoryOrFail() + PULLS_PATH + index + "/merge",
                 Json.write(body), null);
         if (response.isOk()) {
             Object json = Json.parseOrNull(response.body()).orElse(null);
@@ -603,13 +605,19 @@ public final class ForgejoClient {
     }
 
     /**
-     * Reads the commit statuses of one commit ({@code GET /repos/{owner}/{repo}/commits/{ref}/statuses}).
+     * Reads the latest commit status of each context of one commit ({@code GET
+     * /repos/{owner}/{repo}/commits/{ref}/statuses}). Forgejo returns the status history, not one current row per
+     * context, so the read keeps the newest row per context: the one with the highest id when the answer carries ids,
+     * otherwise the first seen (the endpoint's newest-first order).
      *
      * @param commitSha the commit
-     * @return the statuses; {@code FAILED} when a page is no JSON array or an entry lacks its context or status
+     * @return the latest status per context; {@code FAILED} when a page is no JSON array or an entry lacks its context
+     *         or status
      */
     public Result<StatusesRead> commitStatuses(String commitSha) {
-        var rows = new ArrayList<StatusRow>();
+        var latest = new LinkedHashMap<String, StatusRow>();
+        var ids = new LinkedHashMap<String, Long>();
+        int entriesSeen = 0;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(repositoryOrFail() + "/commits/"
@@ -624,15 +632,34 @@ public final class ForgejoClient {
                 if (context.isEmpty() || status.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a commit status carries no context or status");
                 }
-                rows.add(new StatusRow(context.get(), status.get(),
-                        Json.string(entry, "description").orElse("")));
+                entriesSeen++;
+                latestStatus(latest, ids, context.get(),
+                        new StatusRow(context.get(), status.get(), Json.string(entry, "description").orElse("")),
+                        Json.at(entry, "id").filter(Number.class::isInstance).map(Number.class::cast)
+                                .map(Number::longValue).orElse(null));
             }
-            if (endsList(listPage, rows.size())) {
+            if (endsList(listPage, entriesSeen)) {
                 complete = true;
                 break;
             }
         }
-        return Result.ok(new StatusesRead(List.copyOf(rows), !complete));
+        return Result.ok(new StatusesRead(List.copyOf(latest.values()), !complete));
+    }
+
+    private static void latestStatus(Map<String, StatusRow> latest, Map<String, Long> ids, String context,
+            StatusRow row, @Nullable Long id) {
+        if (!latest.containsKey(context)) {
+            latest.put(context, row);
+            if (id != null) {
+                ids.put(context, id);
+            }
+            return;
+        }
+        Long previous = ids.get(context);
+        if (id != null && (previous == null || id > previous)) {
+            latest.put(context, row);
+            ids.put(context, id);
+        }
     }
 
     /**
@@ -711,18 +738,22 @@ public final class ForgejoClient {
      * @param baseBranch the base branch
      * @param title      the title
      * @param body       the body, empty for none
-     * @param draft      whether it is a draft
-     * @return the created pull request; {@code REJECTED} for the forge's refusal (for example an existing open pull
-     *         request of the head); {@code FAILED} when the answer carries no number or URL
+     * @param draft      whether it is a draft; Forgejo's create call carries no draft member, so a draft request is
+     *                   {@code REJECTED} before anything is sent
+     * @return the created pull request; {@code REJECTED} for a draft request or the forge's refusal (for example an
+     *         existing open pull request of the head); {@code FAILED} when the answer carries no number or URL
      */
     public Result<CreatedPullRequest> createPullRequest(String headBranch, String baseBranch, String title, String body,
             boolean draft) {
+        if (draft) {
+            return Result.of(Result.Outcome.REJECTED,
+                    "Forgejo creates a draft only through a configured title prefix");
+        }
         var payload = new LinkedHashMap<String, Object>();
         payload.put(HEAD, headBranch);
         payload.put(BASE, baseBranch);
         payload.put(TITLE, title);
         payload.put(BODY, body);
-        payload.put("draft", draft);
         Response response = http.send("POST", repositoryOrFail() + "/pulls", Json.write(payload), null);
         return createdPullRequest(response);
     }
@@ -735,7 +766,7 @@ public final class ForgejoClient {
      * @return the edited pull request; {@code FAILED} when the answer carries no number or URL
      */
     public Result<CreatedPullRequest> editPullRequest(int index, String body) {
-        Response response = http.send("PATCH", repositoryOrFail() + "/pulls/" + index,
+        Response response = http.send("PATCH", repositoryOrFail() + PULLS_PATH + index,
                 Json.write(Map.of(BODY, body)), null);
         return createdPullRequest(response);
     }
@@ -771,7 +802,7 @@ public final class ForgejoClient {
      * @return the posted comment's id
      */
     public Result<String> pullRequestComment(int index, String body) {
-        Response response = http.send("POST", repositoryOrFail() + "/issues/" + index + "/comments",
+        Response response = http.send("POST", repositoryOrFail() + ISSUES_PATH + index + COMMENTS_PATH,
                 Json.write(Map.of(BODY, body)), null);
         if (!response.isOk()) {
             return Result.failed(response);
@@ -787,7 +818,7 @@ public final class ForgejoClient {
      * @return whether the close was accepted
      */
     public Result<Boolean> closePullRequest(int index) {
-        Response response = http.send("PATCH", repositoryOrFail() + "/pulls/" + index,
+        Response response = http.send("PATCH", repositoryOrFail() + PULLS_PATH + index,
                 Json.write(Map.of(STATE, "closed")), null);
         return response.isOk() ? Result.ok(Boolean.TRUE) : Result.failed(response);
     }
@@ -802,33 +833,30 @@ public final class ForgejoClient {
     }
 
     /**
-     * Lists the comments of an issue or pull request ({@code GET /repos/{owner}/{repo}/issues/{index}/comments}).
+     * Lists the comments of an issue or pull request newest-first ({@code GET
+     * /repos/{owner}/{repo}/issues/{index}/comments}). Forgejo returns all issue comments in ascending creation order
+     * in one answer and ignores pagination, so the read is one request and the rows are reversed.
      *
      * @param index the issue or pull-request index
-     * @return the comments; {@code FAILED} when a page is no JSON array or an entry carries no id
+     * @return the comments newest-first; {@code FAILED} when the answer is no JSON array or an entry carries no id
      */
     public Result<List<CommentRow>> issueComments(int index) {
-        List<CommentRow> rows = new ArrayList<>();
-        boolean complete = false;
-        for (int page = 1; page <= MAX_LIST_PAGES; page++) {
-            Result<ListPage> read = listPage(repositoryOrFail() + "/issues/" + index + "/comments", page);
-            if (!read.isOk()) {
-                return read.asFailure();
-            }
-            ListPage listPage = Objects.requireNonNull(read.value());
-            for (Object entry : listPage.entries()) {
-                Optional<String> id = text(entry, "id");
-                if (id.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
-                }
-                rows.add(new CommentRow(id.get(), Json.string(entry, BODY).orElse("")));
-            }
-            if (endsList(listPage, rows.size())) {
-                complete = true;
-                break;
-            }
+        Response response = http.get(repositoryOrFail() + ISSUES_PATH + index + COMMENTS_PATH);
+        if (!response.isOk()) {
+            return Result.failed(response);
         }
-        return Result.ok(List.copyOf(rows), complete);
+        if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
+            return Result.of(Result.Outcome.FAILED, "a comment list page is not a JSON array");
+        }
+        var rows = new ArrayList<CommentRow>();
+        for (Object entry : entries) {
+            Optional<String> id = entry == null ? Optional.empty() : text(entry, "id");
+            if (id.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
+            }
+            rows.add(new CommentRow(id.get(), Json.string(entry, BODY).orElse("")));
+        }
+        return Result.ok(List.copyOf(rows.reversed()));
     }
 
     /**
@@ -864,8 +892,7 @@ public final class ForgejoClient {
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
             Result<ListPage> read = listPage(path, page);
             if (!read.isOk()) {
-                if (page == 1 && (read.outcome() == Result.Outcome.NOT_FOUND
-                        || read.outcome() == Result.Outcome.PERMISSION_DENIED)) {
+                if (page == 1 && isInvisible(read.outcome())) {
                     return Result.ok(new OrganisationRead(List.of(),
                             CheckRuns.Completeness.NOT_VISIBLE), false);
                 }
@@ -873,14 +900,11 @@ public final class ForgejoClient {
             }
             ListPage listPage = Objects.requireNonNull(read.value());
             for (Object entry : listPage.entries()) {
-                Optional<String> fullName = text(entry, FULL_NAME);
-                if (fullName.isEmpty() || !fullName.get().contains("/")) {
-                    return Result.of(Result.Outcome.FAILED,
-                            "an organisation repository carries no owner or name");
+                Result<OrganisationRow> row = organisationRow(entry);
+                if (!row.isOk()) {
+                    return row.asFailure();
                 }
-                String full = fullName.get();
-                int slash = full.indexOf('/');
-                repositories.add(new OrganisationRow(full.substring(0, slash), full.substring(slash + 1)));
+                repositories.add(Objects.requireNonNull(row.value()));
             }
             if (endsList(listPage, repositories.size())) {
                 complete = true;
@@ -890,6 +914,20 @@ public final class ForgejoClient {
         return Result.ok(new OrganisationRead(List.copyOf(repositories),
                 complete ? CheckRuns.Completeness.COMPLETE
                         : CheckRuns.Completeness.PAGE_CAP), complete);
+    }
+
+    private static boolean isInvisible(Result.Outcome outcome) {
+        return outcome == Result.Outcome.NOT_FOUND || outcome == Result.Outcome.PERMISSION_DENIED;
+    }
+
+    private static Result<OrganisationRow> organisationRow(Object entry) {
+        Optional<String> fullName = text(entry, FULL_NAME);
+        if (fullName.isEmpty() || !fullName.get().contains("/")) {
+            return Result.of(Result.Outcome.FAILED, "an organisation repository carries no owner or name");
+        }
+        String full = fullName.get();
+        int slash = full.indexOf('/');
+        return Result.ok(new OrganisationRow(full.substring(0, slash), full.substring(slash + 1)));
     }
 
     /**
@@ -913,7 +951,7 @@ public final class ForgejoClient {
      */
     public Result<ContentEntry> contents(String path, String ref) {
         String encoded = Arrays.stream(path.split("/"))
-                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8))
+                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"))
                 .reduce((a, b) -> a + "/" + b).orElse("");
         Response response = http.get(repositoryOrFail() + "/contents/" + encoded + "?ref="
                 + URLEncoder.encode(ref, StandardCharsets.UTF_8));
@@ -921,6 +959,9 @@ public final class ForgejoClient {
             return Result.failed(response);
         }
         Object json = Json.parseOrNull(response.body()).orElse(null);
+        if (json instanceof List<?>) {
+            return Result.ok(new ContentEntry("dir", null, null, null));
+        }
         Optional<String> type = text(json, "type");
         if (type.isEmpty()) {
             return Result.of(Result.Outcome.FAILED, "the contents answer carries no type");
@@ -983,6 +1024,11 @@ public final class ForgejoClient {
         }
         if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
             return Result.of(Result.Outcome.FAILED, "a list page is not a JSON array");
+        }
+        for (Object entry : entries) {
+            if (entry == null) {
+                return Result.of(Result.Outcome.FAILED, "a list entry is null");
+            }
         }
         Optional<Boolean> header = answer.header(HAS_MORE).map(Boolean::parseBoolean);
         boolean hasMore = header.orElse(entries.size() >= LIST_PAGE_SIZE);

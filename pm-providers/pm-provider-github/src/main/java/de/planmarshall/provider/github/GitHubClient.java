@@ -100,6 +100,7 @@ public final class GitHubClient {
     /** The member of an issue answer that marks a pull request. */
     private static final String PULL_REQUEST = "pull_request";
     private static final String ISSUES = "/issues/";
+    private static final String COMMENTS = "/comments?per_page=100";
     private static final String NOT_JSON = "the issue response is not JSON";
     /** The branch-rules read of GitHub's REST API. */
     private static final String RULES = "/rules/branches";
@@ -683,8 +684,9 @@ public final class GitHubClient {
     /**
      * Lists recent comments on an issue or pull request newest-first ({@code GET
      * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the read follows the
-     * {@code Link: rel="last"} page, which carries the newest comments, and reads that page alone. A first page with
-     * no last link is the whole list (module ADR {@code provider-ci/021}).
+     * {@code Link: rel="last"} page, which carries the newest comments, keeps the already-read first page beside it so
+     * a marker on the first page survives a page rollover, and returns each page in reverse (newest-first) order. A
+     * first page with no last link is the whole list (module ADR {@code provider-ci/021}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
@@ -693,17 +695,21 @@ public final class GitHubClient {
      *         lies outside the origin or a page is not a JSON array or an entry lacks its id
      */
     public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
-        String firstPath = REPOS + owner + "/" + name + ISSUES + number + "/comments?per_page=100";
+        String firstPath = REPOS + owner + "/" + name + ISSUES + number + COMMENTS;
         var first = http.getWithHeaders(firstPath);
         if (!first.response().isOk()) {
             return Result.failed(first.response());
+        }
+        Result<List<CommentRow>> firstPage = commentRows(first.response().body());
+        if (!firstPage.isOk()) {
+            return firstPage;
         }
         Optional<URI> last = lastPage(first);
         if (last.isEmpty()) {
             if (first.header("link").isPresent()) {
                 return Result.of(Result.Outcome.FAILED, "the comment read carries no last page");
             }
-            return commentRows(first.response().body());
+            return firstPage;
         }
         if (!http.endpoint().sameOrigin(last.get())) {
             return Result.of(Result.Outcome.FAILED, "the comment read's last page lies outside the origin");
@@ -712,7 +718,13 @@ public final class GitHubClient {
         if (!lastResponse.isOk()) {
             return Result.failed(lastResponse);
         }
-        return commentRows(lastResponse.body());
+        Result<List<CommentRow>> lastPage = commentRows(lastResponse.body());
+        if (!lastPage.isOk()) {
+            return lastPage;
+        }
+        var comments = new ArrayList<>(lastPage.value());
+        comments.addAll(firstPage.value());
+        return Result.ok(List.copyOf(comments));
     }
 
     /**
@@ -740,7 +752,7 @@ public final class GitHubClient {
             }
             rows.add(new CommentRow(id.get(), Json.string(comment, "body").orElse("")));
         }
-        return Result.ok(List.copyOf(rows));
+        return Result.ok(List.copyOf(rows.reversed()));
     }
 
     /**

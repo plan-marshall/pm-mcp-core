@@ -362,7 +362,9 @@ class ForgejoHostProbeTest {
             Response response = client.get("version");
 
             assertAll("the production client's redirect",
-                    () -> assertFalse(response.isOk(), "the cross-origin redirect is refused"),
+                    () -> assertEquals(Response.Outcome.REFUSED, response.outcome(),
+                            "the cross-origin redirect is refused"),
+                    () -> assertFalse(response.isOk(), "the refused redirect is not an ok answer"),
                     () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
         } finally {
             client.close();

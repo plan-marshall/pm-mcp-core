@@ -560,6 +560,34 @@ class GitHubCiOperationsTest {
     }
 
     @Test
+    @DisplayName("a marker on the first page survives a page rollover without a second post")
+    void firstPageMarkerSurvivesPageRollover() {
+        String reason = "closing the plan";
+        String lastUrl = baseUri + "repos/" + OWNER + "/" + NAME + "/issues/" + NUMBER
+                + "/comments?per_page=100&page=2";
+        String marker = "[{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
+                Routing.response(200, marker,
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=2",
+                json("[{\"id\":992,\"body\":\"a newer comment\"}]"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the rollover marker",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the close proceeds after the marker"),
+                () -> assertEquals("991", result.value().commentId(), "the first-page marker id is reused"),
+                () -> assertEquals(0, commentPosts, "the retry posts no second comment"));
+    }
+
+    @Test
     @DisplayName("a marker on the newest page of a cut comment read is reused without posting")
     void cutNewestFirstCommentReadReusesMarker() {
         String reason = "closing the plan";

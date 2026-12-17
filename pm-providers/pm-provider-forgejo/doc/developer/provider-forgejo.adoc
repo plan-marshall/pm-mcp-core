@@ -63,10 +63,16 @@ unauthenticated; the 401 signature is a version header or the `/api/swagger` URL
 `MergeRefusal` (assumptions, no recorded response; ADR `provider-forgejo/003`) or `unknown`, and an accepted merge
 answers `ACCEPTED` with the optional merge commit. Forgejo has no merge queue: `ci.enqueue` answers
 `NOT_MERGEABLE`/`blocked` and `ci.queue-membership` `absent` and complete without a request (ADR `provider-forgejo/004`).
-`ci.checks` maps the commit statuses and reports a page cap as `PAGE_CAP`, never green. `ci.pr-create` rejects an
-existing open pull request of the head before creating; `ci.pr-find` filters the listing by head branch and owner and
-reports a cut list incomplete; `ci.pr-close` posts the marked comment through the issue comments resource and closes with
-`state: closed`, reusing the marker on a retry.
+`ci.checks` maps the commit statuses and reports a page cap as `PAGE_CAP`, never green; Forgejo returns the status
+history, so the read keeps the latest row per context (the highest id, or the first seen when ids are absent). `ci.pr-create`
+rejects a draft request (Forgejo has no `draft` member; a draft exists only through a configured title prefix), requires a
+complete existing-pull-request lookup before creating, and rejects an existing open pull request of the head before
+creating; `ci.pr-find` filters the listing by head branch and owner and reports a cut list incomplete; `ci.pr-close`
+posts the marked comment through the issue comments resource and closes with `state: closed`, reusing the marker on a
+retry. The issue-comments read is one unpaged request (Forgejo returns all comments and ignores pagination) whose
+ascending answer is reversed to newest-first, so the retry reuses the newest matching marker. A directory answer from the
+contents resource is a JSON array and is refused as the closed directory; path segments are percent-encoded with `%20`,
+and a list page carrying a `null` entry is `FAILED` (module ADR `provider-forgejo/005`).
 
 The three granted reads answer `NOT_VISIBLE` for a `404`/`403` organisation, `PAGE_CAP` at the page cap, and refuse a
 response without a required member; `ci.repo-file` refuses a directory, symbolic link and submodule with the closed

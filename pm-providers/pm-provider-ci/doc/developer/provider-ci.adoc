@@ -715,15 +715,18 @@ corrected. The order of a forge's rows is part of the table, because the first m
 |GitLab |405 |`not allowed to merge` |`blocked`
 |GitLab |406 |`cannot be merged`, `conflict` |`conflict`
 |GitLab |400 |`not mergeable` |`blocked`
-|Forgejo |405, 422 |`" is failing` (a required check that is red) |`checks_failed`
+|Forgejo |405 |`" is failing` (a required check that is red) |`checks_failed`
 |Forgejo |405 |`required status check`, `is expected` |`checks_pending`
 |Forgejo |405 |`review required`, `approving review` |`review_required`
-|Forgejo |405 |`draft` |`draft`
+|Forgejo |405, 422 |`draft` |`draft`
 |Forgejo |405, 422 |`conflict` |`conflict`
 |Forgejo |405 |`behind` |`behind`
-|Forgejo |405 |`not allowed` |`method_not_allowed`
+|Forgejo |405, 422 |`not allowed` |`method_not_allowed`
 |Forgejo |405 |`blocked` |`blocked`
 |===
+
+The Forgejo rows above match the `forgejo` rows of `MergeRefusal.rows()`; the test that walks the table pins its
+statuses.
 
 The Forgejo rows are assumptions (no recorded response shows them; module ADR `provider-forgejo/003`); a body text the
 rows do not match falls to `unknown`.

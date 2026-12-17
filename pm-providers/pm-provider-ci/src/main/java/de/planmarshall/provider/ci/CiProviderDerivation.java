@@ -39,9 +39,9 @@ import de.planmarshall.core.store.DerivedFactKind;
 public final class CiProviderDerivation {
 
     /** The derived-fact kind: the spec constant the assembly registers. */
-    public static final DerivedFactKind KIND = DerivedFactKind.CI_PROVIDER;
+    public static final DerivedFactKind DERIVED_FACT_KIND = DerivedFactKind.CI_PROVIDER;
     /** The three values the fact carries, in the shipped order. */
-    public static final List<String> VALUES = List.of(HostProbe.GITHUB, HostProbe.GITLAB, HostProbe.FORGEJO);
+    public static final List<String> VALUE_SET = List.of(HostProbe.GITHUB, HostProbe.GITLAB, HostProbe.FORGEJO);
     /** The outcome of a derivation that finds no answer (or a conflict), never a stored value. */
     public static final String UNDETERMINED_OUTCOME = "ci_provider_undetermined";
     /** The outcome of a derivation that found exactly one provider. */
@@ -108,14 +108,14 @@ public final class CiProviderDerivation {
      * @return the shipped value set of the fact
      */
     public static List<String> values() {
-        return VALUES;
+        return VALUE_SET;
     }
 
     /**
      * @return the derived-fact kind
      */
     public static DerivedFactKind kind() {
-        return KIND;
+        return DERIVED_FACT_KIND;
     }
 
     /**
@@ -132,7 +132,7 @@ public final class CiProviderDerivation {
         String hostName = parsed.get().name();
         String tableProvider = hostTable.get(hostName);
         if (tableProvider != null) {
-            return VALUES.contains(tableProvider) ? derived(tableProvider) : undetermined();
+            return VALUE_SET.contains(tableProvider) ? derived(tableProvider) : undetermined();
         }
         var detected = new ArrayList<String>();
         for (HostProbe probe : probes) {

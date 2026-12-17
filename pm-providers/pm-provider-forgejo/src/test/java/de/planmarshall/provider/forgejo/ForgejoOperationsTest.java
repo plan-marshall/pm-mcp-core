@@ -204,7 +204,7 @@ class ForgejoOperationsTest {
 
     @Test
     @DisplayName("merge sends the head bind and answers accepted with the merge commit")
-    void mergeAccepted() throws Exception {
+    void mergeAccepted() {
         int index = number();
         String head = commit();
         String mergeCommit = commit();
@@ -329,6 +329,35 @@ class ForgejoOperationsTest {
     }
 
     @Test
+    @DisplayName("checks keep the newest status per context across status history rows")
+    void checksKeepNewestStatusPerContext() {
+        enqueue(json(200, "[{\"context\":\"build\",\"status\":\"success\",\"id\":2},"
+                + "{\"context\":\"build\",\"status\":\"pending\",\"id\":1},"
+                + "{\"context\":\"lint\",\"status\":\"success\"},"
+                + "{\"context\":\"lint\",\"status\":\"failure\"},"
+                + "{\"context\":\"test\",\"status\":\"failure\"},"
+                + "{\"context\":\"test\",\"status\":\"success\",\"id\":5}]"));
+
+        Result<CheckRuns> result = provider.checks(repository, commit());
+
+        assertAll("the status history",
+                () -> assertEquals(List.of("build", "lint", "test"),
+                        result.value().checks().stream().map(CheckRuns.Check::name).toList(),
+                        "one row per context is kept in order"),
+                () -> assertTrue(result.value().green(), "only the newest status of each context counts"));
+    }
+
+    @Test
+    @DisplayName("a list page with a null entry is refused instead of throwing")
+    void nullListEntryRefused() {
+        enqueue(json(200, "[null]"));
+
+        Result<CheckRuns> result = provider.checks(repository, commit());
+
+        assertEquals(Result.Outcome.FAILED, result.outcome(), "a null list entry is refused");
+    }
+
+    @Test
     @DisplayName("checks at the page cap are never green")
     void checksPageCap() {
         var entries = new StringBuilder("[");
@@ -361,15 +390,15 @@ class ForgejoOperationsTest {
     }
 
     @Test
-    @DisplayName("pr-create opens a pull request and sends the title, body, branches and draft flag")
-    void createPullRequest() throws Exception {
+    @DisplayName("pr-create opens a pull request and sends the title, body and branches")
+    void createPullRequest() {
         int created = number();
         String url = "https://codeberg.org/" + owner + "/" + name + "/pulls/" + created;
         enqueue(json(200, "[]"));
         enqueue(json(201, "{\"number\":" + created + ",\"html_url\":\"" + url + "\"}"));
 
         Result<PullRequestCreation.Created> result = provider.createPullRequest(new PullRequestCreation(repository,
-                "feature", "main", "a title", "a body", true));
+                "feature", "main", "a title", "a body", false));
 
         List<RecordedRequest> requests = recorded();
         RecordedRequest create = requests.get(1);
@@ -381,7 +410,20 @@ class ForgejoOperationsTest {
                 () -> assertEquals(repoPath() + "/pulls", create.getTarget(), "the creation addresses pulls"),
                 () -> assertEquals("feature", body.get("head"), "the head branch is sent"),
                 () -> assertEquals("main", body.get("base"), "the base branch is sent"),
-                () -> assertEquals(true, body.get("draft"), "the draft flag is sent"));
+                () -> assertEquals("a title", body.get("title"), "the title is sent"),
+                () -> assertEquals("a body", body.get("body"), "the body is sent"),
+                () -> assertFalse(body.containsKey("draft"), "no unsupported draft member is sent"));
+    }
+
+    @Test
+    @DisplayName("pr-create refuses a draft request before anything is sent")
+    void createPullRequestDraftRefused() {
+        Result<PullRequestCreation.Created> result = provider.createPullRequest(new PullRequestCreation(repository,
+                "feature", "main", "a title", "", true));
+
+        assertAll("the refused draft",
+                () -> assertEquals(Result.Outcome.REJECTED, result.outcome(), "a draft request is rejected"),
+                () -> assertEquals(0, received(), "the refusal sends no request"));
     }
 
     @Test
@@ -400,8 +442,23 @@ class ForgejoOperationsTest {
     }
 
     @Test
+    @DisplayName("pr-create refuses when the existing-pull-request lookup is cut at the page cap")
+    void createPullRequestRefusedOnCutLookup() {
+        String row = pullRow(number(), "open", false, "other", owner + "/" + name);
+        enqueueFullPages("[" + row + "]");
+
+        Result<PullRequestCreation.Created> result = provider.createPullRequest(new PullRequestCreation(repository,
+                "feature", "main", "a title", "", false));
+
+        assertAll("the cut lookup",
+                () -> assertEquals(Result.Outcome.FAILED, result.outcome(), "a cut lookup fails closed"),
+                () -> assertTrue(recorded().stream().noneMatch(request -> "POST".equals(request.getMethod())),
+                        "no creation request is sent"));
+    }
+
+    @Test
     @DisplayName("pr-create edits a recorded body over PATCH")
-    void editPullRequestBody() throws Exception {
+    void editPullRequestBody() {
         int index = number();
         String url = "https://codeberg.org/" + owner + "/" + name + "/pulls/" + index;
         enqueue(json(200, "{\"number\":" + index + ",\"html_url\":\"" + url + "\"}"));
@@ -462,7 +519,7 @@ class ForgejoOperationsTest {
 
     @Test
     @DisplayName("pr-close posts the marked reason comment and closes afterwards")
-    void closePullRequest() throws Exception {
+    void closePullRequest() {
         int index = number();
         String commentId = String.valueOf(number());
         enqueue(json(200, pullBody(index, "open", false)));
@@ -485,6 +542,40 @@ class ForgejoOperationsTest {
                 () -> assertTrue(String.valueOf(commentBody.get("body")).contains("plan-marshall:ci.pr-close"),
                         "the comment carries the marker"),
                 () -> assertEquals("PATCH", closeRequest.getMethod(), "the close follows the comment"));
+    }
+
+    @Test
+    @DisplayName("pr-close reuses the newest matching marker from ascending comments")
+    void closeReusesNewestMarker() {
+        int index = number();
+        String reason = "closing the plan";
+        String marked = PullRequestClosure.markedReason(reason).replace("\n", "\\n");
+        String olderId = String.valueOf(number());
+        String newerId = String.valueOf(number());
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(200, "[{\"id\":\"" + olderId + "\",\"body\":\"" + marked + "\"},"
+                + "{\"id\":\"" + newerId + "\",\"body\":\"" + marked + "\"}]"));
+        enqueue(json(200, "{}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(new PullRequestRef(repository, index), reason);
+
+        assertAll("the newest marker",
+                () -> assertEquals(newerId, result.value().commentId(), "the newest matching marker is reused"),
+                () -> assertTrue(recorded().stream().noneMatch(request -> "POST".equals(request.getMethod())),
+                        "no second comment is posted"));
+    }
+
+    @Test
+    @DisplayName("repo-file encodes a path space as %20 and not as plus")
+    void repoFilePathEncodesSpaceAsPercent20() {
+        enqueue(json(200, "{\"type\":\"file\",\"sha\":\"blob\",\"encoding\":\"base64\","
+                + "\"content\":\"aGVsbG8=\"}"));
+
+        provider.repoFile(GrantedTarget.repository(repository), "a b.txt", "main");
+
+        RecordedRequest request = take();
+        assertTrue(request.getTarget().contains("/contents/a%20b.txt?ref=main"),
+                "the path space is percent-encoded");
     }
 
     @Test
@@ -565,7 +656,7 @@ class ForgejoOperationsTest {
         enqueue(json(200, "{\"sha\":\"blob\"}"));
         Result<RepositoryFile> malformed = provider.repoFile(GrantedTarget.repository(repository), "a.txt", "main");
 
-        enqueue(json(200, "{\"type\":\"dir\"}"));
+        enqueue(json(200, "[]"));
         Result<RepositoryFile> directory = provider.repoFile(GrantedTarget.repository(repository), "dir", "main");
 
         enqueue(json(429, "{}", Map.of("Retry-After", "60")));

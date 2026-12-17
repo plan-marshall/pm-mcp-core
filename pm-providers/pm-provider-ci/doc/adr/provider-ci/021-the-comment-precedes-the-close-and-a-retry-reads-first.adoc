@@ -28,16 +28,18 @@ not post the reason twice. A cancel over a head must not touch a run of another 
 `ci.pr-close` reads the pull request's state first. A merged pull request is `REJECTED` and is not touched; an
 already-closed one is `ALREADY_CLOSED` and changes nothing; an open one reads the existing comments/notes
 **newest-first** for a marker carrying the operation and reason (`<!-- plan-marshall:ci.pr-close -->`) — GitLab notes
-with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"` page, which carries the newest comments —
-posts the marked reason comment if absent, and closes afterwards. A marker comment is by construction among the newest,
-so when even the newest-first read is cut and showed no marker, the marked comment is posted and the pull request closed
-anyway (operator, `handle-open` of 2026-12-16, item 3). A comment that was posted and a close that failed is
-`COMMENT_POSTED_CLOSE_FAILED`. Thus a retry after a failed close that took effect finds the closed state, a retry while
-the pull request remained open finds the marker on the newest page and closes without posting a second comment, and a
-cut read with a marker seen reuses the comment id; a cut read without a marker posts once and closes, as the marker could
-only be among the newest comments. `ci.cancel-run` lists the runs of the named head and cancels only those still in
-progress or queued; a finished run is reported as finished and is never touched, a run of another head is not listed at
-all, and a run the forge refuses to cancel is reported with its cause. Both are write operations.
+with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"` page, which carries the newest comments,
+keeping the already-read first page beside it so a marker on the first page survives a page rollover, and Forgejo in
+one unpaged read whose ascending answer is reversed — posts the marked reason comment if absent, and closes afterwards.
+A marker comment is by construction among the newest, so when even the newest-first read is cut and showed no marker,
+the marked comment is posted and the pull request closed anyway (operator, `handle-open` of 2026-12-16, item 3). A
+comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. Thus a retry after a failed close that
+took effect finds the closed state, a retry while the pull request remained open finds the marker on the newest page (or
+the preserved first page) and closes without posting a second comment, and a cut read with a marker seen reuses the
+comment id; a cut read without a marker posts once and closes, as the marker could only be among the newest comments.
+`ci.cancel-run` lists the runs of the named head and cancels only those still in progress or queued; a finished run is
+reported as finished and is never touched, a run of another head is not listed at all, and a run the forge refuses to
+cancel is reported with its cause. Both are write operations.
 
 == Alternatives Considered
 
@@ -56,8 +58,8 @@ all, and a run the forge refuses to cancel is reported with its cause. Both are 
 A retry is safe when a prior close took effect (detected by reading state) and when a prior close failed leaving the
 pull request open (detected by reading the newest comments/notes for the operation marker before posting); a cut
 newest-first read with the marker reuses its id and closes, and one without the marker posts once and closes. It costs
-one state read and, while open, one newest-first comment/note read (one page on GitHub, at most the page bound on
-GitLab). A forge that words a cancel refusal differently reports it as a cause rather
+one state read and, while open, one newest-first comment/note read (the first page kept beside the last page on GitHub
+when a last link exists, one row-bounded answer on Forgejo, and at most the page bound on GitLab). A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
 `actions: write` and to report the list's gap in the owed-outside register.

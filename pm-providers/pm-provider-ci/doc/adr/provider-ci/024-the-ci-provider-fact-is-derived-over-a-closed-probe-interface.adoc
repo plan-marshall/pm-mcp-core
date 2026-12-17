@@ -27,8 +27,9 @@ answers are undetermined (fail closed, never decided by order), that each probe 
 == Decision
 
 * `CiProviderDerivation` in `pm-provider-ci` exposes the kind (`DerivedFactKind.CI_PROVIDER`) and the three-value set
-  `github`, `gitlab`, `forgejo`; the fact carries these three values only and `ci_provider_undetermined` is a derivation
-  outcome, never a stored value. The provider-id domain of `project.ci_provider` accepts exactly these provider ids.
+  `github`, `gitlab`, `forgejo`; the derived fact carries these three values only and `ci_provider_undetermined` is a
+  derivation outcome, never a stored value. The override `project.ci_provider` is a provider id from the effective
+  provider catalogue (a text domain, not a three-value enumeration).
 * `HostProbe` is the closed interface in `pm-provider-ci`: a host in, `Detected(provider)`, `NotThisProvider` or
   `Undetermined(reason)` out. The probe implementations live where the provider lives: `GitHubHostProbe`,
   `GitLabHostProbe`, `ForgejoHostProbe`. The host table is an input of the derivation and of each probe, supplied by the
