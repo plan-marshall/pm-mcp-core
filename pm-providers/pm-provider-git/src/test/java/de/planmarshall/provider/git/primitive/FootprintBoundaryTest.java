@@ -255,6 +255,8 @@ class FootprintBoundaryTest {
         var otherPath = names.next();
         var digest = names.next();
         var offender = one.getFirst();
+        var outsideDiffs = Map.of(otherPath, digest);
+        var boundaryDiffs = Map.of(offender, digest);
 
         assertAll("violation invariants",
                 () -> assertThrows(IllegalArgumentException.class,
@@ -264,10 +266,10 @@ class FootprintBoundaryTest {
                         () -> new Violated(one, 0, Kind.BOUNDARY, Map.of()),
                         "A count below the named files is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new Violated(one, 1, Kind.PROTECTED_PATH, Map.of(otherPath, digest)),
+                        () -> new Violated(one, 1, Kind.PROTECTED_PATH, outsideDiffs),
                         "A diff outside the bounded offenders is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new Violated(one, 1, Kind.BOUNDARY, Map.of(offender, digest)),
+                        () -> new Violated(one, 1, Kind.BOUNDARY, boundaryDiffs),
                         "A boundary breach naming a diff is refused"));
     }
 
