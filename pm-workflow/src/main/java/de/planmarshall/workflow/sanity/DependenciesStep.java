@@ -59,9 +59,6 @@ public final class DependenciesStep implements SanityStep {
             return SanityStepResult.indeterminate(STEP_ID, "no offline dependency listing port is configured");
         }
         var listing = input.dependencyListing().list();
-        if (listing == null) {
-            return SanityStepResult.indeterminate(STEP_ID, "the offline listing returned nothing");
-        }
         if (!listing.readable()) {
             return SanityStepResult.indeterminate(STEP_ID, listing.failure());
         }
