@@ -121,6 +121,46 @@ class HarnessProfileRendererTest {
         assertAll(checks);
     }
 
+    @Test
+    @DisplayName("the antigravity column resolves to the provisional normative table")
+    void resolvesTheNormativeAntigravityColumn() {
+        var normative = Map.of(
+                ToolPlaceholder.READ_FILE, "view_file",
+                ToolPlaceholder.WRITE_FILE, "write_to_file",
+                ToolPlaceholder.EDIT_FILE, "replace_file_content",
+                ToolPlaceholder.SEARCH_CODE, "grep_search",
+                ToolPlaceholder.FIND_FILES, "find_by_name",
+                ToolPlaceholder.RUN_SHELL, "run_command",
+                ToolPlaceholder.ASK_USER, "ask_question");
+        var profile = shipped("antigravity");
+        var checks = new ArrayList<Executable>();
+        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
+                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
+                        TechniqueStates.none())),
+                "the antigravity column matches the normative table")));
+        assertAll(checks);
+    }
+
+    @Test
+    @DisplayName("the codex column resolves to the provisional normative table")
+    void resolvesTheNormativeCodexColumn() {
+        var normative = Map.of(
+                ToolPlaceholder.READ_FILE, "read_file",
+                ToolPlaceholder.WRITE_FILE, "apply_patch",
+                ToolPlaceholder.EDIT_FILE, "apply_patch",
+                ToolPlaceholder.SEARCH_CODE, "grep_files",
+                ToolPlaceholder.FIND_FILES, "list_dir",
+                ToolPlaceholder.RUN_SHELL, "exec_command",
+                ToolPlaceholder.ASK_USER, "request_user_input");
+        var profile = shipped("codex");
+        var checks = new ArrayList<Executable>();
+        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
+                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
+                        TechniqueStates.none())),
+                "the codex column matches the normative table")));
+        assertAll(checks);
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("fourProfiles")
     @DisplayName("the skill-load directive names the skill it loads")
@@ -338,6 +378,19 @@ class HarnessProfileRendererTest {
                 TechniqueStates.of(Map.of("java-25", true))));
 
         assertEquals("A Read BCD", rendered, "a template without an idiom span renders as it did");
+    }
+
+    @Test
+    @DisplayName("the technique and idiom span forms still render as recognised tokens")
+    void rendersRecognisedSpanForms() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/tools/idioms", Map.of("greet", Map.of("disposition", "preserve"))));
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#technique:java-25}}T{{/technique}} {{#idiom:greet}}canonical{{/idiom}}", profile,
+                TechniqueStates.of(Map.of("java-25", true))));
+
+        assertEquals("T canonical", rendered, "both recognised span forms still render");
     }
 
     @Test
