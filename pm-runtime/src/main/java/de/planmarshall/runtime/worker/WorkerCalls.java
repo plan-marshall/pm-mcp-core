@@ -45,7 +45,7 @@ public interface WorkerCalls {
     WaitAnswer waitOpened(String generationId, String queueTaskId, String roleDigest);
 
     /**
-     * A turn completed with the context size of the worker's host.
+     * A turn completed with the context size of the worker's harness.
      *
      * @param generationId  the worker's generation
      * @param contextTokens the input, cache-read and cache-creation tokens of the turn
@@ -88,7 +88,7 @@ public interface WorkerCalls {
 
     /**
      * The answer to the generation's question was delivered: the hold's wait closes, so the silence limit counts again
-     * from the answer, and the acknowledgement is due within the host's deadline (Model Work § Answer acknowledgement;
+     * from the answer, and the acknowledgement is due within the harness's deadline (Model Work § Answer acknowledgement;
      * ADR {@code runtime-worker/012}). Only the task the hold keeps owes the acknowledgement: a stray, a late or a
      * wrong-task answer arms nothing and leaves the state as it is.
      * <p>

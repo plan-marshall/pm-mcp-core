@@ -159,8 +159,8 @@ class WorkerRecyclingTest {
     }
 
     @Test
-    @DisplayName("a lower role idle bound recycles earlier and a higher one never raises the host's")
-    void roleIdleBoundOnlyLowersTheHostValue() throws Exception {
+    @DisplayName("a lower role idle bound recycles earlier and a higher one never raises the harness's")
+    void roleIdleBoundOnlyLowersTheHarnessValue() throws Exception {
         recycling = recycling(new RoleArtifact.Recycling(1, TOKEN_BUDGET, null));
         var generation = warm().withLifecycle(WorkerLifecycle.WAITING);
 
@@ -174,8 +174,8 @@ class WorkerRecyclingTest {
         assertAll(
                 () -> assertEquals(RecycleCause.IDLE, lower.recycleCause(), "the role lowers the bound"),
                 () -> assertEquals(1L, lower.idleWakeups(), "the lower role bound counts one wake-up"),
-                () -> assertEquals(2L, raised.idleWakeups(), "the role cannot raise the host's bound"),
-                () -> assertNull(raised.recycleCause(), "no recycle cause is recorded at the host's bound"));
+                () -> assertEquals(2L, raised.idleWakeups(), "the role cannot raise the harness's bound"),
+                () -> assertNull(raised.recycleCause(), "no recycle cause is recorded at the harness's bound"));
     }
 
     @Test

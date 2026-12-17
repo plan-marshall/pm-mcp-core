@@ -44,8 +44,8 @@ class HarnessProfileEndpointTest {
     }
 
     @Test
-    @DisplayName("an endpoint harness is a worker host that cannot resume")
-    void hostAndNoResumability() {
+    @DisplayName("an endpoint harness is a worker that cannot resume")
+    void harnessAndNoResumability() {
         var profile = HarnessProfile.of(EndpointProfileFixtures.loaded());
 
         assertAll(
