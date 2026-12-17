@@ -199,6 +199,12 @@ class FreshnessGateTest {
         var wholeTree = baseInput(List.of(wholeTreeRow), sha)
                 .requiredNotations(Set.of("module-tests"))
                 .requiredModules(Map.of("module-tests", Set.of("pm-core", "pm-runtime"))).build();
+        var wholeTreeOnly = baseInput(List.of(scopedRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of())).build();
+        var wholeTreeForWholeTree = baseInput(List.of(wholeTreeRow), sha)
+                .requiredNotations(Set.of("module-tests"))
+                .requiredModules(Map.of("module-tests", Set.of())).build();
 
         assertAll("module scope",
                 () -> assertEquals(Status.STALE, FreshnessGate.evaluate(requiredBoth).status(),
@@ -206,7 +212,11 @@ class FreshnessGateTest {
                 () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(requiredCore).status(),
                         "the same row satisfies a pm-core footprint"),
                 () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTree).status(),
-                        "a whole-tree row covers every footprint"));
+                        "a whole-tree row covers every footprint"),
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(wholeTreeOnly).status(),
+                        "an explicit whole-tree requirement refuses a scoped row"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTreeForWholeTree).status(),
+                        "whole-tree row satisfies a whole-tree requirement"));
     }
 
     @Nested

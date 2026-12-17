@@ -222,8 +222,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
                         || claim.entry().role() == BuildMapRole.TEST)
                 .orElse(false);
-        var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(), staleReport,
-                requiresCoverage);
+        var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(),
+                input.worktreeRoot(), staleReport, requiresCoverage);
         var moduleDirectories = input.footprintModules().stream()
                 .map(FootprintLabels.ModuleInput::modulePath).toList();
         return input.baseFacts()
@@ -236,10 +236,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
     }
 
-    private static @Nullable String populationProblem(GateInput input) {
+    private static @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
         var population = FootprintLabels.evaluate(input.parsedBuild().examinedPopulation(),
                 input.footprintModules());
-        boolean testEvidence = !"module-tests".equals(input.gateKind())
+        boolean testEvidence = !testEvidenceRequired || !"module-tests".equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
                 && !input.parsedBuild().noTestsRan());
         if (!population.passed()) {
@@ -248,19 +248,36 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return testEvidence ? null : "no measured test execution";
     }
 
+    private static @Nullable ChangeLedgerRecord latestGateRow(List<ChangeLedgerRecord> rows, String gateKind) {
+        ChangeLedgerRecord latest = null;
+        for (var row : rows) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && gateKind.equals(row.gateKind())) {
+                latest = row;
+            }
+        }
+        return latest;
+    }
+
+    private static boolean covers(ChangeLedgerRecord row, List<String> incomingModules) {
+        if (row.modules().isEmpty()) {
+            return true;
+        }
+        return !incomingModules.isEmpty() && row.modules().containsAll(incomingModules);
+    }
+
     private Outcome stampPassing(JobRecord job, GateInput input) {
-        var problem = populationProblem(input);
+        var problem = populationProblem(input, true);
         if (problem != null) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: " + problem);
         }
         var derived = input.derived();
-        var rows = ledgerRows();
-        boolean alreadyStamped = rows.stream().anyMatch(row -> row.kind() == Kind.BUILD
-                && input.gateKind().equals(row.gateKind())
-                && ChangeLedgerRecord.Outcome.SUCCEEDED.equals(row.outcome())
-                && input.worktreeSha().equals(row.worktreeSha())
-                && Objects.equals(derived.head(), row.head())
-                && (row.modules().isEmpty() || row.modules().containsAll(derived.modules())));
+        var latest = latestGateRow(ledgerRows(), input.gateKind());
+        boolean alreadyStamped = latest != null && latest.kind() == Kind.BUILD
+                && ChangeLedgerRecord.Outcome.SUCCEEDED.equals(latest.outcome())
+                && input.worktreeSha().equals(latest.worktreeSha())
+                && Objects.equals(derived.head(), latest.head())
+                && covers(latest, derived.modules());
         if (alreadyStamped) {
             return new Outcome.Done("gate_facts persisted; fresh row already stamped for " + input.gateKind());
         }
@@ -275,7 +292,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     private Outcome stampRed(JobRecord job, GateInput input) {
-        var problem = populationProblem(input);
+        var problem = populationProblem(input, false);
         if (problem != null) {
             return new Outcome.Done("gate_facts persisted; baseline attribution withheld from the ledger: "
                     + problem);
@@ -306,11 +323,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                     + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
-        var rows = ledgerRows();
+        var latest = latestGateRow(ledgerRows(), input.gateKind());
         var modules = input.derived().modules();
-        boolean alreadyStamped = rows.stream().anyMatch(row -> row.kind() == Kind.BASELINE_RED
-                && input.gateKind().equals(row.gateKind()) && input.worktreeSha().equals(row.worktreeSha())
-                && (row.modules().isEmpty() || row.modules().containsAll(modules)));
+        boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
+                && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
         Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
                 : BaselineRedRow.fromVerdict(input.gateKind(), input.worktreeSha(), modules, input.mergeBase(),
                 input.baseCommit(), input.proofSource(), verdict, Instant.now(clock));

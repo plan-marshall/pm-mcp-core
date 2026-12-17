@@ -68,7 +68,8 @@ public class FreshnessGate {
      * @param registeredNotations the build notations registered by the project
      * @param requiredNotations   the build notations required for the plan's realized footprint
      * @param requiredModules     per notation, the module paths of the footprint the row must cover; a lookup with no
-     *                            entry requires no module scope (a whole-tree row covers every footprint)
+     *                            entry imposes no scope requirement, while an entry with an empty set requires
+     *                            whole-tree evidence (a whole-tree row covers every footprint)
      * @param buildNotNecessary   whether the build decision over the realized footprint is {@code not_necessary}
      * @param liveWorktreeSha     the current working-tree digest, or {@code unavailable}
      * @param routePrecedence     the project's build-map precedence classifier
@@ -186,6 +187,7 @@ public class FreshnessGate {
     }
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
+        boolean explicitScope = input.requiredModules().containsKey(notation);
         var requiredModules = input.requiredModules().getOrDefault(notation, Set.of());
         Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation);
         if (latestOpt.isEmpty()) {
@@ -197,7 +199,8 @@ public class FreshnessGate {
                 return FreshnessVerdict.undecidable();
             }
             if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
-                    && latest.worktreeSha().equals(input.liveWorktreeSha()) && covers(latest, requiredModules)) {
+                    && latest.worktreeSha().equals(input.liveWorktreeSha())
+                    && covers(latest, requiredModules, explicitScope)) {
                 return FreshnessVerdict.fresh(Basis.BASELINE_RED);
             }
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
@@ -208,7 +211,7 @@ public class FreshnessGate {
         if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
             return FreshnessVerdict.undecidable();
         }
-        if (!covers(latest, requiredModules)) {
+        if (!covers(latest, requiredModules, explicitScope)) {
             return FreshnessVerdict.stale(Reason.MISSING_MODULE_BUILD);
         }
         if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
@@ -259,9 +262,12 @@ public class FreshnessGate {
         return Optional.ofNullable(latest);
     }
 
-    private static boolean covers(ChangeLedgerRecord row, Set<String> requiredModules) {
-        if (requiredModules.isEmpty()) {
+    private static boolean covers(ChangeLedgerRecord row, Set<String> requiredModules, boolean explicitScope) {
+        if (!explicitScope) {
             return true;
+        }
+        if (requiredModules.isEmpty()) {
+            return row.modules().isEmpty();
         }
         return row.modules().isEmpty() || row.modules().containsAll(requiredModules);
     }

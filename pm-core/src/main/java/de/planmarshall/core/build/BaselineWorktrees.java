@@ -118,14 +118,14 @@ public class BaselineWorktrees {
      */
     public static Decision decide(String planId, String mergeBase, boolean planActive, Port port) {
         var path = BaselineWorktreePlan.path(planId, mergeBase);
-        if (planActive && !port.exists(path)) {
+        if (!port.exists(path)) {
             var oldBase = port.existingMergeBase(planId);
             if (oldBase != null) {
                 return BaselineWorktreePlan.decide(planId, mergeBase,
                         new Observation(true, oldBase, port.isClean(BaselineWorktreePlan.path(planId, oldBase)),
-                                true));
+                                planActive));
             }
-            return BaselineWorktreePlan.decide(planId, mergeBase, Observation.absent(true));
+            return BaselineWorktreePlan.decide(planId, mergeBase, Observation.absent(planActive));
         }
         return BaselineWorktreePlan.decide(planId, mergeBase,
                 observe(planId, mergeBase, planActive, port));
