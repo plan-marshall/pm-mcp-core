@@ -1,0 +1,76 @@
+= ADR provider-git-primitive 014: A Protected Path Is a Breach of the Footprint Check
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+`git.stage-and-commit` runs the footprint check first for every caller (Stage 4 of `git.commit_and_push`). The check
+judged three parts: the staging set's outside paths, the pinned build files and — for an unconfined plan — the
+main-checkout breaches. The specification makes a commit whose realized change touches a protected path wait for one
+operator decision on the diff of exactly those paths, in the condition `footprint_violation` of kind
+`protected_path`, and the operator's `accept` covers exactly that diff (Phase Workflows § Protected Paths; State
+Catalogue, `condition-footprint_violation`). `FootprintBoundary.check` took no protected-path input and
+`CommitSite` had no method to report the changed paths' diff digests, the accepted diffs, the effective
+`core.hooksPath` or the admitted server-written files. The protected-path matcher is `ProtectedPaths` of `pm-core`
+(`core-store` ADR 124), and a commit of an epic (`.marshall/epics/**`) or the workspace (`.marshall/config/**`) is the
+server's own and is not held (F-2).
+
+== Decision
+
+* `FootprintBoundary.check(stagingSet, pinnedFilesChanged, mainCheckoutBreaches, scopeType, protectedPaths)` judges
+  the protected-path breach as check 4 for a plan's commit only (`ScopeType.PLAN`): an epic commit of
+  `.marshall/epics/**` and a workspace commit of `.marshall/config/**` are never such a breach.
+* The check calls `ProtectedPaths.of` over the union of the changed paths with a diff digest and the staged paths of
+  the staging set, with the effective hooks directory, the admitted server-written files and the content digests the
+  site hands in through `ProtectedPathInputs`; a staged protected path missing from `changedPathDiffs` fails closed.
+  A matched protected path breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its
+  current diff; a later different change carries another digest and asks again. The check takes no declared files.
+* `FootprintBoundary.Violated` names the kind (`BOUNDARY` or `PROTECTED_PATH`) and, for the protected paths among the
+  bounded offending files, the diff digest of each (at most 50, bounded like the offending files).
+* `CommitSite` gains `changedPathDiffs`, `changedPathContentDigests`, `acceptedProtectedDiffs`,
+  `effectiveHooksDirectory` and `admittedServerFiles`, all reporting inputs without matching anything itself.
+* `GitStageAndCommitPrimitive` builds `ProtectedPathInputs` from those methods, fails `footprint_violation` before
+  anything is staged, and adds the facts `kind: protected_path` and `protected_path_diffs` for a protected-path
+  breach; a boundary-only breach keeps the existing `offending_files` and `offending_count` facts.
+* Where the acceptance is kept is not built here: no store in this repository keeps accepted protected diffs (the
+  pending condition's facts are cleared with the condition, and the question log records questions, not hold acts);
+  `CommitSite` hands the accepted values in and keeping them is owed to the assembly `plan-marshall-mcp`.
+
+== Alternatives Considered
+
+* Judging the protected paths for every scope: rejected by F-2: the epic and workspace commits are the server's and
+  their `.marshall/` paths must pass; only a plan's commit is held.
+* Adding a store for accepted protected diffs in `pm-core`: rejected because no place to keep it exists in this
+  repository and the operator's `accept` route and the keeping belong to `plan-marshall-mcp`; the plan builds the
+  compared value (`ProtectedDiffAcceptance`) only.
+* Matching the protected family in `FootprintBoundary` or the assembly: rejected because `ProtectedPaths` is the one
+  matcher (`core-store` ADR 124) and `FootprintBoundary` is its production caller, closing the unused-matcher carry W9.
+* Comparing only the path of an accepted diff: rejected because the specification says `accept` covers exactly the
+  shown diff and a later different change asks again; the comparison therefore includes the diff digest.
+* Checking after staging or inside the git contract: rejected because the specification puts the footprint check first,
+  before anything is staged, and nothing of a held commit may be staged.
+
+== Consequences
+
+* `ProtectedPaths` has its production caller (`FootprintBoundary.check`); the assembly implements `CommitSite` and the
+  operator's `accept`/`refuse` route, the `fix` task and the question's text stay owed outside (`plan-marshall-mcp`).
+* A plan's commit touching a protected path is refused with `footprint_violation` of kind `protected_path`, the exact
+  diff digests in the facts, and nothing staged; an accepted diff lets that exact change through.
+* The existing boundary facts (`offending_files`, `offending_count`) are unchanged for a boundary-only breach.
+
+== Source
+
+PLAN-CL-53, `doc/plans/commit-boundary.adoc`;
+`doc/specification/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`;
+`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#condition-footprint_violation`;
+`doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc` (Stage 4);
+`doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130`, `#PM-WATCH-PHASE-131`;
+`doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-48`;
+`pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc`.

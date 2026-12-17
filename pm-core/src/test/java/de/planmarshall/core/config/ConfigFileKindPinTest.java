@@ -58,17 +58,22 @@ class ConfigFileKindPinTest {
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
-     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, for
-     * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
+     * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
+     * per PLAN-PV-06 deliverable 1 and R13, for {@code review-draft.schema.json} in place under version 1 per
+     * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
+     * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
-     * kind and cause kind constraints, and for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
-     * {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened,
-     * {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json} (kit
-     * label and provides grammars) changed in place under version 1 by PLAN-AR-15.
+     * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
+     * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
+     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, for
+     * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
+     * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
+     * place under version 1 per PLAN-CL-74, and for {@code build-system-v1.schema.json} added,
+     * {@code fact-module-discovery.schema.json} opened, {@code job-record.schema.json} ({@code template_source}) and
+     * {@code domain-descriptor-v1.schema.json} (kit label and provides grammars, build-system id grammar) changed in
+     * place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "7cbee60c66eda873b22b5bb7b033ca895183a567e42df2c59d0569d458c03eb9";
+    private static final String PIN = "9294d8b714437ecbf860d53240a42632c546234e44878b1ca63eefee1e089375";
 
     private static final int COUNT = 73;
 

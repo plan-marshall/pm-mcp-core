@@ -153,11 +153,14 @@ class JobRecordSchemaParityTest {
         var llmElse = SchemaResource.object(llm.get("else"));
         var probe = SchemaResource.object(allOf.get(1));
         var probeThen = SchemaResource.object(probe.get("then"));
+        var speech = SchemaResource.object(allOf.get(2));
+        var speechThen = SchemaResource.object(speech.get("then"));
 
         assertAll("the kind rules are the schema's",
-                () -> assertEquals(4, allOf.size(), "the schema declares two kind and two ABI rules"),
+                () -> assertEquals(5, allOf.size(), "the schema declares three kind and two ABI rules"),
                 () -> assertEquals("llm", constOf(llm, "if", "kind"), "the first rule is the llm kind"),
                 () -> assertEquals("probe", constOf(probe, "if", "kind"), "the second rule is the probe kind"),
+                () -> assertEquals("speech", constOf(speech, "if", "kind"), "the third rule is the speech kind"),
                 () -> assertEquals("object", typeOf(llmThen, "worker"), "an llm job carries a worker block"),
                 () -> assertEquals("process", constOf(llm, "then", "execution"), "an llm job runs as a process"),
                 () -> assertEquals(Set.of("project", "machine"), enumAt(llmThen, "scope", "type"),
@@ -170,15 +173,19 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals("null", typeOf(llmElse, "git_metadata"), "another kind carries no git metadata"),
                 () -> assertEquals("process", constOf(probe, "then", "execution"), "a probe job runs as a process"),
                 () -> assertEquals(Set.of("machine", "entry"), enumAt(probeThen, "scope", "type"),
-                        "a probe job is scoped to the machine or an entry"));
+                        "a probe job is scoped to the machine or an entry"),
+                () -> assertEquals("process", constOf(speech, "then", "execution"),
+                        "a speech job runs as a process"),
+                () -> assertEquals("machine", constAt(speechThen, "scope", "type"),
+                        "a speech job is scoped to the machine"));
     }
 
     @Test
     @DisplayName("the two ABI rules are the codec's ABI floor and partial level")
     void confinementAbiRulesEqualSchema() {
         var allOf = SchemaResource.array(schema.get("allOf"));
-        var confined = SchemaResource.object(allOf.get(2));
-        var partial = SchemaResource.object(allOf.get(3));
+        var confined = SchemaResource.object(allOf.get(3));
+        var partial = SchemaResource.object(allOf.get(4));
         var confinedAbi = SchemaResource.object(
                 SchemaResource.object(SchemaResource.object(confined.get("then")).get("properties"))
                         .get("landlock_abi"));
@@ -305,6 +312,11 @@ class JobRecordSchemaParityTest {
     private static Object typeOf(Map<?, ?> branch, String name) {
         var member = SchemaResource.object(SchemaResource.object(branch.get("properties")).get(name));
         return member.get("type");
+    }
+
+    private static Object constAt(Map<?, ?> branch, String object, String name) {
+        var owner = SchemaResource.object(SchemaResource.object(branch.get("properties")).get(object));
+        return SchemaResource.object(SchemaResource.object(owner.get("properties")).get(name)).get("const");
     }
 
     private static Set<String> enumAt(Map<?, ?> branch, String object, String name) {

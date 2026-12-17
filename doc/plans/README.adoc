@@ -97,7 +97,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:process-and-overview.adoc[`process-and-overview`]
 |The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources
 |`open`
-|`phase-sub-workflows` (the plan's history); `plan-and-epic-control` (the activity, the holds); `ci-contract-finalize-operations` (the CI-wait record)
+|`phase-sub-workflows` (the plan's history); `plan-and-epic-control` (the activity, the holds)
 |Milestones 7 and 10; the client work of `pm-mcp-clients`
 
 |link:project-onboarding-unit.adoc[`project-onboarding-unit`]
@@ -154,10 +154,10 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |`chat-context`; `chat-plan-revision` (the revision window and its boundary); `re-planning` (the re-planning record and the apply path of a revision from a chat)
 |Milestone 9; the client work of `pm-mcp-clients`
 
-|link:transcribe.adoc[`transcribe`]
+|`transcribe`
 |The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing
-|`open`
-|`job-confinement-and-environment` (the probe and the job without network)
+|`done`
+|
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:epic-ledger-records.adoc[`epic-ledger-records`]
@@ -169,7 +169,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:plan-and-epic-control.adoc[`plan-and-epic-control`]
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
 |`open`
-|`epic-ledger-records`; `project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here); `ci-contract-finalize-operations` (the CI-wait record)
+|`epic-ledger-records`; `project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here)
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
@@ -193,7 +193,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:epic-auto.adoc[`epic-auto`]
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
 |`open`
-|`epic-ledger-records`; `plan-and-epic-control` (the operator's acts on a plan); `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`; `ci-contract-finalize-operations` (the pull-request observation)
+|`epic-ledger-records`; `plan-and-epic-control` (the operator's acts on a plan); `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
@@ -223,7 +223,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]
 |The run-time side of the liveness guarantee: the hold record's `awaited`, position and correlation ids, the stall clocks on awake time with the clock gap, the hold `overdue` with its `plan_overdue` record, and the runtime's self-watch with its heartbeats and thread dump
 |`open`
-|nothing for tasks 2 and 4; `ci-contract-finalize-operations` (the CI-wait record, for the `awaited` of a CI wait in task 1 and for task 3)
+|nothing
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
 |link:process-designer.adoc[`process-designer`]
@@ -313,13 +313,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
 |The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` in the landing, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `ci-contract-finalize-operations` (the pull-request observation, `ci.merge`, `ci.enqueue`, the refusal class, `ci.checks` and the CI-wait record); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
-|Milestone 10
-
-|link:ci-contract-finalize-operations.adoc[`ci-contract-finalize-operations`]
-|The CI contract of the finalize operations, tasks 1 to 4 built: `ci.pr-observe` with its `base_branch` and `behind` mapping, `ci.merge`, `ci.enqueue`, the provider refusal mapped into its closed class, and the operations of the list (`ci.checks` with its completeness, `ci.pr-create` with the body re-render, `ci.pr-find`, `ci.pr-close` and `ci.cancel-run`; the closed list in the developer guide, guarded by `CiOperationListTest` and the conformance tests). Task 5, the CI-wait record, is the remainder
-|`open`
-|nothing
+|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
 |Milestone 10
 
 |link:security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`]
@@ -347,8 +341,8 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |Milestone 10
 
 |link:commit-boundary.adoc[`commit-boundary`]
-|The commit boundary: the protected-path decision at the commit check and the lift removal (a path the outline declares lifts no protection)
-|`open`
+|The commit boundary: the protected-path decision at the commit check (every protected family in `ProtectedPaths`, the compiled and pinned `HarnessIntegrationTable`, `ProtectedDiffAcceptance`, and the footprint check's hold of a plan's commit) and the lift removal (a path the outline declares lifts no protection); the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite` implementation are owed outside
+|`done`
 |nothing
 |Milestone 10
 

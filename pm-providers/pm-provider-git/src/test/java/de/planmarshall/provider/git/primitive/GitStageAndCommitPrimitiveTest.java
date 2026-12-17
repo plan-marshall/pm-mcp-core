@@ -23,6 +23,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.ProtectedDiffAcceptance;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Outcome;
 import de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive.Params;
@@ -187,5 +188,43 @@ class GitStageAndCommitPrimitiveTest extends GitStageAndCommitPrimitiveFixtures 
         assertAll("narrowed commit",
                 () -> assertTrue(inCommit(commit, listed), "the bound path inside the set is committed"),
                 () -> assertFalse(inCommit(commit, beside), "a path outside files is not committed"));
+    }
+
+    @Test
+    @DisplayName("a protected path on a plan's commit fails before staging with its diff digest in the facts")
+    void protectedPathIsHeldBeforeStaging() throws Exception {
+        var path = ".github/workflows/ci.yml";
+        var digest = names.next();
+        write(path);
+        changedPathDiffs = Map.of(path, digest);
+        changedPathContentDigests = Map.of(path, names.next());
+        stub(ScopeType.PLAN, false, List.of(path), Optional.of(agent));
+
+        var result = run(new GitStageAndCommitPrimitive(untouchedGit(), site), new Params(messages.next(), null));
+
+        assertAll("protected path violation",
+                () -> assertFailed(result, Reason.FOOTPRINT_VIOLATION,
+                        Map.of(GitStageAndCommitPrimitive.OFFENDING_FILES_FACT, List.of(path),
+                                GitStageAndCommitPrimitive.OFFENDING_COUNT_FACT, 1,
+                                GitStageAndCommitPrimitive.KIND_FACT, "protected_path",
+                                GitStageAndCommitPrimitive.PROTECTED_PATH_DIFFS_FACT, Map.of(path, digest))),
+                () -> assertTrue(untracked().contains(path), "nothing of the protected path is staged"));
+    }
+
+    @Test
+    @DisplayName("an accepted protected diff passes a plan's commit")
+    void acceptedProtectedDiffCommits() throws Exception {
+        var path = ".github/workflows/ci.yml";
+        var digest = names.next();
+        write(path);
+        changedPathDiffs = Map.of(path, digest);
+        changedPathContentDigests = Map.of(path, names.next());
+        acceptedProtectedDiffs = List.of(new ProtectedDiffAcceptance(path, digest));
+        stub(ScopeType.PLAN, false, List.of(path), Optional.of(agent));
+
+        var result = run(new GitStageAndCommitPrimitive(git, site), new Params(messages.next(), null));
+
+        var commit = committed(result);
+        assertTrue(inCommit(commit, path), "the accepted protected path is committed");
     }
 }

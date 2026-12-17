@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-18",
-  "slug": "ci-wait-record",
-  "workstream": "WS-04",
+  "id": "PLAN-CL-95",
+  "slug": "transcribe-completion",
+  "workstream": "WS-11",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 18
+  "seq": 95
 }

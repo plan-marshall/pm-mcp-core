@@ -68,7 +68,8 @@ values), the scope's creation and phase instants (`created_at`, `phase_entered_a
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
-(`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>) and
+(`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>), the CI-wait records (`ci_waits`, see
+<<_the_ci_wait_record>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
 one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
@@ -77,6 +78,7 @@ constructor checks every closed value, so a copy with a value outside the schema
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
 `CommitAttemptCounter`:: The pure counter of the two caps over a `CommitAttemptCaps`; both the engine and the assembly may count through it, because it lives here and not in the provider (see <<_commit_attempt_caps>>).
 `PlanPauseRecord`:: The typed value of the member `pause`: the point (`now`, `after_task` or `after_phase`), the request instant, the instant the point was reached (`null` while pausing), the channel and the web device. Its constructor owns the schema's closed values and the device grammar (see <<_the_operators_pause_and_the_activity_it_derives>>).
+`CiWaitRecord`:: The typed value of one entry of the member `ci_waits`, keyed by the wait's state id: the expected duration, the instant the wait began (`since`), the instant of the last observed change (`last_change`), the instant of the last observation (`observed_at`) and the deferral instant (`retry_after`, `null` when none is in force). Its constructor owns the bounds and `observe` is the observation transition (see <<_the_ci_wait_record>>).
 `WorkflowStatusCodec`:: Reads and writes the document over `StrictJson`. It checks `format_version` first
 (`FORMAT_VERSION` 1), reads the typed members strictly, each with its one JSON type and its closed values, and
 captures every declared member it carries verbatim. It writes every member in the order the schema declares it: the typed
@@ -171,6 +173,27 @@ One member of the schema is not in the codec until the plan that owns it adds it
 (PLAN-CL-42, with the outline review); a document carrying it is refused as an undeclared member until then.
 `WorkflowStatusSchemaParityTest` excludes exactly the members the codec does not carry yet, so a member is covered by the
 parity as soon as its plan adds it.
+
+=== The CI-Wait Record
+
+`ci_waits` is the typed top-level member of the workflow state store that holds the CI-wait record of each wait, keyed
+by the wait's state id (PM-WF-13; Timeouts § CI Wait and § `Retry-After` Cap). Its value is a `CiWaitRecord`: the
+expected duration (in whole seconds in the document), the instant the wait began, the instant of the last observed
+change, the instant of the last observation and the `Retry-After` deferral instant. The member is optional in a document
+and reads as the empty map when absent; `WorkflowStatus.ciWait(stateId)` answers one wait as `Optional`.
+
+A writer adds and updates a wait as a transition of the same status document: it opens the record with the expected
+duration it was handed (this package never computes it), the instant the wait began and the first observation, calls
+`observe(observedAt, changed, statedRetryAfter)` for every later observation, puts the returned record into the map
+under the wait's state id and writes the status through `WorkflowStatusStore` in the scope's `ScopeTransaction` under
+the scope lock. `observe` moves `last_change` only when the observation saw a change — an observation that saw no change
+leaves the stamp exactly as it was (`PM-WATCH-GEN-64`) — moves `observed_at` to the observation instant (an observation
+before the previous one is refused), and honours a stated deferral up to `CiWaitRecord.RETRY_AFTER_CAP` (`3600` seconds)
+after the observation that stated it. The constructor refuses a negative expected duration, a last change before the
+beginning, an observation before the last change and a deferral beyond the cap; the codec reads the members strictly,
+writes a non-empty `ci_waits` in schema order and omits the empty map, so a scope without a wait record is written as
+before and an older codec still reads its status. This package stores and reads the record and builds no
+writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 
@@ -3854,31 +3877,62 @@ A store record carries its absent state as `@Nullable`: `ScopeIntegrity.Mismatch
 
 [#_protected_paths]
 == Protected Paths
-_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1], link:{docs}/Requirements.adoc#PM-SEC-5[PM-SEC-5]_
 
 `ProtectedPaths` decides which of a list of repository-relative paths are protected: a change of one waits for the
 operator's decision on its diff (link:../adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR
-071]). It is pure: it reads no file and performs no repository operation, so the boundary check that calls it decides
-when to ask. Its `of(paths)` returns the protected paths in the order given and `isProtected(path)` answers for one path;
-neither takes the plan's declared files.
+071], amended by link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091] and
+link:../adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR 124]). It is pure: it reads no file and
+performs no repository operation, so the boundary check that calls it decides when to ask. Its `of(paths)` returns the
+protected paths in the order given and `isProtected(path)` answers for one path; neither takes the plan's declared
+files. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a
+value and the admitted server-written files with the content digest of the changed path.
 
-The first family is the tracked hook definitions git runs (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`,
-§ Protected Paths): `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`, `lefthook-local.yml` and
-`.pre-commit-config.yaml`, matched at the repository root, ignoring case and after Unicode NFC normalization on every
-platform. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since
-what a commit changes is decided when it is made
-(link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091]). A near miss such as `husky/x`,
-`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected.
+The families are (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-paths`, § Protected Paths):
 
-The other families of that paragraph (`.marshall/**`, harness configuration, forge CI, editor files) are not rows of the
-matcher (link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130[PM-WATCH-PHASE-130],
-link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-131[PM-WATCH-PHASE-131]). The wiring of the matcher into the refusal before
-the next commit job is the boundary check of `git.stage-and-commit` (`FootprintBoundary`, reason `footprint_violation`),
-which is not part of this package.
+* the tracked hook definitions git runs: `.husky/**`, `.githooks/**`, `lefthook.yml`, `.lefthook.yml`,
+  `lefthook-local.yml` and `.pre-commit-config.yaml`, and every path below the directory the effective
+  `core.hooksPath` names, handed in through `MatchInputs.hooksDirectory`;
+* `.marshall/**`: every path below it, except the server-written sanity team file `.marshall/sanity/<check>.json`, which
+  is admitted only when it equals an `AdmittedServerFile` path and the changed path's content digest equals the
+  admitted content digest;
+* the project configuration of every harness row of `HarnessIntegrationTable`
+  (`HarnessIntegrationTable.protectedProjectConfigurationPaths()`), which covers every row's settings, command, hook
+  and MCP configuration files and its project skill directories, whichever harness the plan's workers run on;
+* the forge CI files `.github/workflows/**`, `.github/actions/**`, `.gitlab-ci.yml` and `.gitlab/ci/**`;
+* the editor and shell auto-run files `.vscode/tasks.json`, `.vscode/settings.json`, `*.code-workspace` at the root,
+  `.devcontainer/**` and `.envrc`.
 
-Tested by `ProtectedPathsTest`: each of the six patterns, a nested file, the case variants, a decomposed name, the near
-misses and the matched control (`README.md`, `CLAUDE.md`); the matcher's public surface takes no declared files, so a
-path the plan declared stays protected.
+A path is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so a
+case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a decomposed name are the same protected
+path. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
+a commit changes is decided when it is made (link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR
+091]). The effective hooks directory enters as a value, normalized and lexically resolved: `.` and `./` name the
+repository root (protecting every path, the admitted sanity file included), `..` segments are resolved, a path that
+climbs above the root or is absolute matches nothing, and the directory check is independent of the `.marshall`
+sanity-file admission. `CLAUDE.md` and `AGENTS.md` are not protected paths, and a near miss such as `husky/x`,
+`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected either.
+
+`HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
+Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with
+`HARNESSES`, `protectedProjectConfigurationPaths()`, `instructionFiles()` and `byProfile(profile)`. The table is
+compiled data and never read from the harness profile or the sibling checkout. `HarnessIntegrationTableTest` pins both
+columns against the committed golden copy `harness-integration-table.golden.adoc` in the test resources, which names
+its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` changes the table is owed outside
+(`PLAN-CL-01`'s owed-outside register).
+
+`ProtectedDiffAcceptance` is the compared value of an operator's acceptance of a protected diff: a path plus the digest
+of its accepted diff. The footprint check of `git.stage-and-commit` compares it with the digest of the changed path's
+diff, so an acceptance covers exactly that diff and a later different change asks again. Where acceptance is kept is
+the assembly's; this repository builds the value and the comparison, and `CommitSite` hands the accepted values in.
+
+The production caller of the matcher is the footprint check of `git.stage-and-commit` (`FootprintBoundary` of
+`pm-provider-git`, reason `footprint_violation`, kind `protected_path`), which reads the inputs through `CommitSite`.
+
+Tested by `ProtectedPathsTest` (every family, the watch item's paths and case variants, the NFC form, the admitted
+sanity team file, the effective hooks directory, the near misses and the matched controls, and the public surface that
+takes no declared files), `HarnessIntegrationTableTest` (the golden pin and the table accessors) and
+`ProtectedDiffAcceptanceTest`.
 
 == The Operator's Projects
 

@@ -246,13 +246,11 @@ logs `WORKER_GENERATION_RECYCLED` exactly once with its link:{src}/RecycleCause.
 * *Idle yield* (`IDLE_YIELD`) — another role's queued task waits for a model slot. The longest-idle warm generation that
   is `WAITING`, holds no lease and serves another role is recycled, so idle warm workers never starve queued work.
 
-A `fresh` generation is never recycled: it ends after its one task. In the composition this package now carries, that end
-is the pass's observation of the settled job record, which classifies a post-first-call exit as the `EXIT` loss
-(`EndCause.LOST`) — `EndCause.TASK_DONE` has no production caller, and nothing ends a fresh generation on a closed task. A
-worker that dies while it still holds the lease therefore records the attempt end `exited_without_submit`; one whose task
-the transport closed first holds no lease, so the pass appends no attempt end at all. The success is still on the record
-(`JobRecord.Fate`), so a mapping from a succeeded fate onto `TASK_DONE` is possible; it is an open specification decision
-(ADR `runtime-worker/014`), not a behaviour this package claims. The idle yield and the lease-aware idle rule are ADR
+A `fresh` generation is never recycled: it ends after its one task. That end is the pass's observation of the settled
+job record: a succeeded fate maps onto the end reason `task_done` (`WorkerTermination.endReason`), which spends no
+re-offer, and a fresh worker whose task closed before its job settled has its attempt closed with the attempt end
+`closed` (`SupervisionPass.completeEnd`). Only a worker that exits while it still leases its task ends as a loss, with
+the attempt end `exited_without_submit` (ADR `runtime-worker/014`, ADR `runtime-worker/020`). The idle yield and the lease-aware idle rule are ADR
 008's; the deadlines and the timers are ADR 004's.
 
 == The Hold
