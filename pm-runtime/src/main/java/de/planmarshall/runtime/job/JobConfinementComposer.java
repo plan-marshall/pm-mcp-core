@@ -278,6 +278,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             case CI -> write.addAll(cliConfigDirectories(enrolment.buildEnvironment()));
             case PROBE -> throw new IllegalArgumentException(
                     "A probe composes its own confinement through forProbe");
+            case SPEECH -> throw new IllegalArgumentException(
+                    "A speech job composes its own confinement through forSpeech");
             case LLM -> {
                 addHarnessWritablePaths(write, jobId, harnessWritablePaths, workerReadSet.home());
                 write.add(jobPrivate.resolve(DATA));
@@ -654,6 +656,21 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
         }
         return new JobConfinement(write, List.of(jobPrivate), List.of(), denied(null));
+    }
+
+    /**
+     * Composes the confinement of a speech job, which is verified against the path and digest of its local model's
+     * check: it writes only the system temporary directory and the device nodes, reads its job-private directory and
+     * has no socket on its list (no network).
+     *
+     * @param jobId the id of the speech job
+     * @return the confinement
+     */
+    public JobConfinement forSpeech(JobId jobId) {
+        Objects.requireNonNull(jobId, "jobId");
+        var jobPrivate = jobPrivate(jobId);
+        return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate), List.of(),
+                denied(null), false, List.of());
     }
 
     /** Adds a probe's write path unless it equals, contains or lies inside the runtime base directory. */

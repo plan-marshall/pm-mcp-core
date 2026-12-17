@@ -241,6 +241,30 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         return Map.copyOf(environment);
     }
 
+    /**
+     * The environment of a speech job: the directory of its verified program on {@code PATH}, the locale default and
+     * the job id. Nothing of the runtime's own environment and no socket variable is passed.
+     *
+     * @param executable the verified program of the speech job
+     * @param jobId      the id of the job
+     * @return the complete environment
+     */
+    public Map<String, String> forSpeech(Path executable, JobId jobId) {
+        Objects.requireNonNull(executable, "executable");
+        Objects.requireNonNull(jobId, "jobId");
+        var environment = new TreeMap<String, String>();
+        var parent = executable.getParent();
+        environment.put("PATH", parent == null ? "" : parent.toString());
+        environment.put("HOME", userHome);
+        environment.put("USER", userName);
+        environment.put("LOGNAME", userName);
+        locale(environment, new TreeMap<>());
+        environment.put(TMPDIR, systemTemp.toString());
+        environment.put(PM_MCP_JOB_ID, jobId.value());
+        refuseCredential(environment);
+        return Map.copyOf(environment);
+    }
+
     private void buildToolchain(Map<String, String> environment, ProjectEnrolment enrolment,
             boolean withContainerEngine) {
         copy(environment, enrolment.buildEnvironment(), List.of("JAVA_HOME", "GRADLE_USER_HOME"));

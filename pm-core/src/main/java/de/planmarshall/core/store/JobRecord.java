@@ -707,6 +707,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         if (kind == JobId.Kind.PROBE) {
             requireProbe(execution, scope);
         }
+        if (kind == JobId.Kind.SPEECH) {
+            requireSpeech(execution, scope);
+        }
         if (contradiction != null && kind != JobId.Kind.PROJECT_SCRIPT) {
             throw new IllegalArgumentException("Only a project script job records a self-report contradiction");
         }
@@ -734,6 +737,12 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         if (execution != Execution.PROCESS || !Set.of(Scope.Type.MACHINE, Scope.Type.ENTRY).contains(scope.type())) {
             throw new IllegalArgumentException(
                     "A probe runs as a process and belongs to the machine or an onboarding entry");
+        }
+    }
+
+    private static void requireSpeech(Execution execution, Scope scope) {
+        if (execution != Execution.PROCESS || scope.type() != Scope.Type.MACHINE) {
+            throw new IllegalArgumentException("A speech job runs as a process in the machine scope");
         }
     }
 

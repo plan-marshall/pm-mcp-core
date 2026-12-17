@@ -115,6 +115,7 @@ class JobRecordCodecTest {
         var probe = new JobId("v-00000000000000aa");
         var git = new JobId("g-00000000000000bb");
         var script = new JobId("p-00000000000000cc");
+        var speech = new JobId("s-00000000000000dd");
         return Stream.of(
                 Arguments.of("queued", queued(BUILD_ID, PLAN_SCOPE)),
                 Arguments.of("write-ahead", writeAhead(BUILD_ID, PLAN_SCOPE)),
@@ -152,7 +153,10 @@ class JobRecordCodecTest {
                                         new ClampedValue("jobs.grace", "\"soon\"", new BigDecimal("5.5"),
                                                 ClampedValue.Source.INVALID),
                                         new ClampedValue("jobs.cap", null, new BigDecimal("1"),
-                                                ClampedValue.Source.UNREADABLE)))));
+                                                ClampedValue.Source.UNREADABLE)))),
+                Arguments.of("speech in the machine scope",
+                        ended(speech, new Scope(Scope.Type.MACHINE, null), Fate.SUCCEEDED, 7)
+                                .withBudgetKey("speech:transcribe").withBudgetSeconds(60)));
     }
 
     private static byte[] bytes(String document) {
@@ -518,8 +522,26 @@ class JobRecordCodecTest {
         }
 
         @Test
-        @DisplayName("a queued or refused job was never spawned, and the status refused goes with the fate refused")
-        void settlementRules() {
+        @DisplayName("a speech job runs in the machine scope and holds no audio or text")
+        void speechRecord() {
+            var speech = new JobId("s-0000000000000001");
+            var machine = new Scope(Scope.Type.MACHINE, null);
+            var record = ended(speech, machine, Fate.SUCCEEDED, 7).withBudgetKey("speech:transcribe")
+                    .withBudgetSeconds(60);
+            var written = text(record);
+
+            assertAll("a speech record runs in the machine scope and keeps no audio or text",
+                    () -> assertDoesNotThrow(() -> JobRecordCodec.read(FILE, bytes(written)),
+                            "a speech record round-trips"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ended(speech, PLAN_SCOPE, Fate.SUCCEEDED, 7),
+                            "a speech job outside the machine is refused"),
+                    () -> assertTrue(!written.contains("\"audio\"") && !written.contains("\"text\""),
+                            "the record carries no audio or text member"));
+        }
+
+        @Test
+        @DisplayName("a queued or refused job was never spawned, and the status refused goes with the fate refused")        void settlementRules() {
             var queuedJob = queued(BUILD_ID, PLAN_SCOPE);
             var refusedJob = refused(BUILD_ID, PLAN_SCOPE);
 

@@ -171,6 +171,7 @@ public class TimingFeedRule {
      * @return whether the budget of the run's key is fixed, so the key is never learned or escalated
      */
     static boolean hasFixedBudget(JobRecord job) {
-        return job.kind() == Kind.PROJECT_SCRIPT || job.budgetKey().startsWith(PROBE_KEY_PREFIX);
+        return job.kind() == Kind.PROJECT_SCRIPT || job.kind() == Kind.SPEECH
+                || job.budgetKey().startsWith(PROBE_KEY_PREFIX);
     }
 }
