@@ -89,6 +89,19 @@ public final class CoverageParsers {
     }
 
     /**
+     * @param id the id of a coverage parser
+     * @return the parser registered under the id
+     * @throws IllegalArgumentException if no parser is registered under the id, naming the id
+     */
+    public Parser require(String id) {
+        var parser = parsers.get(id);
+        if (parser == null) {
+            throw new IllegalArgumentException("The coverage parser id '%s' is not registered".formatted(id));
+        }
+        return parser;
+    }
+
+    /**
      * @return the registered ids, in the order the parsers were passed
      */
     public Set<String> ids() {

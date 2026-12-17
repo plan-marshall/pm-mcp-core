@@ -35,7 +35,7 @@ class VerifiedJobRecordsTest {
     void verifiedJobBuilderEqualsConstructor() {
         var workingDirectory = Path.of("/tmp", Generators.letterStrings(1, 20).next());
         var argv = List.of(workingDirectory.resolve(Generators.letterStrings(1, 20).next()).toString());
-        var templateSource = Generators.enumValues(VerifiedJob.TemplateSource.class).next();
+        var templateSource = Generators.enumValues(de.planmarshall.core.store.JobRecord.TemplateSource.class).next();
         var projectScriptArguments = new JobRequest.Text(Generators.letterStrings(1, 20).next());
         var enrolment = CoreGenerators.projectEnrolments().next();
 

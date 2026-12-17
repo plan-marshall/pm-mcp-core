@@ -22,7 +22,8 @@ a technology. The generic catalogue mechanism is `core.catalogue` (`link:catalog
 == Owed outside
 
 To `plan-marshall-mcp`: the shipped domain records with `domains.index`, the assembly-side label check with its
-fixture projects, the native-image registration of every catalogue and the `pm-e2e` load.
+fixture projects, the native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`
+(the registration of `catalogues/review-bots.json` is already in `pm-core`) and the `pm-e2e` load.
 
 == Landing
 

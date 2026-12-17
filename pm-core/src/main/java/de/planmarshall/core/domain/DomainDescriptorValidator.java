@@ -585,8 +585,12 @@ public class DomainDescriptorValidator {
                 throw DomainDescriptorRefusal.invalid(document, pointer, MSG_UNDECLARED_VALUE
                         .formatted(NAME_ENGINE, value));
             }
-            requireImplementation(NAME_ENGINE, pointer, value, registries.archGateEngines());
-            return ARCH_GATE_ENGINE_BY_WIRE.get(value);
+            var engine = ARCH_GATE_ENGINE_BY_WIRE.get(value);
+            if (engine == null) {
+                throw DomainDescriptorRefusal.unknownImplementation(document, pointer,
+                        "'%s' names the unknown implementation id '%s'".formatted(NAME_ENGINE, value));
+            }
+            return engine;
         }
 
         private void requireImplementation(String member, String pointer, String value, Set<String> allowed) {

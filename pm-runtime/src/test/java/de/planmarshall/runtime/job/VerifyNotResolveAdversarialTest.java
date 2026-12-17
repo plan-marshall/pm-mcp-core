@@ -49,7 +49,7 @@ import de.planmarshall.runtime.job.JobRequest.HostToolCall;
 import de.planmarshall.runtime.job.JobRequest.ProjectScriptCall;
 import de.planmarshall.runtime.job.JobRequest.Text;
 import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
-import de.planmarshall.runtime.job.VerifiedJob.TemplateSource;
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 
 /**
  * The adversarial confinement suite of the verify-not-resolve pipeline (PM-TEST-5, PM-EXEC-1). The hazard: a job

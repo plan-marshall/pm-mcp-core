@@ -160,6 +160,95 @@ class LanguageServerRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("a missing language_id is refused")
+        void missingLanguageIdRefused() {
+            var document = "{\"executable\": \"jdtls\", \"args\": [], \"install_hint\": \"install\","
+                    + " \"file_globs\": []}";
+            assertRefused(refused(document), "language_id", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a missing executable is refused")
+        void missingExecutableRefused() {
+            var document = "{\"language_id\": \"java\", \"args\": [], \"install_hint\": \"install\","
+                    + " \"file_globs\": []}";
+            assertRefused(refused(document), "executable", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a missing args member is refused")
+        void missingArgsRefused() {
+            var document = "{\"language_id\": \"java\", \"executable\": \"jdtls\", \"install_hint\": \"install\","
+                    + " \"file_globs\": []}";
+            assertRefused(refused(document), "args", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a missing file_globs member is refused")
+        void missingFileGlobsRefused() {
+            var document = "{\"language_id\": \"java\", \"executable\": \"jdtls\", \"args\": [],"
+                    + " \"install_hint\": \"install\"}";
+            assertRefused(refused(document), "file_globs", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a non-array file_globs member is refused")
+        void nonArrayFileGlobsRefused() {
+            assertRefused(refused(mutated("[\"**/*.java\"]", "\"**/*.java\"")), "file_globs",
+                    Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an argument vector longer than the bound is refused")
+        void oversizedArgsRefused() {
+            var values = new java.util.ArrayList<String>();
+            for (var index = 0; index <= LanguageServerRecordValidator.MAX_ARGS; index++) {
+                values.add("--arg-" + index);
+            }
+            var rendered = values.stream().map(value -> "\"" + value + "\"")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            assertRefused(refused(mutated("\"args\": [\"-data\", \"/tmp/jdtls-workspace\"]",
+                    "\"args\": [" + rendered + "]")), "args", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an install hint longer than the bound is refused")
+        void oversizedInstallHintRefused() {
+            assertRefused(refused(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "x".repeat(LanguageServerRecordValidator.MAX_INSTALL_HINT + 1))), "install_hint",
+                    Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a file_globs list longer than the bound is refused")
+        void oversizedFileGlobsRefused() {
+            var values = new java.util.ArrayList<String>();
+            for (var index = 0; index <= LanguageServerRecordValidator.MAX_FILE_GLOBS; index++) {
+                values.add("\"**/*.glob" + index + "\"");
+            }
+            assertRefused(refused(mutated("[\"**/*.java\"]",
+                    "[" + String.join(", ", values) + "]")), "file_globs",
+                    Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a duplicate language id in the catalogue is refused")
+        void duplicateCatalogueLanguageIdRefused() {
+            var record = fixture();
+            var catalogue = "{\"format_version\": 1, \"records\": [" + record + "," + record + "]}";
+            var refusal = assertThrows(LanguageServerRecordRefusal.class,
+                    () -> LanguageServerRecords.parse(catalogue.getBytes(UTF_8), "language-servers.json"),
+                    "The duplicate language id is refused");
+            assertAll("The duplicate id refusal names the file and the index",
+                    () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),
+                            "The duplicate id is invalid"),
+                    () -> assertTrue(refusal.getMessage().contains("language-servers.json"),
+                            "The refusal names the catalogue"),
+                    () -> assertTrue(refusal.getMessage().contains("/records/1"),
+                            "The refusal points at the second record"));
+        }
+
+        @Test
         @DisplayName("an unparsable document is refused as unreadable")
         void unparsableDocumentRefused() {
             assertEquals(Outcome.LANGUAGE_SERVER_RECORD_UNREADABLE, refused("{\"language_id\":").outcome(),

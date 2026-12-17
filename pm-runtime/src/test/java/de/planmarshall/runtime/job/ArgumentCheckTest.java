@@ -53,7 +53,7 @@ import de.planmarshall.runtime.job.JobRequest.Items;
 import de.planmarshall.runtime.job.JobRequest.ProjectScriptCall;
 import de.planmarshall.runtime.job.JobRequest.Text;
 import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
-import de.planmarshall.runtime.job.VerifiedJob.TemplateSource;
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 
 /**
  * Stage 3 of the pipeline, the argument check (PM-EXEC-1, PM-EXEC-2, PM-TEST-5): a build job runs its enrolled
@@ -419,15 +419,17 @@ class ArgumentCheckTest {
         }
 
         @Test
-        @DisplayName("the machine template source is in the closed set and no code path sets it here")
-        void machineSourceIsNeverSetByThisCode() {
+        @DisplayName("the machine template source is in the closed set with its wire name")
+        void machineSourceIsInTheClosedSet() {
             assertAll(
-                    () -> assertEquals("enrolled", TemplateSource.ENROLLED.code(),
+                    () -> assertEquals("enrolled", TemplateSource.ENROLLED.wireName(),
                             "The enrolled source carries its wire name"),
-                    () -> assertEquals("release", TemplateSource.RELEASE.code(),
+                    () -> assertEquals("release", TemplateSource.RELEASE.wireName(),
                             "The release source carries its wire name"),
-                    () -> assertEquals("machine", TemplateSource.MACHINE.code(),
+                    () -> assertEquals("machine", TemplateSource.MACHINE.wireName(),
                             "The machine source is in the closed set"),
+                    () -> assertEquals(3, TemplateSource.values().length,
+                            "The template source set has three values"),
                     () -> assertEquals(TemplateSource.RELEASE, passed(maven("test", module)).source(),
                             "The default fallback is the release level"));
         }

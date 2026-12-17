@@ -626,6 +626,115 @@ class DomainDescriptorValidatorTest {
     }
 
     @Test
+    @DisplayName("a non-boolean enabled switch is refused")
+    void nonBooleanEnabledRefused() {
+        var document = mutated(FULL, "\"domain_verbs\": [\"asciidoc.validate\"]",
+                "\"enabled\": \"yes\", \"domain_verbs\": [\"asciidoc.validate\"]");
+
+        assertRefused(refused(document, "full.json"), "full.json", "enabled", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a language-server list member outside the grammar is refused")
+    void malformedLanguageServerRefused() {
+        var document = mutated(FULL, "\"domain_verbs\": [\"asciidoc.validate\"]",
+                "\"domain_verbs\": [\"asciidoc.validate\"], \"language_servers\": [\"Bad!\"]");
+
+        assertRefused(refused(document, "full.json"), "full.json", "language_servers",
+                Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a duplicate language-server id is refused")
+    void duplicateLanguageServerRefused() {
+        var document = mutated(FULL, "\"domain_verbs\": [\"asciidoc.validate\"]",
+                "\"domain_verbs\": [\"asciidoc.validate\"], \"language_servers\": [\"java\", \"java\"]");
+
+        assertRefused(refused(document, "full.json"), "full.json", "language_servers",
+                Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit without an ecosystem is refused")
+    void kitWithoutEcosystemRefused() {
+        var document = mutated(FULL, "\"ecosystem\": \"general\",", "");
+
+        assertRefused(refused(document, "full.json"), "full.json", "ecosystem", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit with an unknown ecosystem is refused")
+    void kitUnknownEcosystemRefused() {
+        var document = mutated(FULL, "\"ecosystem\": \"general\"", "\"ecosystem\": \"cobol\"");
+
+        assertRefused(refused(document, "full.json"), "full.json", "ecosystem", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit technology without its parent is refused")
+    void kitTechnologyWithoutParentRefused() {
+        var document = mutated(FULL, "\"kit\": {",
+                "\"kit\": {\"technology\": {\"name\": \"demo\", \"concerns\": []},");
+
+        assertRefused(refused(document, "full.json"), "full.json", "parent", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit skill with an unknown member is refused")
+    void kitSkillUnknownMemberRefused() {
+        var document = mutated(FULL, "\"lint\": {\"technology\": \"lint\"}",
+                "\"lint\": {\"technology\": \"lint\", \"extra\": true}");
+
+        assertRefused(refused(document, "full.json"), "full.json", "extra", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit skill with a use other than reference is refused")
+    void kitSkillBadUseRefused() {
+        var document = mutated(FULL, "\"lint\": {\"technology\": \"lint\"}",
+                "\"lint\": {\"technology\": \"lint\", \"use\": \"create\"}");
+
+        assertRefused(refused(document, "full.json"), "full.json", "use", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit skill with a malformed provides is refused")
+    void kitSkillMalformedProvidesRefused() {
+        var document = mutated(FULL, "\"lint\": {\"technology\": \"lint\"}",
+                "\"lint\": {\"technology\": \"lint\", \"provides\": \"practice\"}");
+
+        assertRefused(refused(document, "full.json"), "full.json", "provides", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("a kit skill with a malformed concern is refused")
+    void kitSkillMalformedConcernRefused() {
+        var document = mutated(FULL, "\"lint\": {\"technology\": \"lint\"}",
+                "\"lint\": {\"technology\": \"lint\", \"concerns\": [\"Bad!\"]}");
+
+        assertRefused(refused(document, "full.json"), "full.json", "concerns", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("an arch-gate id the type cannot represent is refused without a null pointer")
+    void handedArchGateEngineOutsideEnumRefused() {
+        var registries = DomainDescriptorRegistries.builder()
+                .skills(REGISTRIES.skills())
+                .domainVerbs(REGISTRIES.domainVerbs())
+                .edgeResolvers(REGISTRIES.edgeResolvers())
+                .archGateEngines(Set.of("pmd"))
+                .buildSystems(REGISTRIES.buildSystems())
+                .languageServers(REGISTRIES.languageServers())
+                .build();
+        var document = mutated(FULL, "\"engine\": \"archunit\"", "\"engine\": \"pmd\"");
+
+        var refusal = assertThrows(DomainDescriptorRefusal.class,
+                () -> DomainDescriptorValidator.validate(document.getBytes(UTF_8), "full.json", registries),
+                "The unrepresentable arch-gate engine is refused");
+        assertRefused(refusal, "full.json", "arch_gate", Outcome.UNKNOWN_IMPLEMENTATION);
+    }
+
+    @Test
     @DisplayName("an optional skill without any technology is refused naming the skill")
     void optionalSkillWithoutTechnologyRefused() {
         var document = mutated(JAVA, "\"java-cdi\": {\"technology\": \"java-cdi\"}", "\"java-cdi\": {}");

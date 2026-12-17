@@ -527,22 +527,13 @@ public final class ArchitectureQueries {
 
     private static List<String> pathsOf(Set<String> modules, Map<String, DiscoveredModuleFacts> known,
             Set<String> trackedPaths) {
-        var prefixes = new ArrayList<String>();
-        for (var moduleId : modules) {
-            var module = known.get(moduleId);
-            if (module == null) {
-                continue;
-            }
-            prefixes.add(".".equals(module.path()) || module.path().isBlank() ? "" : module.path() + "/");
-        }
+        var all = List.copyOf(known.values());
         var paths = new TreeSet<String>();
         for (var tracked : trackedPaths) {
             var path = PathAttributionMerge.normalizeSpelling(tracked);
-            for (var prefix : prefixes) {
-                if (prefix.isEmpty() || path.startsWith(prefix)) {
-                    paths.add(path);
-                    break;
-                }
+            var owner = ImpactClosure.owningModule(all, path);
+            if (owner != null && modules.contains(owner.moduleId())) {
+                paths.add(path);
             }
         }
         return List.copyOf(paths);

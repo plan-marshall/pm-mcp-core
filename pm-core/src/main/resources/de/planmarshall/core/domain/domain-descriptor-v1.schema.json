@@ -14,6 +14,7 @@
   "additionalProperties": false,
   "$defs": {
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "buildSystemId": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
     "kitLabel": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "provides": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$" },
     "skillRef": { "type": "string", "pattern": "^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$" },
@@ -35,7 +36,7 @@
       "description": "AND of every present predicate; an empty object matches every module.",
       "additionalProperties": false,
       "properties": {
-        "build_system": { "$ref": "#/$defs/id", "description": "Holds when the value is a member of the module's build systems; none holds for a module with no build system. The closed set is the build-system catalogue's, checked by the validator against the handed registry." },
+        "build_system": { "$ref": "#/$defs/buildSystemId", "description": "Holds when the value is a member of the module's build systems; none holds for a module with no build system. The closed set is the build-system catalogue's, checked by the validator against the handed registry." },
         "packaging_equals": { "type": "string", "minLength": 1 },
         "packaging_not_equals": { "type": "string", "minLength": 1 },
         "dependency_contains": { "type": "string", "minLength": 1, "description": "Substring of at least one declared dependency coordinate of the module." },

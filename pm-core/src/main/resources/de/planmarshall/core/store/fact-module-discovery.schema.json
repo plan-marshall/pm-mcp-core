@@ -18,7 +18,7 @@
           "build_systems": {
             "type": "array",
             "uniqueItems": true,
-            "items": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
             "description": "The build systems discovery attributes to the module. An empty array means none, which is the descriptor's when.build_system value none; a module may be attributed several build systems (pm-dev-frontend-cui's javascript-cui needs npm and maven)."
           },
           "path": { "type": "string", "description": "Repository-relative module directory; '.' for the root." },

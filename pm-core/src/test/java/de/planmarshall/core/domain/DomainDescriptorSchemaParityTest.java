@@ -130,6 +130,7 @@ class DomainDescriptorSchemaParityTest {
     @DisplayName("the implementation members carry the id grammar, not a closed enum")
     void implementationMembersCarryTheIdGrammar() {
         var id = definition("id");
+        var buildSystemId = definition("buildSystemId");
         var when = definition("when");
         var buildSystem = member(member(when, "properties"), "build_system");
         var resolvers = member(properties(), "edge_resolvers");
@@ -139,8 +140,10 @@ class DomainDescriptorSchemaParityTest {
         assertAll(
                 () -> assertEquals(DomainDescriptorValidator.IMPLEMENTATION_ID_PATTERN,
                         member(id, "pattern"), "The id grammar is the schema's"),
-                () -> assertEquals("#/$defs/id", member(buildSystem, "$ref"),
-                        "build_system references the id grammar"),
+                () -> assertEquals("^[a-z][a-z0-9_]{0,31}$", member(buildSystemId, "pattern"),
+                        "The build-system id grammar is the schema's"),
+                () -> assertEquals("#/$defs/buildSystemId", member(buildSystem, "$ref"),
+                        "build_system references the build-system grammar"),
                 () -> assertEquals("#/$defs/id", member(member(resolvers, "items"), "$ref"),
                         "edge_resolvers references the id grammar"),
                 () -> assertEquals("#/$defs/id", member(member(verbs, "items"), "$ref"),
@@ -159,18 +162,24 @@ class DomainDescriptorSchemaParityTest {
             fixtureSkills.addAll(skillUris(document));
         }
         var registry = DomainDescriptorValidatorTest.REGISTRIES;
+        var fixtureBuildSystems = Set.of("maven", "gradle", "documentation");
 
         assertAll(
                 () -> assertTrue(registry.skills().containsAll(fixtureSkills),
                         "The handed skill registry covers the fixture catalogue"),
-                () -> assertEquals(DomainDescriptorValidator.BUILD_SYSTEMS, registry.buildSystems(),
-                        "The build-system registry is the compiled set"),
-                () -> assertEquals(DomainDescriptorValidator.EDGE_RESOLVERS, registry.edgeResolvers(),
-                        "The resolver registry is the compiled set"),
-                () -> assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, registry.domainVerbs(),
+                () -> assertTrue(registry.buildSystems().containsAll(fixtureBuildSystems),
+                        "The handed build systems cover the fixture catalogue"),
+                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject", "documentation", "marshall-plugin",
+                        "none"), registry.buildSystems(), "The build-system registry is the compiled set"),
+                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp",
+                        "project-script"), registry.edgeResolvers(), "The resolver registry is the compiled set"),
+                () -> assertEquals(Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
+                        "asciidoc.verify-links", "asciidoc.format"), registry.domainVerbs(),
                         "The verb registry is the compiled set"),
-                () -> assertEquals(DomainDescriptorValidator.ARCH_GATE_ENGINES, registry.archGateEngines(),
-                        "The arch-gate registry is the compiled set"));
+                () -> assertEquals(Set.of("archunit", "import-linter", "dependency-cruiser"),
+                        registry.archGateEngines(), "The arch-gate registry is the compiled set"),
+                () -> assertEquals(Set.of("java", "javascript", "python"), registry.languageServers(),
+                        "The language-server registry is the fixture set"));
     }
 
     private static List<String> skillUris(String document) {

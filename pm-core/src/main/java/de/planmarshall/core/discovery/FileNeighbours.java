@@ -31,8 +31,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * <p>
  * The source-set convention is the owning build system's: Maven pairs {@code src/main/java/...} with
  * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
- * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
- * files or the tracked path listing carry it; otherwise the pair is {@code none}. Where the module graph is
+ * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the tracked path listing carries it;
+ * otherwise the pair is {@code none}. Where the module graph is
  * {@code indeterminate} (two or more modules with zero edges) or the owning module's edges are unknown (an Axis-C
  * resolver whose own scope may cover the module has no clean report — a resolver that filters by the module's build
  * system, the markdown resolver over every module, or the project-script resolver, whose absence of an enrolled script

@@ -33,8 +33,8 @@ off. `format_version` stays 1 and the change replaces version 1 in place (R13).
 
 == Consequences
 
-`DomainDescriptor.validate` callers hand a registry; the schema parity test compares the compiled registries with the
-fixture catalogue and checks the id grammar.
+`DomainDescriptorValidator.validate` callers hand a registry; the schema parity test compares the handed registries'
+ids with the compiled sets and the fixture catalogue and checks the id grammars.
 
 == Source
 

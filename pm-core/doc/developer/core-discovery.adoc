@@ -32,8 +32,8 @@ value.
 
 == The Live Crawl
 
-`ModuleDiscovery.discover(WorkspaceRoots, Path)` confines the project root through `core.store`'s `PathConfinement`
-(R09) and returns a `DiscoveryOutcome`:
+`ModuleDiscovery.discover(WorkspaceRoots, Path)` and `discover(WorkspaceRoots, Path, IgnoredPathSource)` confine the
+project root through `core.store`'s `PathConfinement` (R09) and return a `DiscoveryOutcome`:
 
 * `DiscoveryOutcome.Discovered(ModuleDiscoverySnapshot)` when the root lies inside the enrolled repository root or a
   live linked worktree of it;

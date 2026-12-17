@@ -202,9 +202,7 @@ public final class ModuleDiscovery {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException e) {
+        } catch (IOException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
                     "the ignored paths cannot be read: " + (e.getMessage() == null ? e.getClass().getSimpleName()
                             : e.getMessage())));
@@ -539,8 +537,7 @@ public final class ModuleDiscovery {
     }
 
     private static Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
-        return RECORDS.find(buildSystemId)
-                .flatMap(record -> COMPILED_PARSERS.find(record.discovery()));
+        return RECORDS.find(buildSystemId).map(record -> COMPILED_PARSERS.require(record.discovery()));
     }
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {

@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
@@ -55,25 +56,62 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
 
     /**
      * @param module       the discovered module facts
+     * @param modules      all discovered modules, so a file below a nested module is attributed to the nested module
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
      * @return whether the module carries a repository-wide test source in the tracked listing
      */
-    public static boolean isRepositoryWideTestModule(DiscoveredModuleFacts module, Set<String> trackedPaths) {
+    public static boolean isRepositoryWideTestModule(DiscoveredModuleFacts module, List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths) {
         Objects.requireNonNull(module, "module");
+        Objects.requireNonNull(modules, "modules");
         Objects.requireNonNull(trackedPaths, "trackedPaths");
-        var modulePath = module.path().replace('\\', '/');
-        var prefix = modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
         for (var path : trackedPaths) {
             var normalized = path.replace('\\', '/');
-            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
+            var owner = owningModule(modules, normalized);
+            if (owner == null || !owner.moduleId().equals(module.moduleId())) {
                 continue;
             }
-            var relative = prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
+            var relative = relativeTo(module, normalized);
             if (isRepositoryWideTestFile(relative)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Finds the module that owns a repository-relative path: the module with the longest path prefix, the root module
+     * ({@code .} or blank) carrying the empty prefix.
+     *
+     * @param modules the discovered modules
+     * @param path    the repository-relative path or module path
+     * @return the owning module, or {@code null} when no module bounds the path
+     */
+    static @Nullable DiscoveredModuleFacts owningModule(List<DiscoveredModuleFacts> modules, String path) {
+        var normalized = path.replace('\\', '/');
+        DiscoveredModuleFacts best = null;
+        var bestLength = -1;
+        for (var module : modules) {
+            var prefix = modulePathPrefix(module);
+            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
+                continue;
+            }
+            if (prefix.length() > bestLength) {
+                best = module;
+                bestLength = prefix.length();
+            }
+        }
+        return best;
+    }
+
+    private static String modulePathPrefix(DiscoveredModuleFacts module) {
+        var modulePath = module.path().replace('\\', '/');
+        return modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
+    }
+
+    private static String relativeTo(DiscoveredModuleFacts module, String normalized) {
+        var prefix = modulePathPrefix(module);
+        return prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
     }
 
     /**
@@ -99,7 +137,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         Objects.requireNonNull(trackedPaths);
         var ids = new TreeSet<String>();
         for (var module : modules) {
-            if (isRepositoryWideTestModule(module, trackedPaths)) {
+            if (isRepositoryWideTestModule(module, modules, trackedPaths)) {
                 ids.add(module.moduleId());
             }
         }

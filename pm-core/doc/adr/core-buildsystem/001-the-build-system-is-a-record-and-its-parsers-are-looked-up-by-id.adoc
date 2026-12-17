@@ -26,9 +26,9 @@ type. `DiscoveryParsers` (`core.discovery`), `BuildLogParsers` (`runtime.job`) a
 the compiled parsers by id, answer `ids()` and refuse an unknown id naming it, never a default parser. The consumers
 read the records: `ModuleDiscovery` its descriptor names and discovery parser, `DiscoveryTemplates` its discovery
 templates, `RecordDefaultTemplates` its canonical templates and `BuildOutputParser` its build-log parser. The shipped
-records keep the values compiled today, pinned by `BuildSystemRecordsParityTest`. `VerifiedJob.TemplateSource` and the
-job record name `enrolled`, `release` or `machine`; `machine` is in the closed set and no code path sets it in this
-cut.
+records keep the values compiled today, pinned by `BuildSystemRecordsParityTest`. `JobRecord.TemplateSource` carries
+the verified job's source `enrolled`, `release` or `machine` into the job record; `machine` is in the closed set and
+no code path sets it in this cut.
 
 == Alternatives considered
 

@@ -24,9 +24,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The in-process discovery crawl issues no child process of its own (Domain Extensions § In-Process Crawl vs. Lazy
- * Discovery Jobs; PM-WATCH-EXT-6). The one git fact the crawl needs, the repository's common directory, is the caller's
- * seam. The rule fails when a class of {@code de.planmarshall.core.discovery} depends on {@link ProcessBuilder},
- * {@link Process} or {@link ProcessHandle}.
+ * Discovery Jobs; PM-WATCH-EXT-6). The two git facts the crawl needs, the repository's common directory and the
+ * git-ignored untracked paths, are the caller's seams. The rule fails when a class of
+ * {@code de.planmarshall.core.discovery} depends on {@link ProcessBuilder}, {@link Process} or {@link ProcessHandle}.
  */
 @DisplayName("Discovery crawl process guard")
 class DiscoveryProcessGuardTest {

@@ -1,8 +1,7 @@
 {
   "resources": {
     "includes": [
-      { "pattern": "\\Qcatalogues/review-bots.json\\E" },
-      { "pattern": "\\Qcatalogues/build-systems.json\\E" }
+      { "pattern": "\\Qcatalogues/review-bots.json\\E" }
     ]
   }
 }

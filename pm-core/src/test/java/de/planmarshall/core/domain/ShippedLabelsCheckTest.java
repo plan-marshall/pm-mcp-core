@@ -58,14 +58,16 @@ class ShippedLabelsCheckTest {
         for (var violation : violations) {
             byDescriptor.computeIfAbsent(violation.descriptor(), key -> new TreeSet<>()).add(violation.rule());
         }
-        var expected = Map.of(
-                "no-tech.json", Set.of(ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY),
-                "no-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_MISSING),
-                "dup-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_DUPLICATE),
-                "bad-refines.json", Set.of(ShippedLabelsCheck.RULE_REFINES_UNKNOWN),
-                "docs-testing.json", Set.of(ShippedLabelsCheck.RULE_DOCS_TESTING_ACTIVITY),
-                "wrong-tech.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM),
-                "no-rule.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE));
+        var expected = Map.ofEntries(
+                Map.entry("no-tech.json", Set.of(ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY)),
+                Map.entry("kit-missing.json", Set.of(ShippedLabelsCheck.RULE_KIT_MISSING)),
+                Map.entry("invalid.json", Set.of(ShippedLabelsCheck.RULE_DESCRIPTOR_INVALID)),
+                Map.entry("no-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_MISSING)),
+                Map.entry("dup-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_DUPLICATE)),
+                Map.entry("bad-refines.json", Set.of(ShippedLabelsCheck.RULE_REFINES_UNKNOWN)),
+                Map.entry("docs-testing.json", Set.of(ShippedLabelsCheck.RULE_DOCS_TESTING_ACTIVITY)),
+                Map.entry("wrong-tech.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM)),
+                Map.entry("no-rule.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE)));
 
         assertAll(
                 () -> assertFalse(byDescriptor.containsKey("clean.json"),

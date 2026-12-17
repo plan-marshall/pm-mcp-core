@@ -153,8 +153,8 @@ class DiscoveredModuleFactsTest {
                 () -> assertTrue(required.contains("build_systems"), "The record requires the array"),
                 () -> assertFalse(properties.containsKey("build_system"), "The single string member is gone"),
                 () -> assertEquals("array", buildSystems.get("type"), "The member is an array"),
-                () -> assertEquals(DomainDescriptorValidator.IMPLEMENTATION_ID_PATTERN, items.get("pattern"),
-                        "The array carries the build-system id grammar"),
+                () -> assertEquals(de.planmarshall.core.buildsystem.BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
+                        items.get("pattern"), "The array carries the build-system id grammar"),
                 () -> assertFalse(items.containsKey("enum"), "No closed enumeration binds the ids"));
     }
 }

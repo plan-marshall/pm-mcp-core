@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -31,8 +32,9 @@ public interface IgnoredPathSource {
      *
      * @return the repository-relative ignored paths, a collapsed directory with a trailing separator, in the source's
      *         own order
+     * @throws IOException if the ignored paths cannot be read
      */
-    List<String> ignoredPaths();
+    List<String> ignoredPaths() throws IOException;
 
     /**
      * @param ignoredPaths the ignored paths as values
@@ -48,7 +50,7 @@ public interface IgnoredPathSource {
      */
     static IgnoredPathSource unreadable(String reason) {
         return () -> {
-            throw new IllegalStateException(reason);
+            throw new IOException(reason);
         };
     }
 }

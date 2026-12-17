@@ -23,8 +23,8 @@ The three parser registries the records name live in their modules: `DiscoveryPa
 `de.planmarshall.core.discovery` (discovery parsers, ids `maven`, `gradle`, `npm`, `pyproject`),
 `BuildLogParsers` in `de.planmarshall.runtime.job` (build-log parsers, the same four ids, plus the operator's
 `project-script` id) and `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers, the four format ids
-`jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `ids()` and never a default parser; an
-unknown build-log parser id is refused by `require(id)` naming the id.
+`jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `require(id)` and `ids()` and never a
+default parser; an unknown id is refused by `require(id)` naming the id.
 
 == Main Types
 
@@ -60,8 +60,9 @@ The consumers read the records: `ModuleDiscovery` takes its descriptor names fro
 from the record's `discovery` id; `DiscoveryTemplates` takes the record's `discovery_templates`;
 `RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's `canonical_templates`;
 `BuildOutputParser` selects its build-log parser by the record's `log_parser` id through `BuildLogParsers`. The
-`template_source` of a build job is `enrolled`, `release` or `machine`; `Machine` is in the closed set and reached only
-when a machine-level record supplies the template (the level merge is PLAN-CL-93's).
+`template_source` of a build job is `enrolled`, `release` or `machine` and is written into the job record's
+`template_source` member from the verified job; `machine` is in the closed set and reached only when a machine-level
+record supplies the template (the level merge is PLAN-CL-93's).
 
 == Owed Outside
 
@@ -73,8 +74,10 @@ the per-project binding of a `project-script` log parser and the level merge are
 
 * `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, and a refusing
   fixture per rule (unknown member, missing required member, malformed id and served domain, unknown role and build
-  class, duplicate wrapper, unknown canonical verb, module placeholder outside the group, two module groups, unknown
-  discovery, log-parser and coverage-parser ids, non-boolean switch, unreadable document), with schema parity.
+  class, duplicate or malformed wrapper, unknown canonical verb and discovery-template name, empty template and module
+  group, module placeholder outside the group, two module groups, non-string template element, unknown classify
+  member, unknown discovery, log-parser and coverage-parser ids, non-boolean switch, unreadable document), with schema
+  parity.
 * `BuildSystemRecordsParityTest` — the shipped catalogue holds the four build systems and every member equals the
-  value compiled today; the registries' ids match the formats.
+  value compiled today; the registries' ids match the formats, and each registry refuses an unknown id naming it.
 * `BuildLogParsersTest` — the registry ids and the named refusal of an unknown id.

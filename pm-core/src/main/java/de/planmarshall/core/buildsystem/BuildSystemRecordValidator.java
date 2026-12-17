@@ -74,7 +74,7 @@ public class BuildSystemRecordValidator {
     public static final String BUILD_SYSTEM_ID_PATTERN = "^[a-z][a-z0-9_]{0,31}$";
 
     /** The served-domain grammar, the domain-id grammar. */
-    public static final String SERVED_DOMAIN_PATTERN = "^[a-z][a-z0-9-]{0,31}$";
+    public static final String SERVED_DOMAIN_PATTERN = "^[a-z][a-z0-9-]{1,31}$";
 
     /** The implementation-id grammar the record members carry; the closed set is the handed registry's. */
     public static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
@@ -218,16 +218,16 @@ public class BuildSystemRecordValidator {
                             "'glob' is not blank");
                 }
                 var role = enumValue(required(element, elementPointer, "role"), pointer(elementPointer, "role"), "role",
-                        BuildMapRole::fromWire, BuildMapRole.values());
+                        BuildMapRole::fromWire);
                 var buildClass = enumValue(required(element, elementPointer, "build_class"),
-                        pointer(elementPointer, "build_class"), "build_class", BuildClass::fromWire, BuildClass.values());
+                        pointer(elementPointer, "build_class"), "build_class", BuildClass::fromWire);
                 globs.add(new BuildSystemRecord.ClassifyGlob(glob, role, buildClass));
             }
             return globs;
         }
 
         private <T> T enumValue(JsonNode node, String pointer, String name,
-                Function<String, Optional<T>> parser, T[] values) {
+                Function<String, Optional<T>> parser) {
             var value = text(node, pointer, name, 128);
             return parser.apply(value).orElseThrow(() -> BuildSystemRecordRefusal.invalid(document, pointer,
                     "'%s' has the undeclared value '%s'".formatted(name, value)));

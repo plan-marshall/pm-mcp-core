@@ -432,6 +432,52 @@ class ArchitectureQueriesImpactDriftTest {
         }
 
         @Test
+        @DisplayName("a root module is not a whole-tree test module for a submodule test")
+        void rootModuleDoesNotOwnSubmoduleTest(@TempDir Path root) {
+            var rootId = moduleId();
+            var serviceId = moduleId();
+            var rootModule = module(rootId, ".", Set.of("pom.xml", "src/main/java"), "a".repeat(64));
+            var serviceModule = module(serviceId, "services/" + serviceId, Set.of("pom.xml", "src/test/java"),
+                    "a".repeat(64));
+            var tracked = Set.of("src/main/java/Root.java",
+                    "services/" + serviceId + "/src/test/java/NamingTest.java");
+
+            var repositoryWide = ImpactClosure.repositoryWideTestModules(List.of(rootModule, serviceModule), tracked);
+
+            assertAll("The nested module owns its whole-tree test source",
+                    () -> assertEquals(List.of(serviceId), repositoryWide,
+                            "The root module is not listed as repository-wide"),
+                    () -> assertTrue(ImpactClosure.isRepositoryWideTestModule(serviceModule,
+                                    List.of(rootModule, serviceModule), tracked),
+                            "The nested module is listed as repository-wide"));
+        }
+
+        @Test
+        @DisplayName("an impact over the root module derives no command for a nested module")
+        void rootImpactDoesNotDeriveNestedModuleCommand(@TempDir Path root) {
+            var rootId = moduleId();
+            var serviceId = moduleId();
+            var servicePath = "services/" + serviceId;
+            var modules = List.of(
+                    module(rootId, ".", Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(serviceId, servicePath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(rootId, serviceId, null))));
+            var source = FileInventorySource.of(Set.of("src/main/java/Root.java",
+                    servicePath + "/src/main/java/Service.java"), Set.of());
+
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source)
+                    .impact(List.of(rootId))).value();
+            var serviceCommand = command("java", serviceId, "compile");
+
+            assertAll("The nested module's tracked paths stay outside the root closure",
+                    () -> assertEquals(List.of(rootId), closure.closure(),
+                            "The closure holds the root module alone"),
+                    () -> assertFalse(closure.verification().commands().contains(serviceCommand),
+                            "The nested module contributes no command"));
+        }
+
+        @Test
         @DisplayName("seeds, reverse dependents and whole-tree tests each contribute their commands")
         void verificationIsAssertedByContent(@TempDir Path root) {
             var coreId = moduleId();

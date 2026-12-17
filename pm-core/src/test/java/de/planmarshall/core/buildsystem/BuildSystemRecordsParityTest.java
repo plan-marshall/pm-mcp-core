@@ -12,6 +12,7 @@ package de.planmarshall.core.buildsystem;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -88,11 +89,11 @@ class BuildSystemRecordsParityTest {
         var gradle = RECORDS.require("gradle").discoveryTemplates();
 
         assertAll(
-                () -> assertEquals(arguments(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.MAVEN)
-                        .orElseThrow()), arguments(maven.get(DiscoveryTemplates.TEMPLATE)),
+                () -> assertEquals(List.of("help:all-profiles", "dependency:tree", "-DoutputType=text"),
+                        arguments(maven.get(DiscoveryTemplates.TEMPLATE)),
                         "The Maven template is the compiled default"),
-                () -> assertEquals(arguments(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.GRADLE)
-                        .orElseThrow()), arguments(gradle.get(DiscoveryTemplates.TEMPLATE)),
+                () -> assertEquals(List.of("properties", "dependencies", "tasks", "--console=plain"),
+                        arguments(gradle.get(DiscoveryTemplates.TEMPLATE)),
                         "The Gradle template is the compiled default"),
                 () -> assertTrue(RECORDS.require("npm").discoveryTemplates().isEmpty(),
                         "npm ships no discovery template"),
@@ -155,5 +156,22 @@ class BuildSystemRecordsParityTest {
         assertAll(
                 () -> assertFalse(RECORDS.find("ant").isPresent(), "An unknown build system is absent"),
                 () -> assertFalse(RECORDS.ids().contains("ant"), "The ids do not list an unknown build system"));
+    }
+
+    @Test
+    @DisplayName("each parser registry refuses an unknown id naming it")
+    void eachParserRegistryRefusesAnUnknownIdNamingIt() {
+        var discovery = assertThrows(IllegalArgumentException.class,
+                () -> DiscoveryParsers.compiled().require("ant"),
+                "The discovery registry refuses an unknown id");
+        var coverage = assertThrows(IllegalArgumentException.class,
+                () -> CoverageParsers.compiled().require("clover"),
+                "The coverage registry refuses an unknown id");
+
+        assertAll(
+                () -> assertTrue(discovery.getMessage().contains("ant"),
+                        "The discovery refusal names the unknown id"),
+                () -> assertTrue(coverage.getMessage().contains("clover"),
+                        "The coverage refusal names the unknown id"));
     }
 }

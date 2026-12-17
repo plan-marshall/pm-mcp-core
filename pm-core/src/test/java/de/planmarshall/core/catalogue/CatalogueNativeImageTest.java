@@ -34,6 +34,8 @@ class CatalogueNativeImageTest {
     private static final String CATALOGUES = "src/main/resources/catalogues";
     private static final String RESOURCE_CONFIG = "src/main/resources/META-INF/native-image/de.planmarshall/"
             + "pm-core-catalogues/resource-config.json";
+    /** PLAN-AR-15 deliverable 2(d): this catalogue's registration is owed to plan-marshall-mcp. */
+    private static final List<String> OWED_OUTSIDE = List.of("catalogues/build-systems.json");
 
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
@@ -48,6 +50,9 @@ class CatalogueNativeImageTest {
         var included = includes();
         var missing = new ArrayList<String>();
         for (var resource : resources) {
+            if (OWED_OUTSIDE.contains(resource)) {
+                continue;
+            }
             if (included.stream().noneMatch(pattern -> Pattern.compile(pattern).matcher(resource)
                     .matches())) {
                 missing.add(resource);

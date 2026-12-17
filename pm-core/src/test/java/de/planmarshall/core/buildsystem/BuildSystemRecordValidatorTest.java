@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -48,11 +47,6 @@ class BuildSystemRecordValidatorTest {
     private static final Registries REGISTRIES = new Registries(Set.of("maven", "gradle", "npm", "pyproject"),
             Set.of("maven", "gradle", "npm", "pyproject"),
             Set.of("jacoco", "cobertura", "lcov", "istanbul"));
-
-    @BeforeAll
-    static void compileSchema() {
-        SchemaValidation.compile(SchemaResource.text(SCHEMA));
-    }
 
     private static String fixture() {
         return SchemaResource.text("buildsystem/" + FIXTURE);
@@ -176,6 +170,48 @@ class BuildSystemRecordValidatorTest {
         @DisplayName("a duplicate wrapper is refused")
         void duplicateWrapperRefused() {
             assertRefused(refused(mutated("[\"mvnw\"]", "[\"mvnw\", \"mvnw\"]")), "wrappers",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a wrapper outside the wrapper grammar is refused")
+        void malformedWrapperRefused() {
+            assertRefused(refused(mutated("[\"mvnw\"]", "[\"Mvnw!\"]")), "wrappers",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an unknown discovery template name is refused")
+        void malformedDiscoveryTemplateNameRefused() {
+            assertRefused(refused(mutated("\"modules\": [", "\"Bad_name\": [")), "discovery_templates",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an empty template is refused")
+        void emptyTemplateRefused() {
+            assertRefused(refused(mutated("\"verify\": [\"verify\"]", "\"verify\": []")), "canonical_templates",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an empty module-argument group is refused")
+        void emptyModuleGroupRefused() {
+            var document = mutated("[\"test\", [\"-pl\", \"{module}\"]]", "[\"test\", []]");
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an unknown classify glob member is refused")
+        void unknownClassifyMemberRefused() {
+            var document = mutated("\"role\": \"config\",", "\"role\": \"config\", \"extra\": true,");
+            assertRefused(refused(document), "classify_globs", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a non-string template element is refused")
+        void nonStringTemplateElementRefused() {
+            assertRefused(refused(mutated("\"verify\": [\"verify\"]", "\"verify\": [1]")), "canonical_templates",
                     Outcome.BUILD_SYSTEM_RECORD_INVALID);
         }
 

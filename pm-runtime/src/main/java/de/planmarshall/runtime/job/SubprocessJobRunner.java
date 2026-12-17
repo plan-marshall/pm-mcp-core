@@ -1371,7 +1371,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             try (var transaction = lockManager.openTransaction()) {
                 var jobId = store.allocate(transaction, request.kind(), request.scope());
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
-                        argvDigest(verified.argv()), clock.instant()));
+                        argvDigest(verified.argv()), clock.instant()).templateSource(verified.templateSource()));
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
