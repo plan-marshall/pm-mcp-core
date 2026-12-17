@@ -32,9 +32,10 @@ import de.planmarshall.core.store.JobId;
  * by the recovery included, so no login copy of a harness probe or a worker's data directory waits for the periodic
  * sweep.
  * <p>
- * A removal never follows a symbolic link: a link on the path below the base keeps the directory untouched for the
- * operator, and a link inside the directory is unlinked without touching its target. The directory of a value that is
- * no job id is never selected.
+ * A removal never follows a symbolic link below the base: a link on the path below the base keeps the directory
+ * untouched for the operator, and a link inside the directory is unlinked without touching its target. The base path
+ * itself is the operator's trusted root and may be a symbolic link, as {@link OnboardingEntries} follows it; only the
+ * components below the base are checked for links. The directory of a value that is no job id is never selected.
  *
  * @since 0.1
  */
@@ -70,15 +71,12 @@ final class JobPrivateDirectories {
     }
 
     /**
-     * @param root   the trusted root of the removal
+     * @param root   the trusted root of the removal; its own path is followed even when it is a symbolic link
      * @param target the entry to remove
-     * @return the first component of the path from the root to the target that is a symbolic link; empty when every
-     *         component is a real directory or file
+     * @return the first component below the root on the path to the target that is a symbolic link; empty when every
+     *         component below the root is a real directory or file
      */
     private static Optional<Path> linkBelow(Path root, Path target) {
-        if (Files.isSymbolicLink(root)) {
-            return Optional.of(root);
-        }
         var current = root;
         for (var component : root.relativize(target)) {
             current = current.resolve(component);

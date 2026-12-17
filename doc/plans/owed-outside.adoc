@@ -1020,6 +1020,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The tagged corpus test (`CorpusSourcesTest`) imports from `de.planmarshall.corpus.sources`, validates through `SourceValidator` (in place of `CorpusValidator` with a cache root), and `pm-mcp-server` takes `pm-corpus-sources` in test scope only; no main dependency of the assembly may name it.
 |`plan-marshall-mcp` (`qualification-corpus-in-the-build`)
 |none
+
+|The assembly wiring of the onboarding-entry recovery
+|landed `PLAN-CL-94` (shared-leftovers-two), D2
+|The assembly calls `ProjectRecovery.withOnboardingEntries(...)` at the start beside the project recovery, so every onboarding entry has its journal rolled forward, its unsettled jobs settled and its ended jobs' job-private directories removed; nothing in this repository calls the factory.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The assembly passing of the plan-archive recovery step
+|landed `PLAN-CL-15` (plan-archive-writer-and-end-port, landing L3-3), `PLAN-CL-90`
+|The assembly passes a `PlanArchiveRecoveryStep` as the `PLAN_ARCHIVE` step into `ProjectRecovery`; the optional-step seam leaves it a no-op otherwise, so until wired crash-cut ended plans stay under `plans/` unarchived with no failure (R16 point 2).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The two-argument runtime event announcer
+|landed `PLAN-CL-94` (shared-leftovers-two), D4
+|The assembly implements `RuntimeControl.EventAnnouncer` with the two-argument `announce(EventName, Map)` abstract method (an old one-argument lambda no longer compiles) and carries the failed participants under `RuntimeControl.FAILED_PARTICIPANTS` for `runtime.drain_withdrawn`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

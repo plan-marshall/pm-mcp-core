@@ -29,7 +29,8 @@ present; `IsolationStage` moved from `:242` to `:247` at that head. PLAN-CL-17 a
 PLAN-CL-52 deliverable 5 re-audited every site at the audit commit (the commit that records this audit, based on
 `820d9a5c`): two class (c) sites were lazy and narrowed to `UncheckedIOException`, two `RuntimeException` handlers in
 `pm-core`'s architecture merge (added after the sweep and named by the specification) were recorded, and the remaining
-class (c) sites were judged `NECESSARY`. The line numbers below are read at that audit commit.
+class (c) sites were judged `NECESSARY`. Every `SubprocessJobRunner` line, class and method below was re-derived by
+reading the file at that audit commit, and the context paragraph and the table agree with each other and with the code.
 
 == Decision
 
