@@ -41,7 +41,8 @@ public interface GradingHarness {
     /**
      * Ends the workers the run still holds and releases what they run in, so no worker and no checkout of the run
      * outlives it. The engine calls this once its forms are graded; a harness that holds no worker answers without
-     * effect.
+     * effect. An implementation may fail with any runtime exception; the grading engine reports the fault and never
+     * replaces the grading outcome with it.
      *
      * @since 0.1
      */

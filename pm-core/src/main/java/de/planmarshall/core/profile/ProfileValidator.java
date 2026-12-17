@@ -1288,7 +1288,7 @@ public class ProfileValidator {
             var eligible = bool(required(worker, pointer, NAME_ELIGIBLE), pointer + "/eligible", NAME_ELIGIBLE);
             var headless = profile.member(NAME_HEADLESS).orElse(JsonNode.nullValue());
             if (eligible && headless.isNull()) {
-                throw invalid(pointer + "/eligible", "an eligible worker host has a headless block");
+                throw invalid(pointer + "/eligible", "an eligible harness has a headless block");
             }
             @Nullable JsonNode restricted = optional(worker, NAME_RESTRICTED_MODELS).orElse(null);
             if (restricted != null && !restricted.isNull()) {

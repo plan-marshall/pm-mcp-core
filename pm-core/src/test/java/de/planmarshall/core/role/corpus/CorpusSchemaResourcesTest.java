@@ -44,7 +44,7 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
 /**
  * The schema resource of the imported item format (PM-WORK-6): every item the codec writes is valid against it, and
  * it is closed at every level and uses only the keyword subset the corpus validator evaluates. The schemas of the
- * source formats are checked the same way in the module {@code pm-corpus-sources}.
+ * source formats are checked the same way in the repository {@code pm-mcp-verification}.
  */
 // Every datum in this class is a contract: the shared corpus fixtures, their wire names and the schema keywords.
 @DisplayName("Corpus schema resources")

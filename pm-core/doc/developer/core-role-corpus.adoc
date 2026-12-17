@@ -16,7 +16,7 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6], link:{req}/1
 Package `de.planmarshall.core.role.corpus` of `pm-core` holds the model verification corpus as a shipped module reads it: the item format a public source generates into (`ImportedItem`), its codec and schema, the field rules the corpus formats share (`CorpusFields`), the minimal JSON tree and schema subset the corpus is checked with, and `CorpusValidator`, the validator of the corpus's own items.
 
 The corpus a release ships is its own part, the items written for it, and a grading on an operator's machine reads that part alone.
-The public sources of the corpus — their manifests and overlays, the fetch at the pinned commits, the import and the validator of the sources — live in the module `pm-corpus-sources`, which no shipped module depends on and only the local verification of the project's own development runs (link:../../../pm-corpus-sources/doc/developer/corpus-sources.adoc[`corpus-sources.adoc`], link:../../../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]).
+The public sources of the corpus — their manifests and overlays, the fetch at the pinned commits, the import and the validator of the sources — live in the repository `pm-mcp-verification`, which no release holds and no other repository depends on (https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of that repository], which supersedes link:../../../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]).
 
 == Corpus Layout
 
@@ -24,11 +24,11 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
 [source]
 ----
-<corpus root>                              test/model/verification/ of plan-marshall-mcp
+<corpus root>                              pm-corpus/src/main/resources/corpus/
 ├── schema/verification-item.schema.json   the item schema, read by the validator from the root
 ├── context/                               context files the items name (no items)
 ├── <topic>/<slug>.json                    the corpus's own items
-└── sources/                               the public sources, read only by pm-corpus-sources (skipped here)
+└── sources/                               a root `sources/` is skipped; the public sources are in pm-mcp-verification
 ----
 
 == Formats
@@ -36,7 +36,7 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
 Each format is a record that refuses every value outside it with an `IllegalArgumentException`, a closed JSON schema resource (draft 2020-12, `additionalProperties: false` at every level, only the keyword subset of `SchemaSubset`), and a codec.
-Every pattern of a record (`CorpusFields.COMMIT_PATTERN`, `SHA256`, `RELATIVE_PATH`, `ImportedItem.ID_PATTERN`, `TOPIC_PATTERN`, `SLUG_PATTERN`, `TEXT_PATTERN`, and those of the source records of `pm-corpus-sources`) is the pattern of its schema compiled with `PythonRegex`, so the record never accepts a string the schema refuses: the import reads only through the codecs, and a looser record would let a source the validator reports as malformed be fetched (a `..` segment behind U+0085 then reads as a missing pin and a `PARTIAL` run instead of a `FAILED` one).
+Every pattern of a record (`CorpusFields.COMMIT_PATTERN`, `SHA256`, `RELATIVE_PATH`, `ImportedItem.ID_PATTERN`, `TOPIC_PATTERN`, `SLUG_PATTERN`, `TEXT_PATTERN`, and those of the source records of the import in `pm-mcp-verification`) is the pattern of its schema compiled with `PythonRegex`, so the record never accepts a string the schema refuses: the import reads only through the codecs, and a looser record would let a source the validator reports as malformed be fetched (a `..` segment behind U+0085 then reads as a missing pin and a `PARTIAL` run instead of a `FAILED` one).
 A date (`created`, a review `date`) is a `LocalDate` in the record and is checked by the codec: `CorpusJson.DATE_PATTERN` is the schemas' date pattern compiled with `PythonRegex`, so a codec reads a date only with a four-digit year and refuses a signed or longer year (`+12345-01-01`, `-0001-01-01`) that `LocalDate.parse` would accept, and then a text that names no day of the calendar (`2026-02-30`). A record built in code holds any `LocalDate`; only a year from 0000 to 9999 writes in the schema's shape.
 A record or a codec matches the whole value, and is stricter than the schema's `re.search` only for a value ending in one `\n`, which the codec then refuses as well.
 Every string a non-trivial `pattern` matches carries a `maxLength` beside it in the schema, and every string member of a record that copies such a pattern for a schema member checks the same bound before its pattern: the length the pattern fixes where it fixes one (a date 10, a commit 40, a SHA-256 64, a source name 64), and a stated ceiling otherwise (an item id and a topic 256, the figure of `ArgumentSchema.PATTERN_MAX_LENGTH_CEILING`; a slug 250, so that `<slug>.json` fits the 255 bytes of a file name; a repository URI 2048; a repository-relative path 1024; an SPDX licence identifier 64). The one record member that copies a pattern without being a schema member is the oid of an `LfsPointer`: it copies `SHA256` and keeps the three-argument check without a bound, because the pattern fixes its length at 64. The six members whose pattern is the literal `.` (a group and a contamination note of an item and of an overlay row, a key field and a row key) carry none.
@@ -55,7 +55,7 @@ Every refusal of the codec is a `StoreRefusal` that names the file; `CorpusJson`
 _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
 link:{src}/CorpusValidator.java[`CorpusValidator`] is the Java form of `validate.py` of the corpus for its own items.
-It takes the corpus root as a parameter; `validate()` checks the corpus, `validate(itemsRoot)` also the items in the imported format below a further directory, such as the items an import of `pm-corpus-sources` generated; the validator of the sources there composes it.
+It takes the corpus root as a parameter; `validate()` checks the corpus, `validate(itemsRoot)` also the items in the imported format below a further directory, such as the items an import of `pm-mcp-verification` generated; the validator of the sources there composes it.
 Every violation is a link:{src}/CorpusViolation.java[`CorpusViolation`] value (subject, `Rule`, detail); none is thrown.
 The item schema stays with the corpus and is read from `schema/verification-item.schema.json` of the root (link:../adr/core-role-corpus/004-validator-reads-the-item-schema-from-the-corpus-root.adoc[ADR 004]).
 
@@ -81,11 +81,11 @@ An absent further items directory holds no item; an entry that is no directory, 
 |`transient_name` |provenance, review, grading, tags, group or the contamination note name a transient tool, stage or local path (`TRANSIENT`, the pattern of `validate.py`, which checks the first four only)
 |===
 
-The rules `manifest`, `overlay`, `attribution` and `third_party_text` of `CorpusViolation.Rule` are reported by the validator of the sources in `pm-corpus-sources`, never by this one.
+The rules `manifest`, `overlay`, `attribution` and `third_party_text` of `CorpusViolation.Rule` are reported by the validator of the sources in `pm-mcp-verification`, never by this one.
 
 link:{src}/SchemaSubset.java[`SchemaSubset`] evaluates the keywords `type`, `const`, `enum`, `pattern`, `maxLength`, `minimum`, `maximum`, `minItems`, `items`, `required`, `properties` and `additionalProperties: false`, as `validate.py` does: a value of a type the schema does not admit is reported once and not looked into; a boolean is never a number nor an integer; an `integer` is written without fraction or exponent; `pattern` matches anywhere unless anchored, with the meaning Python's `re.search` gives it; `maxLength` counts code points.
 The length is checked before the pattern: a value longer than `maxLength` is reported as `<path>: longer than <N>` and its `pattern` is neither compiled nor matched, so an over-long value reports the length error instead of the pattern error (the other keywords, `const` and `enum` included, are still evaluated) and a schema pattern that does not compile is reported for the first value inside the bound (link:../adr/core-role-corpus/008-length-checked-before-pattern.adoc[ADR 008]).
-Every patterned string of `imported-item.schema.json`, and of the two source schemas of `pm-corpus-sources`, declares a `maxLength` (link:../adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009]), so an over-long value is reported as the length before its pattern is compiled.
+Every patterned string of `imported-item.schema.json`, and of the two source schemas of `pm-mcp-verification`, declares a `maxLength` (link:../adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009]), so an over-long value is reported as the length before its pattern is compiled.
 link:{src}/PythonRegex.java[`PythonRegex`] compiles a `pattern` of a schema and the `TRANSIENT` pattern of `validate.py` with Python's meaning, where `java.util.regex` differs: `\n` is the only line terminator (`$` matches at the end or before one final `\n`, never before a final `\r`, U+0085, U+2028 or U+2029), `\d`, `\w` and `\s` are Python's Unicode classes (`\s` includes `\x1c` to `\x1f`), `\b` and `\B` follow that `\w`, `\Z` is the very end, `(?i)` folds Unicode case, and `[` and `&` in a class are members; `\B` and `\Z` inside a class do not compile, as Python refuses them as a bad escape.
 Syntax only Python has does not compile and is reported as a violation, never matched.
 It walks link:{src}/JsonValue.java[`JsonValue`], a minimal immutable JSON tree on the streaming API of `jackson-core`, whose array type is `JsonList` and which refuses a member named twice.
@@ -102,22 +102,13 @@ link:{test}/CorpusSchemaResourcesTest.java[`CorpusSchemaResourcesTest`]:: Every 
 link:{test}/CorpusValidatorTest.java[`CorpusValidatorTest`], link:{test}/SchemaSubsetTest.java[`SchemaSubsetTest`]:: One negative fixture per rule of the own items next to a matched valid corpus; an item in the imported format below the further directory accepted, and a further directory that is a file or cannot be listed (POSIX, `@EnabledOnOs`) reported `unreadable`; the files below `schema/` and `context/` at any depth and below the root `sources/` skipped, while an item below a nested `sources` directory is checked; a DEL character written as `\u007f`, as `json.dumps` writes it; a stage named in a group and a transient tool in a contamination note reported `transient_name`; a passing and a failing value per keyword, and the length checked before the pattern for an over-long value.
 link:{test}/PythonRegexTest.java[`PythonRegexTest`]:: Each difference between the two dialects, pinned to what `re.search` of Python 3 answers for the same pattern and string; `SchemaSubsetTest` refuses a commit ending in `\r`, U+0085, U+2028 or U+2029 and accepts one ending in a single `\n`, as `validate.py` does.
 link:{test}/NonLatinDigits.java[`NonLatinDigits`]:: A test extension that runs a test under the default format locale `fa-IR`, whose digits are not ASCII, and restores the previous one. The codec and validator tests that compare a number in a document or a detail run under it, so a locale-sensitive number conversion fails them.
-link:{test}/ProductCorpusValidationTest.java[`ProductCorpusValidationTest`]:: The validator accepts the own items of the corpus of the plan-marshall-mcp checkout with no violation. It decided that `transient_name` covers the group and the contamination note: with them the product corpus stays valid (link:../adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007]).
-
-`ProductCorpusValidationTest` finds the checkout through the system property `pm.product.root`, which `pm-core/pom.xml` passes to Surefire from the Maven property of the same name (default `../plan-marshall-mcp` beside the repository).
-When the corpus is absent, the test helper `ProductCorpus` aborts the test through a JUnit assumption naming the path, so it is reported as skipped.
-In a worktree below `.plan/local/worktrees/` the default does not resolve; pass the checkout explicitly:
-
-[source,bash]
-----
-python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am -Dpm.product.root=/path/to/plan-marshall-mcp"
-----
+`CorpusValidationTest` of the module `pm-corpus` (link:../../../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[source]):: The validator accepts every own item of the corpus the module ships with no violation, refuses an item whose id differs from its path, and finds no manifest, overlay or attribution of a public set in the artifact. It decided that `transient_name` covers the group and the contamination note: with them the corpus stays valid (link:../adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007]).
 
 == Pitfalls
 
 _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
-1. **Nothing here reads a public source**: the manifests, overlays and datasets are `pm-corpus-sources`'s; a shipped module that read one would fetch or hold a dataset on an operator's machine.
+1. **Nothing here reads a public source**: the manifests, overlays and datasets are those of `pm-mcp-verification`; a shipped module that read one would fetch or hold a dataset on an operator's machine.
 2. **Numbers are written in ASCII digits whatever the locale**: `%d` of `String.formatted` takes the digits of the default format locale (Persian digits under `fa-IR`). Every number that reaches a file, a wire format, an item, a path of a violation or a detail is written by string concatenation or `String.format(Locale.ROOT, ...)`, never through a number conversion of `formatted`. `StrictJson` and `StoreRefusal` of `core.store`, which the codecs refuse through, follow the same rule.
 3. **A pattern of validate.py or a schema is Python's**: compile it with `PythonRegex`, never with `Pattern.compile`, or `.`, `$`, `\s`, `\d`, `\w` and `\b` mean something else. This holds for the Java copy of a schema pattern in a record too; `CorpusPatternParityTest` pins every copy to its schema (link:../adr/core-role-corpus/005-corpus-patterns-evaluated-with-python-re-meaning.adoc[ADR 005]).
 4. **Refusals are values**: a violation is a `CorpusViolation`, never an exception; an unreadable corpus or further items directory is reported `unreadable`, never read as one without items.

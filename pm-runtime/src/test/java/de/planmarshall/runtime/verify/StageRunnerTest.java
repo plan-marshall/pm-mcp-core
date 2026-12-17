@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -712,6 +713,34 @@ class StageRunnerTest {
                 () -> assertEquals(1, thrown.getSuppressed().length, "The cancel failure is attached once"),
                 () -> assertEquals(cancelFailure, thrown.getSuppressed()[0].getMessage(),
                         "The suppressed failure is the cancel's"));
+    }
+
+    @Test
+    @DisplayName("a cancel that throws the wait's own failure instance does not self-suppress")
+    void aThrowingCancelWithTheSameFailureInstanceDoesNotSelfSuppress() {
+        var failure = new IllegalStateException(words().next());
+        StageJob job = EasyMock.createMock(StageJob.class);
+        EasyMock.expect(job.await(EasyMock.anyObject(StageCancellation.class))).andThrow(failure);
+        job.cancel();
+        EasyMock.expectLastCall().andThrow(failure);
+        EasyMock.expect(job.endObserved()).andReturn(true);
+        EasyMock.replay(job);
+        StageWorkers workers = EasyMock.createMock(StageWorkers.class);
+        try {
+            EasyMock.expect(workers.start(EasyMock.anyObject(StageTask.class))).andReturn(job);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        EasyMock.replay(workers);
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
+                "The wait's failure leaves the run");
+
+        assertAll(
+                () -> assertSame(failure, thrown, "The wait's own failure instance is reported"),
+                () -> assertEquals(0, thrown.getSuppressed().length,
+                        "The same instance is never added to itself as suppressed"));
     }
 
     private StageRunRequest request(List<String> stages, StageConsent consent, StageWorkers workers) {

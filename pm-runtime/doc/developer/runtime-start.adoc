@@ -499,7 +499,9 @@ the job-private directory `run/jobs/<job_id>/` of every job whose record has `st
 kind, those it settled here included, so an ended probe, an ended `speech` job and a worker leave no directory for the
 periodic sweep; the removal reads the record's status, not its kind, so it covers the `speech` kind when that kind
 lands. A directory on a path through a symbolic link below the base is kept untouched for the operator, not followed
-by the sweep either. The *worker part* of the
+by the sweep either. The base path itself is the operator's trusted root and may be a symbolic link, as
+`OnboardingEntries` follows it; only the components below the base are checked for links
+(`JobPrivateDirectoriesTest.removesThroughASymbolicLinkBase`). The *worker part* of the
 step (the fence of a worker's generation, the revocation of its token and the release of its task lease) belongs to
 the launch of workers and is a seam: a worker's record is settled like every other, and the report names the part
 `not implemented in this runtime` (link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013]).
@@ -922,7 +924,9 @@ only `JOBS_AND_WORKERS` (over `JobRecordStore.ofEntry`) and `JOURNAL_ROLL_FORWAR
 `onboardings/<entry_id>/` with the entry lock, whose journal is `mcp/transaction-journal.json` and sidecar
 `mcp/digests.json`), with none of the steps that concern a project's enrolment and worktrees; an entry with no
 interrupted journal and no job is left as it is. The assembly wires the factory at the start beside the project
-recovery (link:../adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 030]).
+recovery; that wiring is owed to `plan-marshall-mcp` and listed in
+link:../../../doc/plans/owed-outside.adoc[`doc/plans/owed-outside.adoc`]
+(link:../adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR 030]).
 
 |`OnboardingEntries`
 |The seam that lists the onboarding entry ids of `onboardings/<entry_id>/`: `of(base)` lists the directories whose name

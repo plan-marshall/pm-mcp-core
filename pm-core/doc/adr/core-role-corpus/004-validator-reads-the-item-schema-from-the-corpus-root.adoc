@@ -57,8 +57,8 @@ thrown.
 * plan-marshall-mcp replaces `validate.py` in its build with this validator (`qualification-corpus-in-the-build`);
   until then `validate.py` would fail on the files below `sources/`, so the corpus adopts the layout and the validator
   together.
-* `ProductCorpusValidationTest` checks the corpus of the plan-marshall-mcp checkout named by `pm.product.root`, so a
-  change of the corpus that this validator refuses shows up in the tests of this repository.
+* `CorpusValidationTest` of the module `pm-corpus` checks the corpus the module ships, so a change of the corpus that
+  this validator refuses fails the build of this repository.
 * A new rule of `validate.py` has to be ported here.
 
 == Source

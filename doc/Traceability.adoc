@@ -45,7 +45,7 @@ Documentation: link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-4[PM-ARCH-4]
 
-Implementation (the workflow side of bullet 4, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: the workflow engine reads the current state, call stack, bindings, counters and condition of a scope from its persisted status document alone and returns the next one for the caller's transaction, so a killed run resumes at the same state with the same next step; the workflow state store reads and writes that document; the ports through which the engine starts jobs, creates queue tasks, reads question records and reads the clock. Not implemented yet: the request handling of the first three and the last two bullets): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+Implementation (the workflow side of bullet 4, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: the workflow engine reads the current state, call stack, bindings, counters and condition of a scope from its persisted status document alone and returns the next one for the caller's transaction, so a killed run resumes at the same state with the same next step; the workflow state store reads and writes that document; the ports through which the engine starts jobs, creates queue tasks, reads question records and reads the clock; `JobStarter.StartRequest` carries the job's arguments as an immutable name-to-value map whose builder `@Singular` map starts empty and refuses an explicit null, and `SubprocessJobRunner.start` hands the whole request to `PrimitiveJobs.resolve`, the mapping of the arguments into the verified target being owed to `plan-marshall-mcp`. Not implemented yet: the request handling of the first three and the last two bullets): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RestingWait.java[RestingWait],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java[RetryCounters],
@@ -87,7 +87,8 @@ Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow E
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_entity_addressing[Workflow Engine Developer Guide § Entity Addressing],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide],
 link:../pm-runtime/doc/developer/runtime-question.adoc[Question Record Reader Developer Guide],
-link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive]
+link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive],
+link:../pm-core/doc/adr/core-spi/024-the-job-start-request-carries-arguments.adoc[ADR core-spi/024]
 
 [#PM-ARCH-5]
 === PM-ARCH-5: Worktree-Bound Plan Execution & Main-Bound Epic Location
@@ -2026,7 +2027,13 @@ to the shipped default with no landing call stays unpinned until the merge has a
 variant the composition bound from a recorded signal; the tripwire of PLAN-V2-288 fails when a production caller appears
 in this module (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
 events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
-refusing a carrying event that supplies none or another one; the reading and writing of the plan's own values,
+refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 6, which prunes `default:mutation` with reason `no_production_delta` for a
+realized footprint made only of known non-production paths (paths under test trees and with the listed test suffixes,
+the build files `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` and `Containerfile`, document files and
+YAML/JSON/TOML/XML/properties configuration files), while a supported source file, a Gradle or Kotlin build script or
+an unknown suffix keeps the
+step, expressed by the `**` glob and the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034);
+the reading and writing of the plan's own values,
 `overrides.json`, under the
 plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanAxisLevels.java[PlanAxisLevels],
@@ -2046,6 +2053,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/NoProductionDeltaPruneTest.java[NoProductionDeltaPruneTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/FinalizeStepOrderTest.java[FinalizeStepOrderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanAxisLevelsTest.java[PlanAxisLevelsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/LandingStepCompositionTest.java[LandingStepCompositionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/LandingVariantValidationTest.java[LandingVariantValidationTest],
@@ -2088,6 +2097,7 @@ link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-eve
 link:../pm-workflow/doc/adr/workflow-plan/033-an-override-of-an-adopt-plans-landing-axis-is-refused.adoc[ADR workflow-plan/033],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
 link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
+link:../pm-workflow/doc/adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR workflow-plan/034],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-core/doc/adr/core-store/069-the-plan-overrides-are-written-through-the-plan-transaction.adoc[ADR core-store/069],
 link:../pm-workflow/doc/adr/workflow-verify/028-axis-variant-declarations-as-enum-values.adoc[ADR workflow-verify/028],
@@ -2252,8 +2262,9 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-2[PM-SKILL
 Implementation (the digest of a rendered skill variant, as far as `pm-core` carries it: `HarnessProfileRenderer` renders
 a canonical template for the harness profile and the project's technique status and returns the bytes with the SHA-256 of
 exactly those bytes, the value the serving path publishes as `_meta["de.planmarshall.mcp/sha256"]`; the resident surface
-of a profile over a served component set, its derived description bounds and the shape rule that names the runtimes and
-models it was reasoned about; the enumeration of the served set, the domain filtering, the published inventory and the
+of a profile over a served component set, its derived description bounds and the shape rule naming the runtimes and
+models it was reasoned about, carried by the shape bound and its derivation; the enumeration of the served set, the
+domain filtering, the published inventory and the
 serving of the bytes and their digest are `plan-marshall-mcp`'s):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/HarnessProfileRenderer.java[HarnessProfileRenderer],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[TechniqueStates],
@@ -2262,6 +2273,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[Sur
 link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererRefusalTest.java[HarnessProfileRendererRefusalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
@@ -2605,7 +2617,7 @@ link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-de
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5]
 
-Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+Implementation (in part: the cache repository operations of the git contract that the import of the corpus sources uses, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
 Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
@@ -2841,13 +2853,23 @@ link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/004-forgejo-ha
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 
-Implementation (in part: the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, and the failure evidence per class are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
+Implementation (in part: the opt-in mutation step of the end-of-phase sweep in `pm-workflow` package `workflow.finalize` — the pure decision over `final_verification`, the earlier sweep steps and the `mutation` verb, the start of the build job `build.mutation` through `JobStarter` with the changed production classes as arguments, the non-blocking completion that files each surviving mutant and each not-mutated entry (`no_mutant`, `no_viable_mutant`, `timed_out` never counted as killed, `excluded` naming the setting) as `source: mutation` findings of type `surviving_mutant` or `not_mutated` through the `FindingFiler` seam, returns a `not_mutated: not_derived` marker with its reason on the result without filing a finding for it, offers the mutants to the `review-code` facts and renders `## Surviving Mutants`; the assembly still owes the step's unit text, the mutation verb mapping in its `PrimitiveJobs` and the canonical PIT template; the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, and the failure evidence per class are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MutationStep.java[MutationStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutant.java[SurvivingMutant],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutantsSection.java[SurvivingMutantsSection],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingType.java[FindingType],
+link:../pm-core/src/main/resources/de/planmarshall/core/findings/finding-record.schema.json[finding-record.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
 link:../pm-core/src/main/java/de/planmarshall/core/build/JacocoReportParser.java[JacocoReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoberturaReportParser.java[CoberturaReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/LcovReportParser.java[LcovReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/IstanbulSummaryParser.java[IstanbulSummaryParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageXmlReader.java[CoverageXmlReader],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReportStream.java[CoverageReportStream]
+
+Verified by (the mutation step): link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MutationStepTest.java[MutationStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SurvivingMutantsSectionTest.java[SurvivingMutantsSectionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/JacocoReportParserTest.java[JacocoReportParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParserTest.java[CoberturaReportParserTest],
@@ -2857,6 +2879,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageReportTest.java
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageXmlReaderTest.java[CoverageXmlReaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageXmlHardeningTest.java[CoverageXmlHardeningTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageReportStreamTest.java[CoverageReportStreamTest]
+
+Documentation (the mutation step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_mutation_step[Finalize Pipeline Developer Guide § The Mutation Step],
+link:../pm-workflow/doc/adr/workflow-finalize/006-the-mutation-step-is-non-blocking-and-files-through-the-seam.adoc[ADR workflow-finalize/006],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_coverage_reports[Build Output Parsers Developer Guide § The Coverage Reports],
 link:../pm-core/doc/adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR core-build/005],
@@ -3801,8 +3827,8 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5]
 Implementation (the derivation of the resident surface and of the description bounds over a measured component set, as
 far as `pm-core` carries it: `ResidentSurface` measures the resident bytes per component and in total with the population
 it measured, `SurfaceBound` derives the length and shape bounds from the measured distribution and carries its
-derivation, and `DescriptionShapeRule` names the runtimes and models the shape rule was reasoned about; the served set,
-the build-time test over it and the published baseline are `plan-marshall-mcp`'s (`worker-surface-tools`) and
+derivation and the `DescriptionShapeRule` naming the runtimes and models the shape rule was reasoned about; the served
+set, the build-time test over it and the published baseline are `plan-marshall-mcp`'s (`worker-surface-tools`) and
 `plan-marshall`'s, as `doc/plans/owed-outside.adoc` records):
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ResidentSurface.java[ResidentSurface],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[SurfaceBound],
@@ -4006,6 +4032,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[
 
 Verified by (the placeholder rendering):
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererRefusalTest.java[HarnessProfileRendererRefusalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
 
 Documentation (the placeholder rendering):
@@ -5808,33 +5835,17 @@ link:../pm-workflow/doc/adr/workflow-consult/004-the-consultation-task-refuses-t
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
 
-Implementation (in part: the corpus's own items and their validation in Java, the import of the public sources in the unshipped module `pm-corpus-sources` that only the local verification runs, with its result, the group and the contamination note an overlay row gives its items literally; the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
+Implementation (in part: the corpus's own items and their validation in Java, the group and the contamination note an overlay row gives its items literally; the import of the public sources is in the repository `pm-mcp-verification`, which no release holds, and the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusFields.java[CorpusFields],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusValidator.java[CorpusValidator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/CorpusImport.java[CorpusImport],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ImportResult.java[ImportResult],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceValidator.java[SourceValidator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceManifest.java[SourceManifest],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceOverlay.java[SourceOverlay],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ItemGenerator.java[ItemGenerator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/JGitSourceRepository.java[JGitSourceRepository],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepository.java[HuggingFaceSourceRepository],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/LfsBatchClient.java[LfsBatchClient]
+the corpus's own items, their context files and the item schema as the resources of link:../pm-corpus/README.adoc[`pm-corpus`]
 
-Verified by: link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusImportTest.java[CorpusImportTest] (the complete, partial and failed imports, and items of one source row that share a group and name each other in their contamination notes),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceValidatorTest.java[SourceValidatorTest] (a negative fixture per rule of the items and of the sources),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ProductCorpusValidationTest.java[ProductCorpusValidationTest] (the product corpus valid with `transient_name` over the group and the contamination note),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ProductCorpusSourcesValidationTest.java[ProductCorpusSourcesValidationTest] (the product corpus valid with its sources),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ItemGeneratorTest.java[ItemGeneratorTest] (the group and the contamination note carried unchanged),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceOverlayCodecTest.java[SourceOverlayCodecTest] and link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest], link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest of `pm-corpus-sources`] and link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusPatternParityTest.java[CorpusPatternParityTest] (the schema resources with the two members, their pattern equal to the record's, and every patterned string bounded, each record bound equal to the schema's `maxLength`; no source schema in `pm-core`),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/JGitSourceRepositoryTest.java[JGitSourceRepositoryTest] (the import over fixture repositories on disk),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepositoryTest.java[HuggingFaceSourceRepositoryTest] (the HTTPS fetch against a mock web server),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/LfsBatchClientTest.java[LfsBatchClientTest] (the LFS download against a mock web server),
-link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the module of the import depends on no module of the product but `pm-core` and `pm-api`)
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
+link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest] (every item of the corpus valid with `transient_name` over the group and the contamination note, a broken item refused, and no file of a public set in the artifact),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] (the schema resource with the two members, closed and every patterned string bounded; no source schema in `pm-core`)
 
-Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus-sources/doc/developer/corpus-sources.adoc[Corpus Sources Developer Guide] (§ Source Formats, § Fetch and Import, § Git Source Repository, § HTTPS Source Repository, § LFS Download, § Source Validation), link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]
+Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus/README.adoc[Model Verification Corpus], link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036] (superseded by https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of `pm-mcp-verification`])
 
 The role qualification (the grading of a role's configuration, the record, its invalidation, the constant baseline, the judge instrument check and the conservative fallback of an unqualified role):
 
