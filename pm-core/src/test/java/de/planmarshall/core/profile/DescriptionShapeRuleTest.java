@@ -76,6 +76,21 @@ class DescriptionShapeRuleTest {
     }
 
     @Test
+    @DisplayName("a shape bound and its derivation carry the naming rule")
+    void aDerivedBoundCarriesTheNamingRule() {
+        var runtime = CoreGenerators.lowerCaseWords(3, 12).next();
+        var model = CoreGenerators.lowerCaseWords(3, 12).next();
+        var rule = DescriptionShapeRule.of(Set.of(runtime), Set.of(model));
+        var distribution = new SurfaceBound.SurfaceDistribution(1, 1.0, 1, 1, 0.5, 1, 0);
+
+        var bound = SurfaceBound.derive(distribution, rule);
+
+        assertAll(
+                () -> assertEquals(rule, bound.shape().rule(), "the shape bound carries the naming rule"),
+                () -> assertEquals(rule, bound.derivation().rule(), "the derivation carries the naming rule"));
+    }
+
+    @Test
     @DisplayName("a rule naming a blank runtime or model is refused")
     void refusesABlankName() {
         var name = CoreGenerators.lowerCaseWords(3, 12).next();

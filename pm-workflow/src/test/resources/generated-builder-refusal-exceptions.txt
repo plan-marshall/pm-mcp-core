@@ -19,6 +19,7 @@ de.planmarshall.workflow.epic.EpicRowSourceRead$Bound=validated
 de.planmarshall.workflow.envelope.EnvelopePacker$PlannedTaskSummary=validated
 de.planmarshall.workflow.finalize.ChangeSize=validated
 de.planmarshall.workflow.finalize.CloneCandidate=validated
+de.planmarshall.workflow.finalize.MutationStep$MethodRun=validated
 de.planmarshall.workflow.hypermedia.AnswerFact=validated
 de.planmarshall.workflow.plan.ComposedUnit=validated
 de.planmarshall.workflow.plan.CompositionRecord=validated

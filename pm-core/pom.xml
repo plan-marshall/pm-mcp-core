@@ -17,8 +17,6 @@
         <!-- Enabled by the integration-tests profile -->
         <skipITs>true</skipITs>
         <maven.jar.plugin.automatic.module.name>de.planmarshall.core</maven.jar.plugin.automatic.module.name>
-        <!-- The checkout of plan-marshall-mcp whose corpus the validator test reads; override with -Dpm.product.root -->
-        <pm.product.root>${maven.multiModuleProjectDirectory}/../plan-marshall-mcp</pm.product.root>
     </properties>
     <dependencies>
         <dependency>
@@ -111,15 +109,6 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <systemPropertyVariables>
-                        <pm.product.root>${pm.product.root}</pm.product.root>
-                    </systemPropertyVariables>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
                     <systemPropertyVariables>
@@ -155,7 +144,6 @@
                                 <include>de/planmarshall/core/SchemaResource.class</include>
                                 <include>de/planmarshall/core/SchemaResource$*.class</include>
                                 <include>de/planmarshall/core/SchemaValidation.class</include>
-                                <include>de/planmarshall/core/ProductCorpus.class</include>
                             </includes>
                             <excludes>
                                 <exclude>**/*Test.class</exclude>

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-02",
+  "slug": "harness-names-in-code",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-02-harness-names-in-code",
+  "pr": "#1034",
+  "landing": "landings/PLAN-CL-02.md",
+  "seq": 2
+}

@@ -1,7 +1,7 @@
 # Plan Marshall standing rules (OpenCode bridge bridge-version: 1)
 
 source: CLAUDE.md
-source-sha256: c99e88adef7e3866a48868bec8e4c4d9663720a85d297a21b44f67a96d8b6bce
+source-sha256: 2a4ae6e8a7d36b207750cd3214c5627037d34c1d2c20c444eef9e78c821145fd
 
 <!-- Generated from CLAUDE.md; edit the baseline, not this file. -->
 
@@ -189,8 +189,6 @@ them with a fixture project below `src/guard-controls`:
   type only: a parameter, field or record component that may be absent is `@Nullable`.
 - A record of four or more components carries `@Builder` (the documented rule of `java-lombok`); a smaller one keeps
   its canonical constructor. A class that holds only static methods is a Lombok `@UtilityClass`.
-- Never catch or throw generic `Exception`/`RuntimeException`/`Throwable` in production code; a last-resort handler
-  that a specification names carries a `@SuppressWarnings` with its reason.
 - Logging: `private static final CuiLogger LOGGER = new CuiLogger(X.class);` (cui-java-tools), `%s` placeholders,
   exception first; no slf4j, log4j, `System.out`/`System.err`. INFO/WARN/ERROR messages are `LogRecord` constants in
   the holder of the module that logs them, one holder per module in its own `log` package: `CoreLogMessages`

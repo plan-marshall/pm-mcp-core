@@ -40,7 +40,8 @@ import de.planmarshall.core.log.CoreLogMessages.ERROR;
  * unclosed or nested token, a skill-load directive with no URI or with a residual placeholder, a resolved value that
  * still carries a raw token, and a malformed guarded section all return a {@link RenderOutcome.RenderRefusal} naming the
  * template and the token, and the template defect is logged as {@code PM_CORE-201}; no raw placeholder ever reaches the
- * output (Rendering Invariant 1).
+ * output (Rendering Invariant 1). The refused token is bounded to {@value #MAX_TOKEN_LENGTH} characters before it is
+ * stored in the refusal and logged, so a large template is never carried whole.
  * <p>
  * A section a technique guards is written between {@code {{#technique:<id>}}} and {@code {{/technique}}}. When the
  * {@link TechniqueStates} of the project say the technique is met, the span renders as it stands; when they do not, the
@@ -81,6 +82,9 @@ public final class HarnessProfileRenderer {
     private static final String REPLACEMENT = "replacement";
     private static final String SKILL_LOADING = "skill_loading";
     private static final String LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
+
+    /** The most characters of a refusal token; a longer token is cut before it is stored and logged. */
+    private static final int MAX_TOKEN_LENGTH = 256;
 
     /** The technique-id grammar of {@code technique_preconditions.items.technique.pattern}. */
     private static final Pattern TECHNIQUE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
@@ -148,7 +152,19 @@ public final class HarnessProfileRenderer {
     private static String residualToken(String emitted) {
         var open = emitted.indexOf(OPEN);
         var close = emitted.indexOf(CLOSE, open + OPEN.length());
-        return close < 0 ? emitted.substring(open) : emitted.substring(open, close + CLOSE.length());
+        return boundToken(close < 0 ? emitted.substring(open) : emitted.substring(open, close + CLOSE.length()));
+    }
+
+    /** @return the token cut at {@value #MAX_TOKEN_LENGTH} characters, never splitting a surrogate pair */
+    private static String boundToken(String token) {
+        if (token.length() <= MAX_TOKEN_LENGTH) {
+            return token;
+        }
+        var end = MAX_TOKEN_LENGTH;
+        if (Character.isHighSurrogate(token.charAt(end - 1))) {
+            end--;
+        }
+        return token.substring(0, end);
     }
 
     /** Splits the template into text, placeholder and guarded-section segments. */
@@ -183,7 +199,7 @@ public final class HarnessProfileRenderer {
         var reason = remainder.startsWith(OPEN + IDIOM_OPEN_WORD) || remainder.startsWith(OPEN + IDIOM_CLOSE)
                 ? RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION
                 : RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN;
-        return Optional.of(refusal(templateName, remainder, reason));
+        return Optional.of(refusal(templateName, boundToken(remainder), reason));
     }
 
     /** Classifies one token body into a segment, or a refusal when it is no placeholder and no directive. */
@@ -393,7 +409,7 @@ public final class HarnessProfileRenderer {
 
     private static RenderOutcome.RenderRefusal refusal(String templateName, String token,
             RenderOutcome.RenderRefusal.Reason reason) {
-        return new RenderOutcome.RenderRefusal(templateName, token, reason);
+        return new RenderOutcome.RenderRefusal(templateName, boundToken(token), reason);
     }
 
     private static String digest(byte[] rendered) {
