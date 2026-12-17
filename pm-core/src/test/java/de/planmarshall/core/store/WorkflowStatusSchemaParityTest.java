@@ -234,7 +234,7 @@ class WorkflowStatusSchemaParityTest {
                     "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + ciWaitWithout(member) + "}");
             try {
                 WorkflowStatusCodecTest.read(document);
-            } catch (StoreRefusal expected) {
+            } catch (StoreRefusal _) {
                 required.add(member);
             }
         }
