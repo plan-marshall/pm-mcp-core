@@ -428,6 +428,8 @@ class SupervisorCallsTest {
                         "the hold moves the generation to holding"),
                 () -> assertEquals(TASK, holding.leasedTask(), "a hold keeps the lease of its task"),
                 () -> assertEquals(generation.slot(), holding.slot(), "a hold keeps the model slot"),
+                () -> assertEquals(List.of(generation.jobId()), fixture.pausedBudgets,
+                        "the hold pauses the job budget clock"),
                 () -> assertTrue(ending.requestedCause(generation.generationId()).isEmpty(),
                         "a held wait suppresses the silence signal"));
     }
@@ -438,10 +440,51 @@ class SupervisorCallsTest {
         var generation = holdingGeneration();
 
         calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        var beforeAcknowledgement = List.copyOf(fixture.resumedBudgets);
+        calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
 
-        assertEquals(WorkerLifecycle.EXECUTING,
-                supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
-                "the answer ends the hold and resumes the execution");
+        assertAll(
+                () -> assertEquals(WorkerLifecycle.EXECUTING,
+                        supervisor.generation(generation.generationId()).orElseThrow().lifecycle(),
+                        "the answer ends the hold and resumes the execution"),
+                () -> assertTrue(beforeAcknowledgement.isEmpty(),
+                        "the budget stays paused until the answer is acknowledged"),
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the acknowledgement resumes the job budget clock"));
+    }
+
+    @Test
+    @DisplayName("a closed task after the answer acknowledges it and resumes the job budget")
+    void anAnswerAcknowledgedByTaskCloseResumesTheBudget() {
+        var generation = holdingGeneration();
+
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        calls.taskClosed(generation.generationId(), TASK);
+        fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS + 1));
+
+        assertAll(
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the task close resumes the budget after the answer"),
+                () -> assertNull(supervisor.generation(generation.generationId()).orElseThrow().leasedTask(),
+                        "the closed task no longer leases the generation"),
+                () -> assertTrue(fixture.signals.isEmpty(),
+                        "the task close clears the answer acknowledgement deadline"));
+    }
+
+    @Test
+    @DisplayName("a wait after the answer acknowledges it and resumes the job budget")
+    void anAnswerAcknowledgedByWaitResumesTheBudget() {
+        var generation = holdingGeneration();
+
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        calls.waitOpened(generation.generationId(), "", generation.configurationDigest());
+        fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS + 1));
+
+        assertAll(
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the next wait resumes the budget after the answer"),
+                () -> assertTrue(fixture.signals.isEmpty(),
+                        "the wait clears the answer acknowledgement deadline"));
     }
 
     @Test

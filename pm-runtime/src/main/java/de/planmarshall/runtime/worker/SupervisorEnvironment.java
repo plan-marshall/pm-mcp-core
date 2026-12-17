@@ -137,6 +137,24 @@ LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, Harne
         boolean cancel(JobId jobId, JobRunner.CancelCause cause);
 
         /**
+         * Excludes the job's budget clock while the worker holds its task for the answer to its question.
+         *
+         * @param jobId the worker's job
+         */
+        default void pauseBudget(JobId jobId) {
+            // no budget clock to pause in a starter that runs nothing
+        }
+
+        /**
+         * Resumes the job's budget clock after a hold ended, with the remaining budget as it stood when the hold began.
+         *
+         * @param jobId the worker's job
+         */
+        default void resumeBudget(JobId jobId) {
+            // no budget clock to resume in a starter that runs nothing
+        }
+
+        /**
          * @param runner the landed job runtime
          * @return the starter the supervisor uses in production
          * @throws NullPointerException if the runner is {@code null}
@@ -158,6 +176,16 @@ LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, Harne
                 @Override
                 public boolean cancel(JobId jobId, JobRunner.CancelCause cause) {
                     return runner.cancel(jobId, cause);
+                }
+
+                @Override
+                public void pauseBudget(JobId jobId) {
+                    runner.pauseBudget(jobId);
+                }
+
+                @Override
+                public void resumeBudget(JobId jobId) {
+                    runner.resumeBudget(jobId);
                 }
             };
         }

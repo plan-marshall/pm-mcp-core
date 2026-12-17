@@ -360,7 +360,7 @@ class EpicArchiveLedgerTest {
                             "running", AT)))
                     .activeTasks(Map.of("envelope", new WorkflowStatus.TaskEntry("qt-0000000000000001",
                             "coordinator", "leased", null, null)))
-                    .pendingCondition(new WorkflowStatus.PendingCondition("job_incomplete", 0, null, "{}", AT))
+                    .pendingCondition(new WorkflowStatus.PendingCondition("job_incomplete", 0, List.of(), "{}", AT))
                     .createdAt(AT)
                     .phaseEnteredAt(AT)
                     .updatedAt(AT)

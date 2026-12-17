@@ -57,10 +57,12 @@ class ConfigFileKindPinTest {
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
      * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
      * per PLAN-PV-06 deliverable 1 and R13, for {@code review-draft.schema.json} in place under version 1 per
-     * PLAN-CL-11, and for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under
-     * version 1, with the two schemas of the corpus sources moved out of {@code pm-core}.
+     * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
+     * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, and for the {@code integrity} member
+     * of {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its
+     * condition kind and cause kind constraints.
      */
-    private static final String PIN = "f3df4407660f1132015dfd9662501c6c0d955fb71f1bec093d459eeb7146c445";
+    private static final String PIN = "4c5f56608b75aef030886046823b134d9d91d894a7b234339a29fdc023d4dcc9";
 
     private static final int COUNT = 71;
 

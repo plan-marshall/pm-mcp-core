@@ -130,7 +130,8 @@ class EnrolmentsTest {
         sink = events::add;
         locks = new FileLockManager(sink);
         var fileCheck = new EnrolmentFileCheck(USER);
-        check = new EnrolmentCheck(store, key, fileCheck, sink);
+        check = new EnrolmentCheck(store, key, fileCheck, sink, cause -> {
+        });
         enrolments = enrolmentsWith(key, sink);
     }
 
@@ -402,8 +403,8 @@ class EnrolmentsTest {
 
         private ProjectEnrolment verifyWith(EnrolmentKey integrityKey, String projectId) {
             try (var transaction = locks.openTransaction()) {
-                return new EnrolmentCheck(store, integrityKey, new EnrolmentFileCheck(USER), sink)
-                        .verify(transaction, projectId);
+                return new EnrolmentCheck(store, integrityKey, new EnrolmentFileCheck(USER), sink, cause -> {
+                }).verify(transaction, projectId);
             }
         }
 

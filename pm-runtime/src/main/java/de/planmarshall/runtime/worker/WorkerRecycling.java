@@ -127,6 +127,20 @@ public final class WorkerRecycling {
     }
 
     /**
+     * Ends one generation at the operator's act (the act {@code recycle_worker} of a stalled hold, PLAN-CL-17 D2):
+     * through the one end path with the cause {@link RecycleCause#OPERATOR_REQUEST}, once per generation, so the
+     * task it held is offered again within its re-offer budget by the protocol that fences it.
+     *
+     * @param generation the generation to end
+     * @return why the act recycled the generation; empty when it was already recycled
+     * @throws NullPointerException if the generation is {@code null}
+     */
+    public synchronized Optional<RecycleCause> recycleForOperator(WorkerGeneration generation) {
+        Objects.requireNonNull(generation, GENERATION_ARGUMENT);
+        return recycle(generation, RecycleCause.OPERATOR_REQUEST);
+    }
+
+    /**
      * Decides the token budget after a turn. The context of the generation's latest turn is the only size read; a
      * generation that still holds a leased task waits for that task to close, unless it holds it for an answer. A
      * generation that closed no task yet is recycled only while it holds its task for an answer, because the context a

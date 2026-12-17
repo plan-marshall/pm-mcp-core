@@ -362,15 +362,27 @@ identifier types live in `core.id` and `core.store` (`EntryId`).
 No class of `pm-core` implements a port. The tests of `pm-workflow` use recording doubles; `EnginePortsTest` guards the
 identifier grammars and the tri-state read.
 
-`ScopeEnd` is the one port that runs the other way (PM-WF-23; link:../adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]):
-the runtime calls it and the engine's own end act implements it — no class of `pm-core` or `pm-runtime` does. It carries
-the operator's end of a plan (`PlanEnd`: plan id, outcome of `cancelled`, `abandoned`, `released` or `aborted`, reason,
-channel and device) and of an epic (`EpicEnd`: epic id, terminal reason, reason), each answering `ended` or a `Refused`
-with its cause (`unknown_scope`, `already_ended`, `not_offered`). The request records validate their closed lists: an id
-outside the plan and epic grammar, the pending entry's form, and a blank reason where the end is the operator's (the
-three operator outcomes, and the epic's cancel) are refused, while the integrity abort carries no reason demand. The
-plan half is called by the plan's end and by the release of a project, the epic half by the epic cancel and the
-integrity abort; `ScopeEndTest` guards the refusals of each member.
+`ScopeEnd` and `ScopeStepNow` are the ports that run the other way (PM-WF-23;
+link:../adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]):
+the runtime calls them and the engine's own end act and step implement them — no class of `pm-core` or `pm-runtime`
+does. `ScopeEnd` carries the operator's end of a plan (`PlanEnd`: plan id, outcome of `cancelled`, `abandoned`,
+`released` or `aborted`, reason, channel and device), the hold-conditioned cancel of a plan (`PlanCancel`: the
+presented hold's identity, position and since, reason, channel and device, so the end owner checks the hold precondition
+and classifies the outcome under its end lock), and of an epic (`EpicEnd`: epic id, terminal reason, reason), each
+answering `ended` or a `Refused` with its cause (the closed `ScopeEnd.Cause` enum, including `hold_changed` when the
+hold that authorized a cancel no longer stands). The request records validate their closed lists: an id outside the
+plan and epic grammar, the pending entry's form, and a blank reason where the end is the operator's (the three operator
+outcomes, the epic's cancel and the hold-conditioned cancel) are refused, while the integrity abort carries no reason
+demand. The plan half is called by the plan's end, by the release of a project and by a hold's cancel, the epic half by
+the epic cancel and the integrity abort; `ScopeEndTest` guards the refusals of each member.
+
+`ScopeStepNow` is the second port that runs the other way and awaits its adapter (PM-WF-23; PLAN-CL-17 D2): the
+runtime calls it, the engine's own step is adapted to it, and no class of `pm-core`, `pm-runtime` or the engine
+implements it yet — the adapter is owed to `plan-marshall-mcp` (because `pm-runtime` may not depend on the engine). It
+carries the act `retry_now` of the hold `stalled`: the scope (type `plan` or `epic`, id in the identifier grammar and
+never the pending entry form), the operator's reason, channel and device, each answering `stepped` or a `Refused` with
+its cause from the closed `ScopeStepNow.Cause` list
+(link:../../src/main/java/de/planmarshall/core/spi/ScopeStepNow.java[ScopeStepNow.Cause]).
 
 `WorkerEndPort` is the pause's other half (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan, the point `now`):
 the operator's pause act in `pm-workflow` asks this port once to end and fence the plan's workers and to cancel its

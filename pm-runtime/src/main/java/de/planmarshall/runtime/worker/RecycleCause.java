@@ -34,7 +34,10 @@ public enum RecycleCause {
     CONFIGURATION_CHANGED("configuration_changed", EndCause.RECYCLE),
 
     /** The generation yielded its model slot while idle, so another role's queued task is admitted. */
-    IDLE_YIELD("idle_yield", EndCause.RECYCLE);
+    IDLE_YIELD("idle_yield", EndCause.RECYCLE),
+
+    /** The operator ended the generation: the act {@code recycle_worker} of a stalled hold (PLAN-CL-17 D2). */
+    OPERATOR_REQUEST("operator_request", EndCause.RECYCLE);
 
     private final String wireName;
     private final EndCause endCause;

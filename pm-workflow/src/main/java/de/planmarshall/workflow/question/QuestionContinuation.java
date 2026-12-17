@@ -198,6 +198,31 @@ public final class QuestionContinuation {
     }
 
     /**
+     * Decides what a hold whose worker reached its token budget leaves: the suspension where the task may resume, else
+     * the fallback reason {@code not_allowed} (Model Work § Continuing after a Question, Budget; Store Schemas § Queue
+     * Task Record, Continuation).
+     *
+     * @param askForm      the asking axis the state declares
+     * @param envelopeTask whether the asking task is an envelope task
+     * @param questions    the role's effective continuation bounds
+     * @param at           the instant the budget ended the hold
+     * @return the decision
+     */
+    public static Decision afterBudget(StateBehavior.AskForm askForm, boolean envelopeTask,
+            RoleArtifact.@Nullable Questions questions, Instant at) {
+        Objects.requireNonNull(at, "at");
+        if (continues(askForm, envelopeTask, questions) && questions.resumeWithinSeconds() > 0) {
+            return Decision.builder()
+                    .form(Form.RESUME)
+                    .holdUntil(null)
+                    .resumeUntil(at.plus(Duration.ofSeconds(questions.resumeWithinSeconds())))
+                    .fallbackReason(null)
+                    .build();
+        }
+        return fallback(FallbackReason.NOT_ALLOWED);
+    }
+
+    /**
      * @param questions the role's effective continuation bounds, or {@code null}
      * @return whether any continuation at all is open for the role and the harness
      */

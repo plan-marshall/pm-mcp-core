@@ -191,7 +191,7 @@ public sealed interface EngineStep permits EngineStep.Resting, EngineStep.Ended,
                 throw new IllegalStateException("the state '%s' carries the condition '%s' already"
                         .formatted(status.state(), status.condition().get().kind()));
             }
-            var condition = WorkflowStatus.PendingCondition.builder().kind(kind).remedyAttempts(0).integrity(null)
+            var condition = WorkflowStatus.PendingCondition.builder().kind(kind).remedyAttempts(0).integrities(List.of())
                     .facts(toJson(facts)).raisedAt(raisedAt).build();
             return of(status.toBuilder().pendingCondition(condition).updatedAt(raisedAt).build(), settlements);
         }

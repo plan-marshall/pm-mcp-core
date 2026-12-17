@@ -11,6 +11,7 @@ package de.planmarshall.workflow.consult;
 
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,10 +27,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,11 +47,14 @@ import de.planmarshall.core.queue.QueueTaskRecord.ConsultationStatus;
 import de.planmarshall.core.queue.QueueTaskRecord.DeliveredTo;
 import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
+import de.planmarshall.core.queue.QueueTaskRecord.Scope;
+import de.planmarshall.core.queue.QueueTaskRecord.ScopeType;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.task.CallResult;
+import de.planmarshall.workflow.task.ScopeIntegrityHold;
 import de.planmarshall.workflow.task.TaskCall;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.task.TaskRefusal;
@@ -77,7 +83,7 @@ class ConsultationServiceTest {
         ConsultationFixtures.reseed();
         var locks = new ConsultTestLocks();
         queue = QueueStore.ofProject(base, "project-a", locks);
-        service = new ConsultationService(queue);
+        service = new ConsultationService(queue, QueueTaskId::random, ScopeIntegrityHold.NEVER);
         protocol = TaskProtocol.builder(queue, locks).build();
         queue.create(ConsultationFixtures.executing(ConsultationFixtures.ASKER, ConsultationFixtures.ASKER_ROLE,
                 ConsultationFixtures.ASKING_GENERATION));
@@ -129,7 +135,7 @@ class ConsultationServiceTest {
     @DisplayName("a seam that keeps handing out a taken id is refused instead of looping")
     void seamOfTakenIdsIsRefused() {
         var stuck = new ConsultationService(queue,
-                () -> new QueueTaskId(ConsultationFixtures.ASKER));
+                () -> new QueueTaskId(ConsultationFixtures.ASKER), ScopeIntegrityHold.NEVER);
 
         var outcome = assertTimeoutPreemptively(Duration.ofSeconds(5),
                 () -> stuck.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY)),
@@ -156,7 +162,7 @@ class ConsultationServiceTest {
         // the seam hands out the recorded id twice before it offers a free one
         var draws = new AtomicInteger();
         var seam = new ConsultationService(queue,
-                () -> new QueueTaskId(draws.incrementAndGet() <= 2 ? orphanId : freeId));
+                () -> new QueueTaskId(draws.incrementAndGet() <= 2 ? orphanId : freeId), ScopeIntegrityHold.NEVER);
 
         var outcome = seam.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY));
 
@@ -179,7 +185,7 @@ class ConsultationServiceTest {
         var seam = new ConsultationService(ownQueue, () -> {
             drawnUnderLock.set(ownLocks.holdsAnywhere(ownQueue.lockKey()));
             return new QueueTaskId("qt-00000000000000ee");
-        });
+        }, ScopeIntegrityHold.NEVER);
 
         var outcome = seam.open(ConsultationFixtures.request(ConsultationFixtures.REVIEWER, RoleClass.READ_ONLY));
 
@@ -609,7 +615,8 @@ class ConsultationServiceTest {
                 .andThrow(new UncheckedIOException(new IOException(WorkflowGenerators.identifiers(10, 40).next()))).once();
         expect(locks.openTransaction()).andAnswer(delegate::openTransaction).anyTimes();
         replay(locks);
-        var failing = new ConsultationService(QueueStore.ofProject(base, "project-a", locks));
+        var failing = new ConsultationService(QueueStore.ofProject(base, "project-a", locks), QueueTaskId::random,
+                ScopeIntegrityHold.NEVER);
         var request = ConsultationFixtures.request(ConsultationFixtures.ASKER,
                 ConsultationFixtures.ASKING_GENERATION, ConsultationFixtures.REVIEWER);
 
@@ -645,5 +652,95 @@ class ConsultationServiceTest {
         assertInstanceOf(CallResult.Accepted.class,
                 protocol.acknowledge(new TaskCall(consultationId, generation), ConsultationFixtures.AT),
                 "the consulted generation acknowledges the task");
+    }
+
+    // --- D7: a held scope's consultation link refuses and offers nothing --------------------
+
+    /** @return a service whose integrity port holds exactly the given scopes */
+    private ConsultationService heldService(Scope... heldScopes) {
+        ScopeIntegrityHold hold = createMock(ScopeIntegrityHold.class);
+        var held = Set.of(heldScopes);
+        expect(hold.isHeld(EasyMock.anyObject(Scope.class)))
+                .andAnswer(() -> held.contains(getCurrentArguments()[0])).anyTimes();
+        replay(hold);
+        return new ConsultationService(queue, QueueTaskId::random, hold);
+    }
+
+    @Test
+    @DisplayName("open of a held scope is refused integrity_held and creates nothing")
+    void openHeldScopeRefused() {
+        var held = heldService(ConsultationFixtures.planScope());
+        var request = ConsultationFixtures.request(ConsultationFixtures.ASKER,
+                ConsultationFixtures.ASKING_GENERATION, ConsultationFixtures.REVIEWER);
+
+        var outcome = assertInstanceOf(ConsultationOutcome.Refused.class, held.open(request),
+                "the held scope's open is refused");
+
+        var asker = queue.read(ConsultationFixtures.ASKER).orElseThrow();
+        assertAll(
+                () -> assertEquals(ConsultationRefusal.INTEGRITY_HELD, outcome.refusal(),
+                        "the refusal is the integrity hold"),
+                () -> assertEquals(Status.EXECUTING, asker.status(), "the asking task is unchanged"),
+                () -> assertTrue(asker.consultations().isEmpty(), "no consultation was recorded on the asker"));
+    }
+
+    @Test
+    @DisplayName("answer of a held scope is refused integrity_held and closes nothing")
+    void answerHeldScopeRefused() {
+        var opened = opened(ConsultationFixtures.REVIEWER);
+        serve(opened.consultationId(), ConsultationFixtures.CONSULTED_GENERATION, ConsultationFixtures.REVIEWER);
+        var held = heldService(ConsultationFixtures.planScope());
+
+        var outcome = assertInstanceOf(ConsultationOutcome.Refused.class,
+                held.answer(opened.consultationId(), ConsultationFixtures.CONSULTED_GENERATION,
+                        ConsultationFixtures.ANSWER, ConsultationFixtures.AT),
+                "the held scope's answer is refused");
+
+        var consultation = queue.read(opened.consultationId()).orElseThrow();
+        var asker = queue.read(ConsultationFixtures.ASKER).orElseThrow();
+        assertAll(
+                () -> assertEquals(ConsultationRefusal.INTEGRITY_HELD, outcome.refusal(),
+                        "the refusal is the integrity hold"),
+                () -> assertEquals(Status.EXECUTING, consultation.status(),
+                        "the consultation task is not closed"),
+                () -> assertEquals(Status.CONSULTING, asker.status(), "the asking task still consults"));
+    }
+
+    @Test
+    @DisplayName("links of a held scope offer nothing")
+    void linksHeldScopeEmpty() {
+        var held = heldService(ConsultationFixtures.planScope());
+        var asker = queue.read(ConsultationFixtures.ASKER).orElseThrow();
+
+        assertTrue(held.links(asker, List.of(ConsultationFixtures.REVIEWER)).isEmpty(),
+                "a held scope is offered no consultation link");
+    }
+
+    @Test
+    @DisplayName("server-side lost, reconcile and facts keep their course under a hold")
+    void serverSideCallsContinueUnderHold() {
+        var opened = opened(ConsultationFixtures.REVIEWER);
+        var held = heldService(ConsultationFixtures.planScope());
+
+        var facts = held.facts(ConsultationFixtures.ASKER);
+        var lost = held.lost(opened.consultationId(), LostReason.WITHDRAWN, ConsultationFixtures.AT);
+        var reconciled = held.reconcile(ConsultationFixtures.AT.plusSeconds(121), Duration.ofSeconds(60));
+
+        assertAll(
+                () -> assertEquals(1, facts.size(), "the facts read still answers under a hold"),
+                () -> assertInstanceOf(ConsultationOutcome.Answered.class, lost,
+                        "the server-side lost settles a consultation under a hold"),
+                () -> assertEquals(0, reconciled, "reconcile runs without a refusal under a hold"));
+    }
+
+    @Test
+    @DisplayName("matched control: a scope that is not held opens as before")
+    void unheldScopeOpensAsBefore() {
+        var unheld = heldService(new Scope(ScopeType.PLAN, "plan-b"));
+        var request = ConsultationFixtures.request(ConsultationFixtures.ASKER,
+                ConsultationFixtures.ASKING_GENERATION, ConsultationFixtures.REVIEWER);
+
+        assertInstanceOf(ConsultationOutcome.Opened.class, unheld.open(request),
+                "an unheld scope opens its consultation");
     }
 }
