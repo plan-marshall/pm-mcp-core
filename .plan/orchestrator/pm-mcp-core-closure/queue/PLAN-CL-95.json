@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-74",
-  "slug": "transcribe",
+  "id": "PLAN-CL-95",
+  "slug": "transcribe-completion",
   "workstream": "WS-11",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 74
+  "seq": 95
 }
