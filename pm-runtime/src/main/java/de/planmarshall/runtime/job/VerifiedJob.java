@@ -15,7 +15,6 @@ import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 

@@ -19,6 +19,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -35,7 +36,7 @@ class VerifiedJobRecordsTest {
     void verifiedJobBuilderEqualsConstructor() {
         var workingDirectory = Path.of("/tmp", Generators.letterStrings(1, 20).next());
         var argv = List.of(workingDirectory.resolve(Generators.letterStrings(1, 20).next()).toString());
-        var templateSource = Generators.enumValues(de.planmarshall.core.store.JobRecord.TemplateSource.class).next();
+        var templateSource = Generators.enumValues(JobRecord.TemplateSource.class).next();
         var projectScriptArguments = new JobRequest.Text(Generators.letterStrings(1, 20).next());
         var enrolment = CoreGenerators.projectEnrolments().next();
 

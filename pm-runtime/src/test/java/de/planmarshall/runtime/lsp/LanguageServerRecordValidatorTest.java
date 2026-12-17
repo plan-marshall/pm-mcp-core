@@ -16,8 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -201,12 +203,12 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("an argument vector longer than the bound is refused")
         void oversizedArgsRefused() {
-            var values = new java.util.ArrayList<String>();
+            var values = new ArrayList<String>();
             for (var index = 0; index <= LanguageServerRecordValidator.MAX_ARGS; index++) {
                 values.add("--arg-" + index);
             }
             var rendered = values.stream().map(value -> "\"" + value + "\"")
-                    .collect(java.util.stream.Collectors.joining(", "));
+                    .collect(Collectors.joining(", "));
             assertRefused(refused(mutated("\"args\": [\"-data\", \"/tmp/jdtls-workspace\"]",
                     "\"args\": [" + rendered + "]")), "args", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
@@ -222,7 +224,7 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a file_globs list longer than the bound is refused")
         void oversizedFileGlobsRefused() {
-            var values = new java.util.ArrayList<String>();
+            var values = new ArrayList<String>();
             for (var index = 0; index <= LanguageServerRecordValidator.MAX_FILE_GLOBS; index++) {
                 values.add("\"**/*.glob" + index + "\"");
             }

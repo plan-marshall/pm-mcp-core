@@ -2331,7 +2331,7 @@ class SubprocessJobRunnerTest {
                     () -> assertTrue(evidence.excerpt().contains(failureLine), "the excerpt carries the tail"),
                     () -> assertEquals("pm://plan/" + planId + "/builds/" + jobId.value() + "/log",
                             evidence.excerptUri(), "the evidence names the full log"),
-                    () -> assertEquals(de.planmarshall.core.store.JobRecord.TemplateSource.RELEASE,
+                    () -> assertEquals(JobRecord.TemplateSource.RELEASE,
                             settledJob.templateSource(), "The record names the release template source"));
         }
     }
