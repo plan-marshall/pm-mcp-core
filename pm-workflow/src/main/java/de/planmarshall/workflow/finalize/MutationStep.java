@@ -737,7 +737,7 @@ public final class MutationStep {
     private static String summaryOf(NotMutated entry) {
         return switch (entry.kind()) {
             case NO_MUTANT, NO_VIABLE_MUTANT -> "not_mutated (" + entry.kind().wireName() + "): "
-                    + entry.methodTarget();
+                    + entry.methodTarget() + (entry.line() == null ? "" : ":" + entry.line());
             case TIMED_OUT -> "not_mutated (timed_out): " + entry.className() + ":" + entry.line()
                     + " (" + entry.mutator() + ")";
             case EXCLUDED -> "not_mutated (excluded): " + entry.className()
