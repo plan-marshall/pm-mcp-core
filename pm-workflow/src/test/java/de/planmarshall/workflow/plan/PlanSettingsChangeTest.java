@@ -48,11 +48,13 @@ import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Composed;
 import de.planmarshall.workflow.plan.PlanSettingsChange.InstanceComposition;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Refusal;
 import de.planmarshall.workflow.plan.PlanSettingsChange.Result;
 import de.planmarshall.workflow.task.TestLocks;
+import de.planmarshall.workflow.verify.DeclarationBounds;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -92,7 +94,8 @@ class PlanSettingsChangeTest {
         instances = new PlanInstanceStore(scope);
         events = new ArrayList<>();
         validation = new PlanSettingsChange.Validation(LandingVariantValidation.Project.known(true, false),
-                new ModelCatalogue(Map.of(HARNESS, Set.of(MODEL))), Set.of(HARNESS), Set.of("sonar"), false);
+                new ModelCatalogue(Map.of(HARNESS, Set.of(MODEL))), Set.of(HARNESS), Set.of("sonar"), false,
+                Lane.DEEP);
         try {
             Files.createDirectories(scope.journalFile().getParent());
         } catch (IOException e) {
@@ -157,12 +160,17 @@ class PlanSettingsChangeTest {
      * @return the stored version 2
      */
     private PlanInstance storedVersionTwo() {
+        return storedVersionTwo(Lane.DEEP);
+    }
+
+    private PlanInstance storedVersionTwo(Lane lane) {
         var composer = PlanFixtures.composer();
         var first = composed(composer.compose(PlanFixtures.request(PLAN, CompositionEvent.START,
-                PlanFixtures.facts().build(), null, List.of(), InstancePosition.at("finalize.push-barrier"))));
-        var second = composed(composer.compose(PlanFixtures.request(PLAN, CompositionEvent.OVERRIDE,
-                PlanFixtures.asking(PlanFacts.Level.PLAN, PlanFixtures.QUESTIONS_ONLY).build(), first, List.of(),
+                PlanFixtures.facts().lane(lane).build(), null, List.of(),
                 InstancePosition.at("finalize.push-barrier"))));
+        var second = composed(composer.compose(PlanFixtures.request(PLAN, CompositionEvent.OVERRIDE,
+                PlanFixtures.asking(PlanFacts.Level.PLAN, PlanFixtures.QUESTIONS_ONLY).lane(lane).build(), first,
+                List.of(), InstancePosition.at("finalize.push-barrier"))));
         storeInstance(first, null);
         storeInstance(second, first);
         return second;
@@ -181,9 +189,18 @@ class PlanSettingsChangeTest {
     }
 
     private PlanSettingsChange.EngineComposition realComposition(PlanInstance previous) {
+        return realComposition(previous, Lane.DEEP);
+    }
+
+    private PlanSettingsChange.EngineComposition realComposition(PlanInstance previous, Lane lane) {
         return new PlanSettingsChange.EngineComposition(PlanFixtures.composer(), PlanFixtures.request(PLAN,
-                CompositionEvent.OVERRIDE, PlanFixtures.facts().build(), previous, List.of(),
+                CompositionEvent.OVERRIDE, PlanFixtures.facts().lane(lane).build(), previous, List.of(),
                 InstancePosition.at("finalize.merge-queue-wait")), validation.project(), PlanInstanceHeader.Posture.FULL);
+    }
+
+    private PlanSettingsChange.Validation validationFor(Lane lane) {
+        return new PlanSettingsChange.Validation(validation.project(), validation.catalogue(),
+                validation.enrolledHarnesses(), validation.availableProviders(), validation.worktreeExists(), lane);
     }
 
     @Test
@@ -248,7 +265,7 @@ class PlanSettingsChangeTest {
     @DisplayName("a landing variant the project cannot bind is refused")
     void landingVariantRefused() {
         var withoutProvider = new PlanSettingsChange.Validation(LandingVariantValidation.Project.known(false, false),
-                new ModelCatalogue(Map.of()), Set.of(HARNESS), Set.of(), false);
+                new ModelCatalogue(Map.of()), Set.of(HARNESS), Set.of(), false, Lane.DEEP);
         var values = values(Map.of(), Map.of(PlanOverrides.Axis.LANDING, "landing.pull-request"),
                 PlanOverrides.Providers.none());
         var composition = composition(new Composed.Version(2));
@@ -306,7 +323,7 @@ class PlanSettingsChangeTest {
                 .roles(Map.of()).axes(Map.of()).integrations(Map.of())
                 .providers(PlanOverrides.Providers.none()).baseBranch("other").build();
         var afterWorktree = new PlanSettingsChange.Validation(validation.project(), validation.catalogue(),
-                validation.enrolledHarnesses(), validation.availableProviders(), true);
+                validation.enrolledHarnesses(), validation.availableProviders(), true, validation.lane());
 
         var result = change(withOther, 1L, composition(new Composed.Version(3)), afterWorktree);
 
@@ -336,5 +353,63 @@ class PlanSettingsChangeTest {
                                         InstancePosition.at("finalize.push-barrier")),
                                 validation.project(), PlanInstanceHeader.Posture.FULL),
                         "the engine composition requires the override event"));
+    }
+
+    @Test
+    @DisplayName("an override of the landing axis of an adopt plan is refused axis_bound")
+    void adoptPlanLandingOverrideRefused() {
+        var previous = storedVersionTwo(Lane.ADOPT);
+
+        var result = change(withAxis(PlanOverrides.Axis.LANDING, "landing.pull-request"), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous, Lane.ADOPT), validationFor(Lane.ADOPT));
+
+        var refused = assertInstanceOf(Result.Refused.class, result, "an adopt plan's landing override is refused");
+        assertAll("the axis bound refusal",
+                () -> assertEquals(Refusal.AXIS_BOUND, refused.refusal(), "the refusal is axis_bound"),
+                () -> assertEquals("landing", refused.detail(), "the refusal names the landing axis"),
+                () -> assertEquals(PlanOverrides.NO_DOCUMENT, store.read().revision(),
+                        "a refusal writes nothing"));
+    }
+
+    @Test
+    @DisplayName("the landing override on a plan that is not adopt composes a new version")
+    void landingOverrideOnNonAdoptComposes() {
+        var previous = storedVersionTwo();
+
+        var result = assertInstanceOf(Result.Applied.class, change(
+                withAxis(PlanOverrides.Axis.LANDING, "landing.pull-request"), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous), validationFor(Lane.DEEP)), "the landing override composes");
+
+        assertAll("the composed landing override",
+                () -> assertEquals(3, result.instanceVersion(), "the composer's next version is answered"),
+                () -> assertEquals(1L, store.read().revision(), "the document is written at the next revision"));
+    }
+
+    @Test
+    @DisplayName("a method override of an adopt plan composes a new version")
+    void adoptPlanMethodOverrideComposes() {
+        var previous = storedVersionTwo(Lane.ADOPT);
+
+        var result = assertInstanceOf(Result.Applied.class, change(
+                withAxis(PlanOverrides.Axis.METHOD, DeclarationBounds.METHOD_TEST_FIRST), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous, Lane.ADOPT), validationFor(Lane.ADOPT)), "the method override composes");
+
+        assertAll("the composed method override",
+                () -> assertEquals(3, result.instanceVersion(), "the composer's next version is answered"),
+                () -> assertEquals(1L, store.read().revision(), "the document is written at the next revision"));
+    }
+
+    @Test
+    @DisplayName("an asking override of an adopt plan composes a new version")
+    void adoptPlanAskingOverrideComposes() {
+        var previous = storedVersionTwo(Lane.ADOPT);
+
+        var result = assertInstanceOf(Result.Applied.class, change(
+                withAxis(PlanOverrides.Axis.ASKING, PlanFixtures.QUESTIONS_ONLY), PlanOverrides.NO_DOCUMENT,
+                realComposition(previous, Lane.ADOPT), validationFor(Lane.ADOPT)), "the asking override composes");
+
+        assertAll("the composed asking override",
+                () -> assertEquals(3, result.instanceVersion(), "the composer's next version is answered"),
+                () -> assertEquals(1L, store.read().revision(), "the document is written at the next revision"));
     }
 }

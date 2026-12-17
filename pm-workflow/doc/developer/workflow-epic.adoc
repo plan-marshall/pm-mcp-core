@@ -226,7 +226,10 @@ ownership) and ADR `workflow-epic/006` (settings port and admission input values
 == The decomposition, its checks, the commit and the re-cut
 
 `DecompositionSubmits` validates each submit of the decompose entity and returns the changed `DecompositionDraft`,
-never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-cut, `drop` and `reorder`. The
+never the ledger: `intent`, `workstream`, `spec_section`, `stage` and, in a re-cut, `drop` and `reorder`. Each submit
+is a pure function with no store, lock or path, so it cannot write the ledger or the draft store; the caller persists
+the returned draft through the stores under the epic lock, which is why a ledger or draft store stays byte-identical
+across a submit. The
 `spec_section` submit parses the claim section through `EpicSpec` and refuses `invalid_link_args` with
 `claim_section_unreadable` or `section_too_large`; `stage` checks the plan id's grammar and uniqueness, the spec
 section's existence, the done-when bound, the prerequisites against the rows of the same epic and the declared surface

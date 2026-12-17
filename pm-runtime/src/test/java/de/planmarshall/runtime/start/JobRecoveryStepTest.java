@@ -564,6 +564,30 @@ class JobRecoveryStepTest {
                     () -> assertEquals(List.of(), slots.snapshot().stream().map(LeaseRecord::key).toList(),
                             "the slot of the job must be released"));
         }
+
+        @Test
+        @DisplayName("a slot held by an already ended job is released by the next recovery")
+        void endedJobSlotIsReleased() throws Exception {
+            var slots = RecoveryStepFixtures.buildSlots(base, lockManager);
+            var lease = RecoveryStepFixtures.claim(slots, "slot-" + CoreGenerators.lowerCaseWords(3, 12).next(), PROJECT_A, RecoveryStepFixtures.self());
+            var job = queued();
+            try (var transaction = lockManager.openTransaction()) {
+                store.writeFate(transaction, job.toBuilder().status(Status.ENDED).fate(Fate.KILLED).outcomeRow(4)
+                        .endedAt(now).signal(RUNTIME_RESTART).build());
+            }
+            var jobPrivate = base.resolve("run/jobs").resolve(job.jobId().value());
+            Files.createDirectories(jobPrivate);
+            var step = step(audit, held -> held.jobId().equals(job.jobId())
+                    ? Optional.of(new SettlementStep.Slot(slots, lease.key(), lease.owner())) : Optional.empty());
+
+            var outcome = step.run(PROJECT_A);
+
+            assertAll("the ended job's slot",
+                    () -> assertInstanceOf(Outcome.Done.class, outcome, "the ended job is handled"),
+                    () -> assertEquals(List.of(), slots.snapshot().stream().map(LeaseRecord::key).toList(),
+                            "the slot of the ended job must be released"),
+                    () -> assertFalse(Files.exists(jobPrivate), "the ended job's directory must be removed"));
+        }
     }
 
     @Nested
@@ -579,7 +603,7 @@ class JobRecoveryStepTest {
             var outcome = step().run(PROJECT_A);
 
             var failed = assertInstanceOf(Outcome.Failed.class, outcome, "unreadable records must fail the step");
-            assertTrue(failed.reason().startsWith("the job records of project " + PROJECT_A + " were not read"),
+            assertTrue(failed.reason().startsWith("the job records of " + PROJECT_A + " were not read"),
                     "the reason must name the unread records");
         }
 

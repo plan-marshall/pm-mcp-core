@@ -324,14 +324,21 @@ class DecompositionChecksTest {
     }
 
     @Test
-    @DisplayName("a dropped row and a committed running row place their source claims")
+    @DisplayName("a dropped row leaves its source claim unplaced while a claim placed in a staged row stays placed")
     void droppedRowAndCommittedClaimPlacement() {
-        var placedInRow = validDraft();
-        var droppedDraft = DecompositionDraft.builder()
-                .formatVersion(placedInRow.formatVersion()).run(placedInRow.run())
-                .instruction(placedInRow.instruction()).intent(placedInRow.intent())
-                .rows(List.of()).sections(placedInRow.sections()).workstreams(placedInRow.workstreams())
-                .dropped(List.of()).operatorDropped(List.of(planA)).updatedAt(AT).build();
+        var droppedRow = committed(planA, EpicQueueRow.Status.STAGED, FILE_A);
+        var droppedDraft = draft(intent(planA, NON_GOAL),
+                List.of(row(planB, "ws-one", List.of(), planB, ROW_DONE_WHEN, FILE_B)),
+                Map.of(planB, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
+        var droppedDraftWithOperatorDrop = DecompositionDraft.builder()
+                .formatVersion(droppedDraft.formatVersion()).run(droppedDraft.run())
+                .instruction(droppedDraft.instruction()).intent(droppedDraft.intent())
+                .rows(droppedDraft.rows()).sections(droppedDraft.sections())
+                .workstreams(droppedDraft.workstreams()).dropped(droppedDraft.dropped())
+                .operatorDropped(List.of(planA)).updatedAt(AT).build();
+        var placedDraft = draft(intent(planB, NON_GOAL),
+                List.of(row(planB, "ws-one", List.of(), planB, ROW_DONE_WHEN, FILE_B)),
+                Map.of(planB, PARSED), List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
         var committedClaim = draft(new EpicIntent(DESTINATION, DONE_WHEN, List.of(NON_GOAL), List.of(),
                         List.of(new SourceClaim(SOURCE_CLAIM_TEXT, planB, null))),
                 List.of(row(planA, "ws-one", List.of(), planA, ROW_DONE_WHEN, FILE_A)),
@@ -339,9 +346,25 @@ class DecompositionChecksTest {
         var committedContext = new DecompositionChecks.Context(epicId, null,
                 List.of(committed(planB, EpicQueueRow.Status.RUNNING, FILE_B)), view);
 
+        var droppedChecks = DecompositionChecks.check(droppedDraftWithOperatorDrop,
+                context(droppedDraftWithOperatorDrop, null, droppedRow));
+        var placedChecks = DecompositionChecks.check(placedDraft,
+                context(placedDraft, null, droppedRow));
+
         assertAll("the retained placements",
-                () -> assertFalse(DecompositionChecks.check(droppedDraft, context(droppedDraft, null)).agreeOffered(),
-                        "dropping the named row returns its claim to be placed"),
+                () -> assertTrue(droppedChecks.ready(),
+                        "the dropped-row draft has a staged row and is ready"),
+                () -> assertEquals(DecompositionChecks.UNPLACED_SOURCE_CLAIM,
+                        finding(droppedChecks, DecompositionChecks.UNPLACED_SOURCE_CLAIM).cause(),
+                        "the claim naming the operator-dropped row is unplaced"),
+                () -> assertEquals(planA,
+                        finding(droppedChecks, DecompositionChecks.UNPLACED_SOURCE_CLAIM).planId(),
+                        "the finding names the dropped row"),
+                () -> assertFalse(droppedChecks.agreeOffered(),
+                        "the unplaced claim refuses agree on a ready draft"),
+                () -> assertTrue(placedChecks.ready(), "the placed-claim draft is ready"),
+                () -> assertTrue(placedChecks.passes(), "the claim placed in the staged row passes"),
+                () -> assertTrue(placedChecks.agreeOffered(), "agree is offered for a placed claim"),
                 () -> assertTrue(DecompositionChecks.check(committedClaim, committedContext).agreeOffered(),
                         "a claim landed in a committed running row stays placed"));
     }
