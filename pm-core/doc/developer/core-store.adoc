@@ -4300,3 +4300,17 @@ core-store/121].
 * Untrusted tail excerpts written through `EvidenceDirectory.writeExcerpt` go under `evidence/excerpts/` with safe
   single-segment names only, after ANSI stripping, `SecretRedactor` secret masking, UTF-8 byte bounding, and a caller
   ingestion refusal check (`Predicate<String>`); refused excerpts never reach disk.
+
+[#_epic_settings]
+== Epic Settings
+
+`EpicSettingsStore` reads and writes the three members of a project's `settings.epic` in `local-config.json`
+(`parallelization_scope` at least 1 with compiled default `1`, `auto_start` default `true`, `overlap_max_files` 0 to
+20 default `0`; Store Schemas § Project Configuration (Local), `epic-defaults`; Model Work § Epic Workflow). None is
+asked at an epic's start. Each value falls back to the machine's `project_defaults` value, which the store takes as an
+`EpicSettingsStore.MachineDefaults` input and never reads from `machine-config.json`, and then to the compiled default
+of the configuration model's table (`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port
+that `PLAN-CL-08`'s epic reads; a value outside its bound is refused. `EpicSettingsCodec` replaces only the
+`settings.epic` block, copies every other member (including `settings.qualification`) through untouched, and
+increments the document revision; a write against an older revision is refused with `conflict`, and a write of one
+of `settings.epic` or `settings.qualification` leaves the other byte-equal (`EpicSettingsStoreTest`).
