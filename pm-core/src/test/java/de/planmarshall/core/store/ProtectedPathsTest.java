@@ -14,24 +14,33 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Method;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.Modifier;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The protected paths of the hook definitions (PM-WF-11, PM-SEC-5): the family of
- * {@code phase-workflows/03-q-gate-and-execute.adoc} § Protected Paths, matched at the repository root, ignoring case
- * and after Unicode NFC normalization. A path the plan declares lifts no protection: the matcher takes no declaration.
+ * The protected paths of {@code phase-workflows/03-q-gate-and-execute.adoc} § Protected Paths: the six families —
+ * hook definitions, {@code .marshall/**} with the one server-written sanity team file admitted, the compiled harness
+ * project configurations, forge CI, editor files and the directory the effective {@code core.hooksPath} names —
+ * matched at the repository root, ignoring case and after Unicode NFC normalization. A path the plan declares lifts
+ * no protection: the matcher takes no declaration.
  * <p>
- * Every datum in this class is the specification's contract: the six patterns, the case and normalization rules, and
- * the near misses. The test is the display of the names the specification states once.
+ * Every path literal in this class is the specification's contract (the family list and the watch item's fixtures);
+ * generated data is used for the hooks-directory name and the opaque content digest.
  */
-@DisplayName("Protected paths: the hook definitions")
+@EnableGeneratorController
+@DisplayName("Protected paths: every family of the specification")
 class ProtectedPathsTest {
 
     @Test
@@ -63,15 +72,18 @@ class ProtectedPathsTest {
     void noDeclaredFilesParameter() {
         var publicMethods = Arrays.stream(ProtectedPaths.class.getDeclaredMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers())).toList();
+        var signatures = publicMethods.stream()
+                .map(method -> method.getName() + "/" + method.getParameterCount() + "/"
+                        + Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName)
+                        .collect(Collectors.joining(",")))
+                .sorted().toList();
 
         assertAll("The public surface of the matcher",
-                () -> assertEquals(List.of("isProtected", "of"),
-                        publicMethods.stream().map(Method::getName).sorted().toList(),
-                        "the matcher exposes of and isProtected only"),
-                () -> assertTrue(publicMethods.stream().allMatch(method -> method.getParameterCount() == 1),
-                        "each public method takes one parameter"),
-                () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(
-                                method.getParameterTypes())).anyMatch(type -> type == Collection.class),
+                () -> assertEquals(List.of("isProtected/1/String", "isProtected/2/String,MatchInputs",
+                                "of/1/List", "of/2/List,MatchInputs"), signatures,
+                        "the matcher exposes the two methods and their inputs"),
+                () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
+                                .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
     }
 
@@ -81,9 +93,7 @@ class ProtectedPathsTest {
         var paths = List.of(".husky/pre-commit", ".githooks/pre-push", "lefthook.yml", ".lefthook.yml",
                 "lefthook-local.yml", ".pre-commit-config.yaml");
 
-        var protectedPaths = ProtectedPaths.of(paths);
-
-        assertEquals(paths, protectedPaths, "the six hook definitions are protected");
+        assertEquals(paths, ProtectedPaths.of(paths), "the six hook definitions are protected");
     }
 
     @Test
@@ -126,6 +136,103 @@ class ProtectedPathsTest {
         var paths = List.of("husky/x", "docs/lefthook.yml", ".pre-commit-config.yaml.bak", "README.md", "CLAUDE.md");
 
         assertTrue(ProtectedPaths.of(paths).isEmpty(), "a near miss or an unrelated file is not protected");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".github/workflows/ci.yml", ".gitlab-ci.yml", ".vscode/tasks.json", ".envrc",
+            ".CLAUDE/settings.json", ".GITHUB/workflows/ci.yml", ".agents/skills/skill/SKILL.md",
+            ".claude/rules/cafe\u0301.md", ".marshall/config/project.json", ".claude/settings.json", ".mcp.json",
+            ".opencode/settings.json", "opencode.json", "opencode.jsonc", ".codex/config.toml",
+            ".github/actions/build/action.yml", ".gitlab/ci/build.yml", ".vscode/settings.json",
+            "project.code-workspace", ".devcontainer/devcontainer.json"})
+    @DisplayName("every protected path of the specification families is matched")
+    void everyProtectedPathOfTheSpecificationIsMatched(String path) {
+        assertEquals(List.of(path), ProtectedPaths.of(List.of(path)), "the protected path is matched by the matcher");
+    }
+
+    @Test
+    @DisplayName("the matched controls of the specification families are not protected")
+    void matchedControlsAreNotProtected() {
+        var controls = List.of(".github/ISSUE_TEMPLATE/bug.md", "docs/vscode-tasks.md", "CLAUDE.md", "AGENTS.md");
+
+        assertTrue(ProtectedPaths.of(controls).isEmpty(), "every matched control is not a protected path");
+    }
+
+    @Test
+    @DisplayName("a server-written sanity team file is admitted only by its path and content digest")
+    void sanityTeamFileIsAdmittedByPathAndContent() {
+        var path = ".marshall/sanity/dependencies.json";
+        var digest = Generators.letterStrings(8, 24).next();
+        var otherDigest = digest + "-other";
+        var admitted = new ProtectedPaths.MatchInputs(null, List.of(new ProtectedPaths.AdmittedServerFile(path, digest)),
+                Map.of(path, digest));
+        var wrongContent = new ProtectedPaths.MatchInputs(null,
+                List.of(new ProtectedPaths.AdmittedServerFile(path, digest)), Map.of(path, otherDigest));
+        var wronglyPlaced = new ProtectedPaths.MatchInputs(null,
+                List.of(new ProtectedPaths.AdmittedServerFile(".marshall/config/x.json", digest)),
+                Map.of(".marshall/config/x.json", digest));
+
+        assertAll("Admission under .marshall",
+                () -> assertFalse(ProtectedPaths.isProtected(path, admitted),
+                        "the admitted sanity file is not protected"),
+                () -> assertTrue(ProtectedPaths.isProtected(path),
+                        "the sanity file is protected without admission"),
+                () -> assertTrue(ProtectedPaths.isProtected(path, wrongContent),
+                        "a different content digest is still protected"),
+                () -> assertTrue(ProtectedPaths.isProtected(".marshall/sanity/markers.json", admitted),
+                        "an unadmitted sanity file is still protected"),
+                () -> assertTrue(ProtectedPaths.isProtected(".marshall/config/x.json", wronglyPlaced),
+                        "only the sanity directory admits a server-written file"));
+    }
+
+    @Test
+    @DisplayName("every file of the effective hooks directory is protected")
+    void effectiveHooksDirectoryIsProtected() {
+        var directory = "hooks-" + Generators.letterStrings(3, 8).next();
+        var path = directory + "/pre-commit";
+        var inputs = new ProtectedPaths.MatchInputs(directory, List.of(), Map.of());
+        var control = "other-" + Generators.letterStrings(3, 8).next() + "/pre-commit";
+
+        assertAll("The effective hooks directory",
+                () -> assertTrue(ProtectedPaths.isProtected(path, inputs),
+                        "a file below the effective hooks directory is protected"),
+                () -> assertFalse(ProtectedPaths.isProtected(path),
+                        "the hooks directory is not protected when none is handed in"),
+                () -> assertFalse(ProtectedPaths.isProtected(control, inputs),
+                        "a file outside the hooks directory is not protected"));
+    }
+
+    @Test
+    @DisplayName("a decomposed hooks directory matches the composed path")
+    void hooksDirectoryIsNormalizedToNfc() {
+        var decomposedDirectory = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFD);
+        var composedPath = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFC) + "/pre-commit";
+        var inputs = new ProtectedPaths.MatchInputs(decomposedDirectory, List.of(), Map.of());
+
+        assertTrue(ProtectedPaths.isProtected(composedPath, inputs),
+                "the decomposed directory matches the composed path");
+    }
+
+    @Test
+    @DisplayName("the root hooks directory and dot segments normalize")
+    void hooksDirectoryRootAndDotSegmentsAreNormalized() {
+        var sanityPath = ".marshall/sanity/dependencies.json";
+        var digest = Generators.letterStrings(8, 24).next();
+        var admitted = new ProtectedPaths.MatchInputs(".", List.of(new ProtectedPaths.AdmittedServerFile(sanityPath, digest)),
+                Map.of(sanityPath, digest));
+        var rootSlash = new ProtectedPaths.MatchInputs("./", List.of(), Map.of());
+        var dotSegments = new ProtectedPaths.MatchInputs("tools/../hooks/", List.of(), Map.of());
+        var climbing = new ProtectedPaths.MatchInputs("../hooks", List.of(), Map.of());
+
+        assertAll("Hooks directory normalization",
+                () -> assertTrue(ProtectedPaths.isProtected(sanityPath, admitted),
+                        "the root hooks dir still protects the admitted sanity file"),
+                () -> assertTrue(ProtectedPaths.isProtected("pre-commit", rootSlash),
+                        "the ./ hooks dir names the repository root"),
+                () -> assertTrue(ProtectedPaths.isProtected("hooks/pre-commit", dotSegments),
+                        "dot segments resolve to the hooks directory"),
+                () -> assertFalse(ProtectedPaths.isProtected("hooks/pre-commit", climbing),
+                        "a hooks directory above the root matches nothing"));
     }
 
     @Test

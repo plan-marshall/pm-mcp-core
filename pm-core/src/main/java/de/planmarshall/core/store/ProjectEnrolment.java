@@ -68,6 +68,9 @@ import org.jspecify.annotations.Nullable;
  * @param commandBudgets    the operator budget in seconds per budget key
  * @param writePaths        the build toolchain cache directories added to the write set of the project's jobs
  * @param buildEnvironment  the environment values captured at enrolment, by variable name
+ * @param sshAgentSocket    the SSH agent socket `ssh -G` resolved for the remote's host at enrolment, read from its
+ *                          output run as a job: the `IdentityAgent` socket where the operator's SSH configuration names
+ *                          one, `SSH_AUTH_SOCK` otherwise; {@code null} where none was resolved
  * @since 0.1
  */
 @Builder(toBuilder = true)
@@ -86,7 +89,37 @@ SortedMap<String, ProjectScript> projectScripts,
 SortedMap<String, LanguageServer> languageServers,
 SortedMap<String, Long> commandBudgets,
 List<String> writePaths,
-SortedMap<String, String> buildEnvironment) {
+SortedMap<String, String> buildEnvironment,
+@Nullable String sshAgentSocket) {
+
+    /**
+     * The enrolment without a recorded SSH agent socket.
+     *
+     * @param projectId see the canonical components
+     * @param projectRoot see the canonical components
+     * @param enrolledAt see the canonical components
+     * @param pilot see the canonical components
+     * @param containerEngine see the canonical components
+     * @param releasedAt see the canonical components
+     * @param wrappers see the canonical components
+     * @param hostTools see the canonical components
+     * @param build see the canonical components
+     * @param providers see the canonical components
+     * @param projectScripts see the canonical components
+     * @param languageServers see the canonical components
+     * @param commandBudgets see the canonical components
+     * @param writePaths see the canonical components
+     * @param buildEnvironment see the canonical components
+     */
+    public ProjectEnrolment(String projectId, String projectRoot, Instant enrolledAt, boolean pilot,
+            @Nullable ContainerEngine containerEngine, @Nullable Instant releasedAt, List<Wrapper> wrappers,
+            List<HostTool> hostTools, Build build, Map<Provider, ProviderVerification> providers,
+            SortedMap<String, ProjectScript> projectScripts, SortedMap<String, LanguageServer> languageServers,
+            SortedMap<String, Long> commandBudgets, List<String> writePaths,
+            SortedMap<String, String> buildEnvironment) {
+        this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
+                providers, projectScripts, languageServers, commandBudgets, writePaths, buildEnvironment, null);
+    }
 
     /** The format version of an enrolment file that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -129,6 +162,9 @@ SortedMap<String, String> buildEnvironment) {
         }
         writePaths = nonEmptyStrings(writePaths, "write_paths");
         buildEnvironment = sortedMap(buildEnvironment, "build_environment", ENVIRONMENT_NAME);
+        if (sshAgentSocket != null) {
+            requireAbsolutePath(sshAgentSocket, "ssh_agent_socket");
+        }
     }
 
     /** @return whether the project was released and not enrolled again since */

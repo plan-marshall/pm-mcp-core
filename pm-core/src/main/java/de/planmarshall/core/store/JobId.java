@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code job_id} of a job record (PM-EXEC-4, PM-ARCH-7): the prefix of its kind, {@code -} and 16 random
- * lower-case hexadecimal digits, {@code ^[bcglpv]-[0-9a-f]{16}$}.
+ * lower-case hexadecimal digits, {@code ^[bcglpsv]-[0-9a-f]{16}$}.
  * <p>
  * The id names the record {@code <job_id>.json} and the raw log {@code <job_id>.log} beside it in the {@code jobs/} of
  * the store that holds the job. A file name that does not parse as an id is never a job: a listing of {@code jobs/}
@@ -41,7 +41,7 @@ public record JobId(String value) {
     /** The suffix of the name of a raw job log. */
     public static final String LOG_SUFFIX = ".log";
 
-    private static final Pattern FORM = Pattern.compile("[bcglpv]-[0-9a-f]{16}");
+    private static final Pattern FORM = Pattern.compile("[bcglpsv]-[0-9a-f]{16}");
     private static final int DRAWN_BYTES = 8;
     private static final RandomGenerator RANDOM = new SecureRandom();
 
@@ -62,7 +62,9 @@ public record JobId(String value) {
         /** A worker, a headless harness CLI the supervisor launches, prefix {@code l}. */
         LLM('l', "llm"),
         /** A probe of a program that is not enrolled yet, prefix {@code v}. */
-        PROBE('v', "probe");
+        PROBE('v', "probe"),
+        /** A local speech transcription, prefix {@code s}. */
+        SPEECH('s', "speech");
 
         private final char prefix;
         private final String wireName;
@@ -104,7 +106,7 @@ public record JobId(String value) {
     public JobId {
         Objects.requireNonNull(value, "value");
         if (!FORM.matcher(value).matches()) {
-            throw new IllegalArgumentException("Not a job id (^[bcglpv]-[0-9a-f]{16}$): " + value);
+            throw new IllegalArgumentException("Not a job id (^[bcglpsv]-[0-9a-f]{16}$): " + value);
         }
     }
 

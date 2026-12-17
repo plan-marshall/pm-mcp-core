@@ -1,0 +1,57 @@
+= ADR 121: The build-only members of the ledger record are refused outside build rows and bounded
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-16
+
+== Context
+
+`ChangeLedgerRecord` carried `head`, `dirty_paths`, `test_files` and `failed_tests` on every kind although the schema
+descriptions name them build-only: the record, codec and schema accepted them on a non-build row, accepted a blank or
+duplicate path in the three lists and accepted two `test_files` rows for one path with different digests. The parity
+test checked only the top-level members, not the nested `test_files` properties or the patterns of `head` and
+`diff_digest`.
+
+== Decision
+
+The four members are refused on every kind but `build` in `ChangeLedgerRecord`, `ChangeLedgerCodec` and the schema's
+`allOf` if/then/else block, the schema branch requiring them null or empty on another kind. `ChangeLedgerRecord`
+refuses a malformed `head` (not a 40-hex commit id), a malformed `test_files.diff_digest` (not a 64-hex SHA-256), a
+blank or duplicate path in `dirty_paths`, `test_files` or `failed_tests`, and two `test_files` rows naming one path
+whatever their digests; the schema adds the non-blank pattern and `uniqueItems` for identical entries. `ChangeLedgerRecord.TestFile`
+refuses a blank path. `ChangeLedgerSchemaParityTest` is extended over the nested `test_files` properties and the
+patterns of `head` and `diff_digest`, with a build row written with a non-empty `test_files`. No writer set these
+members on a non-build row, so the refusal is fail-closed and the format version stays 1 (R13).
+
+== Alternatives Considered
+
+* *Leave the members accepted on other kinds.* Not taken: the schema descriptions call them build-only, and
+  accepting them on a change or job row makes a freshness gate read a forged build row.
+* *Enforce only in the record.* Not taken: a hand-written JSON line skipped the record through the schema parity check;
+  the record and codec carry the full one-path rule, and the schema states the shared non-blank and whole-entry
+  bounds.
+* *Add `uniqueItems` alone for the test files.* Not taken: two rows for one path with different digests are distinct
+  array items, so the record and codec refuse a repeated path explicitly.
+
+== Consequences
+
+A non-build row carrying a build-only member, a blank or repeated path or a malformed head or digest is refused at
+construction and by the codec. The schema enforces the non-build refusal, non-blank paths and identical duplicates; the
+repeated-path-different-digest rule is carried by the record and codec. Rows written before the change keep their
+meaning at `820d9a5c` for every valid combination.
+
+The `modules` member carries the module scope of the run on every `build` and `baseline_red` row (empty for a
+whole-tree run); it is refused on every other kind and bounded like the other path lists, and `FreshnessGate` accepts
+a module-scoped row only for a footprint it covers.
+
+== Source
+
+* Specification: link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record]
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
+* Tests: `ChangeLedgerTest`, `ChangeLedgerSchemaParityTest`

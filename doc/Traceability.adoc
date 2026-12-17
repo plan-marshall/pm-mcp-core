@@ -616,6 +616,38 @@ link:../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.
 link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
 link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012]
 
+[#PM-WF-9]
+=== PM-WF-9: Composite Wait States, Short-Circuit Failure Handling & Finalize Providers
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-9[PM-WF-9]
+
+Implementation (the GitHub code scanning code analysis provider of the finalize providers: the adapter
+`github-code-scanning` of `pm-provider-github` implementing the code analysis contract of `pm-core`, its code scanning
+reads and dismissal, and the configuration key `integrations.github-code-scanning` with its non-empty tools list):
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCodeScanningProvider.java[GitHubCodeScanningProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/CodeScanningAlert.java[CodeScanningAlert],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/CodeScanningRead.java[CodeScanningRead],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubOperation.java[GitHubOperation],
+link:../pm-core/src/main/resources/de/planmarshall/core/config/config-project.schema.json[config-project.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys]
+
+Verified by: link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCodeScanningProviderTest.java[GitHubCodeScanningProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectConfigurationSchemaParityTest.java[ProjectConfigurationSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+
+Documentation: link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc#_the_code_scanning_provider[Provider GitHub Developer Guide § The GitHub Code Scanning Provider],
+link:../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows § Code Scanning Alerts as a Code Analysis Provider],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[ADR provider-github/003],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[ADR provider-github/004],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[ADR provider-github/005],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[ADR provider-github/006],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[ADR provider-github/007],
+link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integration_key[`core.config` Developer Guide § The GitHub Code Scanning Integration Key],
+link:../pm-core/doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]
+
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
 
@@ -671,16 +703,32 @@ core-domain/005]
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11]
 
-Implementation (the protected-path matcher of the tracked hook definitions, as far as `pm-core` carries it; the boundary
-check that refuses the change before the next commit job is the footprint check of `git.stage-and-commit`
-(`FootprintBoundary`), to which nothing supplies a changed protected path yet; the other protected-path families are those of `PM-WATCH-PHASE-130` and `PM-WATCH-PHASE-131`):
-link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths]
+Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
+compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
+`core.hooksPath` — the compiled harness-integration table pinned by its golden copy, the compared value
+`ProtectedDiffAcceptance`, and the footprint check of `git.stage-and-commit` (`FootprintBoundary`, over the new
+`CommitSite` inputs) that holds a plan's commit with `footprint_violation` of kind `protected_path` and the diff of
+exactly those paths; the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite`
+implementation are owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessIntegrationTable.java[HarnessIntegrationTable],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitSite.java[CommitSite],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/FootprintBoundary.java[FootprintBoundary],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive]
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/HarnessIntegrationTableTest.java[HarnessIntegrationTableTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptanceTest.java[ProtectedDiffAcceptanceTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/FootprintBoundaryTest.java[FootprintBoundaryTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveTest.java[GitStageAndCommitPrimitiveTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
 link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
-link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091]
+link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
 
@@ -912,6 +960,29 @@ link:../pm-core/doc/developer/core-store.adoc#_plan_location[Core Store Develope
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_plan_archive_step[Runtime Start Developer Guide § The Plan-Archive Step],
 link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
+
+Implementation (of the CI-wait record, the typed top-level member `ci_waits` of the workflow state store keyed by
+the wait's state id: `CiWaitRecord` with its expected duration, the beginning, the last observed change, the last
+observation and the `Retry-After` deferral capped at 3600 seconds, its construction refusals and its observation
+transition that leaves the last observed change unchanged on a re-check without a change (`PM-WATCH-GEN-64`); the
+codec read and write in schema order with an absent member read as empty and a malformed entry refused with the member
+named, the schema member and the parity test; and the read-back of the record through `WorkflowStatusStore` after a
+restart and across a crash before the rename):
+link:../pm-core/src/main/java/de/planmarshall/core/store/CiWaitRecord.java[CiWaitRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/CiWaitRecordTest.java[CiWaitRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java[WorkflowStatusStoreTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record],
+link:../pm-core/doc/adr/core-store/123-the-ci-wait-record-is-a-typed-member.adoc[ADR core-store/123],
+link:../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store],
+link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait],
+link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#retry-after-cap[Timeouts § `Retry-After` Cap]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -1281,6 +1352,24 @@ link:../pm-workflow/doc/adr/workflow-epic/001-the-surface-check-takes-the-worksp
 link:../pm-workflow/doc/adr/workflow-epic/002-a-surface-is-disjoint-or-ordered-through-prerequisites.adoc[ADR workflow-epic/002],
 link:../pm-workflow/doc/adr/workflow-epic/004-the-staging-population-is-one-epics-rows.adoc[ADR workflow-epic/004]
 
+Implementation (of the CI-wait record of a plan's status store: `ci_waits` keyed by the wait's state id with
+`CiWaitRecord` holding the expected duration, the beginning, the last observed change, the last observation and the
+`Retry-After` deferral capped at 3600 seconds, its observation transition (`PM-WATCH-GEN-64`) and its strict codec
+member in schema order; the read-back through `WorkflowStatusStore` after a restart and across a crash before the
+rename; the writer that opens and observes the record remains owed to `PLAN-CL-55` deliverable 5):
+link:../pm-core/src/main/java/de/planmarshall/core/store/CiWaitRecord.java[CiWaitRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/CiWaitRecordTest.java[CiWaitRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java[WorkflowStatusStoreTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record],
+link:../pm-core/doc/adr/core-store/123-the-ci-wait-record-is-a-typed-member.adoc[ADR core-store/123]
+
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
 
@@ -1487,7 +1576,7 @@ link:../pm-core/doc/adr/core-store/077-a-slot-is-scope-level-and-consumed-by-its
 link:../pm-core/doc/adr/core-store/078-a-call-frame-is-a-command-and-carries-its-identity.adoc[ADR core-store/078],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/003-the-commit-is-the-listed-paths.adoc[ADR provider-git/003]
 
-Implementation (the commit stages 3 and 4 of `git.commit_and_push`, as far as the provider module carries them and not yet wired into the runtime `pm-mcpd`: the primitives `git.resolve-message`, `git.template-message` and `git.stage-and-commit` and the return evaluation `commit-message.evaluate` over the port `CommitSite`; the Conventional Commit validation with the bound of 2000 characters and the refusal of a lone surrogate; the trailer resolved per half from the local, the machine and the compiled value with its `trailer_source`, appended exactly once by the one writer, a supplied trailer line refused; the staging set derived from the scope, where the directory of every name is confined and a name the commit cannot stage by its text, by its file location or by the index and head tree — the `dir/` entry of an embedded repository, the name of a modified submodule, a tracked directory that a file replaced — is `outside`, the commit applying the same one rule; check 1 of the footprint check before anything is staged, with checks 2 and 3 as the site's answers, check 3 holding only where the platform confines no job; the commit through `GitOperations.commit` with the listed paths, the operator's identity as author and the agent or compiled identity as committer, the index restored on both routes when the commit turns out empty and a conflicted index refused; the outcome `failed` with its closed reason; and the default entity kind `commit-message`. Also implemented here: the two caps of the `git.commit-fix` loop as the typed member `commit_attempt_caps` with the pure `CommitAttemptCounter`, the `commit` row of `change-ledger.jsonl`. Settled before this plan, not built here: the engine's raise of a primitive's `footprint_violation` reason as the condition (#531 `1ada535b`, PLAN-V2-19) over the reason declared with the primitive (#545 `c0d14b96`, closed out by #564 and #568 `f1db02cd`). Not implemented yet: the implementation of `CommitSite` and the `PrimitiveRegistry` of the assembly, the shipped unit and its product verification, `head_at_completion` and the CLI variant):
+Implementation (the commit stages 3 and 4 of `git.commit_and_push`, as far as the provider module carries them and not yet wired into the runtime `pm-mcpd`: the primitives `git.resolve-message`, `git.template-message` and `git.stage-and-commit` and the return evaluation `commit-message.evaluate` over the port `CommitSite`; the Conventional Commit validation with the bound of 2000 characters and the refusal of a lone surrogate; the trailer resolved per half from the local, the machine and the compiled value with its `trailer_source`, appended exactly once by the one writer, a supplied trailer line refused; the staging set derived from the scope, where the directory of every name is confined and a name the commit cannot stage by its text, by its file location or by the index and head tree — the `dir/` entry of an embedded repository, the name of a modified submodule, a tracked directory that a file replaced — is `outside`, the commit applying the same one rule; check 1 of the footprint check before anything is staged, with checks 2 to 4 as the site's inputs, check 3 holding only where the platform confines no job and check 4 holding a plan's protected path without an accepted `ProtectedDiffAcceptance` with `kind: protected_path` and the diff digests; the commit through `GitOperations.commit` with the listed paths, the operator's identity as author and the agent or compiled identity as committer, the index restored on both routes when the commit turns out empty and a conflicted index refused; the outcome `failed` with its closed reason; and the default entity kind `commit-message`. Also implemented here: the two caps of the `git.commit-fix` loop as the typed member `commit_attempt_caps` with the pure `CommitAttemptCounter`, the `commit` row of `change-ledger.jsonl`. Settled before this plan, not built here: the engine's raise of a primitive's `footprint_violation` reason as the condition (#531 `1ada535b`, PLAN-V2-19) over the reason declared with the primitive (#545 `c0d14b96`, closed out by #564 and #568 `f1db02cd`). Not implemented yet: the implementation of `CommitSite` and the `PrimitiveRegistry` of the assembly, the shipped unit and its product verification, `head_at_completion` and the CLI variant):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitSite.java[CommitSite],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitTrailer.java[CommitTrailer],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitMessages.java[CommitMessages],
@@ -1497,6 +1586,8 @@ link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitTemplateMessagePrimitive.java[GitTemplateMessagePrimitive],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/CommitMessageEvaluatePrimitive.java[CommitMessageEvaluatePrimitive],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitAttemptCounter.java[CommitAttemptCounter],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitAttemptCaps.java[CommitAttemptCaps],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord],
@@ -1532,7 +1623,9 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/012-the-main
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR provider-git-primitive/013],
 link:../pm-core/doc/adr/core-store/087-the-commit-attempt-caps-are-a-member-of-the-workflow-state.adoc[ADR core-store/087],
 link:../pm-core/doc/adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR core-store/088],
-link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089],
+link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089] (superseded),
+link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
+link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
 
 [#PM-WF-17]
@@ -1888,6 +1981,26 @@ link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routin
 link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
 link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]
+
+Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
+`transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
+and refusing a widening; `ConsentKind`'s `scan_speech_model`, `transcribe_browser` and `transcribe_provider` with the
+provider binding; the local model's search and check, the `speech` job and the provider's call; the `POST
+/api/v1/transcriptions` route and the `roles.speech*` unit text are owed to `plan-marshall-mcp`, the browser
+recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java[TranscribeMethods],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java[SpeechModelCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java[SpeechTranscription],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/TranscribeMethodsTest.java[TranscribeMethodsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/TranscribeConfigurationTest.java[TranscribeConfigurationTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java[SpeechModelCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java[SpeechTranscriptionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
 
 [#PM-WF-25]
 === PM-WF-25: Plan Behaviour Axes & Plan Overrides
@@ -2463,6 +2576,21 @@ link:../pm-runtime/doc/developer/runtime-start.adoc#_job_drain_participant[§ Th
 link:../pm-runtime/doc/adr/runtime-job/015-the-parser-seam-carries-the-job-and-settlement-replacements.adoc[ADR runtime-job/015],
 link:../pm-runtime/doc/adr/runtime-job/017-sweep-through-the-process-handle.adoc[ADR runtime-job/017]
 
+Implementation (the `speech` job kind, prefix `s`, in the machine scope with the fixed budget `speech:transcribe`
+and the provider's one destination class on the closed outbound list; the SSH agent socket the enrolment records from
+`ssh -G` and the socket list of a CLI-variant `git` job): link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechBudget.java[SpeechBudget],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechStart.java[SpeechStart],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SshAgentResolver.java[SshAgentResolver]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechBudgetTest.java[SpeechBudgetTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechJobTest.java[SpeechJobTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SshAgentResolverTest.java[SshAgentResolverTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
+link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030]
+
 [#PM-EXEC-5]
 === PM-EXEC-5: Git & Provider Operations: Native and CLI Variants
 
@@ -2753,7 +2881,10 @@ and the recorded parity population as the typed `gate_facts` object written in t
 divergence detection and the run-time skips the parsers record per module; and the failure fingerprint — the envelope's
 build kind mapped from the category and its message bound — with the baseline verdict engine, its occurrence-counted
 match, its severity floor, its fail-closed rule and the per-module baseline debt beside the plan-caused coverage
-failures; the settlement that applies them and stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
+failures; the settlement `ChangeLedgerRowStep` applies them and stamps the ledger, persists the gate facts and writes
+the `baseline_red` row or the fresh build row, with `DiagnosticPaths` relativising paths before fingerprinting and
+`BaseResultSource`/`BaselineWorktreePlan`/`BaselineWorktrees` declaring the proof sources and the baseline worktree
+lifecycle; the CI implementation of the primary proof and the port implementations remain outside): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateCoverage.java[GateCoverage],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
@@ -2762,7 +2893,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/TestScopeDivergence.jav
 link:../pm-core/src/main/java/de/planmarshall/core/build/SkippedTest.java[SkippedTest],
 link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
 link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdict.java[BaselineVerdict],
-link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine]
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaseResultSource.java[BaseResultSource],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktreePlan.java[BaselineWorktreePlan],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktrees.java[BaselineWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticPaths.java[DiagnosticPaths],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
@@ -2770,22 +2907,30 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest
 link:../pm-core/src/test/java/de/planmarshall/core/build/SkippedTestTest.java[SkippedTestTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
-link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest]
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureEnvelopeFingerprintParityTest.java[FailureEnvelopeFingerprintParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test_scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
 link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
 link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
-link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018]
+link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018],
+link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
 
 Implementation (the examined population and the untracked side state of `pm-core` package `core.build`: the modules a
 parsed build says it compiled and tested, carried on `ParsedBuild` and read from each family's own log lines, with the
 pure check that names every footprint module a run never examined and never passes a population the log did not name; the
-compiled artifact pattern table, the pure filter from a worktree's ignored listing to the gate's `side_state` with the
-100-path bound and the total count, and the seam the listing arrives through. Not implemented yet: the settlement step
-that attaches the population verdict and the side state to the gate facts and stamps the ledger, the call of the
-`git.status` operation in the assembly, and the completion-report listing of a plan that lands without CI):
+compiled artifact pattern table anchored to module directories for `build`/`dist`, the pure filter from a worktree's
+ignored listing to the gate's `side_state` with the sorted 100-path bound and the total count, and the seam the listing
+arrives through. The settlement step attaches the side state to the gate facts and uses the population check to control
+ledger stamping (the population verdict is not persisted as a gate-fact member); the call of the `git.status` operation
+in the assembly and the completion-report listing of a plan that lands without CI remain outside):
 link:../pm-core/src/main/java/de/planmarshall/core/build/ExaminedPopulation.java[ExaminedPopulation],
 link:../pm-core/src/main/java/de/planmarshall/core/build/PopulationCheck.java[PopulationCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/build/ArtifactPatternTable.java[ArtifactPatternTable],
@@ -2793,6 +2938,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/SideStateFilter.java[Si
 link:../pm-core/src/main/java/de/planmarshall/core/build/IgnoredPathSource.java[IgnoredPathSource]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/PopulationCheckTest.java[PopulationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FootprintLabelsTest.java[FootprintLabelsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/ArtifactPatternTableTest.java[ArtifactPatternTableTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/SideStateFilterTest.java[SideStateFilterTest]
 
@@ -2806,10 +2952,10 @@ uncovered changed lines of `pm-core` packages `core.build` and `core.store`: pur
 `LockKey.evidenceFailures`; `ExcerptValidator`, `TailParser` (`unknown`), and `FailureGathering` across `compile`,
 `test`, `quality_gate`, `arch_gate`, and `unparsed`; per-file line records in `JacocoReportParser`,
 `CoberturaReportParser`, and `LcovReportParser` (`CoverageLineRecords`), `ChangedLineSet`, `UncoveredChanges` (`derived`
-ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`), and required `uncovered_changes` in
-`GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`: runtime settlement wiring in
-`PLAN-AR-11`, changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate`
-gatherings in `PLAN-CL-41`): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`, `not_computed`), and required
+`uncovered_changes` in `GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`:
+changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate` gatherings in
+`PLAN-CL-41`; the runtime settlement is delivered by `ChangeLedgerRowStep` in this plan): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
 link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
 link:../pm-core/src/main/java/de/planmarshall/core/build/BuildRowMembers.java[BuildRowMembers],
 link:../pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelope.java[FailureEnvelope],
@@ -2843,6 +2989,35 @@ link:../pm-core/doc/developer/core-store.adoc#_plan_evidence_directory_and_failu
 link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR core-build/020],
 link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
 link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
+
+[#PM-SVC-1]
+=== PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-1[PM-SVC-1]
+
+Implementation: the `change-ledger.jsonl` record with its build-only members `head`, `dirty_paths`, `test_files`,
+`failed_tests` and `modules` refused on another kind and bounded (blank or duplicate paths, malformed head or digest),
+the `baseline_red` row and the `CHANGE_LEDGER_ROW` settlement step that persists the gate facts and stamps the fresh
+build row or the baseline-red row; the final revision of the job settlement releasing the slot after an earlier failed
+step; link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerCodec.java[ChangeLedgerCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordStore.java[JobRecordStore],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java[JobSettlement]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java[ChangeLedgerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerSchemaParityTest.java[ChangeLedgerSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobSettlementTest.java[JobSettlementTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide],
+link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
+link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
+link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
@@ -3070,12 +3245,36 @@ Verified by (the hidden-character table's share): link:../pm-core/src/test/java/
 (every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
 removal)
 
+Implementation (the protected-path hold's share: the matcher covers every protected family with case-insensitive NFC
+matching and the one admitted server-written sanity team file, and the footprint check of `git.stage-and-commit` holds a
+plan's commit that touches a protected path with `footprint_violation` of kind `protected_path` and the diff digests
+unless an accepted `ProtectedDiffAcceptance` covers exactly the current diff; the operator's act and the `fix` task are
+owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedPaths.java[ProtectedPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessIntegrationTable.java[HarnessIntegrationTable],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/FootprintBoundary.java[FootprintBoundary],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitive.java[GitStageAndCommitPrimitive]
+
+Verified by (the protected-path hold's share):
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedPathsTest.java[ProtectedPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/HarnessIntegrationTableTest.java[HarnessIntegrationTableTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptanceTest.java[ProtectedDiffAcceptanceTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/FootprintBoundaryTest.java[FootprintBoundaryTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitStageAndCommitPrimitiveTest.java[GitStageAndCommitPrimitiveTest]
+
 Documentation: link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide] (§ Invariants and failure modes),
 link:../pm-core/doc/developer/core-text.adoc[Hidden-Character Table Developer Guide],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008],
 link:../pm-core/doc/adr/core-store/106-the-hidden-character-table-has-one-implementation-in-core-text.adoc[ADR core-store/106],
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide] (§ Invariants and Failure Modes),
 link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-view[CI Provider Contract Developer Guide § The Pull-Request View] (§ Text, Comments and the Issue Read)
+
+Documentation (the protected-path hold's share):
+link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 [#PM-SEC-2]
 === PM-SEC-2: Workspace Confinement & Path Traversal Prevention
@@ -3225,7 +3424,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessVerifier.
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HarnessVerification.java[HarnessVerification],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchRefusal.java[LaunchRefusal]
 
-Implementation (the git metadata of a worker, as far as the runtime owns it; the read-only mount and the macOS sandbox deny are `pm-exec`'s and outside this repository): the paths of the git directory and of every worktree's `.git` link file as values, a small or unreadable pointer skipped with its reason and a symbolic link refused `path_traversal_rejected` (`GitMetadataPaths`); the worker's read-only set and the launcher option `--read-only` (`JobConfinement`, `JobConfinementComposer`); the optional `git_metadata` member of the launch report and the record's honest `unenforced` default (`LaunchReport`, `JobRecord.GitMetadata`); the digest of the configuration with its includes, the hooks with their mode and the worktree administration files, its baseline persisted below the project's store (`git-metadata/baseline.json`, format version 1, taken at a worker's spawn and kept against a later spawn and a restart, refused fail-closed when the document is torn, foreign or of another version), its advance after a `git` job whose pre-check read `Unchanged` over the parts that job's operation derives (a worktree's link file, `gitdir` and a `commondir` that is the git directory, never a `config.worktree`; a record's `gitdir` a real `move` or `repair` rewrote, only when the link file it names names the record back; a `push`'s configuration read as git lists it — a private owner-only copy listed by `git config --file <copy> --list --null --no-includes` — taken only when every row that changed since the job's own pre-job snapshot is one a `push -u` writes, with the order of the rows a `push` does not write digested so a reordering of them is a difference), the bounded read of a worker's file and of the rows one configuration file may contribute, the advisory lock `git-metadata/baseline.lock` with its bounded wait around the read-modify-write and the storage-fault record `PM_RUNTIME-162`, its comparison after the worker's fate and before every `git` job, the refusal `git_metadata_changed`, the `security` audit record and the change sink (`GitMetadataDigest`, `GitMetadataGuard`, `GitMetadataBaseline`, `GitMetadataBaselineCodec`, `GitMetadataBaselineStore`, `GitMetadataChangeSink`, `SubprocessJobRunner`); and the protected-path matcher of the tracked hook definitions (`ProtectedPaths`, see the PM-WF-11 section):
+Implementation (the git metadata of a worker, as far as the runtime owns it; the read-only mount and the macOS sandbox deny are `pm-exec`'s and outside this repository): the paths of the git directory and of every worktree's `.git` link file as values, a small or unreadable pointer skipped with its reason and a symbolic link refused `path_traversal_rejected` (`GitMetadataPaths`); the worker's read-only set and the launcher option `--read-only` (`JobConfinement`, `JobConfinementComposer`); the optional `git_metadata` member of the launch report and the record's honest `unenforced` default (`LaunchReport`, `JobRecord.GitMetadata`); the digest of the configuration with its includes, the hooks with their mode and the worktree administration files, its baseline persisted below the project's store (`git-metadata/baseline.json`, format version 1, taken at a worker's spawn and kept against a later spawn and a restart, refused fail-closed when the document is torn, foreign or of another version), its advance after a `git` job whose pre-check read `Unchanged` over the parts that job's operation derives (a worktree's link file, `gitdir` and a `commondir` that is the git directory, never a `config.worktree`; a record's `gitdir` a real `move` or `repair` rewrote, only when the link file it names names the record back; a `push`'s configuration read as git lists it — a private owner-only copy listed by `git config --file <copy> --list --null --no-includes` — taken only when every row that changed since the job's own pre-job snapshot is one a `push -u` writes, with the order of the rows a `push` does not write digested so a reordering of them is a difference), the bounded read of a worker's file and of the rows one configuration file may contribute, the advisory lock `git-metadata/baseline.lock` with its bounded wait around the read-modify-write and the storage-fault record `PM_RUNTIME-162`, its comparison after the worker's fate and before every `git` job, the refusal `git_metadata_changed`, the `security` audit record and the change sink (`GitMetadataDigest`, `GitMetadataGuard`, `GitMetadataBaseline`, `GitMetadataBaselineCodec`, `GitMetadataBaselineStore`, `GitMetadataChangeSink`, `SubprocessJobRunner`); and the protected-path matcher of every protected family (`ProtectedPaths`, see the PM-WF-11 section):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataPaths.java[GitMetadataPaths],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataDigest.java[GitMetadataDigest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/GitMetadataGuard.java[GitMetadataGuard],
@@ -3399,6 +3598,17 @@ Documentation:
 link:../pm-core/doc/developer/core-profile.adoc#_the_harness_scan_the_harness_list_and_the_verification_gate[Harness
 Profiles Developer Guide § The Harness Scan, the Harness List and the Verification Gate],
 link:../pm-core/doc/adr/core-profile/014-the-verification-is-admitted-by-one-gate.adoc[ADR core-profile/014]
+
+Implementation (the transcription consent kinds `scan_speech_model`, `transcribe_browser` and `transcribe_provider`
+and the provider binding of a `transcribe_provider` entry): link:../pm-core/src/main/java/de/planmarshall/core/config/Consent.java[Consent],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentCodec.java[ConsentCodec]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentCodecTest.java[ConsentCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConsentSchemaParityTest.java[ConsentSchemaParityTest]
+
+Documentation: link:../pm-core/doc/developer/core-config.adoc#_speech_transcription_values_and_consents[Config Developer Guide § Speech Transcription Values and Consents],
+link:../pm-core/doc/adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014]
 
 == link:../../plan-marshall-documentation/doc/requirements/09-technology.adoc[Technology]
 

@@ -27,6 +27,7 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `lsp`: the product LSP client of the warm language-server pool.
 * `question`: the adapter through which the daemon hands the engine the question record a `question` state waits on.
 * `security`: what the authentication of the daemon resolves a presented credential through.
+* `speech`: the speech transcription: the local model's search and check, the recording bounds, the speech job's transcription and the speech provider's call on the closed outbound list.
 * `start`: the start sequence of the runtime up to the socket bind.
 * `web`: the state of web access and the self-signed TLS certificate of the web listener on a LAN address.
 * `verify`: the profile verification's stages: the stage runner on its injected `StageWorkers` port, the harness scan and the login and model probes, the compiled task list of the process stages and the settings stage.

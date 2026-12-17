@@ -7,8 +7,8 @@
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
-    "job_id": { "type": "string", "pattern": "^[bcglpv]-[0-9a-f]{16}$" },
-    "kind": { "type": "string", "enum": ["build", "ci", "git", "project_script", "llm", "probe"], "description": "llm: a worker, a headless harness CLI the supervisor launches for one role (model-work.adoc, Supervision & Recycling). probe: a program found on the machine or in a checkout and not enrolled yet, run after the operator's consent (job-runtime.adoc, Probe Jobs); its scope is machine or entry. A review-bot poll is a ci job (budget key ci:<operation>), never a kind of its own." },
+    "job_id": { "type": "string", "pattern": "^[bcglpsv]-[0-9a-f]{16}$" },
+    "kind": { "type": "string", "enum": ["build", "ci", "git", "project_script", "llm", "probe", "speech"], "description": "llm: a worker, a headless harness CLI the supervisor launches for one role (model-work.adoc, Supervision & Recycling). probe: a program found on the machine or in a checkout and not enrolled yet, run after the operator's consent (job-runtime.adoc, Probe Jobs); its scope is machine or entry. speech: a local speech transcription, run in the machine scope after the operator's consent (model-work.adoc, Speech Transcription (transcribe)); its budget key is speech:transcribe, fixed and never learned. A review-bot poll is a ci job (budget key ci:<operation>), never a kind of its own." },
     "execution": { "type": "string", "enum": ["process", "in_process"], "description": "in_process only for git and ci operations of the native variant; their process fields (argv_digest, pid, process_started_at, spawned_at, exit_code, signal) are null and confinement is not_applicable." },
     "scope": {
       "type": "object",
@@ -196,7 +196,7 @@
           "additionalProperties": false,
           "properties": {
             "status": { "type": "string", "enum": ["derived", "not_derived"] },
-            "reason": { "type": ["string", "null"], "enum": ["file_not_reported", "no_line_data", "stale_report", null] },
+            "reason": { "type": ["string", "null"], "enum": ["file_not_reported", "no_line_data", "stale_report", "not_computed", null] },
             "unresolved_files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
             "files": {
               "type": "array",
@@ -229,6 +229,7 @@
   "allOf": [
     { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string" }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "egress": { "type": "null" }, "git_metadata": { "type": "null" } } } },
     { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } },
+    { "if": { "properties": { "kind": { "const": "speech" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "const": "machine" } } } } } },
     { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
     { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } }
   ]

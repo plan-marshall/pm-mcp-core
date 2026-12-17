@@ -1,0 +1,50 @@
+= 007 — The Dismissal Is Refused Unless the First Instance Is on the Pull Request
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+A GitHub code scanning alert dismissal closes the alert for the whole repository, not for the pull request that
+raised it. A `SUPPRESS` disposition of a finding the adapter filed must therefore never dismiss an alert the base branch
+also has, and the alert's ownership can change between the issue read and the triage decision. A dismissal is a write
+with the operator's user access token under the `security_events: write` permission, the one use of that permission.
+
+== Decision
+
+`GitHubCodeScanningProvider` implements `FindingResponder` under `FindingSourceKey.analysis("github-code-scanning")`.
+It transmits only a `SUPPRESS` finding whose `suppressReason` maps to a GitHub dismissal reason: `claim_refuted` to
+`false positive`, `rule_exception`, `generated_code` and `tool_limitation` to `won't fix`; `duplicate` is not
+transmitted, and `FIX` and `ACCEPT` transmit nothing. Before the `PATCH /repos/{owner}/{repo}/code-scanning/alerts/{n}`
+it re-reads the alert's instances with the installation-token read client and requires a complete instances read whose
+first instance lies on the finding's pull request (`refs/pull/<n>/merge` or `/head`). An alert of another reference is
+refused as `BELONGS_TO_OTHER_PR`, a failed or incomplete instances read as `PROVIDER_UNREACHABLE`, a not-enabled
+repository as `PROVIDER_REJECTED` — all without a `PATCH`. The dismissal body carries `state: dismissed`, the mapped
+`dismissed_reason` and a `dismissed_comment` of `plan <plan-id>: <reason>` bounded to 280 characters. `respond` delegates
+to `transmit`, which returns the `Dismissal(TransmitOutcome, TransmitReason)` record so a refused dismissal is its
+transmission outcome, never a silent success. The core `FindingResponder.respond` contract is `void`, and `FindingRegistry`
+exposes only `FindingResponder`; the adapter's public `transmit` is therefore the carrier of the `Dismissal` outcome
+for the assembly that wires the responder (owed outside this repository), which must keep the concrete
+`GitHubCodeScanningProvider` and call `transmit` (wrapping the void `respond` cannot observe the outcome).
+
+== Alternatives Considered
+
+* *Dismiss without re-reading the alert's instances.* Rejected: the ownership decision would rest on the issue read
+  taken earlier, while GitHub's alert lifetime can move the first instance; a repository-wide dismissal cannot be
+  undone by this adapter.
+* *Treat an incomplete instances read as the first instance seen.* Rejected: fail-closed on an irreversible write; an
+  incomplete read is not evidence the list is the whole one.
+
+== Consequences
+
+A dismissal costs one instances read and one `PATCH`, both with the permission class of their operation; an answer
+without an address, without a pull request number or with a refusal is `SKIPPED_NO_ADDRESS` or `NOT_SENT` with its
+reason. `security_events: write` is used by this dismissal alone.
+
+== Source
+
+* PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverable 4.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, step 4.
+* Credentials & Enrolment 01 § Agent Credentials of the Native Variant (the App permission list).

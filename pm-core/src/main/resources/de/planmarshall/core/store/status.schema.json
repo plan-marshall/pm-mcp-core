@@ -427,6 +427,38 @@
         }
       }
     },
+    "ci_waits": {
+      "type": "object",
+      "description": "The CI-wait record of the scope, keyed by the wait's state id: the expected duration, the instant the wait began, the instant of the last observed change, the instant of the last observation and the Retry-After deferral instant capped at 3600 seconds after the observation that stated it (timeouts/01, CI Wait and Retry-After Cap).",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["expected_duration_seconds", "since", "last_change", "observed_at", "retry_after"],
+        "additionalProperties": false,
+        "properties": {
+          "expected_duration_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The expected duration of the wait in whole seconds: the learned figure of the CI key, else the operator budget, else the compiled fallback 3600."
+          },
+          "since": { "type": "string", "format": "date-time", "description": "The instant the wait began." },
+          "last_change": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The instant of the last observed change of what the wait watches; an observation that saw no change leaves it unchanged (PM-WATCH-GEN-64)."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The instant of the last observation, the instant the Retry-After cap is measured from."
+          },
+          "retry_after": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The deferral instant a stated Retry-After or rate-limit reset honours, at most 3600 seconds after observed_at; null when no deferral is in force."
+          }
+        }
+      }
+    },
     "active_jobs": {
       "type": "object",
       "description": "The jobs of the scope's current job state (build, ci, git, project_script); for a composite_job state its constituent jobs. A job llm state binds queue tasks (active_tasks), never jobs: its workers are jobs of the task queue, not of the scope.",

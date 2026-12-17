@@ -13,6 +13,7 @@ import static de.planmarshall.core.store.StrictJson.FIELD_FORMAT_VERSION;
 import static de.planmarshall.core.store.StrictJson.instant;
 import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.nextField;
+import static de.planmarshall.core.store.StrictJson.nullableInstant;
 import static de.planmarshall.core.store.StrictJson.nullableString;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
@@ -30,6 +31,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -65,11 +67,11 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * Reads and writes the status document {@code mcp/status.json} of a scope (PM-ARCH-6, PM-IMPL-2).
  * <p>
  * The reader checks the {@code format_version} first, then reads the typed members strictly, each with its one JSON
- * type and its closed values: the members the engine owns and the waiver requests {@code waiver_requests[]}, each by
- * the closed schema of the {@link WaiverRequest}. An absent {@code waiver_requests} is read as the empty list: no
- * request was filed. Every other member the closed schema declares and the codec carries is captured as the raw JSON
- * text it was read
- * with. A member the schema does not declare, a declared member the codec does not carry yet
+ * type and its closed values: the members the engine owns — the CI-wait records {@code ci_waits} among them — and the
+ * waiver requests {@code waiver_requests[]}, each by the closed schema of the {@link WaiverRequest}. An absent
+ * {@code waiver_requests} is read as the empty list: no request was filed, and an absent {@code ci_waits} as the empty
+ * map: no wait is recorded. Every other member the closed schema declares and the codec carries is captured as the raw
+ * JSON text it was read with. A member the schema does not declare, a declared member the codec does not carry yet
  * ({@code outline_review_revisions}), a member twice, a missing required member and a value
  * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
  * rewritten by a refusal.
@@ -78,8 +80,10 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * {@link WorkflowStatus}, the retained members as the raw text they were read with, so what another component wrote
  * is re-emitted byte for byte and {@code retry_counters} follows {@code counters} directly. The typed members are
  * written in one canonical form: {@code call_stack}, {@code retry_counters}, {@code active_jobs},
- * {@code active_tasks}, {@code active_job} and {@code pending_condition} always, the last two as {@code null} when
- * unset, {@code title}, {@code terminal_reason} and {@code setup_aspect} always, as {@code null} for a scope that
+ * {@code active_tasks}, {@code active_job} and {@code pending_condition} always (the maps as {@code {}} when empty),
+ * the last two as {@code null} when
+ * unset, {@code ci_waits} only when it holds a wait record, {@code title}, {@code terminal_reason} and
+ * {@code setup_aspect} always, as {@code null} for a scope that
  * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold, and
  * {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
@@ -124,6 +128,12 @@ public class WorkflowStatusCodec {
     private static final String ACTIVE_TASKS = "active_tasks";
     private static final String PENDING_CONDITION = "pending_condition";
     private static final String UPDATED_AT = "updated_at";
+    private static final String CI_WAITS = "ci_waits";
+    private static final String EXPECTED_DURATION_SECONDS = "expected_duration_seconds";
+    private static final String SINCE = "since";
+    private static final String LAST_CHANGE = "last_change";
+    private static final String OBSERVED_AT = "observed_at";
+    private static final String RETRY_AFTER = "retry_after";
 
     private static final String ARG_SOURCES = "arg_sources";
     private static final String COMMAND_ID = "command_id";
@@ -188,7 +198,8 @@ public class WorkflowStatusCodec {
             LOOP_BACK_ITERATION, "counters", RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", "watch_restarts", "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
-            "amendments", "steps", ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS, UPDATED_AT);
+            "amendments", "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
+            UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS);
@@ -198,7 +209,7 @@ public class WorkflowStatusCodec {
             PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
-            WAIVER_REQUESTS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
+            WAIVER_REQUESTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -288,6 +299,7 @@ public class WorkflowStatusCodec {
             case OUTLINE_LOOP_BACKS -> generator.writeNumberField(member, status.outlineLoopBacks());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
+            case CI_WAITS -> writeCiWaits(generator, status.ciWaits());
             case ACTIVE_JOBS -> writeJobs(generator, status.activeJobs());
             case ACTIVE_JOB -> writeActiveJob(generator, status.activeJob());
             case ACTIVE_TASKS -> writeTasks(generator, status.activeTasks());
@@ -476,6 +488,24 @@ public class WorkflowStatusCodec {
         generator.writeEndArray();
     }
 
+    private static void writeCiWaits(JsonGenerator generator, Map<String, CiWaitRecord> waits) throws IOException {
+        if (waits.isEmpty()) {
+            return;
+        }
+        generator.writeObjectFieldStart(CI_WAITS);
+        for (var entry : waits.entrySet()) {
+            var wait = entry.getValue();
+            generator.writeObjectFieldStart(entry.getKey());
+            generator.writeNumberField(EXPECTED_DURATION_SECONDS, wait.expectedDuration().toSeconds());
+            writeInstant(generator, SINCE, wait.since());
+            writeInstant(generator, LAST_CHANGE, wait.lastObservedChange());
+            writeInstant(generator, OBSERVED_AT, wait.observedAt());
+            writeInstant(generator, RETRY_AFTER, wait.retryAfter());
+            generator.writeEndObject();
+        }
+        generator.writeEndObject();
+    }
+
     private static void writeJobs(JsonGenerator generator, Map<String, JobEntry> jobs) throws IOException {
         generator.writeObjectFieldStart(ACTIVE_JOBS);
         for (var entry : jobs.entrySet()) {
@@ -606,7 +636,8 @@ public class WorkflowStatusCodec {
     @SuppressWarnings("java:S3776")
     private static WorkflowStatus readDocument(JsonParser parser, byte[] document) throws IOException {
         var status = WorkflowStatus.builder().callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
-                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).slots(Map.of());
+                .retryCounters(RetryCounters.empty()).ciWaits(Map.of()).activeJobs(Map.of()).activeTasks(Map.of())
+                .slots(Map.of());
         var retained = new LinkedHashMap<String, String>();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -637,6 +668,7 @@ public class WorkflowStatusCodec {
                         StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
                 case WAIVER_REQUESTS -> status.waiverRequests(
                         StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
+                case CI_WAITS -> status.ciWaits(StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
                 case ACTIVE_JOBS -> status.activeJobs(StrictJson.map(parser, field, WorkflowStatusCodec::readJob));
                 case ACTIVE_JOB -> status.activeJob(isNull(parser) ? null : readActiveJob(parser));
                 case ACTIVE_TASKS -> status.activeTasks(StrictJson.map(parser, field, WorkflowStatusCodec::readTask));
@@ -961,6 +993,30 @@ public class WorkflowStatusCodec {
         }
         requireFields(seen, ANSWERED, CHANNEL, DEVICE_ID, AT);
         return new WaiverRequest.Answered(channel, deviceId, reason, at);
+    }
+
+    private static CiWaitRecord readCiWait(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable Duration expectedDuration = null;
+        @Nullable Instant since = null;
+        @Nullable Instant lastChange = null;
+        @Nullable Instant observedAt = null;
+        @Nullable Instant retryAfter = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case EXPECTED_DURATION_SECONDS -> expectedDuration = Duration.ofSeconds(integer(parser, field));
+                case SINCE -> since = instant(parser, field);
+                case LAST_CHANGE -> lastChange = instant(parser, field);
+                case OBSERVED_AT -> observedAt = instant(parser, field);
+                case RETRY_AFTER -> retryAfter = nullableInstant(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "ci wait '%s'".formatted(name), EXPECTED_DURATION_SECONDS, SINCE, LAST_CHANGE,
+                OBSERVED_AT, RETRY_AFTER);
+        return new CiWaitRecord(expectedDuration, since, lastChange, observedAt, retryAfter);
     }
 
     private static JobEntry readJob(JsonParser parser, String name) throws IOException {
