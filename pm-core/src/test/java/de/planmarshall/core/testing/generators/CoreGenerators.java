@@ -29,6 +29,7 @@ import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ReportEvent;
+import de.planmarshall.core.store.ReviewDraft;
 
 /**
  * Registers the generator artifact of {@code pm-core} in one place: one factory method per
@@ -118,6 +119,11 @@ public class CoreGenerators {
     /** @return a generator of valid open register items */
     public static TypedGenerator<EpicRegisterItem> epicRegisterItems() {
         return new EpicRegisterItemGenerator();
+    }
+
+    /** @return a generator of valid review drafts with a proposal and a disposition */
+    public static TypedGenerator<ReviewDraft> reviewDrafts() {
+        return new ReviewDraftGenerator();
     }
 
     /** @return a generator of valid landing envelopes with every member set */

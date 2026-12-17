@@ -179,8 +179,8 @@ class QualificationRecordCodecTest {
                 () -> assertFalse(text.contains("\"tokens_out\""), "no form or item writes an output split"),
                 () -> assertTrue(text.contains("\"answer\":{\"detail\":\"a defect\"}"),
                         "an object answer keeps its members"),
-                () -> assertTrue(text.contains("\"missed_sources\":[\"reviews\"]"),
-                        "the missed sources are listed"));
+                () -> assertFalse(text.contains("\"missed_sources\""),
+                        "a record names no missed source"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -335,7 +335,7 @@ class QualificationRecordCodecTest {
         var split = new QualificationRecord.FormResult(fresh.topics(), fresh.items(),
                 TokenTotal.measured(1_000, 700, 300), fresh.durationMs());
         var entry = new QualificationRecord(base.role(), base.qualificationDigest(), base.configuration(),
-                base.corpusRevision(), base.missedSources(), Map.of(RoleForm.FRESH, split), null, 0, null,
+                base.corpusRevision(), Map.of(RoleForm.FRESH, split), null, 0, null,
                 base.gradedAt(), List.of());
 
         var refused = assertThrows(IllegalArgumentException.class, () -> QualificationRecordCodec.write(entry),
@@ -353,7 +353,7 @@ class QualificationRecordCodecTest {
                 first.answer(), first.score(), TokenTotal.measured(1_200, 900, 300), first.durationMs());
         var items = List.of(split, base.items().get(1));
         var entry = new QualificationRecord(base.role(), base.qualificationDigest(), base.configuration(),
-                base.corpusRevision(), base.missedSources(), base.forms(), base.warmFreshGap(), base.ungraded(),
+                base.corpusRevision(), base.forms(), base.warmFreshGap(), base.ungraded(),
                 base.judgeCheck(), base.gradedAt(), items);
 
         var refused = assertThrows(IllegalArgumentException.class, () -> QualificationRecordCodec.write(entry),
@@ -366,8 +366,7 @@ class QualificationRecordCodecTest {
     @DisplayName("a record without the fresh form is refused at construction")
     void freshRequired() {
         assertRefused(() -> new QualificationRecord(
-                QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(), CORPUS_REVISION,
-                List.of(), Map.of(), null, 0, null, QualificationFixtures.GRADED_AT, List.of()));
+                QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(), CORPUS_REVISION, Map.of(), null, 0, null, QualificationFixtures.GRADED_AT, List.of()));
     }
 
     @Test
@@ -375,8 +374,7 @@ class QualificationRecordCodecTest {
     void gapNeedsBothForms() {
         var fresh = QualificationFixtures.form(Map.of(Topic.OWN, new BigDecimal("90")), 10);
         assertRefused(() -> new QualificationRecord(
-                QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(), CORPUS_REVISION,
-                List.of(), Map.of(RoleForm.FRESH, fresh), BigDecimal.ONE, 0, null,
+                QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(), CORPUS_REVISION, Map.of(RoleForm.FRESH, fresh), BigDecimal.ONE, 0, null,
                 QualificationFixtures.GRADED_AT, List.of()));
     }
 
@@ -391,8 +389,7 @@ class QualificationRecordCodecTest {
                 new BigDecimal("10"));
 
         assertRefused(() -> new QualificationRecord(graded.role(),
-                graded.qualificationDigest(), graded.configuration(), graded.corpusRevision(),
-                graded.missedSources(), graded.forms(), null, 1, null, graded.gradedAt(), List.of()));
+                graded.qualificationDigest(), graded.configuration(), graded.corpusRevision(), graded.forms(), null, 1, null, graded.gradedAt(), List.of()));
     }
 
     @Test
@@ -423,7 +420,7 @@ class QualificationRecordCodecTest {
         var form = new QualificationRecord.FormResult(Map.of(Topic.OWN, topic), items,
                 TokenTotal.measured(1_000), 100);
         return new QualificationRecord(QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(),
-                CORPUS_REVISION, List.of(), Map.of(RoleForm.FRESH, form), null, 0, null,
+                CORPUS_REVISION, Map.of(RoleForm.FRESH, form), null, 0, null,
                 QualificationFixtures.GRADED_AT, List.of());
     }
 
@@ -451,7 +448,7 @@ class QualificationRecordCodecTest {
                         JsonNode.object(Map.of("detail", JsonNode.string("a defect"))), Grade.ungraded(),
                         TokenTotal.unmeasured(), null));
         return new QualificationRecord(QualificationFixtures.ROLE, DIGEST, QualificationFixtures.configuration(),
-                CORPUS_REVISION, List.of("reviews"),
+                CORPUS_REVISION,
                 Map.of(RoleForm.FRESH, fresh, RoleForm.WARM, warm), new BigDecimal("5"), 1,
                 QualificationRecord.JudgeCheckResult.PASSED, QualificationFixtures.GRADED_AT, items);
     }

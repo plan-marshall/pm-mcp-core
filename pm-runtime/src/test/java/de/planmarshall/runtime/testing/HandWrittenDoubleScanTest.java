@@ -80,8 +80,6 @@ class HandWrittenDoubleScanTest {
     /** The frozen debt at {@link #FROZEN_DEBT_PINNED_AT}: accepted as it stands, no plan converts it. */
     private static final Set<String> FROZEN_DEBT = Set.of(
             "de/planmarshall/runtime/audit/AuditTrailFixture.java#Keyring#1",
-            "de/planmarshall/runtime/corpus/HuggingFaceSourceRepositoryTest.java#anonymous:SourceRepository#1",
-            "de/planmarshall/runtime/corpus/LfsBatchClientTest.java#anonymous:SourceRepository#1",
             "de/planmarshall/runtime/credentials/CredentialStoreAspectTest.java#MemoryStore#1",
             "de/planmarshall/runtime/credentials/CredentialStoreAspectTest.java#anonymous:Keyrings#1",
             "de/planmarshall/runtime/credentials/CredentialStoreCheckTest.java#ScriptedStore#1",

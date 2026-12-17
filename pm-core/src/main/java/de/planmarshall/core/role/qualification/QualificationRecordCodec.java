@@ -72,7 +72,6 @@ public class QualificationRecordCodec {
     private static final String QUALIFICATION_DIGEST = "qualification_digest";
     private static final String CONFIGURATION = "configuration";
     private static final String CORPUS_REVISION = "corpus_revision";
-    private static final String MISSED_SOURCES = "missed_sources";
     private static final String FORMS = "forms";
     private static final String WARM_FRESH_GAP = "warm_fresh_gap";
     private static final String GRADED_AT = "graded_at";
@@ -105,7 +104,7 @@ public class QualificationRecordCodec {
 
     /** The members of a record, in the order of its schema. */
     static final List<String> MEMBERS = List.of(FORMAT_VERSION, ROLE, QUALIFICATION_DIGEST, CONFIGURATION,
-            CORPUS_REVISION, MISSED_SOURCES, FORMS, WARM_FRESH_GAP, UNGRADED, GRADED_AT, ITEMS);
+            CORPUS_REVISION, FORMS, WARM_FRESH_GAP, UNGRADED, GRADED_AT, ITEMS);
 
     /** The optional members of a record, in the order of its schema: written where measured, absent otherwise. */
     static final List<String> OPTIONAL_MEMBERS = List.of(JUDGE_CHECK);
@@ -155,7 +154,6 @@ public class QualificationRecordCodec {
         @Nullable String digest = null;
         @Nullable GradedConfiguration configuration = null;
         @Nullable String corpusRevision = null;
-        @Nullable List<String> missedSources = null;
         @Nullable Map<RoleForm, FormResult> forms = null;
         @Nullable BigDecimal gap = null;
         int ungraded = -1;
@@ -170,7 +168,6 @@ public class QualificationRecordCodec {
                 case QUALIFICATION_DIGEST -> digest = string(parser, field);
                 case CONFIGURATION -> configuration = readConfiguration(parser);
                 case CORPUS_REVISION -> corpusRevision = string(parser, field);
-                case MISSED_SOURCES -> missedSources = stringList(parser, field);
                 case FORMS -> forms = readForms(parser);
                 case WARM_FRESH_GAP -> gap = nullableDecimal(parser, field).orElse(null);
                 case UNGRADED -> ungraded = count(parser, field);
@@ -183,7 +180,7 @@ public class QualificationRecordCodec {
         }
         requireFields(seen, "qualification record", MEMBERS.toArray(String[]::new));
         try {
-            return new QualificationRecord(role, digest, configuration, corpusRevision, missedSources, forms, gap,
+            return new QualificationRecord(role, digest, configuration, corpusRevision, forms, gap,
                     ungraded, judgeCheck, gradedAt, items);
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
@@ -459,7 +456,6 @@ public class QualificationRecordCodec {
         members.put(QUALIFICATION_DIGEST, JsonNode.string(entry.qualificationDigest()));
         members.put(CONFIGURATION, configuration(entry.configuration()));
         members.put(CORPUS_REVISION, JsonNode.string(entry.corpusRevision()));
-        members.put(MISSED_SOURCES, JsonNode.array(entry.missedSources().stream().map(JsonNode::string).toList()));
         var forms = new LinkedHashMap<String, JsonNode>();
         entry.forms().forEach((form, result) -> forms.put(form.wireName(), form(result)));
         members.put(FORMS, JsonNode.object(forms));
