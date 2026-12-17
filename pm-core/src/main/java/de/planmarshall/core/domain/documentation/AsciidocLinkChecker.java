@@ -54,8 +54,9 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * refused because it lies outside the roots or through a failed canonicalization (for example a denied probe) is
  * reported as the warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the
  * refusal, while an unparseable path or a {@code ..} after a missing component stays the target error. Every finding
- * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process and changes
- * no file.
+ * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
+ * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
+ * last for {@code pm-core}.
  *
  * @since 0.1
  */
@@ -119,18 +120,18 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
-    private record Resolution(Optional<Path> path, boolean outsideRoots) {
+    private record Resolution(@Nullable Path path, boolean outsideRoots) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(Optional.of(path), false);
+            return new Resolution(path, false);
         }
 
         private static Resolution unresolved(boolean outsideRoots) {
-            return new Resolution(Optional.empty(), outsideRoots);
+            return new Resolution(null, outsideRoots);
         }
     }
 
-    private record AnchorLookup(Set<String> anchors, String failure) {
+    private record AnchorLookup(Set<String> anchors, @Nullable String failure) {
     }
 
     private record MacroStep(int nextIndex, @Nullable String target) {
@@ -264,13 +265,14 @@ public final class AsciidocLinkChecker {
                     "xref target '" + token + "' is outside the project roots");
             return;
         }
-        if (resolved.path().isEmpty() || !Files.isRegularFile(resolved.path().get())) {
+        var targetPath = resolved.path();
+        if (targetPath == null || !Files.isRegularFile(targetPath)) {
             addFinding(scan, line, Severity.ERROR, RULE_XREF,
                     "xref target document '" + token + "' does not exist");
             return;
         }
         if (!anchor.isEmpty()) {
-            checkAnchorDefined(scan, line, resolved.path().get(), "'" + targetDocument + "'", anchor);
+            checkAnchorDefined(scan, line, targetPath, "'" + targetDocument + "'", anchor);
         }
     }
 
@@ -301,12 +303,13 @@ public final class AsciidocLinkChecker {
         if (lookup.anchors().contains(anchor)) {
             return;
         }
-        if (lookup.failure().isEmpty()) {
+        var failure = lookup.failure();
+        if (failure == null) {
             addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
                     ANCHOR_PREFIX + anchor + "' is not defined in " + display);
         } else {
             addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
-                    lookup.failure() + " anchor target: " + ANCHOR_PREFIX + anchor + "' is not defined in " + display);
+                    failure + " anchor target: " + ANCHOR_PREFIX + anchor + "' is not defined in " + display);
         }
     }
 
@@ -430,7 +433,7 @@ public final class AsciidocLinkChecker {
         if (resolved.outsideRoots()) {
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
                     kind + " target '" + token + "' is outside the project roots");
-        } else if (resolved.path().isEmpty() || !Files.exists(resolved.path().get())) {
+        } else if (resolved.path() == null || !Files.exists(resolved.path())) {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
                     kind + " target '" + token + "' does not exist inside the project root");
         }
@@ -533,7 +536,7 @@ public final class AsciidocLinkChecker {
         private AnchorLookup read(Scan scan, Path target) {
             var read = BoundedDocumentRead.read(scan.roots(), target);
             if (read instanceof BoundedDocumentRead.Document(var text)) {
-                return new AnchorLookup(extractAnchors(text), "");
+                return new AnchorLookup(extractAnchors(text), null);
             }
             if (read instanceof BoundedDocumentRead.Oversized) {
                 return new AnchorLookup(Set.of(), "oversized");

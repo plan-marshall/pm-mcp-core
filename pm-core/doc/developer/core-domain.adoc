@@ -280,8 +280,10 @@ specification is silent on a domain below the top score), or when the detection 
 over-provisioned; `DomainDetector.globMatches(domainId, paths)` is the one glob-count function both the detector and
 the narrowing call, and it answers zero for a disabled domain or one whose additive chain has a disabled link. The
 provenance rows of a retained domain are the deliverable evidence of that domain beside the plan's recorded rows; a
-domain kept only on the non-over-provisioned detection evidence carries its detected matched evidence row, so a
-non-floor domain kept on evidence never leaves a floor-only result marked. The result carries
+domain kept only on the non-over-provisioned detection evidence carries its detected matched evidence rows beside its
+`always_on` row when it is on the floor, so a floor domain kept on narrative or glob evidence keeps its floor row and a
+non-floor domain kept on evidence never leaves a floor-only result marked; a recorded row with a positive count is
+recorded once. The result carries
 `over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables'
 footprint that matches nothing leaves the set marked, never looking like a selection.
 

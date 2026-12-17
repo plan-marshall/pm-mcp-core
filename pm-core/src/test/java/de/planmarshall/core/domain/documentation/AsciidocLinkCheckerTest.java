@@ -19,16 +19,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -53,7 +55,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * receives as a built-in. External URLs are never opened; a clean document yields no finding.
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/links} are written for the test: their names and the
- * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
+ * lines they place each defect on are the fixture contract, and the test says so where it uses one literally. The
+ * absence of any connection-opening type in the checker is proved by the outbound-call guard {@code OutboundCallsArchTest}
+ * of {@code pm-runtime}, whose rule A imports {@code de.planmarshall.core}; no test here scans the checker's source
+ * text for network names.
  */
 @EnableGeneratorController
 @DisplayName("AsciiDoc link checker")
@@ -352,42 +357,70 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("never fetches an external URL")
-        void externalUrlIsNeverOpened() {
-            var findings = findings(fixtureDirectory(), "broken.adoc");
+        @DisplayName("yields no finding for a document whose targets are all external URLs")
+        void externalUrlsYieldNoFinding(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    See link:http://127.0.0.1:9/never-fetched[external].
+                    image::http://127.0.0.1:9/never-fetched.png[external image]
+                    See xref:https://127.0.0.1:9/never-fetched[external xref].
+                    See link:mailto:someone@example.org[mail].
+                    """, UTF_8);
 
-            assertAll("The external URLs",
-                    () -> assertEquals(6, findings.size(), "Only the six real defects are reported"),
-                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.message().contains("never-fetched")),
-                            "An external URL is never opened or reported"));
+            var findings = findings(root, "source.adoc");
+
+            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never opened");
         }
 
         @Test
-        @DisplayName("contains no network class as the URIBuilder-free seam for external targets")
-        void sourceHasNoNetworkClass() throws Exception {
-            var source = checkerSource();
+        @DisplayName("reports the named findings of the broken fixture and no external-URL finding")
+        void brokenFixtureReportsTheNamedFindings() {
+            var findings = findings(fixtureDirectory(), "broken.adoc");
 
-            assertAll("The network-free source scan",
-                    () -> assertFalse(source.contains("java.net."), "No java.net class is imported"),
-                    () -> assertFalse(source.contains("HttpClient"), "No HttpClient is present"),
-                    () -> assertFalse(source.contains("URLConnection"), "No URL connection is present"),
-                    () -> assertFalse(source.contains("Socket"), "No socket class is present"));
+            assertAll("The named findings of the broken fixture",
+                    () -> assertEquals("asciidoc.xref", finding(findings, 4).rule(),
+                            "The missing xref is the named xref finding"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 5).rule(),
+                            "The missing anchor is the named anchor finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 6).rule(),
+                            "The missing link is the named target finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 7).rule(),
+                            "The missing include is the named target finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 8).rule(),
+                            "The missing image is the named target finding"),
+                    () -> assertEquals("asciidoc.attribute", finding(findings, 9).rule(),
+                            "The undefined attribute is the named attribute finding"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() >= 10),
+                            "The external-URL lines yield no finding"));
+        }
+    }
+
+    @Nested
+    @DisplayName("conformance of the internal records")
+    class Conformance {
+
+        @Test
+        @DisplayName("keeps the resolution path nullable and the anchor failure nullable")
+        void internalRecordsCarryNullableMembers() throws Exception {
+            var resolution = Class.forName(
+                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Resolution");
+            var path = Arrays.stream(resolution.getRecordComponents())
+                    .filter(component -> component.getName().equals("path")).findFirst().orElseThrow();
+            var lookup = Class.forName(
+                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$AnchorLookup");
+            var failure = Arrays.stream(lookup.getRecordComponents())
+                    .filter(component -> component.getName().equals("failure")).findFirst().orElseThrow();
+
+            assertAll("The internal record components",
+                    () -> assertEquals(Path.class, path.getType(), "The resolution path is a Path, not an Optional"),
+                    () -> assertTrue(isNullable(path), "The resolution path carries @Nullable"),
+                    () -> assertEquals(String.class, failure.getType(), "The anchor failure is a String"),
+                    () -> assertTrue(isNullable(failure), "The anchor failure carries @Nullable"));
         }
 
-        private static String checkerSource() throws IOException {
-            var relative = Path.of("src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java");
-            var directory = Path.of("").toAbsolutePath();
-            while (directory != null) {
-                if (Files.isRegularFile(directory.resolve(relative))) {
-                    return Files.readString(directory.resolve(relative), UTF_8);
-                }
-                var moduleRelative = directory.resolve("pm-core").resolve(relative);
-                if (Files.isRegularFile(moduleRelative)) {
-                    return Files.readString(moduleRelative, UTF_8);
-                }
-                directory = directory.getParent();
-            }
-            throw new IllegalStateException("the checker source is not reachable from the test working directory");
+        private static boolean isNullable(RecordComponent component) {
+            return component.getAnnotatedType().isAnnotationPresent(Nullable.class)
+                    || component.isAnnotationPresent(Nullable.class);
         }
     }
 
