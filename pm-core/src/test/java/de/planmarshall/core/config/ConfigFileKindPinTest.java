@@ -64,10 +64,11 @@ class ConfigFileKindPinTest {
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, and for the architecture enrichment schema
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
-     * {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened, and
-     * {@code job-record.schema.json} ({@code template_source}) changed in place under version 1 by PLAN-AR-15.
+     * {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened,
+     * {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json} (kit
+     * label and provides grammars) changed in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "b340890c3ba07d9b4f9bafd00d1f6a17ab4d1bc306c19566ee9e251d7c21544a";
+    private static final String PIN = "b62ff13c47f3c35d3afcb1fb21cd89914261146de3aba0b76f0229ac8486f4d3";
 
     private static final int COUNT = 73;
 

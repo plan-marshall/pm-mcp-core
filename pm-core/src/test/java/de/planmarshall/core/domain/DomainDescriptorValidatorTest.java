@@ -573,7 +573,7 @@ class DomainDescriptorValidatorTest {
                     "technology": {"name": "java-cui", "parent": "java", "concerns": ["ui"]},
                     "skills": {
                       "java-core": {"concerns": ["core"], "technology": "java", "use": "reference",
-                        "refines": "base", "provides": "java-core"}
+                        "refines": "practice:base", "provides": "practice:java-core"}
                     }
                   }
                 }
@@ -623,5 +623,75 @@ class DomainDescriptorValidatorTest {
                 "\"domain_verbs\": [\"asciidoc.validate\"], \"kit\": {\"ecosystem\": \"java\", \"extra\": true}");
 
         assertRefused(refused(document, "full.json"), "full.json", "kit", Outcome.DESCRIPTOR_INVALID);
+    }
+
+    @Test
+    @DisplayName("an optional skill without any technology is refused naming the skill")
+    void optionalSkillWithoutTechnologyRefused() {
+        var document = mutated(JAVA, "\"java-cdi\": {\"technology\": \"java-cdi\"}", "\"java-cdi\": {}");
+
+        var refusal = refused(document, "java.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The optional skill without technology is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("java.json"), "The refusal names the descriptor"),
+                () -> assertTrue(refusal.getMessage().contains("skill://pm/domain/java/java-cdi"),
+                        "The refusal names the optional skill"));
+    }
+
+    @Test
+    @DisplayName("an optional skill promoted by a rule without any technology is refused")
+    void promotedOptionalSkillWithoutTechnologyRefused() {
+        var document = """
+                {
+                  "format_version": 1,
+                  "domain_id": "promoted-opt",
+                  "display_name": "Promoted optional",
+                  "provides_file_globs": [],
+                  "skills_by_profile": {
+                    "implementation": {"defaults": ["skill://pm/domain/java/java-core"], "optionals": []},
+                    "module_testing": {"defaults": ["skill://pm/domain/java/junit-core"], "optionals": []}
+                  },
+                  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+                  "applicability_rules": [
+                    {
+                      "rule_id": "promote",
+                      "when": {},
+                      "activate_profiles": ["implementation"],
+                      "promote_optional_skills_to_default": ["skill://pm/domain/java/java-cdi"]
+                    }
+                  ],
+                  "kit": {"ecosystem": "java"}
+                }
+                """;
+
+        var refusal = refused(document, "promoted-opt.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The promoted optional without technology is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("promoted-opt.json"),
+                        "The refusal names the descriptor"),
+                () -> assertTrue(refusal.getMessage().contains("skill://pm/domain/java/java-cdi"),
+                        "The refusal names the promoted skill"));
+    }
+
+    @Test
+    @DisplayName("an optional skill with a declared narrow technology validates")
+    void optionalSkillWithDeclaredTechnologyValidates() {
+        var descriptor = validate(fixture(JAVA), "java.json");
+
+        assertEquals("java-cdi", descriptor.kit().skills().get("java-cdi").technology(),
+                "The narrow technology of the optional skill is carried");
+    }
+
+    @Test
+    @DisplayName("an optional skill of a technology descriptor validates")
+    void optionalSkillOfTechnologyDescriptorValidates() {
+        var descriptor = validate(fixture(JAVA_CUI), "java-cui.json");
+
+        assertEquals("java-cui", descriptor.kit().technology().name(),
+                "The technology descriptor's technology is carried");
     }
 }

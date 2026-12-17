@@ -117,7 +117,15 @@ public class DomainDescriptorValidator {
     /** The id grammar the schema's implementation members carry; the closed set is the handed registry's. */
     static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
 
+    /** The kit label grammar of the identifier registry. */
+    static final String KIT_LABEL_PATTERN = "^[a-z][a-z0-9-]{1,31}$";
+
+    /** The {@code provides} grammar of the identifier registry: {@code <kind>:<subject>}. */
+    static final String PROVIDES_PATTERN = "^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$";
+
     private static final Pattern IMPLEMENTATION_ID = Pattern.compile(IMPLEMENTATION_ID_PATTERN);
+    private static final Pattern KIT_LABEL = Pattern.compile(KIT_LABEL_PATTERN);
+    private static final Pattern PROVIDES = Pattern.compile(PROVIDES_PATTERN);
 
     static final Set<String> WHEN_MEMBERS = Set.of("build_system", "packaging_equals", "packaging_not_equals",
             "dependency_contains", "path_matches", "file_exists");
@@ -260,6 +268,7 @@ public class DomainDescriptorValidator {
                     .orElse(true);
             var languageServers = implementationArray(root, NAME_LANGUAGE_SERVERS, registries.languageServers());
             var kit = kit(root);
+            checkOptionalSkillTechnologies(skillsByProfile, applicabilityRules, kit);
             return DomainDescriptor.builder()
                     .formatVersion(FORMAT_VERSION)
                     .domainId(domainId)
@@ -403,6 +412,42 @@ public class DomainDescriptorValidator {
                 if (!skills.containsKey(required.wire()) && !minimal.contains(required)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer("", NAME_SKILLS_BY_PROFILE),
                             "the profile '%s' is neither listed nor minimal".formatted(required.wire()));
+                }
+            }
+        }
+
+        /**
+         * Every optional skill of the descriptor carries a technology (Kits § Labels of the Shipped Skills): the
+         * technology the descriptor's applicability rules detect when the descriptor is a technology, or a narrower
+         * technology its {@code kit.skills.<name>} record declares.
+         */
+        private void checkOptionalSkillTechnologies(Map<String, ProfileSkills> skillsByProfile,
+                List<ApplicabilityRule> rules, @Nullable KitDeclaration kit) {
+            var optionals = new LinkedHashMap<String, String>();
+            for (var profile : skillsByProfile.entrySet()) {
+                var skills = profile.getValue().optionals();
+                for (var index = 0; index < skills.size(); index++) {
+                    var pointer = pointer(pointer(pointer("", NAME_SKILLS_BY_PROFILE), profile.getKey()),
+                            NAME_OPTIONALS) + "/" + index;
+                    optionals.putIfAbsent(skills.get(index), pointer);
+                }
+            }
+            for (var index = 0; index < rules.size(); index++) {
+                for (var skill : rules.get(index).promoteOptionalSkillsToDefault()) {
+                    optionals.putIfAbsent(skill, pointer("", NAME_APPLICABILITY_RULES) + "/" + index + "/"
+                            + NAME_PROMOTE_OPTIONAL_SKILLS);
+                }
+            }
+            var descriptorTechnology = kit == null ? null : kit.technology();
+            for (var optional : optionals.entrySet()) {
+                var skill = optional.getKey();
+                var name = skill.substring(skill.lastIndexOf('/') + 1);
+                var declared = kit == null ? null : kit.skills().get(name);
+                var declaredTechnology = declared == null ? null : declared.technology();
+                if (descriptorTechnology == null && declaredTechnology == null) {
+                    throw DomainDescriptorRefusal.invalid(document, optional.getValue(),
+                            ("the optional skill '%s' of '%s' has no technology: the descriptor's rules detect none"
+                                    + " and kit.skills.%s declares none").formatted(skill, document, name));
                 }
             }
         }
@@ -669,8 +714,8 @@ public class DomainDescriptorValidator {
             }
             var pointer = kitPointer + "/technology";
             object(node, pointer, "technology", KIT_TECHNOLOGY_MEMBERS, KIT_TECHNOLOGY_MEMBERS);
-            var name = kitId(required(node, pointer, "name"), pointer + "/name", "kit.technology.name");
-            var parent = kitId(required(node, pointer, "parent"), pointer + "/parent", "kit.technology.parent");
+            var name = kitLabelId(required(node, pointer, "name"), pointer + "/name", "kit.technology.name");
+            var parent = kitLabelId(required(node, pointer, "parent"), pointer + "/parent", "kit.technology.parent");
             var concerns = kitConcerns(required(node, pointer, "concerns"), pointer + "/concerns",
                     "kit.technology.concerns");
             return new KitDeclaration.KitTechnology(name, parent, concerns);
@@ -711,7 +756,7 @@ public class DomainDescriptorValidator {
                     .map(value -> kitConcerns(value, pointer + "/concerns", "kit.skills.concerns"))
                     .orElse(Set.of());
             var technology = optional(node, "technology")
-                    .map(value -> kitId(value, pointer + "/technology", "kit.skills.technology"))
+                    .map(value -> kitLabelId(value, pointer + "/technology", "kit.skills.technology"))
                     .orElse(null);
             var use = optional(node, "use")
                     .map(value -> text(value, pointer + "/use", "use", DescriptorReader.MAX_STRING))
@@ -721,10 +766,10 @@ public class DomainDescriptorValidator {
                         "'use' is 'reference': '%s'".formatted(use));
             }
             var refines = optional(node, "refines")
-                    .map(value -> kitId(value, pointer + "/refines", "kit.skills.refines"))
+                    .map(value -> providesId(value, pointer + "/refines", "kit.skills.refines"))
                     .orElse(null);
             var provides = optional(node, "provides")
-                    .map(value -> kitId(value, pointer + "/provides", "kit.skills.provides"))
+                    .map(value -> providesId(value, pointer + "/provides", "kit.skills.provides"))
                     .orElse(null);
             return KitDeclaration.KitSkill.builder().concerns(concerns).technology(technology).use(use)
                     .refines(refines).provides(provides).build();
@@ -737,9 +782,9 @@ public class DomainDescriptorValidator {
                 var elementPointer = pointer + "/" + index;
                 var concern = text(elements.get(index), elementPointer, name + "[" + index + "]",
                         DescriptorReader.MAX_STRING);
-                if (!IMPLEMENTATION_ID.matcher(concern).matches()) {
+                if (!KIT_LABEL.matcher(concern).matches()) {
                     throw DomainDescriptorRefusal.invalid(document, elementPointer,
-                            "not a concern id: '%s'".formatted(concern));
+                            "not a concern label: '%s'".formatted(concern));
                 }
                 if (!concerns.add(concern)) {
                     throw DomainDescriptorRefusal.invalid(document, elementPointer,
@@ -749,10 +794,19 @@ public class DomainDescriptorValidator {
             return concerns;
         }
 
-        private String kitId(JsonNode node, String pointer, String name) {
+        private String kitLabelId(JsonNode node, String pointer, String name) {
             var value = text(node, pointer, name, DescriptorReader.MAX_STRING);
-            if (!IMPLEMENTATION_ID.matcher(value).matches()) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, "not an id: '%s'".formatted(value));
+            if (!KIT_LABEL.matcher(value).matches()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "not a kit label: '%s'".formatted(value));
+            }
+            return value;
+        }
+
+        private String providesId(JsonNode node, String pointer, String name) {
+            var value = text(node, pointer, name, DescriptorReader.MAX_STRING);
+            if (!PROVIDES.matcher(value).matches()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer,
+                        "not a provides of the form <kind>:<subject>: '%s'".formatted(value));
             }
             return value;
         }
