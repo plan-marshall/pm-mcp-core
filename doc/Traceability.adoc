@@ -727,7 +727,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Sc
 link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
 link:../pm-core/doc/adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR core-store/071],
 link:../pm-core/doc/adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR core-store/091],
-link:../pm-core/doc/adr/core-store/123-the-protected-families-are-one-matcher.adoc[ADR core-store/123],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 Implementation (the change type of a plan and of its deliverables, the closed set orthogonal to the domain and the harness profile, as far as `pm-workflow` carries it; its derivation and recording are not traced here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeType.java[ChangeType]
@@ -3222,7 +3222,7 @@ link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc#pull-request-
 Documentation (the protected-path hold's share):
 link:../pm-core/doc/developer/core-store.adoc#_protected_paths[Scope Stores Developer Guide § Protected Paths],
 link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_staging_set_and_the_footprint_check[Commit Primitives Developer Guide § The Staging Set and the Footprint Check],
-link:../pm-core/doc/adr/core-store/123-the-protected-families-are-one-matcher.adoc[ADR core-store/123],
+link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
 [#PM-SEC-2]

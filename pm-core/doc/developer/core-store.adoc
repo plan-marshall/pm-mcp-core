@@ -3882,7 +3882,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Req
 `ProtectedPaths` decides which of a list of repository-relative paths are protected: a change of one waits for the
 operator's decision on its diff (link:../adr/core-store/071-the-protected-path-matcher-is-a-pure-core-class.adoc[ADR
 071], amended by link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR 091] and
-link:../adr/core-store/123-the-protected-families-are-one-matcher.adoc[ADR 123]). It is pure: it reads no file and
+link:../adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR 124]). It is pure: it reads no file and
 performs no repository operation, so the boundary check that calls it decides when to ask. Its `of(paths)` returns the
 protected paths in the order given and `isProtected(path)` answers for one path; neither takes the plan's declared
 files. The overloads taking `ProtectedPaths.MatchInputs` add the effective `core.hooksPath` directory handed in as a

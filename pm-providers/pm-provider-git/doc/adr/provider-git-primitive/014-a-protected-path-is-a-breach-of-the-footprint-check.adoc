@@ -19,7 +19,7 @@ operator decision on the diff of exactly those paths, in the condition `footprin
 Catalogue, `condition-footprint_violation`). `FootprintBoundary.check` took no protected-path input and
 `CommitSite` had no method to report the changed paths' diff digests, the accepted diffs, the effective
 `core.hooksPath` or the admitted server-written files. The protected-path matcher is `ProtectedPaths` of `pm-core`
-(`core-store` ADR 123), and a commit of an epic (`.marshall/epics/**`) or the workspace (`.marshall/config/**`) is the
+(`core-store` ADR 124), and a commit of an epic (`.marshall/epics/**`) or the workspace (`.marshall/config/**`) is the
 server's own and is not held (F-2).
 
 == Decision
@@ -51,7 +51,7 @@ server's own and is not held (F-2).
   repository and the operator's `accept` route and the keeping belong to `plan-marshall-mcp`; the plan builds the
   compared value (`ProtectedDiffAcceptance`) only.
 * Matching the protected family in `FootprintBoundary` or the assembly: rejected because `ProtectedPaths` is the one
-  matcher (`core-store` ADR 123) and `FootprintBoundary` is its production caller, closing the unused-matcher carry W9.
+  matcher (`core-store` ADR 124) and `FootprintBoundary` is its production caller, closing the unused-matcher carry W9.
 * Comparing only the path of an accepted diff: rejected because the specification says `accept` covers exactly the
   shown diff and a later different change asks again; the comparison therefore includes the diff digest.
 * Checking after staging or inside the git contract: rejected because the specification puts the footprint check first,
@@ -73,4 +73,4 @@ PLAN-CL-53, `doc/plans/commit-boundary.adoc`;
 `doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc` (Stage 4);
 `doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-130`, `#PM-WATCH-PHASE-131`;
 `doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-48`;
-`pm-core/doc/adr/core-store/123-the-protected-families-are-one-matcher.adoc`.
+`pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc`.

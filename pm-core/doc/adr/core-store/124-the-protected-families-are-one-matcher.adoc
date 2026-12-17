@@ -1,4 +1,4 @@
-= ADR 123: The Protected Families Are One Matcher
+= ADR 124: The Protected Families Are One Matcher
 :nofooter:
 
 == Status
@@ -35,7 +35,9 @@ H19) and pinned against the table text by a golden copy naming its source path a
   `pm-core/src/test/resources/de/planmarshall/core/store/harness-integration-table.golden.adoc`, which names the
   source path and commit. Re-pinning the copy is owed outside (`PLAN-CL-01`'s register).
 * Matching stays at the repository root, case-insensitive and after Unicode NFC normalization; `CLAUDE.md` and
-  `AGENTS.md` stay unprotected.
+  `AGENTS.md` stay unprotected. The effective hooks directory is lexically resolved (`./` and `.` name the repository
+  root, `..` segments are resolved, a climb above the root or an absolute value matches nothing) and is independent of
+  the `.marshall` sanity-file admission.
 * `ProtectedDiffAcceptance` (path plus the digest of its accepted diff) is the value the footprint check compares; the
   matcher itself takes no acceptance. The check reads its inputs through new `CommitSite` methods and keeps its own
   decision; `ProtectedPaths` has its production caller in `FootprintBoundary.check`.
