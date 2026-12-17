@@ -411,8 +411,17 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsCodec.java[
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
-link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest]
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],
 link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
@@ -717,9 +726,15 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java[
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],

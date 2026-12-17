@@ -129,10 +129,6 @@ class StartSourcesTest {
         }
     }
 
-    private <T> T inWorkspaceNoCommit(Function<ScopeTransaction, T> work) {
-        return withoutCommit(work);
-    }
-
     private SourceManifest manifest() {
         return entries.readSources(entryId).orElseThrow();
     }
@@ -143,6 +139,10 @@ class StartSourcesTest {
         Offers empty = StartSourceOffer.offers(Set.of(), "landing.pull-request");
         Offers withPr = StartSourceOffer.offers(Set.of(Kind.PR), "landing.pull-request");
         Offers withIssue = StartSourceOffer.offers(Set.of(Kind.ISSUE), "landing.pull-request");
+        Offers withLesson = StartSourceOffer.offers(Set.of(Kind.LESSON), "landing.pull-request");
+        Offers withLocal = StartSourceOffer.offers(Set.of(Kind.LOCAL_CHANGES), "landing.pull-request");
+        Offers withLocalDescription = StartSourceOffer.offers(Set.of(Kind.DESCRIPTION, Kind.LOCAL_CHANGES),
+                "landing.pull-request");
         Offers landingFiles = StartSourceOffer.offers(Set.of(Kind.DESCRIPTION), "landing.files");
 
         assertTrue(empty.offer(Kind.PR).orElseThrow().offered(), "A pr combines with an empty list");
@@ -154,6 +154,16 @@ class StartSourcesTest {
                 "A description combines with a pr");
         assertTrue(withPr.offer(Kind.DOCUMENTS).orElseThrow().offered(),
                 "Documents combine with a pr");
+        assertFalse(withLesson.offer(Kind.PR).orElseThrow().offered(),
+                "A pr does not combine with a lesson");
+        assertFalse(withLocal.offer(Kind.PR).orElseThrow().offered(),
+                "A pr does not combine with local changes");
+        assertFalse(withLocal.offer(Kind.LOCAL_CHANGES).orElseThrow().offered(),
+                "Local changes are not offered twice");
+        assertFalse(withLocalDescription.offer(Kind.ISSUE).orElseThrow().offered(),
+                "An issue does not combine with local changes");
+        assertTrue(withLocalDescription.offer(Kind.LOCAL_CHANGES).orElseThrow().offered() == false,
+                "Stored local changes should be disabled");
         assertEquals(StartSourceOffer.LANDING_SETTING,
                 landingFiles.offer(Kind.LOCAL_CHANGES).orElseThrow().reason(),
                 "landing.files should name the landing setting");

@@ -78,6 +78,7 @@ class EpicSettingsStoreTest {
         assertEquals(7, read.settings().overlapMaxFiles(), "The project unset overlap should take machine 7");
         assertEquals(3L, read.revision(), "The document revision should be read");
 
+        Files.writeString(file, "{\"format_version\":1,\"revision\":3}", UTF_8);
         var machineFalse = new EpicSettingsStore(storeFile, locks, new MachineDefaults(1, false, 0));
         assertFalse(machineFalse.read().settings().autoStart(),
                 "The machine auto_start false should win over the default");

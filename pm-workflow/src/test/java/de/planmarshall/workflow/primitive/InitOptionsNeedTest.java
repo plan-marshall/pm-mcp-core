@@ -56,11 +56,15 @@ class InitOptionsNeedTest {
         var baseOnly = InitOptionsNeed.options(withPosture, null, null, null, Kind.DESCRIPTION);
         var postureOnly = InitOptionsNeed.options(unset, "main", null, null, Kind.DESCRIPTION);
         var both = InitOptionsNeed.options(unset, null, null, null, Kind.DESCRIPTION);
+        var projectBase = InitOptionsNeed.options(unset, null, "main", null, Kind.DESCRIPTION);
+        var machineBase = InitOptionsNeed.options(unset, null, null, "main", Kind.DESCRIPTION);
 
         assertTrue(none.none(), "Both set values should ask nothing");
         assertTrue(baseOnly.baseBranch() && !baseOnly.posture(), "Only the base branch should be asked");
         assertTrue(postureOnly.posture() && !postureOnly.baseBranch(), "Only the posture should be asked");
         assertTrue(both.posture() && both.baseBranch(), "Both values should be asked");
+        assertTrue(!projectBase.baseBranch(), "A project base branch should not be asked");
+        assertTrue(!machineBase.baseBranch(), "A machine base branch should not be asked");
     }
 
     @Test

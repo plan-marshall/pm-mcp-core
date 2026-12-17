@@ -446,6 +446,9 @@ public class StartSources {
                         .formatted(entryId)));
         var slug = slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-" + ref.number());
         var directory = "issues/" + slug + "/";
+        if (hasFile(manifest, directory + "issue.md")) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, "duplicate_source", ref.url());
+        }
         var markdown = "# " + issue.title() + "\n\n" + issue.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
         var json = "{\"url\":\"" + escape(issue.url()) + "\",\"title\":\"" + escape(issue.title())
@@ -519,6 +522,9 @@ public class StartSources {
                         .formatted(entryId)));
         var directory = "pull-request/" + slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-"
                 + ref.number()) + "/";
+        if (hasFile(manifest, directory + "pull-request.md")) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, "duplicate_source", ref.url());
+        }
         var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
         var json = "{\"url\":\"" + escape(pullRequest.url()) + "\",\"head_sha\":\""
@@ -726,19 +732,24 @@ public class StartSources {
      * @param answer      the operator's answer
      * @param lesson      the lesson
      * @param evidence    the evidence of the failed premise
-     * @param lessonStore the lesson store
-     * @param lessonTx    the open transaction of the lesson store for {@code RETIRE}
+     * @param lessonStore the lesson store; required for {@code RETIRE}
+     * @param lessonTx    the open transaction of the lesson store for {@code RETIRE}; nullable otherwise
      * @param lessonId    the lesson id
      * @param now         the instant of the transition
+     * @param entryTx     the workspace transaction for {@code USE}; nullable otherwise
+     * @param entries     the pending entry store for {@code USE}; nullable otherwise
+     * @param entryId     the entry for {@code USE}; nullable otherwise
      * @return the stored source for {@code USE}, none otherwise
      */
     public static StoreOutcome premiseAnswer(PremiseAnswer answer, Lesson lesson, String evidence,
-            LessonStore lessonStore, ScopeTransaction lessonTx, LessonId lessonId, Instant now, ScopeTransaction entryTx,
-            PendingEntryStore entries, EntryId entryId) {
+            @Nullable LessonStore lessonStore, @Nullable ScopeTransaction lessonTx, LessonId lessonId, Instant now,
+            @Nullable ScopeTransaction entryTx, @Nullable PendingEntryStore entries, @Nullable EntryId entryId) {
         Objects.requireNonNull(answer, "answer");
         Objects.requireNonNull(lesson, "lesson");
         return switch (answer) {
-            case USE -> storeLesson(entryTx, entries, entryId, lesson, evidence, now);
+            case USE -> storeLesson(Objects.requireNonNull(entryTx, "entryTx"),
+                    Objects.requireNonNull(entries, "entries"), Objects.requireNonNull(entryId, "entryId"), lesson,
+                    evidence, now);
             case RETIRE -> {
                 Objects.requireNonNull(lessonStore, "lessonStore");
                 Objects.requireNonNull(lessonTx, "lessonTx");
@@ -768,9 +779,9 @@ public class StartSources {
      * @param lesson      the lesson
      * @param evidence    the premise evidence, or {@code null}
      * @param now         the instant the source is added
-     * @return the stored source
+     * @return the stored source, or the duplicate failure
      */
-    public static StoreOutcome.Stored storeLesson(ScopeTransaction transaction, PendingEntryStore entries,
+    public static StoreOutcome storeLesson(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, Lesson lesson, @Nullable String evidence, Instant now) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(entries, "entries");
@@ -783,6 +794,9 @@ public class StartSources {
         var frontMatter = lesson.frontMatter();
         var lessonId = frontMatter.lessonId();
         var fileName = "lesson-" + lessonId.value() + ".md";
+        if (hasFile(manifest, fileName)) {
+            return new StoreOutcome.Failed("source-lesson.choose", "duplicate_source", lessonId.value());
+        }
         var body = lesson.body();
         var remedy = frontMatter.remedy();
         var reference = "remedy " + remedy.kind().wireName() + ": " + remedy.statement()
@@ -831,6 +845,9 @@ public class StartSources {
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
         var fileName = "local-changes/capture-request.json";
+        if (hasFile(manifest, fileName)) {
+            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, "duplicate_source", null);
+        }
         var bytes = ("{\"kind\":\"capture_request\",\"base_branch\":\"" + escape(baseBranch) + "\"}\n")
                 .getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "local_changes");
@@ -855,6 +872,11 @@ public class StartSources {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static boolean hasFile(SourceManifest manifest, String path) {
+        return manifest.sources().stream().flatMap(source -> source.files().stream())
+                .anyMatch(file -> file.path().equals(path));
+    }
 
     private static boolean granted(ResolvedReference reference, @Nullable String planId, EntryId entryId,
             GrantCheckPort grants) {
