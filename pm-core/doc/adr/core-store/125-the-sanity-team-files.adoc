@@ -1,0 +1,56 @@
+= ADR 125: The Sanity Team Files Have Closed Schemas and the Refuse-Lifecycle Class
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17
+
+== Context
+
+Domain Extensions § Configuration File Kinds names the sanity-check files `.marshall/sanity/<check>.json` as team
+files of consequence class `refuse_lifecycle`, with a closed schema file of the module that writes them. `PM-WATCH-EXT-43`
+records that the kinds were named without a schema or a refusing fixture. `PLAN-CL-10` landed the epic ledger writers
+that check free text for hidden characters; the sanity-check team-file stores have no writer yet.
+
+== Decision
+
+* `SanityTeamFiles` in `pm-core` `core.store` reads and writes `.marshall/sanity/dependencies.json` (the accepted
+  dependencies baseline: per module the accepted coordinates with group, artifact, version and scope) and
+  `.marshall/sanity/markers.json` (the accepted marker kinds). Each has its own closed JSON Schema in
+  `pm-core/src/main/resources/de/planmarshall/core/store/` (`sanity-dependencies.schema.json` and
+  `sanity-markers.schema.json`), pinned with the other `pm-core` schemas.
+* The reader mirrors the schema: an absent file reads absent and holds nothing; a valid file reads as the typed value;
+  an invalid one is refused `config_invalid` naming the file, the closed rule and the detail. The writer serializes
+  deterministically (sorted modules, coordinates and markers) and replaces the file atomically.
+* Both kinds carry `ConfigConsequenceClass.REFUSE_LIFECYCLE`, like every team file, and the population test of
+  `PM-WATCH-EXT-43` (`ConfigConsequenceClassTest`) lists them.
+* The `accept_kind` write of the server turns the offline listing into the baseline (`DependenciesStep.accepted`), so
+  a removed coordinate is gone and an added one is present; the commit that carries the team file is the plan's own
+  commit and is reviewed in its pull request like code.
+
+== Alternatives Considered
+
+* Reusing `ConfigFileReader.Kind`: rejected because those kinds are the effective-configuration files walked against
+  `EffectiveConfigKeys`; the sanity team files have their own schemas and are read by `SanityTeamFiles`.
+* Putting the schema under `pm-core/src/main/resources/de/planmarshall/core/config/`: rejected because the schema
+  belongs beside its reader in `core.store` (ADR `doc/adr/016`), and the specification names the module that writes it.
+* Throwing on an invalid team file: rejected by the configuration-file-kinds contract, which returns a refusal naming
+  the file and rule so the lifecycle refuses with `config_invalid`.
+
+== Consequences
+
+* An invalid `.marshall/sanity/<check>.json` refuses the project's lifecycle until a commit repairs it.
+* `PM-WATCH-EXT-43`'s population test now covers the two sanity kinds; the population over every remaining reader of
+  `.marshall/` and every operator file reader stays open.
+* `ConfigFileKindPinTest`'s pin and count move with the two new schema files.
+
+== Source
+
+PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` task 5;
+`doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds`;
+`doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check-storage`;
+`doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-43`.

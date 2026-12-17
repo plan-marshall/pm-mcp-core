@@ -135,5 +135,13 @@ There is no JSON-Schema engine on this module's class path, and by the operator'
 * Specification: link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows specification, part 05],
   link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands],
   link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]
-* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 005, the last on the change-size writer
-  (link:../adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR 005])
+* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 006, the last on the sanity steps and the surfacer
+  selection (link:../adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR 006])
+
+== The Sanity Check
+
+The phase `sanity-check`'s run engine, its shipped steps (`dependencies`, `markers`, `added-lines`, `fix-proof`) and
+the surfacer selection by the realized footprint live in `workflow.sanity`; the guide is
+link:workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]. The team files `.marshall/sanity/<check>.json` are read
+and written by `pm-core` `core.store` (`SanityTeamFiles`), and the ledger text check lives in `pm-core` `core.text`
+(`LedgerTextCheck`).

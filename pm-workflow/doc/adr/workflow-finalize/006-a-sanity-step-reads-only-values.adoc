@@ -1,0 +1,72 @@
+= ADR 006: A Sanity Step Reads Only Values
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17
+
+== Context
+
+The phase `sanity-check` and its steps (`dependencies`, `markers`, `added-lines`, `fix-proof`) are deterministic checks
+registered at the extension point `ext-point-sanity-check-step` (Phase Workflows § Sanity Check, Steps). The steps run
+inside the engine before any pull request exists and read the plan's change against its base: the added lines per file,
+the lines each commit adds and its message, the change ledger and the build tool's offline listing. A step must never
+call a model, use the network or read git on its own; the git read adapter belongs to `plan-marshall-mcp` (H-5), the
+offline listing job to the assembly, and the instruction-rule table lives in `pm-runtime` (the ingestion validator's
+stage 4), which `pm-workflow` may not depend on.
+
+== Decision
+
+* The steps read only the values and ports of `SanityRun.Input`: `GitInput` (the added lines per file against
+  `base_ref`, the commits with their added lines and messages, an unreadable input marked as such), the `LedgerInput`
+  rows or failure, the accepted baselines of `SanityTeamFiles`, the untrusted-text flag, the `InstructionRules` and
+  `DependencyListing` ports and the exact values of the redaction registry. The git adapter, the offline listing job
+  and the rule table are supplied by the caller.
+* `SanityStepResult` is `clean`, `items` or `indeterminate`. A step that cannot read its input returns `indeterminate`
+  with its cause, never `clean`. `SanityRun` re-runs the indeterminate steps within the compiled server-rule retry
+  budget of `2` retries and returns an indeterminate run with the retries spent.
+* An item's key is the step id plus the item's identity (`<step>:<identity>`), never a line number; the marker,
+  hidden-character and credential keys include the SHA-256 digest of the line's text instead. An item never carries a
+  credential's value.
+* A decided item (an `accept` or `accept_kind` answer, or a decision-log record at `sanity.item`) is filtered out of
+  the run and the question through the `ItemDecisions` port; an item answered `fix` that the run still finds stays in
+  the result and the question. The question groups every undecided item by step, with its evidence.
+* `SanityStepRegistry` is the registry of `ext-point-sanity-check-step`: it registers the four compiled steps and the
+  steps a domain extension contributes, refuses a duplicate or unknown step id and resolves a unit's step list by id.
+* `SurfacerSelection.select` selects the self-review surfacers and retrospective aspects of the domains detected over
+  the realized change (passed as a value; `domain-detect` is `PLAN-AR-07`), never the plan's recorded domains; a round
+  is `reviewed`, `not_covered` (`no_covered_content_class` or `zero_detectors`) or `not_run` (`no_domain_surfacer`),
+  and neither of the last two is ever clean or passed. `*.adoc` is its own content class `asciidoc`.
+
+== Alternatives Considered
+
+* Reading git directly in the steps (JGit in `pm-workflow`): rejected by the dependency guard (the engine depends on
+  `pm-core` and `pm-api` only) and by H-5, which puts the git read adapter in `plan-marshall-mcp` and hands the values in.
+* Calling the ingestion validator's rule table from `added-lines`: rejected because it lives in `pm-runtime`, which
+  `pm-workflow` may not depend on; the step takes the `InstructionRules` port and runs it only in a plan that read
+  untrusted text.
+* Merging the surfacer lists from the plan's recorded domains: rejected by Domain Extensions § Pre-Submission Self-Review
+  Surfacer Extension Point, which selects by the domains `domain-detect` finds over the realized footprint.
+* Failing the run on an unreadable input: rejected because the state catalogue gives `sanity.retry-wait` the compiled
+  server-rule retry budget before the hand-back; the run reports `indeterminate` and re-runs the step.
+
+== Consequences
+
+* The run engine and all four steps are pure and testable without a checkout, git or a model; the unit text, the
+  offline listing job, the git read adapter, the `sanity.item` writer and the operator's `accept` act stay owed outside.
+* The key of an accepted item is unaffected by later commits that shift line numbers.
+* A step that cannot read its input fails closed into the retry path instead of reporting clean.
+* The self-review step, its surfacer detectors and the report engine are owed to a package not cut yet; this package
+  owns the selection.
+
+== Source
+
+PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` tasks 5 and 10;
+`doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check`;
+`doc/specification/state-catalogue/20-sanity-check.adoc`;
+`doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer`;
+`doc/specification/timeouts/01-job-budgets-and-waits.adoc#server-rule-retry`.
