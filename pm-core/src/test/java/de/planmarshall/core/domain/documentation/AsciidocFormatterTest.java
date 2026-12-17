@@ -80,6 +80,8 @@ class AsciidocFormatterTest {
         var lines = new ArrayList<Arguments>();
         lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
         lines.add(Arguments.of("Term::", "* item\n"));
+        lines.add(Arguments.of("std::string::", "* item\n"));
+        lines.add(Arguments.of("Term;;", "* item\n"));
         for (var macro : List.of("image::x.png[]", "include::p.adoc[]", "ifdef::x[]")) {
             for (var follower : List.of("* item\n", "----\ncode\n----\n")) {
                 lines.add(Arguments.of(macro, follower));
@@ -216,6 +218,32 @@ class AsciidocFormatterTest {
                     () -> assertEquals(1, blanks.size(), "The list boundary is reported"),
                     () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
                     () -> assertTrue(result.text().contains("read|write\n\n* item"),
+                            "The blank line is inserted before the list"));
+        }
+
+        @Test
+        @DisplayName("uses the active table separator when classifying nested table cells")
+        void nestedTableWithAlternateSeparatorNeedsNoBlankLine() {
+            var source = "|===\na|\n!===\n!A\n!===\n|===\n";
+            var result = AsciidocFormatter.format(source, "nested-table.adoc");
+
+            assertAll("The nested table with the alternate separator",
+                    () -> assertEquals(source, result.text(), "The nested table gets no blank line"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the nested table"));
+        }
+
+        @Test
+        @DisplayName("still inserts a blank before a list after a paragraph containing a bang")
+        void paragraphWithBangBeforeListNeedsBlankLine() {
+            var source = "read!write\n* item\n";
+            var result = AsciidocFormatter.format(source, "bang.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The bang-containing paragraph",
+                    () -> assertEquals(1, blanks.size(), "The list boundary is reported"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("read!write\n\n* item"),
                             "The blank line is inserted before the list"));
         }
 

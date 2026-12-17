@@ -60,11 +60,7 @@ final class BlockTracker {
      *         verbatim
      */
     boolean verbatim() {
-        if (!inside()) {
-            return false;
-        }
-        var marker = stack.peek().marker();
-        return marker == '-' || marker == '.' || marker == '+' || marker == '`';
+        return inside() && stack.peek().marker() != '/';
     }
 
     /** @return whether the scan is inside a compound block */
@@ -75,6 +71,11 @@ final class BlockTracker {
     /** @return whether the scan is inside a table block */
     boolean insideTable() {
         return !stack.isEmpty() && stack.peek().kind() == Kind.TABLE;
+    }
+
+    /** @return the active table cell separator, or {@code 0} when the scan is outside a table */
+    char tableSeparator() {
+        return insideTable() ? stack.peek().marker() : 0;
     }
 
     /**
