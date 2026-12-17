@@ -354,6 +354,9 @@ public final class GhCommands {
         return URLEncoder.encode(checked, StandardCharsets.UTF_8);
     }
 
+    // java:S6416 does not apply: the dataflow read the nullable value as always failing the pattern validation, but
+    // every caller passes a checked argument and the guard is the refusal contract for a hostile vector value.
+    @SuppressWarnings("javabugs:S6416")
     private static String requireMatch(Pattern pattern, @Nullable String value, String name) {
         if (value == null || !pattern.matcher(value).matches()) {
             throw new IllegalArgumentException("invalid " + name);
