@@ -152,12 +152,14 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("a derivation with a blank rule is refused")
     void refusesADerivationWithABlankRule() {
+        var rule = rule();
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.Derivation(MEASURED, "", SurfaceBound.SHAPE_RULE, rule()),
+                        () -> new SurfaceBound.Derivation(MEASURED, "", SurfaceBound.SHAPE_RULE, rule),
                         "a blank length rule is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, " ", rule()),
+                        () -> new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, " ", rule),
                         "a blank shape rule is refused"));
     }
 
