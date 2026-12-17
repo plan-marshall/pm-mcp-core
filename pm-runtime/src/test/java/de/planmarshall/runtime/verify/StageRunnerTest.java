@@ -732,9 +732,9 @@ class StageRunnerTest {
             throw new IllegalStateException(e);
         }
         EasyMock.replay(workers);
+        var request = request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers);
 
-        var thrown = assertThrows(IllegalStateException.class,
-                () -> StageRunner.run(request(List.of(VerificationStages.IDENTITY), StageConsent.all(), workers)),
+        var thrown = assertThrows(IllegalStateException.class, () -> StageRunner.run(request),
                 "The wait's failure leaves the run");
 
         assertAll(
