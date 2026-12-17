@@ -252,18 +252,26 @@ public final class ProtectedPaths {
         }
         var segments = new ArrayList<String>();
         for (var segment : normalized.split(SEPARATOR, -1)) {
-            if (!segment.isEmpty() && !".".equals(segment)) {
-                if ("..".equals(segment)) {
-                    if (segments.isEmpty()) {
-                        return Optional.empty();
-                    }
-                    segments.removeLast();
-                } else {
-                    segments.add(segment);
-                }
+            if (!applyDirectorySegment(segments, segment)) {
+                return Optional.empty();
             }
         }
         return Optional.of(segments.isEmpty() ? "." : String.join(SEPARATOR, segments));
+    }
+
+    private static boolean applyDirectorySegment(List<String> segments, String segment) {
+        if (segment.isEmpty() || ".".equals(segment)) {
+            return true;
+        }
+        if ("..".equals(segment)) {
+            if (segments.isEmpty()) {
+                return false;
+            }
+            segments.removeLast();
+            return true;
+        }
+        segments.add(segment);
+        return true;
     }
 
     private static boolean admittedSanityTeamFile(String originalPath, String lowerPath, MatchInputs inputs) {
