@@ -120,7 +120,7 @@ public final class FootprintBoundary {
         var offending = new TreeSet<>(stagingSet.outside());
         offending.addAll(pinnedFilesChanged);
         offending.addAll(mainCheckoutBreaches);
-        var protectedBreaches = protectedBreaches(scopeType, protectedPaths);
+        var protectedBreaches = protectedBreaches(scopeType, stagingSet, protectedPaths);
         if (offending.isEmpty() && protectedBreaches.isEmpty()) {
             return new Within();
         }
@@ -137,14 +137,17 @@ public final class FootprintBoundary {
         return new Violated(bounded, allOffending.size(), kind, pathDiffs);
     }
 
-    private static Map<String, String> protectedBreaches(ScopeType scopeType, ProtectedPathInputs protectedPaths) {
+    private static Map<String, String> protectedBreaches(ScopeType scopeType, StagingSet stagingSet,
+            ProtectedPathInputs protectedPaths) {
         var breaches = new TreeMap<String, String>();
         if (scopeType != ScopeType.PLAN) {
             return breaches;
         }
         var inputs = new ProtectedPaths.MatchInputs(protectedPaths.effectiveHooksDirectory(),
                 protectedPaths.admittedServerFiles(), protectedPaths.changedPathContentDigests());
-        var matched = ProtectedPaths.of(List.copyOf(protectedPaths.changedPathDiffs().keySet()), inputs);
+        var changedPaths = new TreeSet<>(protectedPaths.changedPathDiffs().keySet());
+        changedPaths.addAll(stagingSet.staged());
+        var matched = ProtectedPaths.of(List.copyOf(changedPaths), inputs);
         for (var path : matched) {
             var diffDigest = protectedPaths.changedPathDiffs().get(path);
             var accepted = diffDigest != null && protectedPaths.acceptedProtectedDiffs().stream()

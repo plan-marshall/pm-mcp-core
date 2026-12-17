@@ -214,6 +214,28 @@ class ProtectedPathsTest {
     }
 
     @Test
+    @DisplayName("the root hooks directory and dot segments normalize")
+    void hooksDirectoryRootAndDotSegmentsAreNormalized() {
+        var sanityPath = ".marshall/sanity/dependencies.json";
+        var digest = Generators.letterStrings(8, 24).next();
+        var admitted = new ProtectedPaths.MatchInputs(".", List.of(new ProtectedPaths.AdmittedServerFile(sanityPath, digest)),
+                Map.of(sanityPath, digest));
+        var rootSlash = new ProtectedPaths.MatchInputs("./", List.of(), Map.of());
+        var dotSegments = new ProtectedPaths.MatchInputs("tools/../hooks/", List.of(), Map.of());
+        var climbing = new ProtectedPaths.MatchInputs("../hooks", List.of(), Map.of());
+
+        assertAll("Hooks directory normalization",
+                () -> assertTrue(ProtectedPaths.isProtected(sanityPath, admitted),
+                        "the root hooks dir still protects the admitted sanity file"),
+                () -> assertTrue(ProtectedPaths.isProtected("pre-commit", rootSlash),
+                        "the ./ hooks dir names the repository root"),
+                () -> assertTrue(ProtectedPaths.isProtected("hooks/pre-commit", dotSegments),
+                        "dot segments resolve to the hooks directory"),
+                () -> assertFalse(ProtectedPaths.isProtected("hooks/pre-commit", climbing),
+                        "a hooks directory above the root matches nothing"));
+    }
+
+    @Test
     @DisplayName("the matched control stays untracked by the matcher")
     void matchedControlIsNotProtected() {
         var protectedPath = ProtectedPaths.of(List.of(".husky/pre-commit"));

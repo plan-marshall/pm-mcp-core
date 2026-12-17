@@ -186,9 +186,10 @@ A path the outline declares lifts nothing: the check takes no declaration.
 
 Check 4 applies to a plan's commit only (`ScopeType.PLAN`): an epic commit of `.marshall/epics/**` and a workspace
 commit of `.marshall/config/**` pass. `ProtectedPaths` decides the matched paths over `ProtectedPathInputs`
-(`changedPathDiffs`, `changedPathContentDigests`, `effectiveHooksDirectory`, `admittedServerFiles`), and a matched path
-breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its current diff, so the
-operator's `accept` covers exactly the accepted diff and a later different change asks again
+(`changedPathDiffs`, `changedPathContentDigests`, `effectiveHooksDirectory`, `admittedServerFiles`) and the staged paths
+of the staging set, so a staged protected path the site omits from `changedPathDiffs` fails closed with empty diff
+evidence; a matched path breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its
+current diff, so the operator's `accept` covers exactly the accepted diff and a later different change asks again
 (link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014]). Where the acceptance is kept is the
 assembly's; no store here keeps it.
 

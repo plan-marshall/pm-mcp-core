@@ -3884,8 +3884,11 @@ A path is matched at the repository root, ignoring case and after Unicode NFC no
 case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a decomposed name are the same protected
 path. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
 a commit changes is decided when it is made (link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR
-091]). `CLAUDE.md` and `AGENTS.md` are not protected paths, and a near miss such as `husky/x`, `docs/lefthook.yml` or
-`.pre-commit-config.yaml.bak` is not protected either.
+091]). The effective hooks directory enters as a value, normalized and lexically resolved: `.` and `./` name the
+repository root (protecting every path, the admitted sanity file included), `..` segments are resolved, a path that
+climbs above the root or is absolute matches nothing, and the directory check is independent of the `.marshall`
+sanity-file admission. `CLAUDE.md` and `AGENTS.md` are not protected paths, and a near miss such as `husky/x`,
+`docs/lefthook.yml` or `.pre-commit-config.yaml.bak` is not protected either.
 
 `HarnessIntegrationTable` is the single compiled harness-integration table of the repository: per harness row of the
 Harness Integration Table of `pm-mcp-clients`, its protected project-configuration paths and its instruction files, with

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -201,13 +202,16 @@ public final class ProtectedPaths {
     }
 
     private static boolean matches(String originalPath, String lowerPath, MatchInputs inputs) {
-        if (matchesStatic(lowerPath)) {
-            if (lowerPath.startsWith(MARSHALL + SEPARATOR)) {
-                return !admittedSanityTeamFile(originalPath, lowerPath, inputs);
-            }
+        if (underHooksDirectory(lowerPath, inputs.hooksDirectory())) {
             return true;
         }
-        return underHooksDirectory(lowerPath, inputs.hooksDirectory());
+        if (!matchesStatic(lowerPath)) {
+            return false;
+        }
+        if (lowerPath.startsWith(MARSHALL + SEPARATOR)) {
+            return !admittedSanityTeamFile(originalPath, lowerPath, inputs);
+        }
+        return true;
     }
 
     private static boolean matchesStatic(String lowerPath) {
@@ -230,23 +234,37 @@ public final class ProtectedPaths {
     }
 
     private static boolean underHooksDirectory(String lowerPath, @Nullable String hooksDirectory) {
+        var directory = resolveHooksDirectory(hooksDirectory);
+        if (directory.isEmpty()) {
+            return false;
+        }
+        var resolved = directory.get();
+        return ".".equals(resolved) || lowerPath.startsWith(resolved + SEPARATOR);
+    }
+
+    private static Optional<String> resolveHooksDirectory(@Nullable String hooksDirectory) {
         if (hooksDirectory == null || hooksDirectory.isBlank()) {
-            return false;
+            return Optional.empty();
         }
-        var directory = normalizeLower(hooksDirectory);
-        while (directory.startsWith("./")) {
-            directory = directory.substring(2);
+        var normalized = normalizeLower(hooksDirectory);
+        if (normalized.startsWith(SEPARATOR)) {
+            return Optional.empty();
         }
-        while (directory.endsWith(SEPARATOR)) {
-            directory = directory.substring(0, directory.length() - 1);
+        var segments = new ArrayList<String>();
+        for (var segment : normalized.split(SEPARATOR, -1)) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
+            if ("..".equals(segment)) {
+                if (segments.isEmpty()) {
+                    return Optional.empty();
+                }
+                segments.removeLast();
+                continue;
+            }
+            segments.add(segment);
         }
-        if (directory.isEmpty() || directory.startsWith(SEPARATOR)) {
-            return false;
-        }
-        if (".".equals(directory)) {
-            return true;
-        }
-        return lowerPath.startsWith(directory + SEPARATOR);
+        return Optional.of(segments.isEmpty() ? "." : String.join(SEPARATOR, segments));
     }
 
 

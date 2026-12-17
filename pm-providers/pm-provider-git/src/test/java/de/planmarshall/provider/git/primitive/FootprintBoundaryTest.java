@@ -248,6 +248,23 @@ class FootprintBoundaryTest {
     }
 
     @Test
+    @DisplayName("a staged protected path missing from the diff map is still held")
+    void stagedProtectedPathMissingFromDiffMapIsHeld() {
+        var path = ".github/workflows/ci.yml";
+        var set = new StagingSet(new TreeSet<>(Set.of(path)), new TreeSet<>());
+
+        var verdict = FootprintBoundary.check(set, List.of(), List.of(), ScopeType.PLAN,
+                ProtectedPathInputs.none());
+
+        var violated = assertInstanceOf(Violated.class, verdict, "the omitted protected path still violates");
+        assertAll("Missing diff evidence fails closed",
+                () -> assertEquals(List.of(path), violated.offendingFiles(),
+                        "the staged protected path is the offender"),
+                () -> assertEquals(Map.of(path, ""), violated.protectedPathDiffs(),
+                        "the missing diff digest is empty evidence"));
+    }
+
+    @Test
     @DisplayName("a violation names at least one file and no more than its count")
     void violationInvariants() {
         var none = List.<String>of();

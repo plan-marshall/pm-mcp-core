@@ -27,10 +27,11 @@ server's own and is not held (F-2).
 * `FootprintBoundary.check(stagingSet, pinnedFilesChanged, mainCheckoutBreaches, scopeType, protectedPaths)` judges
   the protected-path breach as check 4 for a plan's commit only (`ScopeType.PLAN`): an epic commit of
   `.marshall/epics/**` and a workspace commit of `.marshall/config/**` are never such a breach.
-* The check calls `ProtectedPaths.of` over the changed paths with the effective hooks directory, the admitted
-  server-written files and the content digests the site hands in through `ProtectedPathInputs`. A matched protected
-  path breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its current diff; a later
-  different change carries another digest and asks again. The check takes no declared files.
+* The check calls `ProtectedPaths.of` over the union of the changed paths with a diff digest and the staged paths of
+  the staging set, with the effective hooks directory, the admitted server-written files and the content digests the
+  site hands in through `ProtectedPathInputs`; a staged protected path missing from `changedPathDiffs` fails closed.
+  A matched protected path breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its
+  current diff; a later different change carries another digest and asks again. The check takes no declared files.
 * `FootprintBoundary.Violated` names the kind (`BOUNDARY` or `PROTECTED_PATH`) and, for the protected paths among the
   bounded offending files, the diff digest of each (at most 50, bounded like the offending files).
 * `CommitSite` gains `changedPathDiffs`, `changedPathContentDigests`, `acceptedProtectedDiffs`,
