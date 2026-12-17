@@ -134,7 +134,8 @@ LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, Harne
          * @param cause why the supervisor ends it
          * @return whether the job was queued or running and this call decided its end
          * @throws RuntimeException if the implementation fails; an implementation may fail with any runtime exception,
-         *                          which the end path reports and never lets replace the outcome it is writing
+         *                          which propagates out of the end path (`WorkerEnding.forceEnd` / `WorkerEnding.end`)
+         *                          when it throws
          */
         boolean cancel(JobId jobId, JobRunner.CancelCause cause);
 

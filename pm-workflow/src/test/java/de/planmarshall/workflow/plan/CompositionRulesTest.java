@@ -214,6 +214,9 @@ class CompositionRulesTest {
                     List.of("doc/guide.adoc", "pm-core/src/test/java/ExampleTest.java")).build();
             var production = PlanFacts.builder().realizedFootprint(
                     List.of("doc/guide.adoc", "pm-core/src/main/java/Example.java")).build();
+            var gradleScript = PlanFacts.builder().realizedFootprint(List.of("build.gradle")).build();
+            var tsxTestSuffix = PlanFacts.builder().realizedFootprint(List.of("src/App.test.tsx")).build();
+            var tsTestSuffix = PlanFacts.builder().realizedFootprint(List.of("src/App.test.ts")).build();
             assertAll(
                     () -> assertEquals("no-production-delta", rule.id(), "the rule id names the reason"),
                     () -> assertEquals(PlanFacts.REALIZED_FOOTPRINT_FACT, rule.when().fact(),
@@ -226,6 +229,12 @@ class CompositionRulesTest {
                             "a tests-and-documents footprint holds the rule"),
                     () -> assertFalse(rule.when().holds(production),
                             "a production file does not hold the rule"),
+                    () -> assertFalse(rule.when().holds(gradleScript),
+                            "a Gradle build script counts as production source"),
+                    () -> assertFalse(rule.when().holds(tsxTestSuffix),
+                            "a test-suffix variant outside the list keeps the step"),
+                    () -> assertTrue(rule.when().holds(tsTestSuffix),
+                            "a listed test suffix is exempt from production source"),
                     () -> assertFalse(rule.when().holds(PlanFacts.builder().build()),
                             "an absent footprint does not hold the rule"),
                     () -> assertFalse(rule.when().holds(PlanFacts.builder().realizedFootprint(List.of()).build()),

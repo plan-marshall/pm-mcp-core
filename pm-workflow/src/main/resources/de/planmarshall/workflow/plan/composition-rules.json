@@ -117,12 +117,13 @@
       "when": {
         "fact": "realized_footprint",
         "disjoint": {
-          "globs": [
-            "**.java", "**.kt", "**.kts", "**.groovy", "**.gradle", "**.scala",
-            "**.js", "**.mjs", "**.cjs", "**.jsx", "**.ts", "**.tsx",
-            "**.py", "**.sh"
-          ],
+          "globs": ["**"],
           "except": [
+            "pom.xml", "**/pom.xml", "package.json", "**/package.json",
+            "pyproject.toml", "**/pyproject.toml",
+            "Dockerfile", "**/Dockerfile", "Containerfile", "**/Containerfile",
+            "**.adoc", "**.md", "**.txt", "**.rst",
+            "**.yml", "**.yaml", "**.json", "**.toml", "**.xml", "**.properties",
             "src/test/**", "**/src/test/**", "test/**", "**/test/**",
             "tests/**", "**/tests/**", "__tests__/**", "**/__tests__/**",
             "*Test.java", "**/*Test.java", "*Tests.java", "**/*Tests.java",

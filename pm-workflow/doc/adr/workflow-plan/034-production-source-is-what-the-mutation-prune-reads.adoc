@@ -19,24 +19,24 @@ the condition `CompositionRule.Disjoint` accepted a positive list of globs only,
 these globs", not "no path matching a source glob unless it is a test source".
 
 The mutation step tests the production classes a plan changed; a test source and a build file are not a production
-class whose mutants the step runs. The rule had to distinguish source files from test sources while keeping the
-fail-closed direction: a footprint that cannot be read (absent), an empty footprint and an unknown source suffix keep
-the step.
+class whose mutants the step runs, and a document is not either. The rule had to distinguish known non-production paths
+from production source while keeping the fail-closed direction: a footprint that cannot be read (absent), an empty
+footprint and any path not recognized as known non-production (including an unknown source suffix) keep the step.
 
 == Decision
 
-1. *Production source is a source file of a supported language that is not a test source.* The source globs are the
-   language globs of the `no-code-delta` rule (`**.java`, `**.kt`, `**.kts`, `**.groovy`, `**.gradle`, `**.scala`,
-   `**.js`, `**.mjs`, `**.cjs`, `**.jsx`, `**.ts`, `**.tsx`, `**.py`, `**.sh`). The build files the specification names
-   (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`) are code for `no-code-delta` but not
-   production source for the mutation step. A path is a test source when it lies under a test tree
-   (`src/test/**`, `**/src/test/**`, `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `__tests__/**`,
-   `**/__tests__/**`) or carries a test file suffix at the root as well as behind `**/` (`*Test.java`,
-   `**/*Test.java`, `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt`, `**/*Test.kt`,
-   `*.test.js`, `**/*.test.js`, `*.test.mjs`, `**/*.test.mjs`, `*.test.ts`, `**/*.test.ts`, `*.spec.js`,
-   `**/*.spec.js`, `*.spec.ts`, `**/*.spec.ts`, `test_*.py`, `**/test_*.py`, `*_test.py`, `**/*_test.py`). Build
-   scripts that are valid source files of a listed language (`.gradle`, `.kts`) stay production source: keeping the
-   mutation step on a change whose role is uncertain is the fail-closed direction.
+1. *Known non-production paths are what the rule classifies.* A realized path is known non-production when it lies under
+   a test tree (`src/test/**`, `**/src/test/**`, `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `__tests__/**`,
+   `**/__tests__/**`), carries a test suffix at the root as well as behind `**/` (`*Test.java`, `**/*Test.java`,
+   `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt`, `**/*Test.kt`, `*.test.js`, `**/*.test.js`,
+   `*.test.mjs`, `**/*.test.mjs`, `*.test.ts`, `**/*.test.ts`, `*.spec.js`, `**/*.spec.js`, `*.spec.ts`,
+   `**/*.spec.ts`, `test_*.py`, `**/test_*.py`, `*_test.py`, `**/*_test.py`), is one of the build files the
+   specification names (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`), is an
+   AsciiDoc, Markdown, text or reStructuredText document (`**.adoc`, `**.md`, `**.txt`, `**.rst`), or is a YAML, JSON,
+   TOML, XML or properties configuration or data file (`**.yml`, `**.yaml`, `**.json`, `**.toml`, `**.xml`,
+   `**.properties`). Every other path — a production source of a supported
+   language, a Gradle or Kotlin build script (`.gradle`, `.kts`) and any unknown suffix such as `.rs` — is not known
+   non-production and keeps the mutation step: failing closed on a change whose role is uncertain.
 2. *`CompositionRule.Disjoint` gains an exception list.* The record carries the third component `exceptGlobs`; in the
    rule file the `disjoint` operator accepts either the existing list of globs or an object with the required list
    `globs` and the optional list `except`. A path matching an `except` glob is exempt from the disjointness; a known
@@ -44,10 +44,12 @@ the step.
    indeterminate and never holds. The extension stays inside the closed shape of `CompositionRules`: one more
    member of the existing `disjoint` condition, not a new operator, fact or prune reason. `CompositionRules` refuses
    a `disjoint` object with no `globs` or an undeclared member as `MALFORMED`.
-3. *The shipped rule file, revision `6`, carries `no-production-delta`.* It reads `realized_footprint` with the source
-   globs and the test-source `except` list and prunes the step `default:mutation` with reason `no_production_delta`.
-   The step is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry itself
-   is owed to the assembly.
+3. *The shipped rule file, revision `6`, carries `no-production-delta`.* It reads `realized_footprint` with
+   `globs` `["**"]` and the known non-production `except` list and prunes the step `default:mutation` with reason
+   `no_production_delta`. Every path matches `**`, so the condition holds only when every realized path is exempted as
+   known non-production; a source file, a Gradle or Kotlin build script or an unknown suffix keeps the step. The step
+   is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry itself is owed
+   to the assembly.
 
 == Alternatives Considered
 
@@ -61,18 +63,24 @@ the step.
 3. *Decide the prune in Java from the project's build map instead of a rule.*
    _Rejected_: the specification states the prune as a composition rule over the realized footprint, beside
    `no-code-delta`; a hard-coded predicate would leave the rule file no longer the declaration of the prunes.
+4. *List the positive source globs with the test sources in `except`.*
+   _Rejected_: a path matching no positive glob (an unknown suffix such as `.rs`) would satisfy the disjointness and
+   prune the mutation step, contradicting the fail-closed direction. Matching every path with `**` and exempting only
+   known non-production paths keeps every unrecognized path on the keep side.
 
 == Consequences
 
 * `CompositionRulesTest`, `CompositionRuleEvaluatorTest` and `NoProductionDeltaPruneTest` cover the rule, the
-  exception semantics, the refusals and the pruned, kept, unreadable and re-composed realized version.
+  exception semantics, the refusals, the unknown-suffix keep and the pruned, kept, unreadable and re-composed realized
+  version.
 * A future prune that needs "a path of this kind that is not of that kind" expresses it with `except` rather than a
   new operator; the closed shape of the rule file keeps its five operators.
 * A test source of a supported language still makes `no-code-delta` false (it is code), so a test-only change keeps
   `default:finalize-step-simplify` and `default:adr-propose` while pruning the mutation step. That is the
   specification's split between the code globs and production source.
-* An unreadable or empty footprint holds neither rule and keeps every step; a configuration key such as `change_type`
-  or a declared footprint is still no fact.
+* An unreadable or empty footprint holds neither rule and keeps every step; a path outside the known non-production
+  globs, including a Gradle or Kotlin build script and an unknown suffix, keeps the mutation step; a configuration key
+  such as `change_type` or a declared footprint is still no fact.
 
 == Source
 

@@ -1738,8 +1738,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Writes the security audit record {@value #JOB_DESCENDANT_SURVIVED} of every descendant that outlived the sweep of
      * a job's process tree, with its PID and executable. A record the sink refuses with the {@link UncheckedIOException}
-     * of its contract is logged and does not stop the settlement; any other runtime fault of a sink outside that
-     * contract propagates (ADR 035 class (c), narrowed).
+     * of its contract, or the anchored log refuses with {@link StoreRefusal} while repairing its intent, is logged and
+     * does not stop the settlement; any other runtime fault of a sink outside those refuses propagates (ADR 035 class
+     * (c), narrowed).
      */
     void auditSurvivors(RunningJob job, List<ProcessTreeTracker.Survivor> survivors) {
         for (var survivor : survivors) {
@@ -1753,8 +1754,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 audit.append(AuditEvent.builder().event(JOB_DESCENDANT_SURVIVED)
                         .category(AuditEvent.CATEGORY_SECURITY).outcome(AuditEvent.OUTCOME_FAILED).details(details)
                         .build());
-            } catch (UncheckedIOException e) {
-                // the audit sink's contract names UncheckedIOException only; a refused record finishes the sweep
+            } catch (UncheckedIOException | StoreRefusal e) {
+                // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
                 LOGGER.warn(e, WARN.JOB_DESCENDANT_AUDIT_FAILED, job.latest.jobId(), e.getMessage());
             }
         }
@@ -2198,8 +2199,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
-     * {@code git_metadata_changed} breach on every plan of the project. A failure of any part — the audit record, the
-     * sink or the raise — is logged and never stops the settlement or the refusal.
+     * {@code git_metadata_changed} breach on every plan of the project. A refusal of the audit sink ({@link
+     * UncheckedIOException} or the anchored log's {@link StoreRefusal}), a failure of the change sink or a failure of
+     * the raise is logged and never stops the settlement or the refusal; an undeclared runtime fault of the audit sink
+     * propagates (ADR 035).
      *
      * @param projectRoot the project whose metadata differed
      * @param point       where the comparison found it
@@ -2219,8 +2222,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             audit.append(AuditEvent.builder().event(GIT_METADATA_CHANGED).category(AuditEvent.CATEGORY_SECURITY)
                     .outcome(AuditEvent.OUTCOME_FAILED).details(details).build());
-        } catch (UncheckedIOException e) {
-            // the audit sink's contract names UncheckedIOException only; a refused record is logged per contract
+        } catch (UncheckedIOException | StoreRefusal e) {
+            // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
         }
         LOGGER.warn(WARN.GIT_METADATA_CHANGED, projectRoot, point.wireName(), parts.size());

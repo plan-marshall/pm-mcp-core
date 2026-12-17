@@ -423,7 +423,7 @@ The shipped rules, revision `6`, in file order:
 |`posture-default-off` |`posture` in `minimal`, `standard`, `full` |prune `default:adr-propose`, `default:plan-retrospective` (`posture`)
 |`analysis-provider-unconfigured` |`integrations.sonar` unset |prune `default:analysis-roundtrip` (`provider_unconfigured`)
 |`no-code-delta` |`realized_footprint` disjoint from the code and build globs |prune `default:finalize-step-simplify`, `default:adr-propose` (`no_code_delta`)
-|`no-production-delta` |`realized_footprint` disjoint from the source globs, paths under a test tree or with a test suffix excepted |prune `default:mutation` (`no_production_delta`)
+|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees and listed test suffixes, build files, document and configuration files |prune `default:mutation` (`no_production_delta`)
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
@@ -431,8 +431,11 @@ The targets of the provider and code-delta rules are derived from the step catal
 `no-production-delta` read the realized footprint, which only the event `realized` reads and the later carrying events
 carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029],
 which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and
-`report-change-type` families). Production source is the source files of the supported languages outside test trees and
-test-suffix files, the build files excluded
+`report-change-type` families). A realized path is known non-production when it lies under a test tree, carries one of
+the listed test suffixes, is one of the build files (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`,
+`Containerfile`), is a document (`.adoc`, `.md`, `.txt`, `.rst`) or is a configuration or data file (`.yml`, `.yaml`,
+`.json`, `.toml`, `.xml`, `.properties`); every other path — a production source of a supported
+language, a Gradle or Kotlin build script (`.gradle`, `.kts`) and an unknown suffix — keeps the mutation step
 (link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]).
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).

@@ -355,12 +355,14 @@ class IsolationStageTest {
             var failure = new IllegalStateException(words().next());
             try (var decoys = DecoyServers.start(); var workspace = ProbeWorkspace.create(workspaceParent)) {
                 var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, false);
+                var canary = new AtomicReference<String>();
+                var roots = new AtomicReference<List<Path>>();
+                Runnable hook = () -> {
+                    throw failure;
+                };
 
                 var thrown = assertThrows(IllegalStateException.class,
-                        () -> IsolationStage.prepare(setup, workspace, new AtomicReference<>(), new AtomicReference<>(),
-                                () -> {
-                                    throw failure;
-                                }),
+                        () -> IsolationStage.prepare(setup, workspace, canary, roots, hook),
                         "the runtime fault of the preparation body reaches the caller");
 
                 assertAll(

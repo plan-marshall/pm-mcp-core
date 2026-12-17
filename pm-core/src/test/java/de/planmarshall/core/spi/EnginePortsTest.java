@@ -52,6 +52,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * distinguishable from a live one, otherwise a broken store would be taken for a bootstrap that can be addressed.
  */
 @EnableGeneratorController
+// S5778 presumes a checked exception; the builder chains inside the assertions are the values under test.
+@SuppressWarnings("java:S5778")
 @DisplayName("Engine ports of the core SPI")
 class EnginePortsTest {
 

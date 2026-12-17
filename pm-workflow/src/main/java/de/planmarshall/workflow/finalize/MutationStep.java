@@ -79,6 +79,9 @@ public final class MutationStep {
     /** The marker of a run whose changed members could not be derived. */
     public static final String NOT_DERIVED = "not_derived";
 
+    private static final String CLASS_NAME = "className";
+    private static final String METHOD_NAME = "methodName";
+
     /**
      * The decision of the step over the project's finalize configuration, the earlier sweep steps and the domain's
      * verbs.
@@ -229,8 +232,8 @@ public final class MutationStep {
          * @throws IllegalArgumentException if a name is blank or the range is invalid
          */
         public ChangedMember {
-            Objects.requireNonNull(className, "className");
-            Objects.requireNonNull(methodName, "methodName");
+            Objects.requireNonNull(className, CLASS_NAME);
+            Objects.requireNonNull(methodName, METHOD_NAME);
             if (className.isBlank() || methodName.isBlank()) {
                 throw new IllegalArgumentException("the class and method names must not be blank");
             }
@@ -303,8 +306,8 @@ public final class MutationStep {
          * @throws IllegalArgumentException if a name is blank or a count is invalid
          */
         public MethodRun {
-            Objects.requireNonNull(className, "className");
-            Objects.requireNonNull(methodName, "methodName");
+            Objects.requireNonNull(className, CLASS_NAME);
+            Objects.requireNonNull(methodName, METHOD_NAME);
             if (className.isBlank() || methodName.isBlank()) {
                 throw new IllegalArgumentException("the class and method names must not be blank");
             }
@@ -386,7 +389,7 @@ public final class MutationStep {
         /** The project's mutation configuration excluded the changed class or method. */
         EXCLUDED("excluded"),
         /** The changed members could not be derived; the entry carries the reason and no class or method. */
-        NOT_DERIVED("not_derived");
+        NOT_DERIVED(MutationStep.NOT_DERIVED);
 
         private final String wireName;
 
@@ -427,7 +430,7 @@ public final class MutationStep {
         public NotMutated {
             Objects.requireNonNull(kind, "kind");
             if (kind != NotMutatedKind.NOT_DERIVED) {
-                Objects.requireNonNull(className, "className");
+                Objects.requireNonNull(className, CLASS_NAME);
             }
         }
     }
@@ -492,6 +495,8 @@ public final class MutationStep {
         /**
          * @return whether the step blocks the sweep; always {@code false}
          */
+        // the step is non-blocking by contract; the constant result is the contract, not a missing state
+        @SuppressWarnings("java:S3400")
         public boolean blocking() {
             return false;
         }
@@ -499,6 +504,8 @@ public final class MutationStep {
         /**
          * @return whether the step failed the sweep; always {@code false}
          */
+        // the step never fails the sweep by contract; the constant result is the contract, not a missing state
+        @SuppressWarnings("java:S3400")
         public boolean sweepFailed() {
             return false;
         }
@@ -530,69 +537,64 @@ public final class MutationStep {
         Objects.requireNonNull(findingIds, "findingIds");
         Objects.requireNonNull(filer, "filer");
         Objects.requireNonNull(createdAt, "createdAt");
+        var killed = killedCount(run);
         if (run.status() != RunStatus.COMPLETED) {
-            var notDerived = run.changedMembers() instanceof NotDerivedMembers members ? members.reason() : null;
+            var notDerived = notDerivedReason(run.changedMembers());
             var markers = notDerived == null ? List.<NotMutated>of()
                     : List.of(NotMutated.builder().kind(NotMutatedKind.NOT_DERIVED).reason(notDerived).build());
             return Result.builder()
                     .status(run.status())
                     .survivingMutants(List.of())
                     .notMutated(markers)
-                    .killedMutants(run.killedMutants())
+                    .killedMutants(killed)
                     .notDerivedReason(notDerived)
                     .findings(List.of())
                     .build();
         }
+        var notMutated = classify(run);
+        var findings = fileFindings(run, notMutated, findingIds, filer, createdAt);
+        return Result.builder()
+                .status(run.status())
+                .survivingMutants(run.survivingMutants())
+                .notMutated(notMutated)
+                .killedMutants(killed)
+                .notDerivedReason(notDerivedReason(run.changedMembers()))
+                .findings(findings)
+                .build();
+    }
+
+    private static int killedCount(MutationRun run) {
+        return Math.max(0, run.killedMutants() - run.timedOutMutants().size());
+    }
+
+    private static @Nullable String notDerivedReason(ChangedMembers members) {
+        return members instanceof NotDerivedMembers(var reason) ? reason : null;
+    }
+
+    private static List<NotMutated> classify(MutationRun run) {
         var notMutated = new ArrayList<NotMutated>();
-        @Nullable String notDerivedReason = null;
-        if (run.changedMembers() instanceof NotDerivedMembers notDerived) {
-            notDerivedReason = notDerived.reason();
+        if (run.changedMembers() instanceof NotDerivedMembers(var reason)) {
             notMutated.add(NotMutated.builder()
                     .kind(NotMutatedKind.NOT_DERIVED)
-                    .reason(notDerived.reason())
+                    .reason(reason)
                     .build());
-        } else if (run.changedMembers() instanceof DerivedMembers derived) {
+        } else if (run.changedMembers() instanceof DerivedMembers(var members)) {
             var consumed = new LinkedHashSet<Integer>();
-            for (var member : derived.members()) {
+            for (var member : members) {
                 var exclusion = exclusionFor(run.exclusions(), member, consumed);
                 if (exclusion.isPresent()) {
-                    notMutated.add(NotMutated.builder()
-                            .kind(NotMutatedKind.EXCLUDED)
-                            .className(member.className())
-                            .methodName(member.methodName())
-                            .setting(exclusion.get().setting())
-                            .build());
+                    notMutated.add(excluded(member.className(), member.methodName(), exclusion.get().setting()));
                     continue;
                 }
-                var methodRun = methodRunFor(run.methodRuns(), member);
-                var generated = methodRun.map(MethodRun::generatedMutants).orElse(0);
-                var viable = methodRun.map(MethodRun::viableMutants).orElse(0);
-                if (generated == 0) {
-                    notMutated.add(NotMutated.builder()
-                            .kind(NotMutatedKind.NO_MUTANT)
-                            .className(member.className())
-                            .methodName(member.methodName())
-                            .build());
-                } else if (viable == 0) {
-                    notMutated.add(NotMutated.builder()
-                            .kind(NotMutatedKind.NO_VIABLE_MUTANT)
-                            .className(member.className())
-                            .methodName(member.methodName())
-                            .build());
-                }
+                classifyMethod(run.methodRuns(), member, notMutated);
             }
             for (var index = 0; index < run.exclusions().size(); index++) {
                 if (!consumed.contains(index)) {
                     var exclusion = run.exclusions().get(index);
                     var hash = exclusion.target().indexOf('#');
                     var className = hash < 0 ? exclusion.target() : exclusion.target().substring(0, hash);
-                    @Nullable String methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
-                    notMutated.add(NotMutated.builder()
-                            .kind(NotMutatedKind.EXCLUDED)
-                            .className(className)
-                            .methodName(methodName)
-                            .setting(exclusion.setting())
-                            .build());
+                    var methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
+                    notMutated.add(excluded(className, methodName, exclusion.setting()));
                 }
             }
         }
@@ -604,7 +606,39 @@ public final class MutationStep {
                     .mutator(mutant.mutator())
                     .build());
         }
-        var killed = Math.max(0, run.killedMutants() - run.timedOutMutants().size());
+        return notMutated;
+    }
+
+    private static void classifyMethod(List<MethodRun> runs, ChangedMember member, List<NotMutated> notMutated) {
+        var methodRun = methodRunFor(runs, member);
+        var generated = methodRun.map(MethodRun::generatedMutants).orElse(0);
+        var viable = methodRun.map(MethodRun::viableMutants).orElse(0);
+        if (generated == 0) {
+            notMutated.add(methodEntry(NotMutatedKind.NO_MUTANT, member));
+        } else if (viable == 0) {
+            notMutated.add(methodEntry(NotMutatedKind.NO_VIABLE_MUTANT, member));
+        }
+    }
+
+    private static NotMutated methodEntry(NotMutatedKind kind, ChangedMember member) {
+        return NotMutated.builder()
+                .kind(kind)
+                .className(member.className())
+                .methodName(member.methodName())
+                .build();
+    }
+
+    private static NotMutated excluded(String className, @Nullable String methodName, String setting) {
+        return NotMutated.builder()
+                .kind(NotMutatedKind.EXCLUDED)
+                .className(className)
+                .methodName(methodName)
+                .setting(setting)
+                .build();
+    }
+
+    private static List<Finding> fileFindings(MutationRun run, List<NotMutated> notMutated,
+            Supplier<String> findingIds, FindingFiler filer, Instant createdAt) {
         var findings = new ArrayList<Finding>();
         for (var mutant : run.survivingMutants()) {
             var finding = building(findingIds.get(), createdAt, FindingType.SURVIVING_MUTANT,
@@ -623,14 +657,7 @@ public final class MutationStep {
             filer.file(finding);
             findings.add(finding);
         }
-        return Result.builder()
-                .status(run.status())
-                .survivingMutants(run.survivingMutants())
-                .notMutated(notMutated)
-                .killedMutants(killed)
-                .notDerivedReason(notDerivedReason)
-                .findings(findings)
-                .build();
+        return findings;
     }
 
     private static Optional<Exclusion> exclusionFor(List<Exclusion> exclusions, ChangedMember member,

@@ -79,6 +79,8 @@ public record CompositionRules(String revision, String digest, List<CompositionR
     private static final String REVISION_MEMBER = "revision";
     private static final String PRUNE_MEMBER = "prune";
     private static final String ELEMENT_MEMBER = "element";
+    private static final String DISJOINT_GLOBS = "globs";
+    private static final String DISJOINT_EXCEPT = "except";
     private static final Set<String> CONFIGURATION_FACTS = Set.of("derived.push_remote");
     private static final String PROVIDER_FACT_PREFIX = "integrations.";
     private static final Pattern RULE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
@@ -320,18 +322,18 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                         List.of()));
             }
             for (var key : members.keySet()) {
-                if (!Set.of("globs", "except").contains(key)) {
+                if (!Set.of(DISJOINT_GLOBS, DISJOINT_EXCEPT).contains(key)) {
                     refuse(Refusal.MALFORMED,
                             "%s 'disjoint' has the undeclared member '%s'".formatted(name, key));
                     return Optional.empty();
                 }
             }
-            if (!members.containsKey("globs")) {
+            if (!members.containsKey(DISJOINT_GLOBS)) {
                 refuse(Refusal.MALFORMED, "%s 'disjoint' lacks the member 'globs'".formatted(name));
                 return Optional.empty();
             }
-            var globs = texts(members.get("globs"), name + " 'disjoint' 'globs'");
-            var except = texts(members.get("except"), name + " 'disjoint' 'except'");
+            var globs = texts(members.get(DISJOINT_GLOBS), name + " 'disjoint' 'globs'");
+            var except = texts(members.get(DISJOINT_EXCEPT), name + " 'disjoint' 'except'");
             return refused() ? Optional.empty()
                     : Optional.of(new CompositionRule.Disjoint(fact, globs, except));
         }

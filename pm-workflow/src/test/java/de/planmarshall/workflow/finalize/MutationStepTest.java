@@ -222,6 +222,30 @@ class MutationStepTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = RunStatus.class, names = {"FAILED", "INDETERMINATE"})
+    @DisplayName("a failed or indeterminate run still excludes timed-out mutants from killed")
+    void failedRunExcludesTimedOutFromKilled(RunStatus status) {
+        var timedOut = new SurvivingMutant(word() + "." + word(), line(), word());
+        var run = MutationRun.builder()
+                .status(status)
+                .killedMutants(2)
+                .survivingMutants(List.of())
+                .timedOutMutants(List.of(timedOut))
+                .methodRuns(List.of())
+                .exclusions(List.of())
+                .changedMembers(new DerivedMembers(List.of()))
+                .build();
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 999).next(), _ -> {
+        }, instant());
+
+        assertAll(
+                () -> assertEquals(1, result.killedMutants(), "a timed-out mutant is never counted as killed"),
+                () -> assertFalse(result.blocking(), "the failed step is non-blocking"),
+                () -> assertTrue(result.findings().isEmpty(), "a failed run files no findings"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = RunStatus.class, names = {"FAILED", "INDETERMINATE"})
     @DisplayName("a failed or indeterminate run with an underivable member set still carries the marker")
     void failedRunUnderivableCarriesMarker(RunStatus status) {
         var reason = "no language server for " + word();

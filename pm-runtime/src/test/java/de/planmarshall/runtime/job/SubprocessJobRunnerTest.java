@@ -108,6 +108,7 @@ import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
@@ -377,11 +378,33 @@ class SubprocessJobRunnerTest {
                     throw failure;
                 }).build();
 
+        var jobId = JobId.random(JobId.Kind.PROBE);
+        var parts = Set.of(".git/config");
         var thrown = assertThrows(IllegalStateException.class,
                 () -> runner.reportChange(fixture.project, fixture.root, GitMetadataChangeSink.Point.WORKER_END,
-                        JobId.random(JobId.Kind.PROBE), Set.of(".git/config")),
+                        jobId, parts),
                 "the undeclared audit fault propagates out of the report");
         assertEquals(failure, thrown, "the audit sink's own fault is thrown");
+    }
+
+    @Test
+    @DisplayName("a store refusal of the audit intent is logged and leaves the change report running")
+    void storeRefusalDoesNotStopChangeReport() {
+        var refusal = StoreRefusal.absent(Path.of(Generators.letterStrings(3, 12).next()), 1);
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                .audit(_ -> {
+                    throw refusal;
+                }).build();
+
+        assertDoesNotThrow(
+                () -> runner.reportChange(fixture.project, fixture.root, GitMetadataChangeSink.Point.WORKER_END,
+                        JobId.random(JobId.Kind.PROBE), Set.of(".git/config")),
+                "the store refusal never escapes the report");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, refusal.getMessage());
     }
 
     @Test
@@ -1626,11 +1649,11 @@ class SubprocessJobRunnerTest {
                 return Optional.empty();
             });
             replay(primitives);
-            var runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), primitives);
+            var portRunner = runner(new TerminationProtocol(ProcessGroupSignals.system()), primitives);
             var request = JobStarter.StartRequest.builder().stateId("verify").primitiveId("build.mutation")
                     .argument("verb", verb).argument("classes", classes).build();
 
-            var result = runner.start(request);
+            var result = portRunner.start(request);
 
             assertAll(
                     () -> assertEquals(request, captured.get(), "the whole request reaches resolve"),
@@ -1872,6 +1895,39 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
+        @DisplayName("a store refusal of a survivor's audit intent is logged per survivor and stops nothing")
+        void storeRefusalSurvivorAuditIsLogged() {
+            var refusal = StoreRefusal.absent(Path.of(Generators.letterStrings(3, 12).next()), 1);
+            runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                    .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                    .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                    .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                    .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                    .audit(_ -> {
+                        throw refusal;
+                    }).build();
+            var jobId = JobId.random(JobId.Kind.PROBE);
+            var jobRecord = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.PROCESS)
+                    .scope(new Scope(Scope.Type.MACHINE, null))
+                    .status(Status.RUNNING).budgetKey(BUDGET_KEY).budgetSeconds(30).budgetDerivation(FLOOR)
+                    .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
+                    .createdAt(Instant.now()).clampedValues(List.of()).build();
+            var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
+                    Set.of(), null, null);
+            int pid = Generators.integers(2, 4_000_000).next();
+
+            runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null),
+                    new ProcessTreeTracker.Survivor(pid + 1, null)));
+
+            var logged = TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.WARN,
+                    WARN.JOB_DESCENDANT_AUDIT_FAILED.resolveIdentifierString());
+            assertAll(
+                    () -> assertEquals(2, logged.size(), "one store refusal is logged per survivor"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, refusal.getMessage()),
+                    () -> assertTrue(runner.runningJobs().isEmpty(), "the refused audit starts no job"));
+        }
+
+        @Test
         @DisplayName("an undeclared audit fault propagates out of the survivor audit")
         void undeclaredAuditFaultPropagatesFromSurvivorAudit() {
             var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
@@ -1893,8 +1949,9 @@ class SubprocessJobRunnerTest {
                     Set.of(), null, null);
             int pid = Generators.integers(2, 4_000_000).next();
 
+            var survivors = List.of(new ProcessTreeTracker.Survivor(pid, null));
             var thrown = assertThrows(IllegalStateException.class,
-                    () -> runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null))),
+                    () -> runner.auditSurvivors(job, survivors),
                     "the undeclared audit fault propagates per survivor");
             assertEquals(failure, thrown, "the audit sink's own fault is thrown");
         }

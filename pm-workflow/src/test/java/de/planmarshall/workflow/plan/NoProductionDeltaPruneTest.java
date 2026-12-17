@@ -140,6 +140,25 @@ class NoProductionDeltaPruneTest {
     }
 
     @Test
+    @DisplayName("an unknown source suffix keeps the mutation step")
+    void keepsWithUnknownSuffix() {
+        var footprint = new ArrayList<>(documentation());
+        // An unsupported source suffix is fail-closed: the rule does not list it as non-production.
+        footprint.add("src/main/rust/" + WorkflowGenerators.identifiers(1, 12).next() + ".rs");
+
+        var facts = unpostured().realizedFootprint(footprint).build();
+        var instance = realizedWithMutation(facts, startWithMutation(unpostured().build()));
+
+        assertAll(
+                () -> assertFalse(noProductionDeltaRule().when().holds(facts),
+                        "an unknown suffix does not hold the rule"),
+                () -> assertEquals(List.of(), noProductionDelta(instance),
+                        "an unknown suffix prunes no mutation step"),
+                () -> assertTrue(instance.header().steps().phase6().contains(MUTATION),
+                        "the mutation step stays among the Phase 6 steps"));
+    }
+
+    @Test
     @DisplayName("an unreadable realized footprint keeps the mutation step")
     void keepsWithoutFootprint() {
         var facts = unpostured().build();
