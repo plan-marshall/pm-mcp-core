@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "revision": "4",
+  "revision": "5",
   "rules": [
     {
       "id": "land-lane",
@@ -109,6 +109,30 @@
         "prune": [
           { "element": "step", "id": "default:finalize-step-simplify", "reason": "no_code_delta" },
           { "element": "step", "id": "default:adr-propose", "reason": "no_code_delta" }
+        ]
+      }
+    },
+    {
+      "id": "no-production-delta",
+      "when": {
+        "fact": "realized_footprint",
+        "disjoint": {
+          "globs": [
+            "**.java", "**.kt", "**.kts", "**.groovy", "**.gradle", "**.scala",
+            "**.js", "**.mjs", "**.cjs", "**.jsx", "**.ts", "**.tsx",
+            "**.py", "**.sh"
+          ],
+          "except": [
+            "**/src/test/**", "**/test/**", "**/tests/**", "**/__tests__/**",
+            "**/*Test.java", "**/*Tests.java", "**/*IT.java", "**/*Test.kt",
+            "**/*.test.js", "**/*.test.mjs", "**/*.test.ts", "**/*.spec.js", "**/*.spec.ts",
+            "**/test_*.py", "**/*_test.py"
+          ]
+        }
+      },
+      "then": {
+        "prune": [
+          { "element": "step", "id": "default:mutation", "reason": "no_production_delta" }
         ]
       }
     },

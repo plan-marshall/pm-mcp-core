@@ -151,35 +151,54 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
     }
 
     /**
-     * The fact is a known, non-empty list of paths none of which matches any of the globs. An unknown or empty list
-     * is indeterminate and never disjoint: absence of a footprint never means disjoint from everything.
+     * The fact is a known, non-empty list of paths none of which matches any of the globs, paths matching an
+     * {@code exceptGlobs} glob ignored. An unknown or empty list is indeterminate and never disjoint: absence of a
+     * footprint never means disjoint from everything.
      * <p>
      * A glob matches a whole path: {@code **} matches any sequence of characters, {@code *} any sequence without a
      * {@code /}, {@code ?} one character other than {@code /}; every other character matches itself.
      *
-     * @param fact  the fact name
-     * @param globs the globs
+     * @param fact        the fact name
+     * @param globs       the globs a path must not match
+     * @param exceptGlobs the globs that exempt a path from the disjointness; empty for a purely positive rule
      * @since 0.1
      */
-    public record Disjoint(String fact, List<String> globs) implements Condition {
+    public record Disjoint(String fact, List<String> globs, List<String> exceptGlobs) implements Condition {
 
         /**
-         * Copies the globs into an unmodifiable list.
+         * Refuses a missing component and copies the glob lists into unmodifiable lists.
          *
-         * @param fact  the fact name
-         * @param globs the globs
+         * @param fact        the fact name
+         * @param globs       the globs a path must not match
+         * @param exceptGlobs the globs that exempt a path
          */
         public Disjoint {
             globs = List.copyOf(globs);
+            exceptGlobs = List.copyOf(exceptGlobs);
+        }
+
+        /**
+         * A disjoint condition without an exception list.
+         *
+         * @param fact  the fact name
+         * @param globs the globs a path must not match
+         */
+        public Disjoint(String fact, List<String> globs) {
+            this(fact, globs, List.of());
         }
 
         @Override
         public boolean holds(PlanFacts facts) {
             var patterns = globs.stream().map(Disjoint::compile).toList();
+            var exceptions = exceptGlobs.stream().map(Disjoint::compile).toList();
             return facts.list(fact).filter(paths -> !paths.isEmpty())
-                    .filter(paths -> paths.stream().noneMatch(
-                            path -> patterns.stream().anyMatch(pattern -> pattern.matcher(path).matches())))
+                    .filter(paths -> paths.stream().noneMatch(path -> matches(patterns, path)
+                            && !matches(exceptions, path)))
                     .isPresent();
+        }
+
+        private static boolean matches(List<Pattern> patterns, String path) {
+            return patterns.stream().anyMatch(pattern -> pattern.matcher(path).matches());
         }
 
         static Pattern compile(String glob) {

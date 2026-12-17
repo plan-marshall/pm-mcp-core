@@ -227,35 +227,57 @@ class CompositionRuleEvaluatorTest {
         }
 
         @Test
-        @DisplayName("a realized footprint of documentation only prunes simplify and the ADR proposal, no_code_delta")
+        @DisplayName("a realized footprint of documentation only prunes simplify, the ADR proposal and the mutation "
+                + "step")
         void realizedFootprintWithoutCode() {
             var docs = List.of(WorkflowGenerators.identifiers(1, 12).next() + ".adoc",
                     "doc/" + WorkflowGenerators.identifiers(1, 12).next() + ".adoc");
 
             assertEquals(new RuleEffects(List.of(
                             step("default:finalize-step-simplify", PruneReason.NO_CODE_DELTA, REALIZED),
-                            step("default:adr-propose", PruneReason.NO_CODE_DELTA, REALIZED)), List.of()),
+                            step("default:adr-propose", PruneReason.NO_CODE_DELTA, REALIZED),
+                            step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
                     evaluate(facts().realizedFootprint(docs).build()),
-                    "a documentation-only change prunes simplify and the ADR");
+                    "a documentation-only change prunes simplify, the ADR and mutation");
         }
 
         @Test
-        @DisplayName("a realized footprint of other non-code files prunes the same two steps")
+        @DisplayName("a realized footprint of other non-code files prunes the same three steps")
         void realizedFootprintOfOtherNonCode() {
-            assertEquals(2, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", "README.md",
+            assertEquals(3, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", "README.md",
                             ".github/project.yml")).build()).prunes().size(),
-                    "a change without code prunes the two steps");
+                    "a change without code prunes the three steps");
+        }
+
+        @Test
+        @DisplayName("a tests-and-documents footprint prunes the mutation step, but no_code_delta keeps its steps")
+        void realizedFootprintTestsAndDocuments() {
+            var footprint = List.of("doc/guide.adoc", "pm-core/src/test/java/ExampleTest.java");
+
+            assertEquals(new RuleEffects(List.of(
+                            step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
+                    evaluate(facts().realizedFootprint(footprint).build()),
+                    "a test source is no production source and still code");
         }
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"Main.java", "pm-workflow/src/main/java/A.java", "build.gradle.kts",
-                "web/src/app.ts", "web/src/app.mjs", "tools/run.py", "scripts/build.sh", "pom.xml",
-                "pm-core/pom.xml", "package.json", "web/package.json", "pyproject.toml", "Dockerfile",
-                "image/Containerfile"})
-        @DisplayName("a realized footprint with one code or build path keeps simplify and the ADR proposal")
+                "web/src/app.ts", "web/src/app.mjs", "tools/run.py", "scripts/build.sh"})
+        @DisplayName("a realized footprint with one production source path keeps simplify, the ADR and mutation")
         void realizedFootprintWithCodeControl(String codePath) {
             assertEquals(NOTHING, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", codePath)).build()),
-                    "a change with one code path keeps simplify and ADRs");
+                    "a change with one production source keeps every step");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"pom.xml", "pm-core/pom.xml", "package.json", "web/package.json",
+                "pyproject.toml", "Dockerfile", "image/Containerfile"})
+        @DisplayName("a realized footprint with one build file prunes the mutation step alone")
+        void realizedFootprintWithBuildFileControl(String buildPath) {
+            assertEquals(new RuleEffects(List.of(
+                            step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
+                    evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", buildPath)).build()),
+                    "a build file is code but no production source");
         }
 
         @Test
@@ -342,7 +364,8 @@ class CompositionRuleEvaluatorTest {
                     .realizedFootprint(List.of("README.md")).build());
 
             assertEquals(List.of("lane", "lane", "lane", "lane", "posture", "posture", SONAR,
-                            PlanFacts.REALIZED_FOOTPRINT_FACT, PlanFacts.REALIZED_FOOTPRINT_FACT),
+                            PlanFacts.REALIZED_FOOTPRINT_FACT, PlanFacts.REALIZED_FOOTPRINT_FACT,
+                            PlanFacts.REALIZED_FOOTPRINT_FACT),
                     effects.prunes().stream().map(PrunedElement::sourceFact).toList(),
                     "the prunes of several rules come in rule order");
         }
@@ -381,6 +404,29 @@ class CompositionRuleEvaluatorTest {
                     () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
                                     .realizedFootprint(List.of("pom.xml")).build()),
                             "a footprint matching pom.xml is not disjoint"),
+                    () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
+                                    .realizedFootprint(List.of()).build()),
+                            "an empty footprint is never disjoint"),
+                    () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
+                            .build()), "an unknown footprint is never disjoint"));
+        }
+
+        @Test
+        @DisplayName("a disjoint condition with an except list ignores a path matching the except glob")
+        void disjointExcept() {
+            var rules = rules("{\"id\": \"f\", \"when\": {\"fact\": \"realized_footprint\", \"disjoint\": "
+                    + "{\"globs\": [\"**/*.java\"], \"except\": [\"**/src/test/**\"]}}, \"then\": {\"prune\": "
+                    + "[{\"element\": \"step\", \"id\": \"default:mutation\", \"reason\": \"no_production_delta\"}]}}");
+
+            assertAll(
+                    () -> assertEquals(List.of(step("default:mutation", PruneReason.NO_PRODUCTION_DELTA,
+                                    PlanFacts.REALIZED_FOOTPRINT_FACT)),
+                            CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder().realizedFootprint(
+                                    List.of("pm-core/src/test/java/A.java", "doc/a.adoc")).build()).prunes(),
+                            "a test source is exempt from the disjointness"),
+                    () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
+                                    .realizedFootprint(List.of("pm-core/src/main/java/A.java")).build()),
+                            "a production source matches the globs and is not excepted"),
                     () -> assertEquals(NOTHING, CompositionRuleEvaluator.evaluate(rules, PlanFacts.builder()
                                     .realizedFootprint(List.of()).build()),
                             "an empty footprint is never disjoint"),

@@ -40,7 +40,9 @@ import org.jspecify.annotations.Nullable;
  * overrides it. Its closed shape: an object with {@code format_version} {@value #FORMAT_VERSION}, a non-empty
  * {@code revision} and the list {@code rules}; each rule an object with a unique {@code id}, a {@code when} naming one
  * registered {@code fact} and exactly one of {@code equals} (a string), {@code in} (a list of strings), {@code empty}
- * ({@code true}), {@code unset} ({@code true}) or {@code disjoint} (a list of globs), and a {@code then} with the lists
+ * ({@code true}), {@code unset} ({@code true}) or {@code disjoint} (a list of globs, or an object with the list
+ * {@code globs} and the optional list {@code except} of globs a path matching exempts from the disjointness), and a
+ * {@code then} with the lists
  * {@code prune} (entries of {@code element}, {@code id} and {@code reason} from the closed enumerations) and
  * {@code bind} (entries of {@code call_site}, {@code argument} and a literal {@code value}). A registered fact is one of
  * the plan facts of {@link PlanFacts} ({@value PlanFacts#LANE_FACT}, {@value PlanFacts#POSTURE_FACT},
@@ -304,8 +306,33 @@ public record CompositionRules(String revision, String digest, List<CompositionR
                 case "in" -> Optional.of(new CompositionRule.In(fact.get(), texts(operand, name + " 'in'")));
                 case OPERATOR_EMPTY -> emptyOrUnset(fact.get(), OPERATOR_EMPTY, operand, name);
                 case OPERATOR_UNSET -> emptyOrUnset(fact.get(), OPERATOR_UNSET, operand, name);
-                default -> Optional.of(new CompositionRule.Disjoint(fact.get(), texts(operand, name + " 'disjoint'")));
+                default -> disjoint(fact.get(), operand, name);
             };
+        }
+
+        /**
+         * Reads a {@code disjoint} condition: a list of globs, or an object with the member {@code globs} and an
+         * optional member {@code except}, both lists of globs.
+         */
+        private Optional<CompositionRule.Condition> disjoint(String fact, @Nullable Node operand, String name) {
+            if (!(operand instanceof ObjectNode(var members))) {
+                return Optional.of(new CompositionRule.Disjoint(fact, texts(operand, name + " 'disjoint'")));
+            }
+            for (var key : members.keySet()) {
+                if (!Set.of("globs", "except").contains(key)) {
+                    refuse(Refusal.MALFORMED,
+                            "%s 'disjoint' has the undeclared member '%s'".formatted(name, key));
+                    return Optional.empty();
+                }
+            }
+            if (!members.containsKey("globs")) {
+                refuse(Refusal.MALFORMED, "%s 'disjoint' lacks the member 'globs'".formatted(name));
+                return Optional.empty();
+            }
+            var globs = texts(members.get("globs"), name + " 'disjoint' 'globs'");
+            var except = texts(members.get("except"), name + " 'disjoint' 'except'");
+            return refused() ? Optional.empty()
+                    : Optional.of(new CompositionRule.Disjoint(fact, globs, except));
         }
 
         /**

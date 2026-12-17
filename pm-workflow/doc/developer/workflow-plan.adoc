@@ -404,11 +404,11 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 _Specification: link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]_
 
 The rule file is a compiled classpath resource of this module, `de/planmarshall/workflow/plan/composition-rules.json`, with no project copy and no override (link:../adr/workflow-plan/004-composition-rules-as-compiled-resource.adoc[ADR 004]).
-Its shape is closed: `format_version` 1, a non-empty `revision` and the list `rules`; each rule has a unique `id`, a `when` naming one registered fact and exactly one of `equals`, `in`, `empty`, `unset`, `disjoint`, and a `then` with `prune` and `bind`.
+Its shape is closed: `format_version` 1, a non-empty `revision` and the list `rules`; each rule has a unique `id`, a `when` naming one registered fact and exactly one of `equals`, `in`, `empty`, `unset`, `disjoint` (a list of globs, or an object with the required list `globs` and the optional list `except` of globs that exempt a path from the disjointness), and a `then` with `prune` and `bind`.
 A registered fact is a name of one of the sets `CompositionRules` checks a `when` against: the plan facts `PlanFacts.PLAN_FACT_NAMES`, the axis facts `PlanFacts.AXIS_FACT_NAMES` (the bound variant of each axis and the declarations of the compiled schemas of its variants, derived from those schemas), and the configuration keys `CompositionRules.CONFIGURATION_FACTS` and those starting with `CompositionRules.PROVIDER_FACT_PREFIX`.
 A rule over any other name, the former `merge.auto_merge` and `recipe_id` among them, is refused as `MALFORMED`.
 
-The shipped rules, revision `4`, in file order:
+The shipped rules, revision `5`, in file order:
 
 [cols="2,3,3"]
 |===
@@ -423,17 +423,24 @@ The shipped rules, revision `4`, in file order:
 |`posture-default-off` |`posture` in `minimal`, `standard`, `full` |prune `default:adr-propose`, `default:plan-retrospective` (`posture`)
 |`analysis-provider-unconfigured` |`integrations.sonar` unset |prune `default:analysis-roundtrip` (`provider_unconfigured`)
 |`no-code-delta` |`realized_footprint` disjoint from the code and build globs |prune `default:finalize-step-simplify`, `default:adr-propose` (`no_code_delta`)
+|`no-production-delta` |`realized_footprint` disjoint from the source globs, paths under a test tree or with a test suffix excepted |prune `default:mutation` (`no_production_delta`)
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
-The targets of the provider and code-delta rules are derived from the step catalogue; the rule `no-code-delta` reads the realized footprint, which only the event `realized` reads and the later carrying events carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029], which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and `report-change-type` families).
+The targets of the provider and code-delta rules are derived from the step catalogue; the rules `no-code-delta` and
+`no-production-delta` read the realized footprint, which only the event `realized` reads and the later carrying events
+carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029],
+which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and
+`report-change-type` families). Production source is the source files of the supported languages outside test trees and
+test-suffix files, the build files excluded
+(link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]).
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).
 
 === The realized footprint
 
 The fact `realized_footprint` is the list of repository-relative paths of the plan's diff against its base, absent where it could not be read.
-An absent list is indeterminate for `disjoint`, never disjoint, so the rule `no-code-delta` holds only where the fact is present; the rule grammar knows no events.
+An absent list is indeterminate for `disjoint`, never disjoint, so the rules `no-code-delta` and `no-production-delta` hold only where the fact is present; the rule grammar knows no events.
 `equals` and `in` compare the fact's text, which `PlanFacts.text` answers empty for it, so they never hold on it.
 `CompositionRules` refuses the operators `empty` and `unset` on this fact at parse time, because a masked or unreadable footprint is not an empty or unset one: no rule can prune on either state.
 `PlanInstanceComposer` decides per event, before it evaluates the rules, whether the facts it reads carry the footprint:
