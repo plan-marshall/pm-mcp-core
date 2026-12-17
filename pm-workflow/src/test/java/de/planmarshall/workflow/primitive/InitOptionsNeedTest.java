@@ -63,8 +63,8 @@ class InitOptionsNeedTest {
         assertTrue(baseOnly.baseBranch() && !baseOnly.posture(), "Only the base branch should be asked");
         assertTrue(postureOnly.posture() && !postureOnly.baseBranch(), "Only the posture should be asked");
         assertTrue(both.posture() && both.baseBranch(), "Both values should be asked");
-        assertTrue(!projectBase.baseBranch(), "A project base branch should not be asked");
-        assertTrue(!machineBase.baseBranch(), "A machine base branch should not be asked");
+        assertFalse(projectBase.baseBranch(), "A project base branch should not be asked");
+        assertFalse(machineBase.baseBranch(), "A machine base branch should not be asked");
     }
 
     @Test
