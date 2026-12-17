@@ -118,6 +118,36 @@ class WorkerVectorCheckTest {
     }
 
     @Test
+    @DisplayName("an inline configuration document is read back with the server's agent and MCP shapes")
+    void inlineConfigurationDocumentShape() {
+        var valid = inlineConfigurationInput(
+                "{\"agent\":{\"pm-job\":{}},\"mcp\":{\"pm-job\":{}},\"compaction.auto\":false}");
+        var wrongMcp = inlineConfigurationInput("{\"agent\":{\"pm-job\":{}},\"mcp\":{\"other\":{}}}");
+        var missingAgent = inlineConfigurationInput("{\"mcp\":{\"pm-job\":{}}}");
+
+        assertAll(
+                () -> assertTrue(WorkerVectorCheck.check(valid).isEmpty(),
+                        "the merged inline configuration document conforms"),
+                () -> assertRefused(wrongMcp, 'c', 16),
+                () -> assertRefused(missingAgent, 'c', 16));
+    }
+
+    private static WorkerVectorCheck.Input inlineConfigurationInput(String value) {
+        return WorkerVectorCheck.Input.builder()
+                .template(writerTemplate())
+                .vector(withElement(16, value))
+                .executablePath(EXECUTABLE)
+                .model(MODEL)
+                .acceptedEfforts(EFFORTS)
+                .jobPrivateDirectory(JOB_PRIVATE)
+                .workingDirectory(CWD)
+                .tools(TOOLS)
+                .absentSlots(Set.of())
+                .inlineConfiguration(true)
+                .build();
+    }
+
+    @Test
     @DisplayName("a vector the composition renders with a metacharacter never reaches the starter")
     void refusedVectorNeverReachesTheStarter(@TempDir Path root) {
         var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithMetacharacterInArgv()));

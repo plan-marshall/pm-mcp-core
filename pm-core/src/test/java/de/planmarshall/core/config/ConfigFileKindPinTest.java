@@ -54,12 +54,14 @@ class ConfigFileKindPinTest {
      * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
-     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, and for
+     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
+     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, for
      * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}.
+     * schemas of the corpus sources moved out of {@code pm-core}, and for the {@code integrity} member of
+     * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
+     * kind and cause kind constraints.
      */
-    private static final String PIN = "1c33eb67dc5c58f311c4de2855c26b314edd74b023e046fad0364956bd9ecdc3";
+    private static final String PIN = "b9e44e0e62e0ce944bc161937c3efa34c287d26c94ade2c5932411825237f967";
 
     private static final int COUNT = 71;
 

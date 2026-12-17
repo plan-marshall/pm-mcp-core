@@ -293,11 +293,20 @@ ending (Model Work § Continuing after a Question). The runtime carries the supe
   worker's hold at it.
 * *The budget* — a hold adds nothing to the recycling's token budget: that budget is the context of the generation's
   latest turn (`WorkerRecycling` reads `generation.contextTokens()`), never an elapsed time, and a hold produces no turn.
-  The wall-clock worker budget over `llm:<role>`, which pauses from the ask to the answer's acknowledgement, is not
-  enforced by this package: `WorkerBudget` of `core.store` has no production caller, so no pause for a hold exists
-  either.
+  The worker's wall-clock job budget excludes the hold time: `SupervisorCalls` calls
+  `WorkerStarter.pauseBudget` when the generation enters `HOLDING` and `resumeBudget` when the hold ends by an answer
+  acknowledgement (the worker's next call after the answer is delivered), `holdClosed` or a task closed while held;
+  `SubprocessJobRunner` records the excluded intervals per running job and computes the deadline as `spawned_at +
+  budget + excluded_time` (ADR `runtime-worker/039`). The hold time therefore lies outside the worker budget and the
+  budget runs again with the acknowledgement.
 * *What the runtime does not decide* — whether the task is suspended or falls back is the adapter's decision over
-  `TaskProtocol`, which already holds both. The notification carries the cause and leaves the choice there.
+  `TaskProtocol`, which holds both, using `QuestionContinuation.afterBudget`. The resume gate's refusals are decided in
+  `workflow.question.ResumeGate`; the adapter that hands the stored suspension facts and the current role, harness and
+  worktree facts in as values, calls `TaskProtocol.checkResume`/`restartSweep` and starts the resumed generation through
+  the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path is the assembly's
+  (`plan-marshall-mcp`, owed outside). The restart sweep (`TaskProtocol.restartSweep`) releases leases of generations
+  that no longer exist and checks suspended tasks through the same gate (ADR `workflow-question/004`,
+  `workflow-question/005`).
 
 == The Start-Failure Guard and the Start Spacing
 
@@ -816,8 +825,9 @@ git-metadata check; the pass begins it at the task's hand-over through `WorkerSu
 `WorkerTaskActivity` port, the three hold entries of `WorkerCalls` called from its
 transport, the
 `WorkerProtocol.holdEnded` notification ADR `runtime-worker/016` names (implemented as `TaskProtocol.suspend` where
-`QuestionContinuation` allows the resume and `fallback` otherwise) and the `WorkerTaskActivity` the `WorkerRecycling`
-constructor takes. No class of this package writes the `events` stage into the verification record and the harness
+`QuestionContinuation` allows the resume and `fallback` otherwise; the gate for the resumed suspension and the restart
+sweep are built in `workflow.question` and `TaskProtocol`, and the assembly hands the runtime's values in), and
+the `WorkerTaskActivity` the `WorkerRecycling` constructor takes. No class of this package writes the `events` stage into the verification record and the harness
 enrolment, and no plan cleanup calls `ActivityJournal.archiveInto` or `delete`.
 
 Gaps of the package itself:

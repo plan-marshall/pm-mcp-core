@@ -363,7 +363,7 @@ final class ScenarioReplayRunner {
             case WaitAnswer.WaitAgain again -> "'%s', an empty window".formatted(again.reason().wireName());
             case WaitAnswer.End end -> "the end of the worker '%s'".formatted(end.reason().wireName());
             case WaitAnswer.Answered(_, _) -> "the answer of a held task, which this harness does not deliver";
-            case WaitAnswer.Offered(_) -> "an offer";
+            case WaitAnswer.Offered(_, _) -> "an offer";
         };
     }
 

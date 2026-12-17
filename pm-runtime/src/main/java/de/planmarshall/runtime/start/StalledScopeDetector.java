@@ -220,6 +220,32 @@ public final class StalledScopeDetector {
 
         /** The kind of every hold this detector opens. */
         public static final String KIND = "stalled";
+
+        /**
+         * This stalled hold as the one hold record of its kind (PLAN-CL-17 D1), keeping every member it carries:
+         * the position, the call path, the instance version, the awaited object and the correlation ids. The idle
+         * span rides in the facts, where the record's own members have no place for it.
+         *
+         * @return this hold as a {@link Hold} of kind {@link HoldKind#STALLED}
+         */
+        public Hold toHold() {
+            return Hold.builder()
+                    .holdId(KIND + ":" + scopeType.wireName() + ":" + scopeId + ":" + idleSince.toEpochMilli())
+                    .kind(HoldKind.STALLED)
+                    .cause(Hold.Cause.NO_PROGRESS)
+                    .since(idleSince)
+                    .tried(List.of())
+                    .awaited(awaited)
+                    .scopeType(scopeType)
+                    .scopeId(scopeId)
+                    .state(state)
+                    .callPath(callPath)
+                    .instanceVersion(instanceVersion)
+                    .correlationIds(correlationIds)
+                    .facts(Map.of("idle_seconds", Long.toString(idleSeconds), "idle_since",
+                            idleSince.toString()))
+                    .build();
+        }
     }
 
     /**
@@ -237,20 +263,23 @@ public final class StalledScopeDetector {
 
     /**
      * The port that shows the hold to the operator and announces it: the event streams of the scope and, when the hold
-     * ends by itself, the report {@link #HOLD_RELEASED} (the assembly wires the local API).
+     * ends by itself, the report {@link #HOLD_RELEASED} (the assembly wires the local API). The port speaks the one
+     * hold record (PLAN-CL-17 D4): a stalled hold of this detector crosses it as a {@link Hold} of kind
+     * {@code stalled}, through {@link StalledHold#toHold()}.
      */
     public interface OperatorPort {
 
         /**
-         * @param hold the hold that was found stalled
+         * @param hold the hold that was found stalled, as the one hold record
          */
-        void holdOpened(StalledHold hold);
+        void holdOpened(Hold hold);
 
         /**
-         * @param hold   the hold that ended by itself because the scope transitioned or made task progress
+         * @param hold   the hold that ended by itself because the scope transitioned or made task progress, as the
+         *               one hold record
          * @param report the report the release writes: {@link #HOLD_RELEASED}
          */
-        void holdReleased(StalledHold hold, String report);
+        void holdReleased(Hold hold, String report);
     }
 
     /**
@@ -407,7 +436,7 @@ public final class StalledScopeDetector {
             return;
         }
         while (!releases.isEmpty()) {
-            operator.holdReleased(releases.peek(), HOLD_RELEASED);
+            operator.holdReleased(releases.peek().toHold(), HOLD_RELEASED);
             releases.poll();
         }
         pendingReleases.remove(key, releases);
@@ -418,7 +447,7 @@ public final class StalledScopeDetector {
         if (episode == null || episode.announced()) {
             return;
         }
-        operator.holdOpened(episode.hold());
+        operator.holdOpened(episode.hold().toHold());
         stalled.computeIfPresent(key, (ignored, current) -> current == episode
                 ? new Episode(current.hold(), true)
                 : current);

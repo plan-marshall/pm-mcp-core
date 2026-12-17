@@ -17,12 +17,12 @@ import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
-import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 
 /**
- * The one source of the reports to the operator that exists at this head (PM-WF-21): an adapter over
- * {@link StalledScopeDetector.OperatorPort} that writes one {@code plan.hold_released} report for every hold that ended
- * by itself.
+ * The source of the {@code plan.hold_released} reports for holds that ended by themselves (PM-WF-21): an adapter
+ * over {@link StalledScopeDetector.OperatorPort} that writes one report for every hold the detector releases. A
+ * hold the act surface already reported through {@code ReportSink} is recorded in {@link HoldReleaseDedupe}; the
+ * adapter consumes that record and writes no second report (PLAN-CL-17 D4).
  * <p>
  * The release of a hold by an act is PLAN-CL-17's report; this adapter covers the release the detector announces, which
  * is the stall that clears because the scope transitioned or made task progress. The opening announcement is passed to
@@ -52,23 +52,27 @@ public final class HoldReleasedReport implements OperatorPort {
     }
 
     @Override
-    public void holdOpened(StalledHold hold) {
+    public void holdOpened(Hold hold) {
         opening.holdOpened(hold);
     }
 
     @Override
-    public void holdReleased(StalledHold hold, String report) {
+    public void holdReleased(Hold hold, String report) {
         Objects.requireNonNull(hold, "hold");
         if (!StalledScopeDetector.HOLD_RELEASED.equals(report)) {
             return;
         }
+        if (HoldReleaseDedupe.consumeActReleased(projectId, hold)) {
+            // the act surface already wrote the one plan.hold_released for this hold (PLAN-CL-17 D4)
+            return;
+        }
         reports.report(ReportKind.PLAN_HOLD_RELEASED, from(hold),
                 Map.of("scope_id", hold.scopeId(), "state", hold.state()),
-                Map.of("idle_seconds", Long.toString(hold.idleSeconds())), null);
+                Map.of("idle_seconds", hold.facts().getOrDefault("idle_seconds", "0")), null);
     }
 
     /** @return the origin of the report: the plan, or the epic, of the project the hold belongs to */
-    private ReportFrom from(StalledHold hold) {
+    private ReportFrom from(Hold hold) {
         return hold.scopeType() == AuditRecord.Scope.EPIC
                 ? ReportFrom.epic(projectId, hold.scopeId())
                 : ReportFrom.plan(projectId, hold.scopeId());

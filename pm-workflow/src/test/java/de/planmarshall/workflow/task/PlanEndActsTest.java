@@ -62,6 +62,7 @@ import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -137,10 +138,16 @@ class PlanEndActsTest {
         EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(ended).anyTimes();
     }
 
-    private void expectReportOnce() {
+    /**
+     * Expects the one {@code plan.ended} report with its exact origin, argument maps and detail (PLAN-CL-17 D8): a
+     * report with a wrong outcome or reason no longer passes.
+     */
+    private void expectReportOnce(String outcome, String reason) {
         EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED),
-                EasyMock.anyObject(), EasyMock.anyObject(),
-                EasyMock.anyObject(), EasyMock.anyObject())).andReturn(null);
+                EasyMock.eq(ReportFrom.plan(PROJECT, PLAN)),
+                EasyMock.eq(Map.of("plan_id", PLAN)),
+                EasyMock.eq(Map.of("outcome", outcome, "reason", reason)),
+                EasyMock.eq(ReportKind.PLAN_ENDED.detailPath(PLAN)))).andReturn(null);
     }
 
     private void writeStatus(WorkflowStatus status) {
@@ -192,12 +199,13 @@ class PlanEndActsTest {
         return WorkflowStatus.PendingCondition.builder()
                 .kind("integrity_breach")
                 .remedyAttempts(0)
-                .integrity(WorkflowStatus.Integrity.builder()
+                .integrities(List.of(WorkflowStatus.Integrity.builder()
                         .kind("store_tampered")
                         .store("mcp/status.json")
                         .recordedDigest("0".repeat(64))
                         .currentDigest("1".repeat(64))
-                        .build())
+                        .parts(List.of())
+                        .build()))
                 .facts("{}")
                 .raisedAt(AT)
                 .build();
@@ -218,7 +226,7 @@ class PlanEndActsTest {
         PlanFollow follow = createMock(PlanFollow.class);
         follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
                 EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
-        expectReportOnce();
+        expectReportOnce("cancelled", REASON);
         replay(follow, reports);
         var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports,
                 follow);
@@ -315,7 +323,7 @@ class PlanEndActsTest {
     void endArchivesWithItsOutcome() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
         queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
-        expectReportOnce();
+        expectReportOnce("cancelled", REASON);
         replay(reports);
 
         var ended = assertInstanceOf(Ended.Done.class, end(), "the running plan ends");
@@ -382,7 +390,7 @@ class PlanEndActsTest {
         writeStatus(status(RUNNING_PHASE, null, null, null));
         createLesson(PLAN);
         var theirs = createLesson(OTHER_PLAN);
-        expectReportOnce();
+        expectReportOnce("cancelled", REASON);
         replay(reports);
 
         var ended = assertInstanceOf(Ended.Done.class, end(), "the plan ends with its own outcome");
@@ -399,7 +407,7 @@ class PlanEndActsTest {
     @DisplayName("a plan that claimed no lesson releases none")
     void unclaimedPlanReleasesNothing() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
-        expectReportOnce();
+        expectReportOnce("cancelled", REASON);
         replay(reports);
 
         var ended = assertInstanceOf(Ended.Done.class, end(), "the unclaimed plan ends");
@@ -414,7 +422,7 @@ class PlanEndActsTest {
     @DisplayName("the release of a project ends a paused plan released, never abandoned")
     void releaseEndsPausedPlanReleased() {
         writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
-        expectReportOnce();
+        expectReportOnce("released", "project released");
         replay(reports);
 
         var result = acts.endPlan(new ScopeEnd.PlanEnd(PLAN, ScopeEnd.Outcome.RELEASED, "project released",
@@ -427,6 +435,131 @@ class PlanEndActsTest {
                 () -> assertEquals(ScopeEnd.Result.ended(), result, "the port answers ended"),
                 () -> assertEquals(PlanOutcome.RELEASED, archived.outcome(), "the outcome is released"));
         verify(reports);
+    }
+
+    @Test
+    @DisplayName("the pull-request choice is recorded in the planEnded audit record and the worker end runs once")
+    void pullRequestChoiceRecordedAndWorkerEndVerified() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.eq(new WorkerEndPort.EndRequest(PLAN,
+                WorkerEndPort.PLAN_ENDED, AT)))).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+        expectReportOnce("cancelled", REASON);
+        replay(workers, reports);
+        var strictActs = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+
+        var ended = assertInstanceOf(Ended.Done.class,
+                strictActs.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT),
+                "the end is carried out under the strict ports");
+
+        var task = queue.read(QUEUE_TASK).orElseThrow();
+        assertAll("the recorded end",
+                () -> assertEquals(PullRequestDisposition.CLOSE_WITH_COMMENT, ended.confirmation().pullRequest(),
+                        "the confirmation carries the choice"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
+                                && "close_with_comment".equals(event.details().get("pull_request"))),
+                        "the audit record carries the pull-request choice"),
+                () -> assertEquals(Status.CLOSED, task.status(),
+                        "the protocol withdrew the plan's open task at the end"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("on the release path the worker end runs once and the protocol withdraws the plan's tasks")
+    void releasePathEndsWorkersAndWithdrawsTasks() {
+        writeStatus(status(RUNNING_PHASE, pause(AT), null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.eq(new WorkerEndPort.EndRequest(PLAN,
+                WorkerEndPort.PLAN_ENDED, AT)))).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+        expectReportOnce("released", "project released");
+        replay(workers, reports);
+        var strictActs = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+
+        var result = strictActs.endPlan(new ScopeEnd.PlanEnd(PLAN, ScopeEnd.Outcome.RELEASED, "project released",
+                ScopeEnd.Channel.CLI, null));
+
+        var task = queue.read(QUEUE_TASK).orElseThrow();
+        assertAll("the release path",
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the port answers ended"),
+                () -> assertEquals(Status.CLOSED, task.status(),
+                        "protocol.endPlan withdrew the task on release"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
+                                && "leave_open".equals(event.details().get("pull_request"))),
+                        "the release records its pull-request choice too"));
+        verify(workers, reports);
+    }
+
+    private static ScopeEnd.PlanCancel cancelRequest(String holdId, String holdKind) {
+        return ScopeEnd.PlanCancel.builder()
+                .planId(PLAN)
+                .holdId(holdId)
+                .holdKind(holdKind)
+                .since(AT)
+                .state(STATE)
+                .callPath(List.of())
+                .reason(REASON)
+                .channel(ScopeEnd.Channel.CLI)
+                .build();
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel classifies an integrity breach raised under the end lock as aborted")
+    void holdCancelClassifiesIntegrityBreachUnderLock() {
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+        var holdId = "integrity_hold:plan:" + PLAN + ":" + AT.toEpochMilli();
+
+        var result = acts.cancelPlan(cancelRequest(holdId, "integrity_hold"));
+
+        assertAll(
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the held plan ends aborted"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
+                                && event.details().containsValue("aborted")),
+                        "the end audit records the abort"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a stalled cancel whose plan caught an integrity breach under the end lock ends aborted")
+    void stalledHoldCancelAfterIntegrityRaiseAborts() {
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var result = acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        assertEquals(ScopeEnd.Result.ended(), result, "the newly held plan ends aborted");
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel of a running plan classifies it cancelled")
+    void holdCancelOfRunningPlanIsCancelled() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        expectReportOnce("cancelled", REASON);
+        replay(reports);
+
+        var result = acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        assertEquals(ScopeEnd.Result.ended(), result, "the running plan ends cancelled");
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel whose hold no longer stands is refused hold_changed")
+    void holdCancelOfReleasedHoldIsRefused() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+
+        var result = acts.cancelPlan(cancelRequest(
+                "integrity_hold:plan:" + PLAN + ":" + AT.toEpochMilli(), "integrity_hold"));
+
+        assertEquals(ScopeEnd.Result.refused(ScopeEnd.Cause.HOLD_CHANGED), result,
+                "a released hold's cancel is refused");
+        assertTrue(Files.exists(scope().pathBase()), "the refused cancel leaves the plan live");
     }
 
     private LessonStore lessons() {

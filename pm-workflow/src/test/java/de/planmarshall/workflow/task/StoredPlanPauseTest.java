@@ -48,9 +48,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The lock-free pause reader of the task protocol (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan): a stored
- * {@code pause} that reached its point answers paused, a running, pausing, missing or unreadable status answers not
- * paused, the paused plan's task is offered to no worker, and the pause survives a restart because the record is the
- * state.
+ * {@code pause} that reached its point answers paused, a running, pausing or missing status answers not paused, an
+ * unreadable status answers paused (the operator's fail-closed decision, PLAN-CL-17 D6), the paused plan's task is
+ * offered to no worker, and the pause survives a restart because the record is the state.
  * <p>
  * The plan ids, the project and the queue task id are the fixture's contract or generated; the role and the state come
  * from {@link TaskFixtures}.
@@ -165,8 +165,8 @@ class StoredPlanPauseTest {
     }
 
     @Test
-    @DisplayName("an unreadable status document answers not paused")
-    void unreadableStatusIsNotPaused() {
+    @DisplayName("an unreadable status document answers paused: the gate fails closed (PLAN-CL-17 D6)")
+    void unreadableStatusIsPaused() {
         var store = new WorkflowStatusStore(scope(planId));
         try {
             Files.createDirectories(store.store().getParent());
@@ -175,7 +175,7 @@ class StoredPlanPauseTest {
             throw new UncheckedIOException(e);
         }
 
-        assertFalse(pause().isPaused(planId), "an unreadable status leaves the plan runnable");
+        assertTrue(pause().isPaused(planId), "an unreadable status pauses the plan closed");
     }
 
     @Test

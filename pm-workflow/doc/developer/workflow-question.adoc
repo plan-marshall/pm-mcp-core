@@ -13,9 +13,17 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
 * `QuestionContinuation` — `decide(AskForm, envelopeTask, Questions, at)` answers a `Decision` of the form `HOLD`,
   `RESUME` or `FALLBACK` from the three sources the specification names: the state's asking axis, whether the task is an
   envelope task, and the role's effective `questions` bounds, which `EffectiveRole` has already cut to what the harness
-  declares verified. `afterHold` decides the move from an expired hold to a suspension or to `hold_expired`. The caller
-  assembles the queue record's `continuation` member from the decision and the facts of the suspension (session id,
-  digest, worktree head), because those facts are the supervisor's at the moment it suspends the task.
+  declares verified. `afterHold` decides the move from an expired hold to a suspension or to `hold_expired`;
+  `afterBudget` decides what a hold whose worker reached its token budget leaves: the suspension where the task may
+  resume, else the fallback `not_allowed`. The caller assembles the queue record's `continuation` member from the
+  decision and the facts of the suspension (session id, digest, worktree head), because those facts are the supervisor's
+  at the moment it suspends the task.
+* `ResumeGate` — the pure resume decision beside `QuestionContinuation`: `refuse(Suspended, Current, Instant)` answers
+  the first refusal of `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed` and
+  `worktree_moved` in that closed order (ADR 004), and `unacknowledged()` names `resume_unacknowledged` for a resumed
+  generation that did not acknowledge its offer. The caller (the assembly's adapter, owed outside) hands the stored
+  suspension facts and the current configuration digest, harness version and worktree head in as values; the gate reads
+  no store, clock or model.
 * `QuestionBound` — the `ask` link's bound: three questions per entry of a state, re-entries through
   `<state>.asked` continuing the entry, and three per plan task over all its envelope tasks. `count(stateEntry,
   planTask)` counts on both axes or on neither, so a spent axis withholds the link without counting a question.
@@ -34,11 +42,16 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
 The package is the contract the engine and the receipt layers call: the engine asks `QuestionContinuation.decide` when a
 task follows its `ask` link and records the outcome through `TaskProtocol.hold`, `TaskProtocol.suspend` or
 `TaskProtocol.fallback`; the layer that composes a task representation asks `QuestionBound.mayOffer` before it offers the
-link and calls `QuestionBound.count` when the question was filed. Neither caller exists in this repository yet: the
-engine's `<state>.asked` wiring, the envelope's `ask:TASK-NNN` path and the wiring of `DecisionEnvelopeReader` into the
-`submit` of a refine or outline task are the remaining work of the package, and this guide states the contract they must
-keep. The entry identity is the caller's: pass the same value on a re-entry through `<state>.asked`, and a new value for
-a new entry of the state.
+link and calls `QuestionBound.count` when the question was filed. `TaskProtocol.checkResume` applies `ResumeGate` to a
+suspended continuation and closes a refused one `asked` with the reason recorded; `TaskProtocol.resumeUnacknowledged`
+closes an offered suspension whose generation missed the acknowledgement; `TaskProtocol.restartSweep` releases leases of
+generations that no longer exist, checks suspended tasks through the same gate and leaves an intact suspension suspended
+(ADR 005). A task that fell back retains its delivered answer for the next task of its scope and role as `facts.answers`,
+carried on `WaitAnswer.Offered`. The engine's `<state>.asked` wiring, the envelope's `ask:TASK-NNN` path, the adapter
+that hands the runtime's values into the gate and starts the resumed generation, and the wiring of
+`DecisionEnvelopeReader` into the `submit` of a refine or outline task are the remaining work of the package, and this
+guide states the contract they must keep. The entry identity is the caller's: pass the same value on a re-entry through
+`<state>.asked`, and a new value for a new entry of the state.
 
 == Invariants and failure modes
 
@@ -51,6 +64,12 @@ a new entry of the state.
   the bounds without that cut would hide the rule.
 * The decision is pure; the limits are instants derived from the ask's instant, never from a clock read inside the
   package.
+* The resume gate answers the five pre-offer refusals from values alone and in its declared order; a missing session id
+  is refused even when another fact would also refuse, an absent resume limit is refused as `resume_expired`, and any
+  other stored fact that is unknown does not by itself refuse. The gate never starts a worker: the caller checks the
+  suspension through the gate before starting the resumed generation.
+* A budget-ended hold falls back with `not_allowed` where no resume is open, and suspends with its resume limit where
+  one is open.
 
 == Decisions
 
@@ -60,6 +79,10 @@ a new entry of the state.
   keyed by the caller's entry identity.
 * link:../adr/workflow-question/003-the-worker-envelope-refuses-a-server-owned-field.adoc[ADR 003]: the worker's decision
   envelope refuses a server-owned field, `blocks` among them.
+* link:../adr/workflow-question/004-the-resume-gate-refuses-in-closed-order.adoc[ADR 004]: the resume gate refuses in a
+  closed order.
+* link:../adr/workflow-question/005-the-restart-sweep-releases-dead-leases-and-checks-suspensions.adoc[ADR 005]: the
+  restart sweep releases dead leases and checks suspensions.
 
 == Specification
 

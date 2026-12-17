@@ -176,6 +176,11 @@ final class SupervisorTestFixture {
     /** The hold-ended notifications the protocol received, in order. */
     final List<WorkerProtocol.HoldEndedReport> holdEnds = new CopyOnWriteArrayList<>();
 
+    /** The job ids whose budget the supervisor paused and resumed, in order. */
+    final List<JobId> pausedBudgets = new CopyOnWriteArrayList<>();
+
+    final List<JobId> resumedBudgets = new CopyOnWriteArrayList<>();
+
     /** The terminal-state writes, in order. */
     final List<Write> writes = new CopyOnWriteArrayList<>();
 
@@ -430,6 +435,16 @@ final class SupervisorTestFixture {
                 throw cancelFailure;
             }
             return true;
+        }).anyTimes();
+        mock.pauseBudget(anyObject(JobId.class));
+        expectLastCall().andAnswer(() -> {
+            pausedBudgets.add((JobId) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        mock.resumeBudget(anyObject(JobId.class));
+        expectLastCall().andAnswer(() -> {
+            resumedBudgets.add((JobId) getCurrentArguments()[0]);
+            return null;
         }).anyTimes();
         replay(mock);
         return mock;
