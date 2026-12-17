@@ -230,7 +230,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 case SUCCEEDED -> stampPassing(input);
                 case FAILED -> stampRed(input);
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
-                        stampInterrupted(input, job.fate());
+                    stampInterrupted(input, job.fate());
             };
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             return new Outcome.Failed("the change-ledger row of %s failed: %s".formatted(job.jobId(), e.getMessage()));
@@ -381,9 +381,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
         Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
                 : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                        .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                        .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
+                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
+                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
         if (maybeRow.isPresent()) {
             append(maybeRow.get());
         }
