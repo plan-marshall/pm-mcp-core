@@ -162,7 +162,7 @@ class StartSourcesTest {
                 "Local changes are not offered twice");
         assertFalse(withLocalDescription.offer(Kind.ISSUE).orElseThrow().offered(),
                 "An issue does not combine with local changes");
-        assertEquals(false, withLocalDescription.offer(Kind.LOCAL_CHANGES).orElseThrow().offered(), "Stored local changes should be disabled");
+        assertFalse(withLocalDescription.offer(Kind.LOCAL_CHANGES).orElseThrow().offered(), "Stored local changes should be disabled");
         assertEquals(StartSourceOffer.LANDING_SETTING,
                 landingFiles.offer(Kind.LOCAL_CHANGES).orElseThrow().reason(),
                 "landing.files should name the landing setting");
