@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.text.Normalizer;
 import java.util.Arrays;
@@ -76,15 +75,15 @@ class ProtectedPathsTest {
         var signatures = publicMethods.stream()
                 .map(method -> method.getName() + "/" + method.getParameterCount() + "/"
                         + Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName)
-                                .collect(Collectors.joining(",")))
+                        .collect(Collectors.joining(",")))
                 .sorted().toList();
 
         assertAll("The public surface of the matcher",
                 () -> assertEquals(List.of("isProtected/1/String", "isProtected/2/String,MatchInputs",
-                        "of/1/List", "of/2/List,MatchInputs"), signatures,
+                                "of/1/List", "of/2/List,MatchInputs"), signatures,
                         "the matcher exposes the two methods and their inputs"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
-                        .anyMatch(type -> type == Collection.class || type == Set.class),
+                                .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
     }
 
