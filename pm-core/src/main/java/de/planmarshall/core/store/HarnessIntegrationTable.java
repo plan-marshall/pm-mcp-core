@@ -65,15 +65,19 @@ public final class HarnessIntegrationTable {
         }
     }
 
+    private static final String CLAUDE_MD = "CLAUDE.md";
+
+    private static final String AGENTS_MD = "AGENTS.md";
+
     /** Every harness row of the table, in the table's order. */
     public static final List<Harness> HARNESSES = List.of(
             new Harness("claude", List.of(".claude/**", ".mcp.json"),
-                    List.of("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/rules/**/*.md")),
+                    List.of(CLAUDE_MD, "CLAUDE.local.md", AGENTS_MD, ".claude/rules/**/*.md")),
             new Harness("opencode", List.of(".opencode/**", "opencode.json", "opencode.jsonc"),
-                    List.of("AGENTS.md", "CLAUDE.md")),
-            new Harness("antigravity", List.of(".agents/**"), List.of("GEMINI.md", "AGENTS.md")),
+                    List.of(AGENTS_MD, CLAUDE_MD)),
+            new Harness("antigravity", List.of(".agents/**"), List.of("GEMINI.md", AGENTS_MD)),
             new Harness("codex", List.of(".codex/**", ".agents/**"),
-                    List.of("AGENTS.md", "AGENTS.override.md")));
+                    List.of(AGENTS_MD, "AGENTS.override.md")));
 
     /**
      * @return the union of the protected project-configuration paths of every harness row, in table order

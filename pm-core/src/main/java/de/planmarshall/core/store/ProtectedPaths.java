@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -71,6 +74,22 @@ public final class ProtectedPaths {
     /** The compiled harness table's protected project-configuration patterns, normalized once. */
     private static final List<String> HARNESS_PATTERNS = HarnessIntegrationTable.protectedProjectConfigurationPaths()
             .stream().map(ProtectedPaths::normalizeLower).toList();
+
+    private static final List<String> HARNESS_DIRECTORIES = HARNESS_PATTERNS.stream()
+            .filter(pattern -> pattern.endsWith(DIRECTORY_PATTERN_SUFFIX))
+            .map(pattern -> pattern.substring(0, pattern.length() - DIRECTORY_PATTERN_SUFFIX.length())).toList();
+
+    private static final Set<String> HARNESS_FILES = HARNESS_PATTERNS.stream()
+            .filter(pattern -> !pattern.endsWith(DIRECTORY_PATTERN_SUFFIX))
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static final List<String> PROTECTED_DIRECTORIES = Stream
+            .of(HOOK_DIRECTORIES, FORGE_DIRECTORIES, EDITOR_DIRECTORIES, HARNESS_DIRECTORIES).flatMap(List::stream)
+            .toList();
+
+    private static final Set<String> PROTECTED_FILES = Stream
+            .concat(Stream.of(HOOK_FILES, FORGE_FILES, EDITOR_FILES).flatMap(List::stream), HARNESS_FILES.stream())
+            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * The effective hooks directory and the server-written files admitted under {@code .marshall/**} for one decision.
@@ -192,44 +211,17 @@ public final class ProtectedPaths {
     }
 
     private static boolean matchesStatic(String lowerPath) {
-        if (lowerPath.startsWith(MARSHALL + SEPARATOR)) {
-            return true;
-        }
-        if (HOOK_FILES.contains(lowerPath) || FORGE_FILES.contains(lowerPath) || EDITOR_FILES.contains(lowerPath)) {
-            return true;
-        }
-        if (isRootWorkspaceFile(lowerPath)) {
-            return true;
-        }
-        for (var directory : HOOK_DIRECTORIES) {
+        return lowerPath.startsWith(MARSHALL + SEPARATOR) || PROTECTED_FILES.contains(lowerPath)
+                || isRootWorkspaceFile(lowerPath) || underAnyDirectory(lowerPath, PROTECTED_DIRECTORIES);
+    }
+
+    private static boolean underAnyDirectory(String lowerPath, List<String> directories) {
+        for (var directory : directories) {
             if (lowerPath.startsWith(directory + SEPARATOR)) {
-                return true;
-            }
-        }
-        for (var directory : FORGE_DIRECTORIES) {
-            if (lowerPath.startsWith(directory + SEPARATOR)) {
-                return true;
-            }
-        }
-        for (var directory : EDITOR_DIRECTORIES) {
-            if (lowerPath.startsWith(directory + SEPARATOR)) {
-                return true;
-            }
-        }
-        for (var pattern : HARNESS_PATTERNS) {
-            if (matchesPattern(lowerPath, pattern)) {
                 return true;
             }
         }
         return false;
-    }
-
-    private static boolean matchesPattern(String lowerPath, String pattern) {
-        if (pattern.endsWith(DIRECTORY_PATTERN_SUFFIX)) {
-            var directory = pattern.substring(0, pattern.length() - DIRECTORY_PATTERN_SUFFIX.length());
-            return lowerPath.startsWith(directory + SEPARATOR);
-        }
-        return lowerPath.equals(pattern);
     }
 
     private static boolean isRootWorkspaceFile(String lowerPath) {
@@ -256,6 +248,7 @@ public final class ProtectedPaths {
         }
         return lowerPath.startsWith(directory + SEPARATOR);
     }
+
 
     private static boolean admittedSanityTeamFile(String originalPath, String lowerPath, MatchInputs inputs) {
         if (!lowerPath.startsWith(MARSHALL_SANITY) || !lowerPath.endsWith(".json")) {
