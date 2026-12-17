@@ -5180,7 +5180,6 @@ link:../pm-core/src/main/java/de/planmarshall/core/discovery/VerificationPlan.ja
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DeriveVerification.java[DeriveVerification]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryTest.java[ModuleDiscoveryTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReactorOnlyTest.java[ModuleDiscoveryReactorOnlyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryFactTest.java[ModuleDiscoveryFactTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshotTest.java[ModuleDiscoverySnapshotTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ConfinedFilesTest.java[ConfinedFilesTest],
@@ -5221,9 +5220,6 @@ link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-veri
 link:../pm-core/doc/adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
 link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
 link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc[ADR core-architecture/007]
-
-Implementation watch (PM-EXT-3, the module-set guard of PM-WATCH-EXT-49): link:implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-49[Implementation Watch § PM-WATCH-EXT-49],
-covered by `ModuleDiscoveryReactorOnlyTest`.
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
@@ -5438,39 +5434,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/ShippedProfiles.java[
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/ProviderCatalogue.java[ProviderCatalogue],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/Provider.java[Provider]
 
-Implementation (the in-repository share of the domain, build-system and language-server records: the domain
-descriptor's kit labels, `enabled`, `language_servers` and registry-handed validation; the build-system record,
-its closed schema and validator, the shipped `catalogues/build-systems.json`, the `DiscoveryParsers`,
-`BuildLogParsers` and `CoverageParsers` registries, and the consumers reading the records; the language-server
-record, its closed schema and validator, the shipped `catalogues/language-servers.json` and the pure PATH proposal;
-the shipped-labels check; the registration with the catalogue mechanism, the levels, merge, switch-off, provenance,
-sidecar and digest are owed to PLAN-CL-93, and the native-image registration and `pm-e2e` load to
-`plan-marshall/plan-marshall-mcp`):
-link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
-link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
-link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
-link:../pm-core/src/main/resources/catalogues/build-systems.json[build-systems.json],
-link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryParsers.java[DiscoveryParsers],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers],
-link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageParsers.java[CoverageParsers],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/lsp/LanguageServerRecord.java[LanguageServerRecord],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidator.java[LanguageServerRecordValidator],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/lsp/LanguageServerRecords.java[LanguageServerRecords],
-link:../pm-runtime/src/main/resources/catalogues/language-servers.json[language-servers.json],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/LanguageServerProposal.java[LanguageServerProposal],
-link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck]
-
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java[BuildSystemRecordValidatorTest],
-link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordsParityTest.java[BuildSystemRecordsParityTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java[RecordDefaultTemplatesTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/LanguageServerProposalTest.java[LanguageServerProposalTest],
-link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReactorOnlyTest.java[ModuleDiscoveryReactorOnlyTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
-link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
-link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
@@ -5484,10 +5448,6 @@ link:../pm-core/doc/adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-
 link:../pm-core/doc/adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003],
 link:../pm-core/doc/adr/core-findings/005-the-review-bot-catalogue-reads-through-the-mechanism.adoc[ADR core-findings/005],
 link:../pm-core/doc/adr/core-profile/027-the-shipped-profiles-are-found-through-the-index.adoc[ADR core-profile/027],
-link:../pm-core/doc/adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
-link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide],
-link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
-link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
 link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]

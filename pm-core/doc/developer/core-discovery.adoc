@@ -32,8 +32,8 @@ value.
 
 == The Live Crawl
 
-`ModuleDiscovery.discover(WorkspaceRoots, Path)` and `discover(WorkspaceRoots, Path, IgnoredPathSource)` confine the
-project root through `core.store`'s `PathConfinement` (R09) and return a `DiscoveryOutcome`:
+`ModuleDiscovery.discover(WorkspaceRoots, Path)` confines the project root through `core.store`'s `PathConfinement`
+(R09) and returns a `DiscoveryOutcome`:
 
 * `DiscoveryOutcome.Discovered(ModuleDiscoverySnapshot)` when the root lies inside the enrolled repository root or a
   live linked worktree of it;
@@ -42,26 +42,13 @@ project root through `core.store`'s `PathConfinement` (R09) and return a `Discov
 
 The crawl always walks the live worktree, including uncommitted descriptors. Version-control and plan-state directories
 (`.git`, `.gradle`, `.idea`, `.plan`) are not descended into, and neither are the third-party trees: a `node_modules/`
-directory and any directory that holds a `pyvenv.cfg`. Build output (`build`, `out`, `target`), test roots and fixture
-directories are walked, so a descriptor there can be reported as a diagnostic.
-
-Ignored paths are read once per crawl through `IgnoredPathSource` (the existing seam of `core.build`, whose
-implementation in the assembly is the git contract's `git.status` with ignored paths). The crawl does not descend
-into an ignored path: an ignored `.opencode/package.json` is no descriptor. A tracked path a `.gitignore` matches and
-an untracked path git does not ignore are still crawled, because the source lists only the ignored untracked paths. Where
-the ignored paths cannot be read, the crawl walks every path and records a diagnostic naming the cause; it never
-returns an empty module set for that cause. The assembly's call of `git.status` with ignored paths once per crawl, the
-CLI variant's `git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed
-outside to `plan-marshall/plan-marshall-mcp` (R24).
+directory and any directory that holds a `pyvenv.cfg`. Build output (`build`, `out`, `target`) IS walked, so a
+descriptor there can be reported.
 
 The module set is decided by the rule of ADR core-discovery/005 (Domain Extensions § The Module Set Rule): a descriptor
 is a module when a reactor of its own build system names it, or when no ancestor directory up to the project root holds
-a descriptor of the same build system; a descriptor below a reactor-only tree needs a reactor; every descriptor the
-rule excludes is a diagnostic for its path naming the tree kind. The reactor-only trees are build output (`build`, `out`,
-`target`), a test root of a module whose root is an ancestor (the test roots a pyproject declares, and `src/test/` and
-every other `src/test*/` directory of a Maven or Gradle module), and a directory named `fixtures` or `testdata`. A
-Maven fixture below a `pyproject` test root is therefore excluded by the pyproject module's declared test root, not only
-by a Maven ancestor. The path from the reactor to the descriptor is read from the same descriptor
+a descriptor of the same build system; a descriptor below build output needs a reactor; every descriptor the rule
+excludes is a diagnostic for its path. The path from the reactor to the descriptor is read from the same descriptor
 parsers: `PomDescriptorParser.modules()` for Maven, `GradleDescriptorParser.includedProjects()` for Gradle,
 `PackageJsonParser.workspaces()` for npm and `PyprojectParser.members()` for the pyproject workspace. An npm workspace
 glob matches with `*` as one path segment and `**` as any number of them (`ModuleDiscovery.matchesGlob`).
@@ -275,13 +262,10 @@ and the TOON encoding stay with the assembly (`plan-marshall-mcp`).
 
 Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payload and the `Provenance` of its facts
 (fact and source), `Indeterminate<T>` carries a reason, provenance and the Axis-C resolver status reports,
-`NotFound<T>` names an unknown module and carries the wire code `module_not_found`, `Unattributed<T>` names a path no
-module root and no path claim bounds and carries the wire code `path_unattributed`, and `Refused<T>` carries the closed
-code `project_not_enrolled`. A read of a project that is not enrolled answers `Refused` and never an empty payload.
-The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
-The queries that read source files take them from the tracked listing of the `FileInventorySource` seam and name
-`file_listing` as their source; the ones that need only module facts (the module roots and descriptor probe names)
-name `module_discovery`.
+`NotFound<T>` names an unknown module, `Unattributed<T>` names a path no module root and no path claim bounds, and
+`Refused<T>` carries the closed code `project_not_enrolled`. A read of a project that is not enrolled answers
+`Refused` and never an empty payload. The capability vocabularies (`derivable`/`not_derivable` and
+`available`/`unavailable`) are never mixed in one answer.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
@@ -309,25 +293,19 @@ name `module_discovery`.
 * `fileNeighbours(path)` — the file-level neighbours: the paired test or production file by the owning build system's
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
   `src/test/<language>` or `src/integrationTest/<language>`, the integration-test direction Gradle-only; `none` when
-  the paired file is absent from the tracked listing after spelling normalization), the `ModuleDescriptor` of the
-  owning module, and the `AdjacentModule` entries of the module graph (adjacent modules indeterminate where the graph
-  is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose own `mayDeriveEdgesFor` scope
-  covers the module has no clean report — a build-system resolver for the module's build system, the markdown resolver
-  over every module, or the project-script resolver, whose absent script is clean but whose failure is unknown). No
-  import scanner runs and no content search. Its paired file reads the tracked listing (`file_listing`), its owning
-  module the discovery facts (`module_discovery`); a listing the source marks incomplete answers `Indeterminate` with
-  `file_listing_incomplete`.
+  the paired file is absent from the module's discovered files and tracked listing after spelling normalization), the
+  `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph (adjacent modules
+  indeterminate where the graph is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose
+  own `mayDeriveEdgesFor` scope covers the module has no clean report — a build-system resolver for the module's build
+  system, the markdown resolver over every module, or the project-script resolver, whose absent script is clean but
+  whose failure is unknown). No import scanner runs and no content search.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives
-  over the closure's tracked paths (or the footprint paths). The verification paths and the repository-wide tests
-  read the tracked listing (`file_listing`), the module roots and the closure the discovery facts
-  (`module_discovery`), and the build-map routes the `build_map`; a listing the source marks incomplete answers
-  `Indeterminate` with `file_listing_incomplete`, never an empty plan that reads as a successful derivation. An empty
-  graph over two or more modules, or a nonempty graph with any resolver that may cover a module lacking a clean report,
-  makes the answer `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or
-  `graph_edges_unknown`).
+  or `RepositoryTest.java`, matched in the discovered files or the tracked listing) and the `VerificationPlan`
+  `derive-verification` derives over the closure's paths (or the footprint paths). An empty graph over two or more
+  modules, or a nonempty graph with any resolver that may cover a module lacking a clean report, makes the answer
+  `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
 * `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
   `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
   cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry
@@ -375,11 +353,10 @@ name `module_discovery`.
 
 == Extending the Crawl
 
-A new build system is one parser in `DiscoveryParsers` that returns its declared facts and a record in
-`catalogues/build-systems.json` that names it through `discovery`; `ModuleDiscovery` reads the descriptor names from the
-records' `classify_globs` and the parser from the record. The build-system values of a module carry the id grammar of
-the schema, not a closed enumeration. A new file-tree module is a scan class beside `DocumentationScan`; it issues no
-child process and reports its own diagnostics through the crawl.
+A new build system is one parser that returns its declared facts and one branch in `ModuleDiscovery.crawl` that merges
+them under its build-system value. The build-system values are the closed `build_systems` enumeration of the schema. A
+new file-tree module is a scan class beside `DocumentationScan`; it issues no child process and reports its own
+diagnostics through the crawl.
 
 == Testing
 
