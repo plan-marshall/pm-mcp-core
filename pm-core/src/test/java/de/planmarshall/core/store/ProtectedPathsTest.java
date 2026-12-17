@@ -81,7 +81,7 @@ class ProtectedPathsTest {
                 () -> assertTrue(publicMethods.stream().allMatch(method -> method.getParameterCount() <= 2),
                         "each public method takes at most two parameters"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
-                        .anyMatch(type -> type == Collection.class || type == Set.class),
+                                .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
     }
 
@@ -137,12 +137,12 @@ class ProtectedPathsTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { ".github/workflows/ci.yml", ".gitlab-ci.yml", ".vscode/tasks.json", ".envrc",
+    @ValueSource(strings = {".github/workflows/ci.yml", ".gitlab-ci.yml", ".vscode/tasks.json", ".envrc",
             ".CLAUDE/settings.json", ".GITHUB/workflows/ci.yml", ".agents/skills/skill/SKILL.md",
             ".claude/rules/cafe\u0301.md", ".marshall/config/project.json", ".claude/settings.json", ".mcp.json",
             ".opencode/settings.json", "opencode.json", "opencode.jsonc", ".codex/config.toml",
             ".github/actions/build/action.yml", ".gitlab/ci/build.yml", ".vscode/settings.json",
-            "project.code-workspace", ".devcontainer/devcontainer.json" })
+            "project.code-workspace", ".devcontainer/devcontainer.json"})
     @DisplayName("every protected path of the specification families is matched")
     void everyProtectedPathOfTheSpecificationIsMatched(String path) {
         assertEquals(List.of(path), ProtectedPaths.of(List.of(path)), "the protected path is matched by the matcher");

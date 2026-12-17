@@ -47,7 +47,7 @@ class HarnessIntegrationTableTest {
 
     @Test
     @DisplayName("the compiled table is pinned to the golden copy, provenance and both columns")
-    void pinsCompiledTableAgainstGoldenCopy() throws IOException {
+    void pinsCompiledTableAgainstGoldenCopy() throws Exception {
         var golden = golden();
         var source = SOURCE_LINE.matcher(golden);
         var commit = COMMIT_LINE.matcher(golden);
@@ -124,7 +124,7 @@ class HarnessIntegrationTableTest {
         // the first cell line is the single-line table header naming the five columns
         assertTrue(cellLines.size() > 1, "the golden table holds a header and body rows");
         var cells = cellLines.subList(1, cellLines.size()).stream().map(line -> line.substring(1)).toList();
-        assertTrue(cells.size() % 5 == 0, "the golden table holds complete five-column rows");
+        assertEquals(0, cells.size() % 5, "the golden table holds complete five-column rows");
         var rows = new ArrayList<ParsedRow>();
         for (var index = 0; index < cells.size(); index += 5) {
             rows.add(new ParsedRow(stripBackticks(cells.get(index)), backticked(cells.get(index + 3)),
@@ -175,6 +175,6 @@ class HarnessIntegrationTableTest {
     }
 
     private record ParsedRow(String profile, List<String> protectedProjectConfigurationPaths,
-            List<String> instructionFiles) {
+    List<String> instructionFiles) {
     }
 }
