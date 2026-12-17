@@ -134,7 +134,7 @@ class SurfaceBoundTest {
                 otherRule);
 
         assertThrows(IllegalArgumentException.class, () -> new SurfaceBound(1, 10, shape, derivation),
-                "a bound whose shape and derivation name different rules is refused");
+                "differing shape and derivation rules are refused");
     }
 
     @Test
