@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +44,7 @@ class JobPrivateDirectoriesTest {
 
     @Test
     @DisplayName("the directory of an ended job is removed")
-    void removesTheEndedJobsDirectory() throws IOException {
+    void removesTheEndedJobsDirectory() throws Exception {
         var base = temp.resolve("base");
         var jobId = jobId();
         var directory = base.resolve(JobPrivateDirectories.RUN_JOBS).resolve(jobId.value());
@@ -60,7 +59,7 @@ class JobPrivateDirectoriesTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a link below the base keeps the directory and its target untouched")
-    void keepsTheDirectoryBelowASymbolicLink() throws IOException {
+    void keepsTheDirectoryBelowASymbolicLink() throws Exception {
         var base = temp.resolve("base");
         var target = temp.resolve("target");
         var jobId = jobId();
@@ -82,7 +81,7 @@ class JobPrivateDirectoriesTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a symbolic-link base is followed and the directory is removed")
-    void removesThroughASymbolicLinkBase() throws IOException {
+    void removesThroughASymbolicLinkBase() throws Exception {
         var real = temp.resolve("real-base");
         var linked = temp.resolve("linked-base");
         var jobId = jobId();
