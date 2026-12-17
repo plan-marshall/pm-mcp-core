@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -614,7 +616,7 @@ class HoldActsTest {
         expect(reports.report(EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject(),
                 EasyMock.anyObject(), EasyMock.anyObject())).andAnswer(() -> {
             if (calls.getAndIncrement() == 0) {
-                throw new IllegalStateException("report sink unavailable");
+                throw new UncheckedIOException(new IOException("report sink unavailable"));
             }
             return null;
         }).anyTimes();

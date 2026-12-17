@@ -110,17 +110,11 @@ public final class JournalRollForwardStep implements RecoveryStep {
                     failures.add(label + ": journal left for retry, owed audit records were not delivered");
                     continue;
                 }
-                var raised = recovered.raisedStores().isEmpty() ? ""
-                        : ", integrity_breach raised for " + recovered.raisedStores();
-                switch (recovered.outcome()) {
-                    case JournalRecovery.RolledForward(var journal, var applied) -> reports.add(
-                            label + ": rolled forward " + journal.transactionId().value() + ", applied " + applied
-                                    + raised);
-                    case JournalRecovery.NothingToRecover(var deleted) -> reports.add(label + ": nothing to recover"
-                            + (deleted.isEmpty() ? "" : ", " + deleted.size() + " staged files deleted") + raised);
-                    case JournalRecovery.InvariantViolation(var journal, var stores) -> failures.add(label
-                            + ": invariant violation in " + stores + ", journal " + journal.transactionId().value()
-                            + " left in place");
+                var outcome = scopeReport(label, recovered);
+                if (recovered.outcome() instanceof JournalRecovery.InvariantViolation) {
+                    failures.add(outcome);
+                } else {
+                    reports.add(outcome);
                 }
             } catch (StoreRefusal e) {
                 failures.add(label + ": store refused (" + e.outcome() + ")");
@@ -134,6 +128,20 @@ public final class JournalRollForwardStep implements RecoveryStep {
             return new Outcome.Failed(String.join("; ", all));
         }
         return new Outcome.Done(reports.isEmpty() ? "no journal scope" : String.join("; ", reports));
+    }
+
+    /** @return the report sentence of a recovered scope, naming the raised stores where any were raised */
+    private static String scopeReport(String label, Recovered recovered) {
+        var raised = recovered.raisedStores().isEmpty() ? ""
+                : ", integrity_breach raised for " + recovered.raisedStores();
+        return switch (recovered.outcome()) {
+            case JournalRecovery.RolledForward(var journal, var applied) -> label + ": rolled forward "
+                    + journal.transactionId().value() + ", applied " + applied + raised;
+            case JournalRecovery.NothingToRecover(var deleted) -> label + ": nothing to recover"
+                    + (deleted.isEmpty() ? "" : ", " + deleted.size() + " staged files deleted") + raised;
+            case JournalRecovery.InvariantViolation(var journal, var stores) -> label + ": invariant violation in "
+                    + stores + ", journal " + journal.transactionId().value() + " left in place";
+        };
     }
 
     /**

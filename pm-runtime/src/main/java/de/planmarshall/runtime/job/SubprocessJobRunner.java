@@ -2172,15 +2172,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * it; it is never treated as a clean comparison.
      */
     private @Nullable Integrity currentGitCause(Path projectRoot, GitMetadataBaselineStore baselineStore) {
-        SortedMap<String, String> current;
-        try {
-            current = gitMetadataGuard.currentDigests(projectRoot);
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException e) {
-            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
-            return null;
-        }
+        var current = gitMetadataGuard.currentDigests(projectRoot);
         try {
             var baseline = baselineStore.read();
             if (baseline.isEmpty()) {

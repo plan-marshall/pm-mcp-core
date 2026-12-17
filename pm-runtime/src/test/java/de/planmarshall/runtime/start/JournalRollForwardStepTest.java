@@ -128,7 +128,7 @@ class JournalRollForwardStepTest {
     @Test
     @DisplayName("an audit refusal leaves the journal open, reports the scope failed and retries cleanly")
     void auditFailureLeavesJournalOpenForRetry() throws Exception {
-        var journal = RecoveryStepFixtures.interruptedReplace(planA, content);
+        RecoveryStepFixtures.interruptedReplace(planA, content);
         AuditSink failing = createMock(AuditSink.class);
         failing.append(anyObject(AuditEvent.class));
         expectLastCall().andThrow(new UncheckedIOException(new IOException("audit sink down"))).anyTimes();

@@ -174,11 +174,12 @@ class ScopeEndTest {
         @DisplayName("a blank reason and invalid plan id are refused")
         void invalid() {
             var planId = planId();
+            var reason = reason();
 
             assertAll("the invalid request",
                     () -> assertThrows(IllegalArgumentException.class, () -> request(planId, " "),
                             "a blank reason must be refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> request("../other", reason()),
+                    () -> assertThrows(IllegalArgumentException.class, () -> request("../other", reason),
                             "a traversal id must be refused"));
         }
     }

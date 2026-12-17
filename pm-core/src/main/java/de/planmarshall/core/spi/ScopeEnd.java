@@ -242,7 +242,7 @@ public interface ScopeEnd {
         public PlanEnd {
             requireScopeId(planId, "planId");
             Objects.requireNonNull(outcome, "outcome");
-            Objects.requireNonNull(reason, "reason");
+            requireReasonPresent(reason);
             Objects.requireNonNull(channel, "channel");
             if (outcome.operatorAct() && reason.isBlank()) {
                 throw new IllegalArgumentException("The end '%s' is the operator's and needs a reason"
@@ -284,7 +284,7 @@ public interface ScopeEnd {
             Objects.requireNonNull(since, "since");
             Objects.requireNonNull(state, "state");
             callPath = List.copyOf(Objects.requireNonNull(callPath, "callPath"));
-            Objects.requireNonNull(reason, "reason");
+            requireReasonPresent(reason);
             if (reason.isBlank()) {
                 throw new IllegalArgumentException("The end is the operator's and needs a reason");
             }
@@ -310,12 +310,17 @@ public interface ScopeEnd {
         public EpicEnd {
             requireScopeId(epicId, "epicId");
             Objects.requireNonNull(terminalReason, "terminalReason");
-            Objects.requireNonNull(reason, "reason");
+            requireReasonPresent(reason);
             if (terminalReason.operatorAct() && reason.isBlank()) {
                 throw new IllegalArgumentException("The end '%s' is the operator's and needs a reason"
                         .formatted(terminalReason.wireName()));
             }
         }
+    }
+
+    /** Requires the operator end's reason to be present; its blank check is the caller's. */
+    private static void requireReasonPresent(String reason) {
+        Objects.requireNonNull(reason, "reason");
     }
 
     /**

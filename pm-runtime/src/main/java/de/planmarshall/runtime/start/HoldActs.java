@@ -374,8 +374,8 @@ public final class HoldActs {
         // the activity and condition, and an unrecoverable journal is refused distinctly from an absent status
         // (PLAN-CL-17 review F13, round 2)
         var found = readLocked(scope.get());
-        if (found instanceof LockedRead.JournalUnrecoverable unrecoverable) {
-            return new Routed(refused("journal_unrecoverable", unrecoverable.detail()), false);
+        if (found instanceof LockedRead.JournalUnrecoverable(var detail)) {
+            return new Routed(refused("journal_unrecoverable", detail), false);
         }
         if (found instanceof LockedRead.Missing) {
             return new Routed(refused("unknown_scope", "the scope has no status document"), false);
@@ -469,9 +469,7 @@ public final class HoldActs {
             if (stalled) {
                 HoldReleaseDedupe.markActReleased(projectId, presented);
             }
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException e) {
+        } catch (UncheckedIOException _) {
             if (stalled) {
                 HoldReleaseDedupe.abandonActReleased(projectId, presented);
             } else {
@@ -488,9 +486,7 @@ public final class HoldActs {
                 reports.report(ReportKind.PLAN_HOLD_RELEASED, pending.from(), pending.subjectArgs(),
                         pending.bodyArgs(), null);
                 pendingReports.remove(entry.getKey(), pending);
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException _) {
+            } catch (UncheckedIOException _) {
                 // still pending; the next act retries it
             }
         }
@@ -620,11 +616,9 @@ public final class HoldActs {
             if (stale.isPresent()) {
                 return new Routed(refused(REBASELINE_STALE, stale.get()), false);
             }
-            if (withheld || !baseline.equals(current)) {
-                if (!gitBaseline.rebaseline(current)) {
-                    return new Routed(refused(REBASELINE_STALE,
-                            "the git metadata changed before the baseline was written"), false);
-                }
+            if ((withheld || !baseline.equals(current)) && !gitBaseline.rebaseline(current)) {
+                return new Routed(refused(REBASELINE_STALE,
+                        "the git metadata changed before the baseline was written"), false);
             }
             return clearRouted(request, presented, held, rebaselineScopes(presented));
         }
@@ -723,9 +717,7 @@ public final class HoldActs {
         var subject = Map.of(SCOPE_ID_ARG, scope.scopeId(), STATE_ARG, state);
         try {
             reports.report(ReportKind.PLAN_HOLD_RELEASED, from, subject, body, null);
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException e) {
+        } catch (UncheckedIOException _) {
             pendingReports.put(pendingKey(from, subject), new PendingReport(from, subject, body));
         }
     }

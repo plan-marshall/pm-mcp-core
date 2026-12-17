@@ -22,7 +22,6 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
-import de.planmarshall.core.spi.ScopeEnd.PlanCancel;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
@@ -91,6 +90,7 @@ public final class PlanEndActs implements ScopeEnd {
     /** The names of the end's own arguments, shared by its entry points, its non-null checks and their records. */
     private static final String REASON_ARGUMENT = "reason";
     private static final String OUTCOME_ARGUMENT = "outcome";
+    private static final String REQUEST_ARGUMENT = "request";
 
     /** The condition kind of an integrity breach, the wire name the status store persists. */
     private static final String INTEGRITY_BREACH = "integrity_breach";
@@ -211,7 +211,7 @@ public final class PlanEndActs implements ScopeEnd {
     @SuppressWarnings("java:S107") // the private body of end() with its outcome and hold-precondition parameters
     private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
             @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
-            AfterCommit afterCommit, @Nullable PlanCancel holdPrecondition) {
+            AfterCommit afterCommit, ScopeEnd.@Nullable PlanCancel holdPrecondition) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, explicit);
@@ -270,7 +270,7 @@ public final class PlanEndActs implements ScopeEnd {
      */
     @Override
     public Result endPlan(PlanEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var outcome = PlanOutcome.of(request.outcome().wireName()).orElseThrow(
                 () -> new IllegalArgumentException("not a plan end outcome: " + request.outcome().wireName()));
         var ended = endWith(request.planId(), outcome, request.reason(), request.channel(), request.deviceId(),
@@ -291,8 +291,8 @@ public final class PlanEndActs implements ScopeEnd {
      * @return {@code ended}, or the refusal and its cause
      */
     @Override
-    public Result cancelPlan(PlanCancel request) {
-        Objects.requireNonNull(request, "request");
+    public Result cancelPlan(ScopeEnd.PlanCancel request) {
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var ended = endWith(request.planId(), null, request.reason(), request.channel(), request.deviceId(),
                 PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE,
                 request);
@@ -303,7 +303,7 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /** Whether the hold the cancel was conditioned on still stands on the status read under the end lock. */
-    private static boolean holdStands(WorkflowStatus status, PlanCancel hold) {
+    private static boolean holdStands(WorkflowStatus status, ScopeEnd.PlanCancel hold) {
         if (status.activity().isEmpty()) {
             return false;
         }
@@ -332,7 +332,7 @@ public final class PlanEndActs implements ScopeEnd {
      */
     @Override
     public Result endEpic(EpicEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         return Result.refused(Cause.NOT_OFFERED);
     }
 
