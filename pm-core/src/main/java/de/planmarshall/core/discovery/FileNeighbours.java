@@ -166,10 +166,10 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
             }
             case QueryResult.Indeterminate<?>(var reason, var provenance, var reports) ->
                 new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
-            case QueryResult.NotFound<?>(var subject, var provenance) ->
-                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance);
-            case QueryResult.Unattributed<?>(var unattributedPath, var provenance) ->
-                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance);
+            case QueryResult.NotFound<?>(var subject, var provenance, var code) ->
+                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance, code);
+            case QueryResult.Unattributed<?>(var unattributedPath, var provenance, var code) ->
+                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance, code);
             case QueryResult.Refused<?>(var code, var reason, var provenance) ->
                 new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
         };

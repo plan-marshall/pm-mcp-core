@@ -101,12 +101,23 @@ public class ShippedLabelsCheck {
      */
     public static List<Violation> check(Path directory) {
         Objects.requireNonNull(directory, "directory");
-        var files = descriptorFiles(directory);
         var trees = new LinkedHashMap<String, JsonNode>();
         var skills = new LinkedHashSet<String>();
         var languageServers = new LinkedHashSet<String>();
         var violations = new ArrayList<Violation>();
-        for (var file : files) {
+        scanFiles(directory, trees, skills, languageServers, violations);
+        var descriptors = validateDescriptors(trees, skills, languageServers, violations);
+        var technologies = technologies(descriptors);
+        var provides = new LinkedHashMap<String, String>();
+        var refines = new ArrayList<Refines>();
+        checkDescriptors(descriptors, technologies, provides, refines, violations);
+        checkRefines(refines, provides, violations);
+        return List.copyOf(violations);
+    }
+
+    private static void scanFiles(Path directory, Map<String, JsonNode> trees, Set<String> skills,
+            Set<String> languageServers, List<Violation> violations) {
+        for (var file : descriptorFiles(directory)) {
             var name = file.getFileName().toString();
             try {
                 var content = Files.readAllBytes(file);
@@ -128,6 +139,10 @@ public class ShippedLabelsCheck {
                 violations.add(new Violation(name, RULE_DESCRIPTOR_INVALID, refusal.detail()));
             }
         }
+    }
+
+    private static Map<String, DomainDescriptor> validateDescriptors(Map<String, JsonNode> trees,
+            Set<String> skills, Set<String> languageServers, List<Violation> violations) {
         var registries = DomainDescriptorRegistries.compiled(skills, languageServers);
         var descriptors = new LinkedHashMap<String, DomainDescriptor>();
         for (var entry : trees.entrySet()) {
@@ -140,6 +155,10 @@ public class ShippedLabelsCheck {
                 violations.add(new Violation(entry.getKey(), rule, refusal.detail()));
             }
         }
+        return descriptors;
+    }
+
+    private static Map<String, String> technologies(Map<String, DomainDescriptor> descriptors) {
         var technologies = new LinkedHashMap<String, String>();
         for (var descriptor : descriptors.values()) {
             var kit = descriptor.kit();
@@ -147,8 +166,11 @@ public class ShippedLabelsCheck {
                 technologies.put(kit.technology().name(), kit.ecosystem());
             }
         }
-        var provides = new LinkedHashMap<String, String>();
-        var refines = new ArrayList<Refines>();
+        return technologies;
+    }
+
+    private static void checkDescriptors(Map<String, DomainDescriptor> descriptors, Map<String, String> technologies,
+            Map<String, String> provides, List<Refines> refines, List<Violation> violations) {
         for (var entry : descriptors.entrySet()) {
             var name = entry.getKey();
             var descriptor = entry.getValue();
@@ -170,6 +192,10 @@ public class ShippedLabelsCheck {
                 }
             });
         }
+    }
+
+    private static void checkRefines(List<Refines> refines, Map<String, String> provides,
+            List<Violation> violations) {
         for (var refinesEntry : refines) {
             if (!provides.containsKey(refinesEntry.target())) {
                 violations.add(new Violation(refinesEntry.descriptor(), RULE_REFINES_UNKNOWN,
@@ -177,7 +203,6 @@ public class ShippedLabelsCheck {
                                 .formatted(refinesEntry.skill(), refinesEntry.target())));
             }
         }
-        return List.copyOf(violations);
     }
 
     private static List<Path> descriptorFiles(Path directory) {

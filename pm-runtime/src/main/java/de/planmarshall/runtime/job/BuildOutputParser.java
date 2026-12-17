@@ -66,11 +66,11 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
         return separator > 0 ? RECORDS.find(key.substring(0, separator)) : Optional.empty();
     }
 
-    private static Optional<BuildLogParsers.Parser> parse(BuildSystemRecord record) {
-        if (BuildLogParsers.PROJECT_SCRIPT.equals(record.logParser())) {
+    private static Optional<BuildLogParsers.Parser> parse(BuildSystemRecord buildSystem) {
+        if (BuildLogParsers.PROJECT_SCRIPT.equals(buildSystem.logParser())) {
             return Optional.empty();
         }
-        return Optional.of(PARSERS.require(record.logParser()));
+        return Optional.of(PARSERS.require(buildSystem.logParser()));
     }
 
     // The verb of a budget key <build_system>:<verb>[@<module_id>]; the empty string for a key without a separator.

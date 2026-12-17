@@ -82,11 +82,11 @@ public final class LanguageServerRecords {
         }
         var byId = new LinkedHashMap<String, LanguageServerRecord>();
         for (var index = 0; index < recordsNode.elements().size(); index++) {
-            var record = LanguageServerRecordValidator.validate(recordsNode.elements().get(index),
+            var languageServer = LanguageServerRecordValidator.validate(recordsNode.elements().get(index),
                     fileName + "[records/" + index + "]");
-            if (byId.putIfAbsent(record.languageId(), record) != null) {
+            if (byId.putIfAbsent(languageServer.languageId(), languageServer) != null) {
                 throw LanguageServerRecordRefusal.invalid(fileName, "/records/" + index,
-                        "the language id '%s' occurs twice".formatted(record.languageId()));
+                        "the language id '%s' occurs twice".formatted(languageServer.languageId()));
             }
         }
         return new LanguageServerRecords(byId);

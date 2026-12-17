@@ -71,25 +71,26 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("the clean fixture validates into its members")
         void cleanFixtureValidates() {
-            var record = validate(fixture());
+            var languageServer = validate(fixture());
 
             assertAll(
-                    () -> assertEquals("java", record.languageId(), "The language id is the record's"),
-                    () -> assertEquals("jdtls", record.executable(), "The executable is the record's"),
-                    () -> assertEquals(List.of("-data", "/tmp/jdtls-workspace"), record.args(),
+                    () -> assertEquals("java", languageServer.languageId(), "The language id is the record's"),
+                    () -> assertEquals("jdtls", languageServer.executable(), "The executable is the record's"),
+                    () -> assertEquals(List.of("-data", "/tmp/jdtls-workspace"), languageServer.args(),
                             "The argument vector is carried"),
                     () -> assertEquals("Install Eclipse JDT LS and put jdtls on your login PATH.",
-                            record.installHint(), "The install hint is carried"),
-                    () -> assertEquals(List.of("**/*.java"), record.fileGlobs(), "The file globs are carried"),
-                    () -> assertTrue(record.enabled(), "The switch is carried"));
+                            languageServer.installHint(), "The install hint is carried"),
+                    () -> assertEquals(List.of("**/*.java"), languageServer.fileGlobs(),
+                            "The file globs are carried"),
+                    () -> assertTrue(languageServer.enabled(), "The switch is carried"));
         }
 
         @Test
         @DisplayName("an absent enabled switch defaults to true")
         void absentEnabledDefaultsToTrue() {
-            var record = validate(mutated(",\n  \"enabled\": true", ""));
+            var languageServer = validate(mutated(",\n  \"enabled\": true", ""));
 
-            assertTrue(record.enabled(), "The reserved switch defaults to true when absent");
+            assertTrue(languageServer.enabled(), "The reserved switch defaults to true when absent");
         }
     }
 
@@ -107,8 +108,14 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a missing required member is refused")
         void missingRequiredMemberRefused() {
-            var document = "{\n  \"language_id\": \"java\",\n  \"executable\": \"jdtls\",\n  \"args\": [],\n"
-                    + "  \"file_globs\": []\n}\n";
+            var document = """
+                    {
+                      "language_id": "java",
+                      "executable": "jdtls",
+                      "args": [],
+                      "file_globs": []
+                    }
+                    """;
             assertRefused(refused(document), "install_hint", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
 
@@ -236,10 +243,11 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a duplicate language id in the catalogue is refused")
         void duplicateCatalogueLanguageIdRefused() {
-            var record = fixture();
-            var catalogue = "{\"format_version\": 1, \"records\": [" + record + "," + record + "]}";
+            var fixtureRecord = fixture();
+            var catalogue = "{\"format_version\": 1, \"records\": [" + fixtureRecord + "," + fixtureRecord + "]}";
+            var bytes = catalogue.getBytes(UTF_8);
             var refusal = assertThrows(LanguageServerRecordRefusal.class,
-                    () -> LanguageServerRecords.parse(catalogue.getBytes(UTF_8), "language-servers.json"),
+                    () -> LanguageServerRecords.parse(bytes, "language-servers.json"),
                     "The duplicate language id is refused");
             assertAll("The duplicate id refusal names the file and the index",
                     () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),

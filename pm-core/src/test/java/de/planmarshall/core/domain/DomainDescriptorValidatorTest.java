@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -585,7 +586,7 @@ class DomainDescriptorValidatorTest {
                 () -> assertFalse(descriptor.active(), "The descriptor is reported switched off"),
                 () -> assertEquals(Set.of("java"), descriptor.languageServers(),
                         "The language-server id is carried"),
-                () -> assertTrue(descriptor.kit() != null, "The kit labels are carried"),
+                () -> assertNotNull(descriptor.kit(), "The kit labels are carried"),
                 () -> assertEquals("java", descriptor.kit().ecosystem(), "The ecosystem is carried"));
     }
 
@@ -727,9 +728,10 @@ class DomainDescriptorValidatorTest {
                 .languageServers(REGISTRIES.languageServers())
                 .build();
         var document = mutated(FULL, "\"engine\": \"archunit\"", "\"engine\": \"pmd\"");
+        var bytes = document.getBytes(UTF_8);
 
         var refusal = assertThrows(DomainDescriptorRefusal.class,
-                () -> DomainDescriptorValidator.validate(document.getBytes(UTF_8), "full.json", registries),
+                () -> DomainDescriptorValidator.validate(bytes, "full.json", registries),
                 "The unrepresentable arch-gate engine is refused");
         assertRefused(refusal, "full.json", "arch_gate", Outcome.UNKNOWN_IMPLEMENTATION);
     }
@@ -746,8 +748,9 @@ class DomainDescriptorValidatorTest {
                 .languageServers(REGISTRIES.languageServers())
                 .build();
 
+        var bytes = fixture(FULL).getBytes(UTF_8);
         var refusal = assertThrows(DomainDescriptorRefusal.class,
-                () -> DomainDescriptorValidator.validate(fixture(FULL).getBytes(UTF_8), "full.json", registries),
+                () -> DomainDescriptorValidator.validate(bytes, "full.json", registries),
                 "The arch-gate engine outside the handed registry is refused");
         assertRefused(refusal, "full.json", "arch_gate", Outcome.UNKNOWN_IMPLEMENTATION);
     }

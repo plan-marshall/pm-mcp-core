@@ -108,22 +108,30 @@ public sealed interface QueryResult<T>
      *
      * @param subject    the unknown subject, for example the module id
      * @param provenance the provenance of the facts the answer relies on
+     * @param code       the closed outcome code
      * @param <T>        the payload type the query would have carried
      * @since 0.1
      */
-    record NotFound<T>(String subject, List<Provenance> provenance) implements QueryResult<T> {
+    record NotFound<T>(String subject, List<Provenance> provenance, String code) implements QueryResult<T> {
+
+        /** The closed outcome code of an unknown module id. */
+        public static final String CODE = "module_not_found";
 
         /**
-         * @throws NullPointerException if the subject or the provenance list is {@code null}
+         * @param subject    the unknown subject
+         * @param provenance the provenance of the facts the answer relies on
+         */
+        public NotFound(String subject, List<Provenance> provenance) {
+            this(subject, provenance, CODE);
+        }
+
+        /**
+         * @throws NullPointerException if the subject, the provenance list or the code is {@code null}
          */
         public NotFound {
             Objects.requireNonNull(subject);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
-        }
-
-        /** @return the closed outcome code of an unknown module id */
-        public String code() {
-            return "module_not_found";
+            Objects.requireNonNull(code);
         }
     }
 
@@ -133,22 +141,30 @@ public sealed interface QueryResult<T>
      *
      * @param path       the path as the query received it
      * @param provenance the provenance of the facts the answer relies on
+     * @param code       the closed outcome code
      * @param <T>        the payload type the query would have carried
      * @since 0.1
      */
-    record Unattributed<T>(String path, List<Provenance> provenance) implements QueryResult<T> {
+    record Unattributed<T>(String path, List<Provenance> provenance, String code) implements QueryResult<T> {
+
+        /** The closed outcome code of a path no module root and no claim bounds. */
+        public static final String CODE = "path_unattributed";
 
         /**
-         * @throws NullPointerException if the path or the provenance list is {@code null}
+         * @param path       the path as the query received it
+         * @param provenance the provenance of the facts the answer relies on
+         */
+        public Unattributed(String path, List<Provenance> provenance) {
+            this(path, provenance, CODE);
+        }
+
+        /**
+         * @throws NullPointerException if the path, the provenance list or the code is {@code null}
          */
         public Unattributed {
             Objects.requireNonNull(path);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
-        }
-
-        /** @return the closed outcome code of an unattributed path */
-        public String code() {
-            return "path_unattributed";
+            Objects.requireNonNull(code);
         }
     }
 
