@@ -82,4 +82,4 @@ wait's state id (`id`), the kind is the wait kind, `expected_duration_seconds` i
 * Work package: `doc/plans/ci-contract-finalize-operations.adoc`, task 5 (the CI-wait record; retired with this plan).
 * Specification: link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#retry-after-cap[§ `Retry-After` Cap].
 * Related ADR: link:001-engine-owned-members-typed-remainder-verbatim.adoc[ADR core-store/001].
-* Developer guide: link:../developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record].
+* Developer guide: link:../../developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record].

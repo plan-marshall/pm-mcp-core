@@ -254,16 +254,16 @@ class WorkflowStatusCodecTest {
         @DisplayName("a deferral at the cap round-trips and none is written as null")
         void deferralCapAndAbsentDeferral() {
             var at = Instant.parse("2026-10-12T10:00:00Z");
-            var record = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(at)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(at)
                     .lastObservedChange(at).observedAt(at).retryAfter(at.plus(CiWaitRecord.RETRY_AFTER_CAP)).build();
-            var status = read(WORKSPACE).withCiWaits(Map.of("finalize.watch-ci-and-bots", record));
+            var status = read(WORKSPACE).withCiWaits(Map.of("finalize.watch-ci-and-bots", waitRecord));
             var written = new String(WorkflowStatusCodec.write(status), UTF_8);
             var withoutDeferral = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(at)
                     .lastObservedChange(at).observedAt(at).build();
             var statusWithout = status.withCiWaits(Map.of("finalize.watch-ci-and-bots", withoutDeferral));
 
             assertAll(
-                    () -> assertEquals(record, read(written).ciWait("finalize.watch-ci-and-bots").orElseThrow(),
+                    () -> assertEquals(waitRecord, read(written).ciWait("finalize.watch-ci-and-bots").orElseThrow(),
                             "the capped deferral round-trips"),
                     () -> assertTrue(new String(WorkflowStatusCodec.write(statusWithout), UTF_8)
                             .contains("\"retry_after\":null"), "an absent deferral is written as null"));

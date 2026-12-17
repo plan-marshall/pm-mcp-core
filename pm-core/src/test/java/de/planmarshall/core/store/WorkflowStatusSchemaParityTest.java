@@ -206,23 +206,86 @@ class WorkflowStatusSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the ci_waits schema declares the record's members in codec order")
+    @DisplayName("the ci_waits schema declares the members the codec writes and requires")
     void ciWaitMembersEqualSchema() {
         var ciWaits = SchemaResource.object(properties.get("ci_waits"));
-        var record = SchemaResource.object(ciWaits.get("additionalProperties"));
-        var recordProperties = SchemaResource.object(record.get("properties"));
-        var expected = List.of("expected_duration_seconds", "since", "last_change", "observed_at", "retry_after");
+        var waitSchema = SchemaResource.object(ciWaits.get("additionalProperties"));
+        var schemaProperties = SchemaResource.object(waitSchema.get("properties"));
+        var written = emittedCiWaitMembers();
 
         assertAll(
                 () -> assertEquals("object", String.valueOf(ciWaits.get("type")),
                         "ci_waits should be an object keyed by the wait state"),
-                () -> assertEquals(expected, List.copyOf(recordProperties.keySet()),
-                        "the ci_waits members should be in codec order"),
-                () -> assertEquals(Set.copyOf(expected),
-                        Set.copyOf(names(SchemaResource.array(record.get("required")))),
+                () -> assertEquals(written, List.copyOf(schemaProperties.keySet()),
+                        "the ci_waits members should be in codec write order"),
+                () -> assertEquals(Set.copyOf(written),
+                        Set.copyOf(names(SchemaResource.array(waitSchema.get("required")))),
                         "the ci_waits members should all be required"),
-                () -> assertEquals(0, minimum(recordProperties.get("expected_duration_seconds")),
+                () -> assertEquals(Set.copyOf(written), requiredCiWaitMembers(written),
+                        "the ci_waits required members should match the codec"),
+                () -> assertEquals(0, minimum(schemaProperties.get("expected_duration_seconds")),
                         "the expected duration should be non-negative"));
+    }
+
+    private static Set<String> requiredCiWaitMembers(List<String> emitted) {
+        var required = new HashSet<String>();
+        for (var member : emitted) {
+            var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"ci_waits\":{}",
+                    "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + ciWaitWithout(member) + "}");
+            try {
+                WorkflowStatusCodecTest.read(document);
+            } catch (StoreRefusal expected) {
+                required.add(member);
+            }
+        }
+        return required;
+    }
+
+    private static List<String> emittedCiWaitMembers() {
+        var status = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.withCiWait(WorkflowStatusCodecTest.CI_WAIT));
+        var written = new String(WorkflowStatusCodec.write(status), UTF_8);
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "ci_waits".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    parser.nextToken();
+                    var members = new ArrayList<String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        members.add(parser.currentName());
+                        parser.nextToken();
+                        parser.skipChildren();
+                    }
+                    return members;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no ci_waits object");
+    }
+
+    private static String ciWaitWithout(String excluded) {
+        var members = new LinkedHashMap<String, String>();
+        try (JsonParser parser = new JsonFactory().createParser(WorkflowStatusCodecTest.CI_WAIT)) {
+            parser.nextToken();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var member = parser.currentName();
+                var token = parser.nextToken();
+                if (token == JsonToken.VALUE_NULL) {
+                    members.put(member, "null");
+                } else if (token == JsonToken.VALUE_NUMBER_INT) {
+                    members.put(member, parser.getText());
+                } else {
+                    members.put(member, "\"" + parser.getText() + "\"");
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the ci-wait fixture cannot be read", e);
+        }
+        members.remove(excluded);
+        return members.entrySet().stream().map(member -> "\"" + member.getKey() + "\":" + member.getValue())
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     @Test

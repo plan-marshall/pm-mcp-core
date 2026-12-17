@@ -41,7 +41,7 @@ class CiWaitRecordTest {
         return Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
     }
 
-    private static CiWaitRecord record() {
+    private static CiWaitRecord sampleRecord() {
         var since = instant();
         var lastChange = since.plusSeconds(Generators.longs(0, 3_600).next());
         var observedAt = lastChange.plusSeconds(Generators.longs(0, 3_600).next());
@@ -61,9 +61,9 @@ class CiWaitRecordTest {
         void negativeDurationRefused() {
             var at = instant();
 
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(-1)).since(at)
-                            .lastObservedChange(at).observedAt(at).build(),
+            var builder = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(-1)).since(at)
+                    .lastObservedChange(at).observedAt(at);
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
                     "a negative duration is refused at construction");
 
             assertTrue(refused.getMessage().contains("'ci_waits.expected_duration_seconds'"),
@@ -75,10 +75,10 @@ class CiWaitRecordTest {
         void zeroDurationAdmitted() {
             var at = instant();
 
-            var record = CiWaitRecord.builder().expectedDuration(Duration.ZERO).since(at).lastObservedChange(at)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(Duration.ZERO).since(at).lastObservedChange(at)
                     .observedAt(at).build();
 
-            assertEquals(Duration.ZERO, record.expectedDuration(), "zero is a legal duration");
+            assertEquals(Duration.ZERO, waitRecord.expectedDuration(), "zero is a legal duration");
         }
 
         @Test
@@ -86,9 +86,9 @@ class CiWaitRecordTest {
         void lastChangeBeforeBeginningRefused() {
             var since = instant();
 
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> CiWaitRecord.builder().expectedDuration(duration()).since(since)
-                            .lastObservedChange(since.minusSeconds(1)).observedAt(since).build(),
+            var builder = CiWaitRecord.builder().expectedDuration(duration()).since(since)
+                    .lastObservedChange(since.minusSeconds(1)).observedAt(since);
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
                     "a last change before the beginning is refused");
 
             assertTrue(refused.getMessage().contains("'ci_waits.last_change'"),
@@ -100,9 +100,9 @@ class CiWaitRecordTest {
         void deferralBeyondCapRefused() {
             var at = instant();
 
-            var refused = assertThrows(IllegalArgumentException.class,
-                    () -> CiWaitRecord.builder().expectedDuration(duration()).since(at).lastObservedChange(at)
-                            .observedAt(at).retryAfter(at.plus(CiWaitRecord.RETRY_AFTER_CAP).plusSeconds(1)).build(),
+            var builder = CiWaitRecord.builder().expectedDuration(duration()).since(at).lastObservedChange(at)
+                    .observedAt(at).retryAfter(at.plus(CiWaitRecord.RETRY_AFTER_CAP).plusSeconds(1));
+            var refused = assertThrows(IllegalArgumentException.class, builder::build,
                     "a deferral beyond the cap is refused");
 
             assertAll(
@@ -118,10 +118,10 @@ class CiWaitRecordTest {
             var at = instant();
             var cap = at.plus(CiWaitRecord.RETRY_AFTER_CAP);
 
-            var record = CiWaitRecord.builder().expectedDuration(duration()).since(at).lastObservedChange(at)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(duration()).since(at).lastObservedChange(at)
                     .observedAt(at).retryAfter(cap).build();
 
-            assertEquals(Optional.of(cap), record.deferral(), "the cap itself is honoured");
+            assertEquals(Optional.of(cap), waitRecord.deferral(), "the cap itself is honoured");
         }
     }
 
@@ -132,7 +132,7 @@ class CiWaitRecordTest {
         @Test
         @DisplayName("an observation without change leaves the last observed change exactly as it was")
         void observationWithoutChangeKeepsStamp() {
-            var before = record();
+            var before = sampleRecord();
             var observedAt = before.observedAt().plusSeconds(Generators.integers(1, 600).next());
 
             var after = before.observe(observedAt, false);
@@ -149,7 +149,7 @@ class CiWaitRecordTest {
         @Test
         @DisplayName("an observation with a change moves the last observed change")
         void observationWithChangeMovesStamp() {
-            var before = record();
+            var before = sampleRecord();
             var observedAt = before.observedAt().plusSeconds(Generators.integers(1, 600).next());
 
             var after = before.observe(observedAt, true);
@@ -160,7 +160,7 @@ class CiWaitRecordTest {
         @Test
         @DisplayName("a stated deferral within the cap is recorded and one beyond it is capped")
         void deferralIsCappedFromTheObservation() {
-            var before = record();
+            var before = sampleRecord();
             var observedAt = before.observedAt().plusSeconds(Generators.integers(1, 600).next());
             var stated = observedAt.plus(CiWaitRecord.RETRY_AFTER_CAP).plusSeconds(Generators.integers(1, 600).next());
 
@@ -176,7 +176,7 @@ class CiWaitRecordTest {
         @Test
         @DisplayName("an observation before the previous observation is refused")
         void observationBeforePreviousRefused() {
-            var before = record();
+            var before = sampleRecord();
             var earlier = before.observedAt().minusSeconds(Generators.integers(1, 600).next());
 
             var refused = assertThrows(IllegalArgumentException.class, () -> before.observe(earlier, true),
