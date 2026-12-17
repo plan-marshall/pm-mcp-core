@@ -59,9 +59,9 @@ class SurvivingMutantsSectionTest {
     @Test
     @DisplayName("renders the heading and two surviving mutants with their class, line and mutator")
     void rendersTwoMutants() {
-        var className = "com.example." + word();
-        var first = new SurvivingMutant(className, line(), "mutator" + word());
-        var second = new SurvivingMutant(className, line(), "mutator" + word());
+        var className = word() + "." + word();
+        var first = new SurvivingMutant(className, line(), word());
+        var second = new SurvivingMutant(className, line(), word());
 
         var section = SurvivingMutantsSection.render(result(List.of(first, second), List.of(), null)).orElseThrow();
 
@@ -87,17 +87,17 @@ class SurvivingMutantsSectionTest {
     @Test
     @DisplayName("renders the not-mutated kinds with their markers and a not_derived reason")
     void rendersNotMutatedKinds() {
-        var className = "com.example." + word();
-        var setting = "mutations." + word();
-        var mutant = new SurvivingMutant(className, line(), "mutator" + word());
+        var className = word() + "." + word();
+        var setting = word() + "." + word();
+        var mutant = new SurvivingMutant(className, line(), word());
         var entries = List.of(
-                NotMutated.builder().kind(NotMutatedKind.NO_MUTANT).className(className).methodName("m" + word())
+                NotMutated.builder().kind(NotMutatedKind.NO_MUTANT).className(className).methodName(word())
                         .build(),
                 NotMutated.builder().kind(NotMutatedKind.NO_VIABLE_MUTANT).className(className)
-                        .methodName("m" + word()).build(),
+                        .methodName(word()).build(),
                 NotMutated.builder().kind(NotMutatedKind.TIMED_OUT).className(className).line(mutant.line())
                         .mutator(mutant.mutator()).build(),
-                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).className(className).methodName("m" + word())
+                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).className(className).methodName(word())
                         .setting(setting).build());
         var reason = "no document symbols for " + word();
 

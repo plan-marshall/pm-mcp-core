@@ -127,8 +127,8 @@ Step). `MutationStep` is a pure step decision over recorded values:
   changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the assembly), with source
   `mutation` and type `surviving_mutant` or `not_mutated`, `blocking: false`. The not-mutated classes are `no_mutant`,
   `no_viable_mutant`, `timed_out` (never counted as killed) and `excluded` naming the setting; an underivable member
-  set carries `not_mutated: not_derived` with its reason. `Result.reviewCodeFacts()` offers the mutants to
-  `review-code`.
+  set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list, and files
+  no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and
   mutator and the not-mutated entries with their markers; it returns empty when there is nothing to state.
 

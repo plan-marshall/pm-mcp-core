@@ -38,7 +38,8 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
    mutants and none viable is `no_viable_mutant`, a timed-out mutant is `timed_out` and is never counted as killed (the
    tool's killed count is reduced by the timed-out count), and a changed class or method the project's mutation
    configuration excluded is `excluded`, naming the setting. Where the changed members cannot be derived (no language
-   server, incomplete index), the result carries `not_mutated: not_derived` with its reason and never an empty list.
+   server, incomplete index), the result carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its
+   reason, never an empty list, and files no finding for the marker.
 5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving mutant
    with its class, line and mutator, each not-mutated entry with its marker and setting, and a `not_derived` line with
    its reason; it returns empty (omits the section) when there is nothing to state.

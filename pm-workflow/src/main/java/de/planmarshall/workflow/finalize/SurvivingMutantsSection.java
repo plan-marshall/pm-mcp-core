@@ -53,9 +53,11 @@ public final class SurvivingMutantsSection {
                 case EXCLUDED -> "- not_mutated: excluded: `" + entry.className()
                         + (entry.methodName() == null ? "" : "#" + entry.methodName())
                         + "` (setting `" + entry.setting() + "`)";
+                case NOT_DERIVED -> "- not_mutated: not_derived: " + entry.reason();
             });
         }
-        if (result.notDerivedReason() != null) {
+        if (result.notDerivedReason() != null && result.notMutated().stream()
+                .noneMatch(entry -> entry.kind() == MutationStep.NotMutatedKind.NOT_DERIVED)) {
             lines.add("- not_mutated: not_derived: " + result.notDerivedReason());
         }
         return Optional.of(String.join("\n", lines));

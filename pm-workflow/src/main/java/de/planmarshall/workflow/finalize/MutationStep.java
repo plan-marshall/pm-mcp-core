@@ -384,7 +384,9 @@ public final class MutationStep {
         /** A mutant timed out; it is never counted as killed. */
         TIMED_OUT("timed_out"),
         /** The project's mutation configuration excluded the changed class or method. */
-        EXCLUDED("excluded");
+        EXCLUDED("excluded"),
+        /** The changed members could not be derived; the entry carries the reason and no class or method. */
+        NOT_DERIVED("not_derived");
 
         private final String wireName;
 
@@ -401,32 +403,40 @@ public final class MutationStep {
     }
 
     /**
-     * One changed class, method or mutant no mutation run judged.
+     * One changed class, method or mutant no mutation run judged, or the marker that the changed members could not be
+     * derived.
      *
      * @param kind       the kind of the entry
-     * @param className  the class of the target
+     * @param className  the class of the target; {@code null} for the {@code not_derived} marker
      * @param methodName the method of the target; {@code null} for a class-level entry
      * @param line       the line of a timed-out mutant; {@code null} otherwise
      * @param mutator    the mutator of a timed-out mutant; {@code null} otherwise
      * @param setting    the configuration setting of an exclusion; {@code null} otherwise
+     * @param reason     the reason the changed members could not be derived; {@code null} unless the kind is
+     *                   {@link NotMutatedKind#NOT_DERIVED}
      * @since 0.1
      */
     @Builder
-    public record NotMutated(NotMutatedKind kind, String className, @Nullable String methodName,
-    @Nullable Integer line, @Nullable String mutator, @Nullable String setting) {
+    public record NotMutated(NotMutatedKind kind, @Nullable String className, @Nullable String methodName,
+    @Nullable Integer line, @Nullable String mutator, @Nullable String setting, @Nullable String reason) {
 
         /**
-         * @throws NullPointerException if the kind or class name is {@code null}
+         * @throws NullPointerException if the kind is {@code null}, or a class name is {@code null} for a kind other
+         *                              than {@link NotMutatedKind#NOT_DERIVED}
          */
         public NotMutated {
             Objects.requireNonNull(kind, "kind");
-            Objects.requireNonNull(className, "className");
+            if (kind != NotMutatedKind.NOT_DERIVED) {
+                Objects.requireNonNull(className, "className");
+            }
         }
     }
 
     /**
      * The findings write seam of the step: the assembly binds it to {@code FindingLedger.append} of
-     * {@code core.store}.
+     * {@code core.store}. The filer runs inside the caller's transaction: a fault it throws propagates to the caller so
+     * the transaction fails rather than losing a finding, while the step's result remains non-blocking
+     * ({@link Result#blocking()} and {@link Result#sweepFailed()} are always {@code false}).
      *
      * @since 0.1
      */
@@ -435,6 +445,7 @@ public final class MutationStep {
 
         /**
          * @param finding the finding to file; non-blocking and of source {@code mutation}
+         * @throws RuntimeException if the seam refuses the record; the caller's transaction owns the failure
          */
         void file(Finding finding);
     }
@@ -511,6 +522,8 @@ public final class MutationStep {
      * @param createdAt  the instant the findings were created
      * @return the step's result
      * @throws NullPointerException if an argument is {@code null}
+     * @throws RuntimeException     if the findings write seam throws; the caller's transaction fails rather than
+     *                              losing a finding, while the step's result is never blocking
      */
     public static Result complete(MutationRun run, Supplier<String> findingIds, FindingFiler filer, Instant createdAt) {
         Objects.requireNonNull(run, "run");
@@ -530,6 +543,10 @@ public final class MutationStep {
         @Nullable String notDerivedReason = null;
         if (run.changedMembers() instanceof NotDerivedMembers notDerived) {
             notDerivedReason = notDerived.reason();
+            notMutated.add(NotMutated.builder()
+                    .kind(NotMutatedKind.NOT_DERIVED)
+                    .reason(notDerived.reason())
+                    .build());
         } else if (run.changedMembers() instanceof DerivedMembers derived) {
             var consumed = new LinkedHashSet<Integer>();
             for (var member : derived.members()) {
@@ -594,6 +611,9 @@ public final class MutationStep {
             findings.add(finding);
         }
         for (var entry : notMutated) {
+            if (entry.kind() == NotMutatedKind.NOT_DERIVED) {
+                continue;
+            }
             var finding = building(findingIds.get(), createdAt, FindingType.NOT_MUTATED, summaryOf(entry), entry.line())
                     .build();
             filer.file(finding);
@@ -637,6 +657,7 @@ public final class MutationStep {
             case EXCLUDED -> "not_mutated (excluded): " + entry.className()
                     + (entry.methodName() == null ? "" : "#" + entry.methodName())
                     + " (setting " + entry.setting() + ")";
+            case NOT_DERIVED -> "not_mutated (not_derived): " + entry.reason();
         };
     }
 

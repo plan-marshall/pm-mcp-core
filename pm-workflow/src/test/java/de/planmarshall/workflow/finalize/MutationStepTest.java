@@ -17,8 +17,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -100,9 +98,7 @@ class MutationStepTest {
 
         var decision = MutationStep.decide(input);
 
-        assertAll(
-                () -> assertEquals(Decision.NOT_CONFIGURED, decision, "the step is not configured"),
-                () -> assertNotSame(Decision.NOT_CONFIGURED, Decision.RUN, "the step does not run"));
+        assertEquals(Decision.NOT_CONFIGURED, decision, "the step is not configured");
     }
 
     @Test
@@ -138,8 +134,8 @@ class MutationStepTest {
     @DisplayName("the verb is started as a build job with the changed production classes as arguments")
     void verbStartedWithChangedProductionClassesAsArguments() {
         var planId = Generators.letterStrings(3, 12).next();
-        var className = "com.example." + word();
-        var secondClass = "com.example." + word();
+        var className = word() + "." + word();
+        var secondClass = word() + "." + word();
         var expected = actuallyStarted();
         JobStarter starter = createMock(JobStarter.class);
         var captured = new AtomicReference<JobStarter.StartRequest>();
@@ -166,9 +162,9 @@ class MutationStepTest {
     @Test
     @DisplayName("two surviving mutants are filed as two non-blocking findings and the sweep is not failed")
     void twoSurvivorsFiledNonBlocking() {
-        var className = "com.example." + word();
-        var first = new SurvivingMutant(className, line(), "mutator" + word());
-        var second = new SurvivingMutant(className, line(), "mutator" + word());
+        var className = word() + "." + word();
+        var first = new SurvivingMutant(className, line(), word());
+        var second = new SurvivingMutant(className, line(), word());
         var run = completedRun(List.of(first, second), List.of(), List.of(), List.of(), new DerivedMembers(List.of()),
                 0);
         var filed = new ArrayList<Finding>();
@@ -227,14 +223,14 @@ class MutationStepTest {
     @Test
     @DisplayName("the four not-mutated kinds are listed, timed-out never counted as killed, section rendered")
     void fourNotMutatedKindsListed() {
-        var className = "com.example." + word();
-        var killedMethod = "m" + word();
-        var noMutantMethod = "m" + word();
-        var noViableMethod = "m" + word();
-        var excludedMethod = "m" + word();
+        var className = word() + "." + word();
+        var killedMethod = word();
+        var noMutantMethod = word();
+        var noViableMethod = word();
+        var excludedMethod = word();
         var excludedTarget = className + "#" + excludedMethod;
-        var setting = "mutations." + word();
-        var timedOut = new SurvivingMutant(className, line(), "mutator" + word());
+        var setting = word() + "." + word();
+        var timedOut = new SurvivingMutant(className, line(), word());
         var members = new DerivedMembers(List.of(
                 new ChangedMember(className, killedMethod, 1, 20),
                 new ChangedMember(className, noMutantMethod, 21, 40),
@@ -285,13 +281,20 @@ class MutationStepTest {
         var reason = "no language server for " + word();
         var run = completedRun(List.of(), List.of(), List.of(), List.of(),
                 new NotDerivedMembers(reason), 0);
+        var filed = new ArrayList<Finding>();
 
-        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), finding -> {
-        }, instant());
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), filed::add,
+                instant());
         var section = SurvivingMutantsSection.render(result);
 
         assertAll(
                 () -> assertEquals(reason, result.notDerivedReason(), "the reason is carried on the result"),
+                () -> assertEquals(1, result.notMutated().size(), "the not_derived entry is not empty"),
+                () -> assertEquals(NotMutatedKind.NOT_DERIVED, result.notMutated().getFirst().kind(),
+                        "the entry carries the not_derived kind"),
+                () -> assertEquals(reason, result.notMutated().getFirst().reason(),
+                        "the entry carries the not_derived reason"),
+                () -> assertTrue(filed.isEmpty(), "no finding is filed for a not_derived marker"),
                 () -> assertTrue(section.isPresent(), "the section is not omitted for a not_derived result"),
                 () -> assertTrue(section.get().contains("not_mutated: not_derived")
                         && section.get().contains(reason),
@@ -301,9 +304,8 @@ class MutationStepTest {
     @Test
     @DisplayName("a fully mutated change lists no not-mutated entry and omits the section (matched control)")
     void fullyMutatedListsNone() {
-        var className = "com.example." + word();
-        var method = "m" + word();
-        var mutant = new SurvivingMutant(className, line(), "mutator" + word());
+        var className = word() + "." + word();
+        var method = word();
         var run = completedRun(List.of(), List.of(),
                 List.of(new MethodRun(className, method, 2, 2)),
                 List.of(), new DerivedMembers(List.of(new ChangedMember(className, method, 1, 20))), 2);
@@ -317,7 +319,6 @@ class MutationStepTest {
                 () -> assertTrue(result.survivingMutants().isEmpty(), "no survivor is reported"),
                 () -> assertEquals(2, result.killedMutants(), "the two killed mutants are counted"),
                 () -> assertTrue(SurvivingMutantsSection.render(result).isEmpty(), "the section is omitted"),
-                () -> assertTrue(filed.isEmpty(), "no finding is filed for the fully mutated change"),
-                () -> assertInstanceOf(SurvivingMutant.class, mutant, "the control fixture is a surviving mutant"));
+                () -> assertTrue(filed.isEmpty(), "no finding is filed for the fully mutated change"));
     }
 }
