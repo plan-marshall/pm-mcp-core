@@ -381,7 +381,7 @@ public final class ArchitectureQueries {
             return notEnrolled();
         }
         return new QueryResult.Answered<>(FileInventory.of(inputs.fileInventorySource()),
-                provenance("categories", "file_listing", "coverage", "file_listing"));
+                provenance("categories", FILE_LISTING, "coverage", FILE_LISTING));
     }
 
     /**

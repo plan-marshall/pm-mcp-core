@@ -43,6 +43,10 @@ public final class BuildSystemRecords {
     /** The resource path of the shipped build-system catalogue. */
     public static final String SHIPPED_RESOURCE = "/catalogues/build-systems.json";
 
+    private static final String MEMBER_FORMAT_VERSION = "format_version";
+    private static final String MEMBER_RECORDS = "records";
+    private static final String MEMBER_RETIRED = "retired";
+
     /** The compiled build-log parser ids of the shipped records. */
     public static final Set<String> COMPILED_LOG_PARSERS = Set.of("maven", "gradle", "npm", "pyproject");
 
@@ -92,7 +96,7 @@ public final class BuildSystemRecords {
             throw BuildSystemRecordRefusal.invalid(fileName, "", "the catalogue is a JSON object");
         }
         checkMembers(root, fileName);
-        var version = root.member("format_version").orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
+        var version = root.member(MEMBER_FORMAT_VERSION).orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
                 "/format_version", "the catalogue requires 'format_version'"));
         var versionValue = version.integerValue().orElse(-1);
         if (versionValue != BuildSystemRecordValidator.FORMAT_VERSION) {
@@ -100,18 +104,18 @@ public final class BuildSystemRecords {
                     "'format_version' is %d, not %d".formatted(versionValue,
                             BuildSystemRecordValidator.FORMAT_VERSION));
         }
-        var recordsNode = root.member("records").orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
+        var recordsNode = root.member(MEMBER_RECORDS).orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
                 "/records", "the catalogue requires 'records'"));
         if (!recordsNode.isArray()) {
             throw BuildSystemRecordRefusal.invalid(fileName, "/records", "'records' is a JSON array");
         }
         var byId = new LinkedHashMap<String, BuildSystemRecord>();
         for (var index = 0; index < recordsNode.elements().size(); index++) {
-            var record = BuildSystemRecordValidator.validate(recordsNode.elements().get(index),
+            var buildSystem = BuildSystemRecordValidator.validate(recordsNode.elements().get(index),
                     fileName + "[records/" + index + "]", registries);
-            if (byId.putIfAbsent(record.buildSystemId(), record) != null) {
+            if (byId.putIfAbsent(buildSystem.buildSystemId(), buildSystem) != null) {
                 throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
-                        "the build system id '%s' occurs twice".formatted(record.buildSystemId()));
+                        "the build system id '%s' occurs twice".formatted(buildSystem.buildSystemId()));
             }
         }
         return new BuildSystemRecords(byId);
@@ -119,12 +123,12 @@ public final class BuildSystemRecords {
 
     private static void checkMembers(JsonNode root, String fileName) {
         for (var member : root.members().keySet()) {
-            if (!Set.of("format_version", "records", "retired").contains(member)) {
+            if (!Set.of(MEMBER_FORMAT_VERSION, MEMBER_RECORDS, MEMBER_RETIRED).contains(member)) {
                 throw BuildSystemRecordRefusal.invalid(fileName, "/" + member,
                         "the catalogue declares no member '%s'".formatted(member));
             }
         }
-        if (root.member("retired").isPresent() && !root.member("retired").get().isArray()) {
+        if (root.member(MEMBER_RETIRED).isPresent() && !root.member(MEMBER_RETIRED).get().isArray()) {
             throw BuildSystemRecordRefusal.invalid(fileName, "/retired", "'retired' is a JSON array");
         }
     }
@@ -154,11 +158,11 @@ public final class BuildSystemRecords {
      * @throws IllegalArgumentException if the catalogue holds no record of the id
      */
     public BuildSystemRecord require(String id) {
-        var record = records.get(id);
-        if (record == null) {
+        var buildSystem = records.get(id);
+        if (buildSystem == null) {
             throw new IllegalArgumentException("The build-system catalogue holds no record '%s'".formatted(id));
         }
-        return record;
+        return buildSystem;
     }
 
     /** @return the records, in the catalogue's order */

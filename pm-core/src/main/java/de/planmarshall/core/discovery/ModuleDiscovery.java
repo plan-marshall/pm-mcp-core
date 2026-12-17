@@ -96,8 +96,6 @@ public final class ModuleDiscovery {
 
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
-    private static final String NPM = "npm";
-    private static final String PYPROJECT_SYSTEM = "pyproject";
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
@@ -110,9 +108,9 @@ public final class ModuleDiscovery {
 
     private static Map<String, String> descriptorBuildSystems() {
         var descriptors = new LinkedHashMap<String, String>();
-        for (var record : RECORDS.records()) {
-            for (var classifyGlob : record.classifyGlobs()) {
-                descriptors.putIfAbsent(classifyGlob.glob(), record.buildSystemId());
+        for (var buildSystem : RECORDS.records()) {
+            for (var classifyGlob : buildSystem.classifyGlobs()) {
+                descriptors.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
             }
         }
         return Map.copyOf(descriptors);
@@ -166,7 +164,7 @@ public final class ModuleDiscovery {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
             return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
         }
-        var ignored = ignoredPaths(root, ignoredSource, diagnostics);
+        var ignored = ignoredPaths(ignoredSource, diagnostics);
         var descriptors = descriptors(root, ignored, diagnostics);
         var readable = readable(root, descriptors, diagnostics);
         var reactor = reactorMembers(root, readable.contents(), descriptors, diagnostics);
@@ -197,8 +195,7 @@ public final class ModuleDiscovery {
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
-    private static Set<String> ignoredPaths(Path root, IgnoredPathSource source,
-            List<DiscoveryDiagnostic> diagnostics) {
+    private static Set<String> ignoredPaths(IgnoredPathSource source, List<DiscoveryDiagnostic> diagnostics) {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
@@ -214,22 +211,27 @@ public final class ModuleDiscovery {
         }
         var ignored = new LinkedHashSet<String>();
         for (var path : paths) {
-            if (path == null || path.isBlank()) {
-                continue;
-            }
-            var normalized = path.replace('\\', '/');
-            if (normalized.startsWith("./")) {
-                normalized = normalized.substring(2);
-            }
-            while (normalized.endsWith("/") && normalized.length() > 1) {
-                normalized = normalized.substring(0, normalized.length() - 1);
-            }
-            if (!normalized.isEmpty() && !normalized.startsWith("/") && !"..".equals(normalized)
-                    && !normalized.startsWith("../")) {
-                ignored.add(normalized);
-            }
+            normalizeIgnored(path).ifPresent(ignored::add);
         }
         return ignored;
+    }
+
+    private static Optional<String> normalizeIgnored(@Nullable String path) {
+        if (path == null || path.isBlank()) {
+            return Optional.empty();
+        }
+        var normalized = path.replace('\\', '/');
+        if (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        while (normalized.endsWith("/") && normalized.length() > 1) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (normalized.isEmpty() || normalized.startsWith("/") || "..".equals(normalized)
+                || normalized.startsWith("../")) {
+            return Optional.empty();
+        }
+        return Optional.of(normalized);
     }
 
     private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
@@ -358,24 +360,31 @@ public final class ModuleDiscovery {
         if (descriptor == null || !readable.contents().containsKey(path)) {
             return false;
         }
-        try {
-            var pyproject = PyprojectParser.parse(readable.contents().get(path), moduleRoot, path);
-            for (var testRoot : pyproject.testRoots()) {
-                Path candidate;
-                try {
-                    candidate = moduleRoot.resolve(testRoot).normalize();
-                } catch (InvalidPathException _) {
-                    continue;
-                }
-                if (candidate.startsWith(root) && !candidate.equals(moduleRoot)
-                        && directory.startsWith(candidate)) {
-                    return true;
-                }
+        for (var testRoot : pyprojectTestRoots(readable.contents().get(path), moduleRoot, path)) {
+            var candidate = resolveTestRoot(moduleRoot, testRoot);
+            if (candidate.isPresent() && candidate.get().startsWith(root)
+                    && !candidate.get().equals(moduleRoot) && directory.startsWith(candidate.get())) {
+                return true;
             }
-        } catch (DescriptorParseException _) {
-            // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
         }
         return false;
+    }
+
+    private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
+        try {
+            return PyprojectParser.parse(content, moduleRoot, path).testRoots();
+        } catch (DescriptorParseException _) {
+            // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
+            return List.of();
+        }
+    }
+
+    private static Optional<Path> resolveTestRoot(Path moduleRoot, String testRoot) {
+        try {
+            return Optional.of(moduleRoot.resolve(testRoot).normalize());
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
     }
 
     private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, String buildSystem,
@@ -537,7 +546,7 @@ public final class ModuleDiscovery {
     }
 
     private static Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
-        return RECORDS.find(buildSystemId).map(record -> COMPILED_PARSERS.require(record.discovery()));
+        return RECORDS.find(buildSystemId).map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
     }
 
     private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
@@ -623,25 +632,14 @@ public final class ModuleDiscovery {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
                 @Override
                 public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
-                    if (!directory.equals(root)) {
-                        if (ignored.contains(repositoryPath(root, directory))) {
-                            return FileVisitResult.SKIP_SUBTREE;
-                        }
-                        var name = directory.getFileName();
-                        if (name == null || SKIPPED_DIRECTORIES.contains(name.toString())
-                                || ThirdPartyTrees.contains(root, directory)) {
-                            return FileVisitResult.SKIP_SUBTREE;
-                        }
-                    }
-                    return FileVisitResult.CONTINUE;
+                    return skipDirectory(root, directory, ignored)
+                            ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (ignored.contains(repositoryPath(root, file))) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    if ((attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
+                    if (!ignored.contains(repositoryPath(root, file))
+                            && (attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
                         files.add(file);
                     }
                     return FileVisitResult.CONTINUE;
@@ -671,6 +669,18 @@ public final class ModuleDiscovery {
         }
         files.sort(Comparator.naturalOrder());
         return files;
+    }
+
+    private static boolean skipDirectory(Path root, Path directory, Set<String> ignored) {
+        if (directory.equals(root)) {
+            return false;
+        }
+        if (ignored.contains(repositoryPath(root, directory))) {
+            return true;
+        }
+        var name = directory.getFileName();
+        return name == null || SKIPPED_DIRECTORIES.contains(name.toString())
+                || ThirdPartyTrees.contains(root, directory);
     }
 
     private static boolean isDescriptor(Path path) {

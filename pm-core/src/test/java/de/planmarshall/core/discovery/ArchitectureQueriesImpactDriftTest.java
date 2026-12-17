@@ -433,7 +433,7 @@ class ArchitectureQueriesImpactDriftTest {
 
         @Test
         @DisplayName("a root module is not a whole-tree test module for a submodule test")
-        void rootModuleDoesNotOwnSubmoduleTest(@TempDir Path root) {
+        void rootModuleDoesNotOwnSubmoduleTest() {
             var rootId = moduleId();
             var serviceId = moduleId();
             var rootModule = module(rootId, ".", Set.of("pom.xml", "src/main/java"), "a".repeat(64));

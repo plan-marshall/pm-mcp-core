@@ -110,9 +110,9 @@ public final class LanguageServerProposal {
         Objects.requireNonNull(pathEntries, "pathEntries");
         var proposals = new ArrayList<Proposal>();
         for (var languageId : new TreeSet<>(activeLanguageIds)) {
-            var record = records.find(languageId);
-            if (record.isPresent()) {
-                proposals.add(propose(record.get(), pathEntries));
+            var languageServer = records.find(languageId);
+            if (languageServer.isPresent()) {
+                proposals.add(propose(languageServer.get(), pathEntries));
             }
         }
         return List.copyOf(proposals);
@@ -123,39 +123,47 @@ public final class LanguageServerProposal {
      * @param pathEntries the entries of the operator's login {@code PATH}
      * @return the found executable or the record's install hint
      */
-    public static Proposal propose(LanguageServerRecord record, List<String> pathEntries) {
-        Objects.requireNonNull(record, "record");
+    public static Proposal propose(LanguageServerRecord languageServer, List<String> pathEntries) {
+        Objects.requireNonNull(languageServer, "languageServer");
         Objects.requireNonNull(pathEntries, "pathEntries");
-        if (!record.enabled()) {
-            return new NotFound(record.languageId(), record.installHint());
+        if (!languageServer.enabled()) {
+            return new NotFound(languageServer.languageId(), languageServer.installHint());
         }
-        return findExecutable(record.executable(), pathEntries)
-                .<Proposal>map(path -> new Found(record.languageId(), path, record.args()))
-                .orElseGet(() -> new NotFound(record.languageId(), record.installHint()));
+        return findExecutable(languageServer.executable(), pathEntries)
+                .<Proposal>map(path -> new Found(languageServer.languageId(), path, languageServer.args()))
+                .orElseGet(() -> new NotFound(languageServer.languageId(), languageServer.installHint()));
     }
 
     private static Optional<Path> findExecutable(String executable, List<String> pathEntries) {
-        if (executable == null || executable.isEmpty() || executable.contains("/") || executable.contains("\\")
+        if (executable.isEmpty() || executable.contains("/") || executable.contains("\\")
                 || ".".equals(executable) || "..".equals(executable)) {
             return Optional.empty();
         }
         for (var entry : pathEntries) {
-            if (entry == null || entry.isEmpty()) {
-                continue;
+            var found = findInEntry(entry, executable);
+            if (found.isPresent()) {
+                return found;
             }
-            Path directory;
-            try {
-                directory = Path.of(entry).normalize();
-            } catch (InvalidPathException _) {
-                continue;
-            }
-            var candidate = directory.resolve(executable).normalize();
-            if (!candidate.startsWith(directory)) {
-                continue;
-            }
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-                return Optional.of(candidate);
-            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Path> findInEntry(String entry, String executable) {
+        if (entry == null || entry.isEmpty()) {
+            return Optional.empty();
+        }
+        Path directory;
+        try {
+            directory = Path.of(entry).normalize();
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+        var candidate = directory.resolve(executable).normalize();
+        if (!candidate.startsWith(directory)) {
+            return Optional.empty();
+        }
+        if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+            return Optional.of(candidate);
         }
         return Optional.empty();
     }

@@ -82,20 +82,20 @@ class BuildSystemRecordValidatorTest {
         @Test
         @DisplayName("the clean fixture validates into its members")
         void cleanFixtureValidates() {
-            var record = validate(fixture());
+            var buildSystem = validate(fixture());
 
             assertAll(
-                    () -> assertEquals("maven", record.buildSystemId(), "The build system id is the record's"),
-                    () -> assertEquals("maven", record.servedDomain(), "The served domain is the record's"),
-                    () -> assertEquals(1, record.classifyGlobs().size(), "The one glob is carried"),
-                    () -> assertEquals(BuildMapRole.CONFIG, record.classifyGlobs().getFirst().role(),
+                    () -> assertEquals("maven", buildSystem.buildSystemId(), "The build system id is the record's"),
+                    () -> assertEquals("maven", buildSystem.servedDomain(), "The served domain is the record's"),
+                    () -> assertEquals(1, buildSystem.classifyGlobs().size(), "The one glob is carried"),
+                    () -> assertEquals(BuildMapRole.CONFIG, buildSystem.classifyGlobs().getFirst().role(),
                             "The glob role is carried"),
-                    () -> assertEquals(BuildClass.VERIFY, record.classifyGlobs().getFirst().buildClass(),
+                    () -> assertEquals(BuildClass.VERIFY, buildSystem.classifyGlobs().getFirst().buildClass(),
                             "The glob build class is carried"),
-                    () -> assertEquals(List.of("mvnw"), record.wrappers(), "The wrapper is carried"),
-                    () -> assertEquals(Argv.of("verify"), record.canonicalTemplates().get("verify"),
+                    () -> assertEquals(List.of("mvnw"), buildSystem.wrappers(), "The wrapper is carried"),
+                    () -> assertEquals(Argv.of("verify"), buildSystem.canonicalTemplates().get("verify"),
                             "The literal template is carried"),
-                    () -> assertTrue(record.enabled(), "The switch defaults to true when absent"));
+                    () -> assertTrue(buildSystem.enabled(), "The switch defaults to true when absent"));
         }
 
         @Test
@@ -104,19 +104,19 @@ class BuildSystemRecordValidatorTest {
             var document = mutated("\"log_parser\": \"maven\"", "\"log_parser\": \"project-script\"")
                     .replace("\"coverage_parser\": \"jacoco\"", "\"coverage_parser\": null");
 
-            var record = validate(document);
+            var buildSystem = validate(document);
 
             assertAll(
-                    () -> assertEquals("project-script", record.logParser(), "project-script is admitted"),
-                    () -> assertNull(record.coverageParser(), "A null coverage parser is carried as null"));
+                    () -> assertEquals("project-script", buildSystem.logParser(), "project-script is admitted"),
+                    () -> assertNull(buildSystem.coverageParser(), "A null coverage parser is carried as null"));
         }
 
         @Test
         @DisplayName("an enabled false switch is carried")
         void disabledSwitchIsCarried() {
-            var record = validate(mutated("\"enabled\": true", "\"enabled\": false"));
+            var buildSystem = validate(mutated("\"enabled\": true", "\"enabled\": false"));
 
-            assertFalse(record.enabled(), "The disabled switch is carried");
+            assertFalse(buildSystem.enabled(), "The disabled switch is carried");
         }
     }
 

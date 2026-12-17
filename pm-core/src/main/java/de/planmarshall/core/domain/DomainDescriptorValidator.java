@@ -92,6 +92,16 @@ public class DomainDescriptorValidator {
     private static final String NAME_ENGINE = "engine";
     private static final String NAME_CANONICAL_VERB = "canonical_verb";
     private static final String NAME_FINDING_CATEGORY = "finding_category";
+    private static final String NAME_BUILD_SYSTEM = "build_system";
+    private static final String NAME_ECOSYSTEM = "ecosystem";
+    private static final String NAME_TECHNOLOGY = "technology";
+    private static final String NAME_SKILLS = "skills";
+    private static final String NAME_NAME = "name";
+    private static final String NAME_PARENT = "parent";
+    private static final String NAME_CONCERNS = "concerns";
+    private static final String NAME_USE = "use";
+    private static final String NAME_REFINES = "refines";
+    private static final String NAME_PROVIDES = "provides";
     private static final String NAME_PATH_PREFIX = "path_prefix";
     private static final String NAME_TARGET_MODULE = "target_module";
 
@@ -128,7 +138,7 @@ public class DomainDescriptorValidator {
     private static final Pattern KIT_LABEL = Pattern.compile(KIT_LABEL_PATTERN);
     private static final Pattern PROVIDES = Pattern.compile(PROVIDES_PATTERN);
 
-    static final Set<String> WHEN_MEMBERS = Set.of("build_system", "packaging_equals", "packaging_not_equals",
+    static final Set<String> WHEN_MEMBERS = Set.of(NAME_BUILD_SYSTEM, "packaging_equals", "packaging_not_equals",
             "dependency_contains", "path_matches", "file_exists");
 
     private static final Set<String> PROFILE_MEMBERS = Set.of(NAME_DEFAULTS, NAME_OPTIONALS);
@@ -147,9 +157,10 @@ public class DomainDescriptorValidator {
 
     private static final String FILE_SUFFIX = ".json";
 
-    private static final Set<String> KIT_MEMBERS = Set.of("ecosystem", "technology", "skills");
-    private static final Set<String> KIT_TECHNOLOGY_MEMBERS = Set.of("name", "parent", "concerns");
-    private static final Set<String> KIT_SKILL_MEMBERS = Set.of("concerns", "technology", "use", "refines", "provides");
+    private static final Set<String> KIT_MEMBERS = Set.of(NAME_ECOSYSTEM, NAME_TECHNOLOGY, NAME_SKILLS);
+    private static final Set<String> KIT_TECHNOLOGY_MEMBERS = Set.of(NAME_NAME, NAME_PARENT, NAME_CONCERNS);
+    private static final Set<String> KIT_SKILL_MEMBERS = Set.of(NAME_CONCERNS, NAME_TECHNOLOGY, NAME_USE,
+            NAME_REFINES, NAME_PROVIDES);
 
     private static final String CORE = DomainDescriptor.CORE_PROFILE;
 
@@ -558,11 +569,11 @@ public class DomainDescriptorValidator {
         }
 
         private @Nullable String buildSystemPredicate(JsonNode node, String pointer) {
-            var value = predicateText(node, "build_system", pointer);
-            if (value == null || "none".equals(value)) {
-                return value;
+            var value = predicateText(node, NAME_BUILD_SYSTEM, pointer);
+            if (value != null && !"none".equals(value)) {
+                requireImplementation(NAME_BUILD_SYSTEM, pointer + "/" + NAME_BUILD_SYSTEM, value,
+                        registries.buildSystems());
             }
-            requireImplementation("build_system", pointer + "/build_system", value, registries.buildSystems());
             return value;
         }
 
@@ -700,11 +711,11 @@ public class DomainDescriptorValidator {
                 return null;
             }
             var pointer = pointer("", NAME_KIT);
-            object(node, pointer, NAME_KIT, Set.of("ecosystem"), KIT_MEMBERS);
-            var ecosystem = text(required(node, pointer, "ecosystem"), pointer + "/ecosystem", "ecosystem",
-                    DescriptorReader.MAX_STRING);
+            object(node, pointer, NAME_KIT, Set.of(NAME_ECOSYSTEM), KIT_MEMBERS);
+            var ecosystem = text(required(node, pointer, NAME_ECOSYSTEM), pointer + "/" + NAME_ECOSYSTEM,
+                    NAME_ECOSYSTEM, DescriptorReader.MAX_STRING);
             if (!KitDeclaration.ECOSYSTEMS.contains(ecosystem)) {
-                throw DomainDescriptorRefusal.invalid(document, pointer + "/ecosystem",
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_ECOSYSTEM,
                         "'ecosystem' is not a compiled ecosystem: '%s'".formatted(ecosystem));
             }
             var technology = kitTechnology(node, pointer);
@@ -713,25 +724,27 @@ public class DomainDescriptorValidator {
         }
 
         private KitDeclaration.@Nullable KitTechnology kitTechnology(JsonNode kitNode, String kitPointer) {
-            var node = optional(kitNode, "technology").orElse(null);
+            var node = optional(kitNode, NAME_TECHNOLOGY).orElse(null);
             if (node == null || node.isNull()) {
                 return null;
             }
-            var pointer = kitPointer + "/technology";
-            object(node, pointer, "technology", KIT_TECHNOLOGY_MEMBERS, KIT_TECHNOLOGY_MEMBERS);
-            var name = kitLabelId(required(node, pointer, "name"), pointer + "/name", "kit.technology.name");
-            var parent = kitLabelId(required(node, pointer, "parent"), pointer + "/parent", "kit.technology.parent");
-            var concerns = kitConcerns(required(node, pointer, "concerns"), pointer + "/concerns",
+            var pointer = kitPointer + "/" + NAME_TECHNOLOGY;
+            object(node, pointer, NAME_TECHNOLOGY, KIT_TECHNOLOGY_MEMBERS, KIT_TECHNOLOGY_MEMBERS);
+            var name = kitLabelId(required(node, pointer, NAME_NAME), pointer + "/" + NAME_NAME,
+                    "kit.technology.name");
+            var parent = kitLabelId(required(node, pointer, NAME_PARENT), pointer + "/" + NAME_PARENT,
+                    "kit.technology.parent");
+            var concerns = kitConcerns(required(node, pointer, NAME_CONCERNS), pointer + "/" + NAME_CONCERNS,
                     "kit.technology.concerns");
             return new KitDeclaration.KitTechnology(name, parent, concerns);
         }
 
         private Map<String, KitDeclaration.KitSkill> kitSkills(JsonNode kitNode, String kitPointer) {
-            var node = optional(kitNode, "skills").orElse(null);
+            var node = optional(kitNode, NAME_SKILLS).orElse(null);
             if (node == null || node.isNull()) {
                 return Map.of();
             }
-            var pointer = kitPointer + "/skills";
+            var pointer = kitPointer + "/" + NAME_SKILLS;
             if (!node.isObject()) {
                 throw DomainDescriptorRefusal.invalid(document, pointer, "'skills' is a JSON object");
             }
@@ -757,24 +770,24 @@ public class DomainDescriptorValidator {
                             "'kit.skills.%s' declares no member '%s'".formatted(name, member));
                 }
             }
-            var concerns = optional(node, "concerns")
-                    .map(value -> kitConcerns(value, pointer + "/concerns", "kit.skills.concerns"))
+            var concerns = optional(node, NAME_CONCERNS)
+                    .map(value -> kitConcerns(value, pointer + "/" + NAME_CONCERNS, "kit.skills.concerns"))
                     .orElse(Set.of());
-            var technology = optional(node, "technology")
-                    .map(value -> kitLabelId(value, pointer + "/technology", "kit.skills.technology"))
+            var technology = optional(node, NAME_TECHNOLOGY)
+                    .map(value -> kitLabelId(value, pointer + "/" + NAME_TECHNOLOGY, "kit.skills.technology"))
                     .orElse(null);
-            var use = optional(node, "use")
-                    .map(value -> text(value, pointer + "/use", "use", DescriptorReader.MAX_STRING))
+            var use = optional(node, NAME_USE)
+                    .map(value -> text(value, pointer + "/" + NAME_USE, NAME_USE, DescriptorReader.MAX_STRING))
                     .orElse(null);
             if (use != null && !"reference".equals(use)) {
-                throw DomainDescriptorRefusal.invalid(document, pointer + "/use",
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_USE,
                         "'use' is 'reference': '%s'".formatted(use));
             }
-            var refines = optional(node, "refines")
-                    .map(value -> providesId(value, pointer + "/refines", "kit.skills.refines"))
+            var refines = optional(node, NAME_REFINES)
+                    .map(value -> providesId(value, pointer + "/" + NAME_REFINES, "kit.skills.refines"))
                     .orElse(null);
-            var provides = optional(node, "provides")
-                    .map(value -> providesId(value, pointer + "/provides", "kit.skills.provides"))
+            var provides = optional(node, NAME_PROVIDES)
+                    .map(value -> providesId(value, pointer + "/" + NAME_PROVIDES, "kit.skills.provides"))
                     .orElse(null);
             return KitDeclaration.KitSkill.builder().concerns(concerns).technology(technology).use(use)
                     .refines(refines).provides(provides).build();

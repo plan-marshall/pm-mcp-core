@@ -69,7 +69,11 @@ public class BuildSystemRecordValidator {
     static final Set<String> REQUIRED = Set.of(NAME_BUILD_SYSTEM_ID, NAME_SERVED_DOMAIN, NAME_CLASSIFY_GLOBS,
             NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY, NAME_LOG_PARSER);
 
-    private static final Set<String> CLASSIFY_MEMBERS = Set.of("glob", "role", "build_class");
+    private static final String NAME_GLOB = "glob";
+    private static final String NAME_ROLE = "role";
+    private static final String NAME_BUILD_CLASS = "build_class";
+
+    private static final Set<String> CLASSIFY_MEMBERS = Set.of(NAME_GLOB, NAME_ROLE, NAME_BUILD_CLASS);
 
     /** The build-system-id grammar of the identifier registry. */
     public static final String BUILD_SYSTEM_ID_PATTERN = "^[a-z][a-z0-9_-]{0,31}$";
@@ -212,16 +216,16 @@ public class BuildSystemRecordValidator {
                 var element = elements.get(index);
                 object(element, elementPointer, "classify glob", CLASSIFY_MEMBERS, CLASSIFY_MEMBERS);
                 requireMembers(element, elementPointer, CLASSIFY_MEMBERS);
-                var glob = text(required(element, elementPointer, "glob"), pointer(elementPointer, "glob"), "glob",
-                        1024);
+                var glob = text(required(element, elementPointer, NAME_GLOB), pointer(elementPointer, NAME_GLOB),
+                        NAME_GLOB, 1024);
                 if (glob.isBlank()) {
-                    throw BuildSystemRecordRefusal.invalid(document, pointer(elementPointer, "glob"),
+                    throw BuildSystemRecordRefusal.invalid(document, pointer(elementPointer, NAME_GLOB),
                             "'glob' is not blank");
                 }
-                var role = enumValue(required(element, elementPointer, "role"), pointer(elementPointer, "role"), "role",
-                        BuildMapRole::fromWire);
-                var buildClass = enumValue(required(element, elementPointer, "build_class"),
-                        pointer(elementPointer, "build_class"), "build_class", BuildClass::fromWire);
+                var role = enumValue(required(element, elementPointer, NAME_ROLE), pointer(elementPointer, NAME_ROLE),
+                        NAME_ROLE, BuildMapRole::fromWire);
+                var buildClass = enumValue(required(element, elementPointer, NAME_BUILD_CLASS),
+                        pointer(elementPointer, NAME_BUILD_CLASS), NAME_BUILD_CLASS, BuildClass::fromWire);
                 globs.add(new BuildSystemRecord.ClassifyGlob(glob, role, buildClass));
             }
             return globs;

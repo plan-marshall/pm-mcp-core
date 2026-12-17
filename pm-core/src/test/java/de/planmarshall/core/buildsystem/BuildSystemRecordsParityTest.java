@@ -67,7 +67,8 @@ class BuildSystemRecordsParityTest {
     @DisplayName("the wrappers equal the wrapper names compiled in ProjectEnrolment")
     void wrappersEqualTheCompiledWrapperNames() {
         var compiledNames = Arrays.stream(WrapperName.values()).map(WrapperName::wireName).toList();
-        var shippedNames = RECORDS.records().stream().flatMap(record -> record.wrappers().stream()).toList();
+        var shippedNames = RECORDS.records().stream().flatMap(buildSystem -> buildSystem.wrappers().stream())
+                .toList();
 
         assertAll(
                 () -> assertEquals(List.of("mvnw"), RECORDS.require("maven").wrappers(),
@@ -116,7 +117,7 @@ class BuildSystemRecordsParityTest {
                 () -> assertEquals(expected.get("npm"), globs("npm"), "npm declares package.json"),
                 () -> assertEquals(expected.get("pyproject"), globs("pyproject"),
                         "pyproject declares pyproject.toml"),
-                () -> RECORDS.records().forEach(record -> record.classifyGlobs()
+                () -> RECORDS.records().forEach(buildSystem -> buildSystem.classifyGlobs()
                         .forEach(glob -> assertEquals(BuildMapRole.CONFIG, glob.role(),
                                 "A descriptor route has the config role"))));
     }
@@ -135,12 +136,13 @@ class BuildSystemRecordsParityTest {
         coverage.put("pyproject", "cobertura");
 
         assertAll(
-                () -> RECORDS.records().forEach(record -> assertEquals(record.buildSystemId(), record.discovery(),
-                        "The discovery parser is the build system's own")),
-                () -> RECORDS.records().forEach(record -> assertEquals(record.buildSystemId(), record.logParser(),
-                        "The build log parser is the build system's own")),
-                () -> RECORDS.records().forEach(record -> assertEquals(coverage.get(record.buildSystemId()),
-                        record.coverageParser(), "The coverage parser is the build system's")),
+                () -> RECORDS.records().forEach(buildSystem -> assertEquals(buildSystem.buildSystemId(),
+                        buildSystem.discovery(), "The discovery parser is the build system's own")),
+                () -> RECORDS.records().forEach(buildSystem -> assertEquals(buildSystem.buildSystemId(),
+                        buildSystem.logParser(), "The build log parser is the build system's own")),
+                () -> RECORDS.records().forEach(buildSystem -> assertEquals(
+                        coverage.get(buildSystem.buildSystemId()), buildSystem.coverageParser(),
+                        "The coverage parser is the build system's")),
                 () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject"),
                         Set.copyOf(DiscoveryParsers.compiled().ids()), "The discovery registry ids are the four"),
                 () -> assertEquals(Set.of("jacoco", "cobertura", "lcov", "istanbul"),
@@ -160,11 +162,13 @@ class BuildSystemRecordsParityTest {
     @Test
     @DisplayName("each parser registry refuses an unknown id naming it")
     void eachParserRegistryRefusesAnUnknownIdNamingIt() {
+        var discoveryParsers = DiscoveryParsers.compiled();
+        var coverageParsers = CoverageParsers.compiled();
         var discovery = assertThrows(IllegalArgumentException.class,
-                () -> DiscoveryParsers.compiled().require("ant"),
+                () -> discoveryParsers.require("ant"),
                 "The discovery registry refuses an unknown id");
         var coverage = assertThrows(IllegalArgumentException.class,
-                () -> CoverageParsers.compiled().require("clover"),
+                () -> coverageParsers.require("clover"),
                 "The coverage registry refuses an unknown id");
 
         assertAll(

@@ -78,13 +78,13 @@ class LanguageServerProposalTest {
     @DisplayName("a missing executable answers the record's install hint")
     void missingExecutableAnswersTheInstallHint(@TempDir Path root) {
         var records = LanguageServerRecords.compiled();
-        var record = records.find("javascript").orElseThrow();
+        var languageServer = records.find("javascript").orElseThrow();
 
-        var proposal = LanguageServerProposal.propose(record, List.of(root.toString()));
+        var proposal = LanguageServerProposal.propose(languageServer, List.of(root.toString()));
 
         assertAll(
                 () -> assertInstanceOf(NotFound.class, proposal, "A missing executable is not found"),
-                () -> assertEquals(record.installHint(), ((NotFound) proposal).installHint(),
+                () -> assertEquals(languageServer.installHint(), ((NotFound) proposal).installHint(),
                         "The record's install hint is answered"));
     }
 
@@ -102,8 +102,8 @@ class LanguageServerProposalTest {
                 .enabled(true)
                 .build();
 
-        var record = LanguageServerRecords.compiled().find("java").orElseThrow();
-        var fromPathEntry = LanguageServerProposal.propose(record, List.of(bin.toString()));
+        var languageServer = LanguageServerRecords.compiled().find("java").orElseThrow();
+        var fromPathEntry = LanguageServerProposal.propose(languageServer, List.of(bin.toString()));
         var fromTraversal = LanguageServerProposal.propose(outside, List.of(bin.toString()));
 
         assertAll(

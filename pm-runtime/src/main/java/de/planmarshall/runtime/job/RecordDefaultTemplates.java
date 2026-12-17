@@ -45,6 +45,6 @@ public final class RecordDefaultTemplates implements DefaultTemplates {
         Objects.requireNonNull(buildSystem, "buildSystem");
         Objects.requireNonNull(verb, "verb");
         return records.find(buildSystem.wireName())
-                .flatMap(record -> Optional.ofNullable(record.canonicalTemplates().get(verb)));
+                .flatMap(buildSystemRecord -> Optional.ofNullable(buildSystemRecord.canonicalTemplates().get(verb)));
     }
 }
