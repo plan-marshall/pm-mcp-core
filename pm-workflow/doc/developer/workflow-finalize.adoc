@@ -111,6 +111,31 @@ routes through `finalize.settle-commit`. `SimplifyStepPlanTest` composes a fixtu
 (candidates, proposals, accepted subset, settle); a `land` plan prunes it with the reason `land_lane` through the shipped
 `land-lane` rule (`composition-rules.json`), which the same test asserts.
 
+== The Mutation Step
+
+`default:mutation` is the opt-in mutation step of the end-of-phase verification sweep (Phase Workflows § Mutation
+Step). `MutationStep` is a pure step decision over recorded values:
+
+* `decide(DecisionInput)` answers `NOT_CONFIGURED` when the project's `final_verification` does not list
+  `default:mutation`, `EARLIER_STEP_FAILED` when another sweep step failed, `NOT_RUN` (wire name `not_run`) when the
+  domain has no `mutation` verb, and `RUN` otherwise.
+* `startRequest(scopeId, productionClasses)` builds the `JobStarter.StartRequest` of the build job `build.mutation`
+  with the changed production classes as arguments (`verb=mutation`, `classes` sorted comma-separated; the server
+  selects no tests); `start(starter, scopeId, productionClasses)` hands it to the engine port.
+* `complete(run, findingIds, filer, createdAt)` takes the parsed `MutationRun` as a value. It is non-blocking
+  (`Result.blocking()` and `Result.sweepFailed()` are always `false`) and files every surviving mutant and every
+  changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the assembly), with source
+  `mutation` and type `surviving_mutant` or `not_mutated`, `blocking: false`. The not-mutated classes are `no_mutant`,
+  `no_viable_mutant`, `timed_out` (never counted as killed) and `excluded` naming the setting; an underivable member
+  set carries `not_mutated: not_derived` with its reason. `Result.reviewCodeFacts()` offers the mutants to
+  `review-code`.
+* `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and
+  mutator and the not-mutated entries with their markers; it returns empty when there is nothing to state.
+
+The prune of the step for a change without production source is the composition rule `no-production-delta` of
+`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text, the mutation verb mapping in its
+`PrimitiveJobs` and the canonical PIT template (ADR `workflow-finalize/006`).
+
 == The Change-Size Writer
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-7[PM-IMPL-7]_

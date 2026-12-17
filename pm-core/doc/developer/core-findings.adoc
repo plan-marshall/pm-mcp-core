@@ -65,13 +65,17 @@ ports (`JobRecordLookup`, `FindingLookup`,
 `RuleExceptionLookup`, `GeneratedCodeLookup`, `StandingDecisionLookup`) have adapters owed to `plan-marshall-mcp`; the
 seam is tested over them with EasyMock (ADR 004).
 
-|`FindingSourceKind`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`, `TransmitReason`,
-`ResolveState`, `FindingPhase`
+|`FindingSourceKind`, `FindingType`, `Severity`, `FindingStatus`, `Resolution`, `ScopeClass`, `TransmitOutcome`,
+`TransmitReason`, `ResolveState`, `FindingPhase`
 |The closed enumerations of the ledger record. Each constant carries its name on the wire (`wireName()`,
 `fromWireName(String)`); the values are those of the code and of the schema and are not repeated here. `FindingPhase`
 holds the phase sub-workflows' values, the sanity-check phase (`phase-sanity-check`) among them, because the sanity check
 reports its items as findings (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
-Schemas § Phases as Sub-Workflows]).
+Schemas § Phases as Sub-Workflows]). `FindingType` is the closed `finding_type` member of the record: `surviving_mutant`
+and `not_mutated` of the opt-in mutation step (whose findings carry `source: mutation` and `blocking: false`) and
+`security_guard_removed` of the security audit; the member is nullable for a finding of another producer
+(link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store
+Schemas § Findings Ledger Record]).
 
 |link:{src}/Disposition.java[`Disposition`]
 |The closed dispositions of triage: what a reviewer decided about a finding.

@@ -1,0 +1,660 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.finalize;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingType;
+import de.planmarshall.core.findings.ResolveState;
+import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.FindingStatus;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.spi.JobStarter;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The opt-in mutation step of the end-of-phase verification sweep (Phase Workflows § Mutation Step): a pure step
+ * decision over recorded values.
+ * <p>
+ * The step runs only where the project lists {@code default:mutation} in {@code final_verification} and only after the
+ * other steps of the sweep passed; its prune for a change without production source is the composition rule
+ * {@code no-production-delta} (deliverable 1 of the plan). A domain without a {@code mutation} verb records
+ * {@code not_run}. Otherwise the step starts the verb {@code mutation} as a build job through the existing
+ * {@link JobStarter} ({@code build.mutation}, the build kind): the changed production classes are the arguments of the
+ * widened {@link JobStarter.StartRequest} (the job arguments are {@code verb=mutation} and {@code classes} in natural
+ * order, comma-separated; the server selects no tests), and the parsed result is taken as a value.
+ * <p>
+ * The step is non-blocking: no result of it fails the sweep or calls a remediation policy. Each surviving mutant is
+ * filed as a non-blocking finding of type {@code surviving_mutant} through the findings write seam
+ * ({@link FindingFiler}, bound to the assembly's {@code FindingLedger.append}); the step's result offers the mutants as
+ * a value for the {@code review-code} facts. Beside the survivors the result names the changed code no mutant judged: a
+ * changed method with no mutant ({@code no_mutant}), one with no viable mutant ({@code no_viable_mutant}), each
+ * timed-out mutant ({@code timed_out}, never counted as killed) and each changed class or method the project's
+ * mutation configuration excluded ({@code excluded}, naming the setting), each a non-blocking finding of type
+ * {@code not_mutated}. Where the changed members cannot be derived the result carries {@code not_mutated: not_derived}
+ * with its reason and never an empty list.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class MutationStep {
+
+    /** The step id of the opt-in mutation step. */
+    public static final String STEP_ID = "default:mutation";
+
+    /** The build verb the step starts. */
+    public static final String VERB = "mutation";
+
+    /** The primitive id the job state uses for the mutation verb. */
+    public static final String PRIMITIVE_ID = "build.mutation";
+
+    /** The state id the start request names. */
+    public static final String STATE_ID = "finalize.mutation";
+
+    /** The argument name of the build verb. */
+    public static final String ARGUMENT_VERB = "verb";
+
+    /** The argument name of the changed production classes. */
+    public static final String ARGUMENT_CLASSES = "classes";
+
+    /** The marker of a run whose changed members could not be derived. */
+    public static final String NOT_DERIVED = "not_derived";
+
+    /**
+     * The decision of the step over the project's finalize configuration, the earlier sweep steps and the domain's
+     * verbs.
+     *
+     * @since 0.1
+     */
+    public enum Decision {
+        /** The project does not list {@code default:mutation} in {@code final_verification}. */
+        NOT_CONFIGURED("not_configured"),
+        /** An earlier step of the sweep failed, so the mutation step does not run. */
+        EARLIER_STEP_FAILED("earlier_step_failed"),
+        /** The domain has no {@code mutation} verb; the step records {@code not_run}. */
+        NOT_RUN("not_run"),
+        /** The step starts the mutation verb. */
+        RUN("run");
+
+        private final String wireName;
+
+        Decision(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /**
+         * @return the recorded name of the decision
+         */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * The recorded values the decision and the start read.
+     *
+     * @param finalVerification    the project's {@code final_verification} step list
+     * @param earlierStepsPassed   whether the other steps of the sweep passed
+     * @param mutationVerbSupported whether the domain's build system has a {@code mutation} verb
+     * @since 0.1
+     */
+    public record DecisionInput(List<String> finalVerification, boolean earlierStepsPassed,
+            boolean mutationVerbSupported) {
+
+        /**
+         * @throws NullPointerException if the final-verification list is {@code null}
+         */
+        public DecisionInput {
+            finalVerification = List.copyOf(Objects.requireNonNull(finalVerification, "finalVerification"));
+        }
+    }
+
+    /**
+     * @param input the recorded values of the decision
+     * @return the decision of the step
+     * @throws NullPointerException if the input is {@code null}
+     */
+    public static Decision decide(DecisionInput input) {
+        Objects.requireNonNull(input, "input");
+        if (!input.finalVerification().contains(STEP_ID)) {
+            return Decision.NOT_CONFIGURED;
+        }
+        if (!input.earlierStepsPassed()) {
+            return Decision.EARLIER_STEP_FAILED;
+        }
+        if (!input.mutationVerbSupported()) {
+            return Decision.NOT_RUN;
+        }
+        return Decision.RUN;
+    }
+
+    /**
+     * @param scopeId           the scope of the plan
+     * @param productionClasses the production classes the plan changed, non-empty
+     * @return the start request of the mutation build job, with the classes as its arguments
+     * @throws IllegalArgumentException if no production class is named, or an argument breaks the request's grammar
+     */
+    public static JobStarter.StartRequest startRequest(@Nullable String scopeId, List<String> productionClasses) {
+        Objects.requireNonNull(productionClasses, "productionClasses");
+        if (productionClasses.isEmpty()) {
+            throw new IllegalArgumentException("the mutation step needs at least one changed production class");
+        }
+        for (var className : productionClasses) {
+            if (Objects.requireNonNull(className, "productionClasses element").isBlank()) {
+                throw new IllegalArgumentException("a production class must not be blank");
+            }
+        }
+        var classes = productionClasses.stream().distinct().sorted().toList();
+        return JobStarter.StartRequest.builder()
+                .scopeId(scopeId)
+                .stateId(STATE_ID)
+                .primitiveId(PRIMITIVE_ID)
+                .argument(ARGUMENT_VERB, VERB)
+                .argument(ARGUMENT_CLASSES, String.join(",", classes))
+                .build();
+    }
+
+    /**
+     * @param starter           the engine port that starts the job
+     * @param scopeId           the scope of the plan
+     * @param productionClasses the production classes the plan changed
+     * @return the port's answer to the start
+     */
+    public static JobStarter.StartResult start(JobStarter starter, @Nullable String scopeId,
+            List<String> productionClasses) {
+        Objects.requireNonNull(starter, "starter");
+        return starter.start(startRequest(scopeId, productionClasses));
+    }
+
+    /**
+     * The status of a parsed mutation run.
+     *
+     * @since 0.1
+     */
+    public enum RunStatus {
+        /** The run completed and its result is a measurement. */
+        COMPLETED("completed"),
+        /** The run failed; it never fails the sweep. */
+        FAILED("failed"),
+        /** The run ended without a verdict; it never fails the sweep. */
+        INDETERMINATE("indeterminate");
+
+        private final String wireName;
+
+        RunStatus(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /**
+         * @return the recorded name of the status
+         */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * One changed method of a changed class, with the line range the changed lines lie in.
+     *
+     * @param className  the class of the method
+     * @param methodName the name of the method
+     * @param startLine  the first line of the method's range, at least 1
+     * @param endLine    the last line of the method's range, at least {@code startLine}
+     * @since 0.1
+     */
+    @Builder
+    public record ChangedMember(String className, String methodName, int startLine, int endLine) {
+
+        /**
+         * @throws NullPointerException     if the class or method name is {@code null}
+         * @throws IllegalArgumentException if a name is blank or the range is invalid
+         */
+        public ChangedMember {
+            Objects.requireNonNull(className, "className");
+            Objects.requireNonNull(methodName, "methodName");
+            if (className.isBlank() || methodName.isBlank()) {
+                throw new IllegalArgumentException("the class and method names must not be blank");
+            }
+            if (startLine < 1 || endLine < startLine) {
+                throw new IllegalArgumentException("the range must be a valid line range");
+            }
+        }
+    }
+
+    /**
+     * The changed members derived from the document symbols of {@code pm_lsp}, or the reason they could not be
+     * derived.
+     *
+     * @since 0.1
+     */
+    public sealed interface ChangedMembers permits DerivedMembers, NotDerivedMembers {
+    }
+
+    /**
+     * The changed members were derived.
+     *
+     * @param members the changed members, in the order of the document symbols
+     * @since 0.1
+     */
+    public record DerivedMembers(List<ChangedMember> members) implements ChangedMembers {
+
+        /**
+         * @throws NullPointerException if the list or an element is {@code null}
+         */
+        public DerivedMembers {
+            members = List.copyOf(Objects.requireNonNull(members, "members"));
+        }
+    }
+
+    /**
+     * The changed members could not be derived.
+     *
+     * @param reason why the members could not be derived, non-blank
+     * @since 0.1
+     */
+    public record NotDerivedMembers(String reason) implements ChangedMembers {
+
+        /**
+         * @throws NullPointerException     if the reason is {@code null}
+         * @throws IllegalArgumentException if the reason is blank
+         */
+        public NotDerivedMembers {
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("the reason must not be blank");
+            }
+        }
+    }
+
+    /**
+     * The parsed outcome of the mutation tool for one changed method.
+     *
+     * @param className       the class of the method
+     * @param methodName      the name of the method
+     * @param generatedMutants how many mutants the run generated for the method, at least 0
+     * @param viableMutants   how many of them compiled and ran to an outcome, at least 0 and at most
+     *                        {@code generatedMutants}
+     * @since 0.1
+     */
+    @Builder
+    public record MethodRun(String className, String methodName, int generatedMutants, int viableMutants) {
+
+        /**
+         * @throws NullPointerException     if a name is {@code null}
+         * @throws IllegalArgumentException if a name is blank or a count is invalid
+         */
+        public MethodRun {
+            Objects.requireNonNull(className, "className");
+            Objects.requireNonNull(methodName, "methodName");
+            if (className.isBlank() || methodName.isBlank()) {
+                throw new IllegalArgumentException("the class and method names must not be blank");
+            }
+            if (generatedMutants < 0 || viableMutants < 0 || viableMutants > generatedMutants) {
+                throw new IllegalArgumentException("the mutant counts must be 0 <= viable <= generated");
+            }
+        }
+    }
+
+    /**
+     * A changed class or method the project's own mutation configuration excluded from the run.
+     *
+     * @param target  the class or {@code class#method} that was excluded, non-blank
+     * @param setting the configuration setting that excluded it, non-blank
+     * @since 0.1
+     */
+    public record Exclusion(String target, String setting) {
+
+        /**
+         * @throws NullPointerException     if the target or setting is {@code null}
+         * @throws IllegalArgumentException if either is blank
+         */
+        public Exclusion {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(setting, "setting");
+            if (target.isBlank() || setting.isBlank()) {
+                throw new IllegalArgumentException("the target and setting must not be blank");
+            }
+        }
+    }
+
+    /**
+     * The parsed result of one mutation run, taken as a value.
+     *
+     * @param status           the status of the run
+     * @param killedMutants    the killed count the build tool reported; a timed-out mutant the tool counted there is
+     *                         removed by {@link #complete}
+     * @param survivingMutants the surviving mutants of the run, each with its class, line and mutator
+     * @param timedOutMutants  the mutants that timed out; they are never counted as killed
+     * @param methodRuns       the per-method mutant counts of the tool
+     * @param exclusions       the changed classes or methods the project's mutation configuration excluded
+     * @param changedMembers   the changed members derived from the document symbols or the reason they are not
+     * @since 0.1
+     */
+    @Builder
+    public record MutationRun(RunStatus status, int killedMutants, List<SurvivingMutant> survivingMutants,
+            List<SurvivingMutant> timedOutMutants, List<MethodRun> methodRuns, List<Exclusion> exclusions,
+            ChangedMembers changedMembers) {
+
+        /**
+         * @throws NullPointerException     if a component or an element is {@code null}
+         * @throws IllegalArgumentException if the killed count is negative
+         */
+        public MutationRun {
+            Objects.requireNonNull(status, "status");
+            if (killedMutants < 0) {
+                throw new IllegalArgumentException("killedMutants must not be negative");
+            }
+            survivingMutants = List.copyOf(Objects.requireNonNull(survivingMutants, "survivingMutants"));
+            timedOutMutants = List.copyOf(Objects.requireNonNull(timedOutMutants, "timedOutMutants"));
+            methodRuns = List.copyOf(Objects.requireNonNull(methodRuns, "methodRuns"));
+            exclusions = List.copyOf(Objects.requireNonNull(exclusions, "exclusions"));
+            Objects.requireNonNull(changedMembers, "changedMembers");
+        }
+    }
+
+    /**
+     * The kinds of changed code no mutation run judged, each a non-blocking finding of type {@code not_mutated}.
+     *
+     * @since 0.1
+     */
+    public enum NotMutatedKind {
+        /** The run generated no mutant for the changed method. */
+        NO_MUTANT("no_mutant"),
+        /** The run generated mutants, but none compiled and ran to an outcome. */
+        NO_VIABLE_MUTANT("no_viable_mutant"),
+        /** A mutant timed out; it is never counted as killed. */
+        TIMED_OUT("timed_out"),
+        /** The project's mutation configuration excluded the changed class or method. */
+        EXCLUDED("excluded");
+
+        private final String wireName;
+
+        NotMutatedKind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /**
+         * @return the marker of the kind in the result and the section
+         */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * One changed class, method or mutant no mutation run judged.
+     *
+     * @param kind       the kind of the entry
+     * @param className  the class of the target
+     * @param methodName the method of the target; {@code null} for a class-level entry
+     * @param line       the line of a timed-out mutant; {@code null} otherwise
+     * @param mutator    the mutator of a timed-out mutant; {@code null} otherwise
+     * @param setting    the configuration setting of an exclusion; {@code null} otherwise
+     * @since 0.1
+     */
+    @Builder
+    public record NotMutated(NotMutatedKind kind, String className, @Nullable String methodName,
+            @Nullable Integer line, @Nullable String mutator, @Nullable String setting) {
+
+        /**
+         * @throws NullPointerException if the kind or class name is {@code null}
+         */
+        public NotMutated {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(className, "className");
+        }
+    }
+
+    /**
+     * The findings write seam of the step: the assembly binds it to {@code FindingLedger.append} of
+     * {@code core.store}.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface FindingFiler {
+
+        /**
+         * @param finding the finding to file; non-blocking and of source {@code mutation}
+         */
+        void file(Finding finding);
+    }
+
+    /**
+     * The mutants offered as a value for the {@code review-code} facts of the self-review.
+     *
+     * @param survivingMutants the surviving mutants
+     * @param notMutated       the changed code no mutant judged
+     * @param notDerivedReason the reason the changed members could not be derived; {@code null} otherwise
+     * @since 0.1
+     */
+    public record ReviewCodeFacts(List<SurvivingMutant> survivingMutants, List<NotMutated> notMutated,
+            @Nullable String notDerivedReason) {
+    }
+
+    /**
+     * The result of the step: its status, the surviving mutants, the changed code no mutant judged, the killed count
+     * (timed-out mutants excluded) and the findings filed. The step is non-blocking: {@link #blocking()} and
+     * {@link #sweepFailed()} are always {@code false}.
+     *
+     * @param status           the status of the run
+     * @param survivingMutants the surviving mutants of the run
+     * @param notMutated       the changed code no mutant judged
+     * @param killedMutants    the killed count with timed-out mutants never counted as killed
+     * @param notDerivedReason the reason the changed members could not be derived; {@code null} otherwise
+     * @param findings         the non-blocking findings filed through the seam
+     * @since 0.1
+     */
+    @Builder
+    public record Result(RunStatus status, List<SurvivingMutant> survivingMutants, List<NotMutated> notMutated,
+            int killedMutants, @Nullable String notDerivedReason, List<Finding> findings) {
+
+        /**
+         * @throws NullPointerException if the status or a list is {@code null}
+         */
+        public Result {
+            Objects.requireNonNull(status, "status");
+            survivingMutants = List.copyOf(Objects.requireNonNull(survivingMutants, "survivingMutants"));
+            notMutated = List.copyOf(Objects.requireNonNull(notMutated, "notMutated"));
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
+
+        /**
+         * @return whether the step blocks the sweep; always {@code false}
+         */
+        public boolean blocking() {
+            return false;
+        }
+
+        /**
+         * @return whether the step failed the sweep; always {@code false}
+         */
+        public boolean sweepFailed() {
+            return false;
+        }
+
+        /**
+         * @return the mutants offered as a value for the {@code review-code} facts
+         */
+        public ReviewCodeFacts reviewCodeFacts() {
+            return new ReviewCodeFacts(survivingMutants, notMutated, notDerivedReason);
+        }
+    }
+
+    /**
+     * Completes the step over the parsed run: computes the not-mutated entries and files every surviving mutant and
+     * every not-mutated entry as a non-blocking finding through the seam. A run that failed or is indeterminate files
+     * nothing and never fails the sweep.
+     *
+     * @param run        the parsed run
+     * @param findingIds the supplier of finding ids
+     * @param filer      the findings write seam
+     * @param createdAt  the instant the findings were created
+     * @return the step's result
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Result complete(MutationRun run, Supplier<String> findingIds, FindingFiler filer, Instant createdAt) {
+        Objects.requireNonNull(run, "run");
+        Objects.requireNonNull(findingIds, "findingIds");
+        Objects.requireNonNull(filer, "filer");
+        Objects.requireNonNull(createdAt, "createdAt");
+        if (run.status() != RunStatus.COMPLETED) {
+            return Result.builder()
+                    .status(run.status())
+                    .survivingMutants(List.of())
+                    .notMutated(List.of())
+                    .killedMutants(run.killedMutants())
+                    .findings(List.of())
+                    .build();
+        }
+        var notMutated = new ArrayList<NotMutated>();
+        @Nullable String notDerivedReason = null;
+        if (run.changedMembers() instanceof NotDerivedMembers notDerived) {
+            notDerivedReason = notDerived.reason();
+        } else if (run.changedMembers() instanceof DerivedMembers derived) {
+            var consumed = new LinkedHashSet<Integer>();
+            for (var member : derived.members()) {
+                var exclusion = exclusionFor(run.exclusions(), member, consumed);
+                if (exclusion.isPresent()) {
+                    notMutated.add(NotMutated.builder()
+                            .kind(NotMutatedKind.EXCLUDED)
+                            .className(member.className())
+                            .methodName(member.methodName())
+                            .setting(exclusion.get().setting())
+                            .build());
+                    continue;
+                }
+                var methodRun = methodRunFor(run.methodRuns(), member);
+                var generated = methodRun.map(MethodRun::generatedMutants).orElse(0);
+                var viable = methodRun.map(MethodRun::viableMutants).orElse(0);
+                if (generated == 0) {
+                    notMutated.add(NotMutated.builder()
+                            .kind(NotMutatedKind.NO_MUTANT)
+                            .className(member.className())
+                            .methodName(member.methodName())
+                            .build());
+                } else if (viable == 0) {
+                    notMutated.add(NotMutated.builder()
+                            .kind(NotMutatedKind.NO_VIABLE_MUTANT)
+                            .className(member.className())
+                            .methodName(member.methodName())
+                            .build());
+                }
+            }
+            for (var index = 0; index < run.exclusions().size(); index++) {
+                if (!consumed.contains(index)) {
+                    var exclusion = run.exclusions().get(index);
+                    var hash = exclusion.target().indexOf('#');
+                    var className = hash < 0 ? exclusion.target() : exclusion.target().substring(0, hash);
+                    @Nullable String methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
+                    notMutated.add(NotMutated.builder()
+                            .kind(NotMutatedKind.EXCLUDED)
+                            .className(className)
+                            .methodName(methodName)
+                            .setting(exclusion.setting())
+                            .build());
+                }
+            }
+        }
+        for (var mutant : run.timedOutMutants()) {
+            notMutated.add(NotMutated.builder()
+                    .kind(NotMutatedKind.TIMED_OUT)
+                    .className(mutant.className())
+                    .line(mutant.line())
+                    .mutator(mutant.mutator())
+                    .build());
+        }
+        var killed = Math.max(0, run.killedMutants() - run.timedOutMutants().size());
+        var findings = new ArrayList<Finding>();
+        for (var mutant : run.survivingMutants()) {
+            var finding = building(findingIds.get(), createdAt, FindingType.SURVIVING_MUTANT,
+                    "Surviving mutant in " + mutant.className() + ":" + mutant.line() + " (" + mutant.mutator() + ")",
+                    mutant.line())
+                    .build();
+            filer.file(finding);
+            findings.add(finding);
+        }
+        for (var entry : notMutated) {
+            var finding = building(findingIds.get(), createdAt, FindingType.NOT_MUTATED, summaryOf(entry), entry.line())
+                    .build();
+            filer.file(finding);
+            findings.add(finding);
+        }
+        return Result.builder()
+                .status(run.status())
+                .survivingMutants(run.survivingMutants())
+                .notMutated(notMutated)
+                .killedMutants(killed)
+                .notDerivedReason(notDerivedReason)
+                .findings(findings)
+                .build();
+    }
+
+    private static Optional<Exclusion> exclusionFor(List<Exclusion> exclusions, ChangedMember member,
+            Set<Integer> consumed) {
+        var classTarget = member.className();
+        var methodTarget = member.className() + "#" + member.methodName();
+        for (var index = 0; index < exclusions.size(); index++) {
+            var exclusion = exclusions.get(index);
+            if (exclusion.target().equals(classTarget) || exclusion.target().equals(methodTarget)) {
+                consumed.add(index);
+                return Optional.of(exclusion);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<MethodRun> methodRunFor(List<MethodRun> runs, ChangedMember member) {
+        return runs.stream().filter(run -> run.className().equals(member.className())
+                && run.methodName().equals(member.methodName())).findFirst();
+    }
+
+    private static String summaryOf(NotMutated entry) {
+        return switch (entry.kind()) {
+            case NO_MUTANT, NO_VIABLE_MUTANT -> "not_mutated (" + entry.kind().wireName() + "): "
+                    + entry.className() + "#" + entry.methodName();
+            case TIMED_OUT -> "not_mutated (timed_out): " + entry.className() + ":" + entry.line()
+                    + " (" + entry.mutator() + ")";
+            case EXCLUDED -> "not_mutated (excluded): " + entry.className()
+                    + (entry.methodName() == null ? "" : "#" + entry.methodName())
+                    + " (setting " + entry.setting() + ")";
+        };
+    }
+
+    private static Finding.FindingBuilder building(String findingId, Instant createdAt, FindingType findingType,
+            String summary, @Nullable Integer line) {
+        return Finding.builder()
+                .formatVersion(Finding.FORMAT_VERSION)
+                .findingId(findingId)
+                .source(FindingSourceKind.MUTATION)
+                .findingType(findingType)
+                .severity(Severity.MINOR)
+                .blocking(false)
+                .status(FindingStatus.OPEN)
+                .resolution(Resolution.PENDING)
+                .summary(summary)
+                .line(line)
+                .transmitOutcome(TransmitOutcome.PENDING)
+                .resolveState(ResolveState.NOT_APPLICABLE)
+                .createdAt(createdAt);
+    }
+}

@@ -43,7 +43,9 @@ public enum FindingSourceKind {
     /** A security audit. */
     SECURITY_AUDIT("security_audit"),
     /** A code review. */
-    CODE_REVIEW("code_review");
+    CODE_REVIEW("code_review"),
+    /** The opt-in mutation step; the finding carries its type in {@code finding_type}. */
+    MUTATION("mutation");
 
     private final String wireName;
 

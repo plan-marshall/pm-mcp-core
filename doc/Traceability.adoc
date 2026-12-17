@@ -2684,13 +2684,23 @@ link:../pm-providers/pm-provider-forgejo/doc/adr/provider-forgejo/002-the-host-p
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 
-Implementation (in part: the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, and the failure evidence per class are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
+Implementation (in part: the opt-in mutation step of the end-of-phase sweep in `pm-workflow` package `workflow.finalize` — the pure decision over `final_verification`, the earlier sweep steps and the `mutation` verb, the start of the build job `build.mutation` through `JobStarter` with the changed production classes as arguments, the non-blocking completion that files each surviving mutant and each not-mutated entry (`no_mutant`, `no_viable_mutant`, `timed_out` never counted as killed, `excluded` naming the setting; `not_mutated: not_derived` with its reason) as `source: mutation` findings of type `surviving_mutant` or `not_mutated` through the `FindingFiler` seam, offers the mutants to the `review-code` facts and renders `## Surviving Mutants`; the assembly still owes the step's unit text, the mutation verb mapping in its `PrimitiveJobs` and the canonical PIT template; the native coverage report parsers of `pm-core` package `core.build` — the shared model with its line-only threshold verdict, and the JaCoCo, Cobertura, LCOV and Istanbul readers, each a pure function of the report text that returns a parsed report or a refusal naming the format, with the two XML readers run with DTD support off so a `DOCTYPE` is tolerated without resolution, an entity reference in element content is refused and an undeclared one in an attribute value is dropped, never expanded or resolved, a counter with a zero denominator read as absent, a repeated counter refused rather than read as an override, and every report streamed within the byte and line bounds of its limits resource; the evaluation of a coverage report after test execution and its figures in the job facts, the allocation of the learned budgets of the build, `git` and `ci` keys and their wiring into the job runner, and the failure evidence per class are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MutationStep.java[MutationStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutant.java[SurvivingMutant],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutantsSection.java[SurvivingMutantsSection],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingType.java[FindingType],
+link:../pm-core/src/main/resources/de/planmarshall/core/findings/finding-record.schema.json[finding-record.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReport.java[CoverageReport],
 link:../pm-core/src/main/java/de/planmarshall/core/build/JacocoReportParser.java[JacocoReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoberturaReportParser.java[CoberturaReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/LcovReportParser.java[LcovReportParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/IstanbulSummaryParser.java[IstanbulSummaryParser],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageXmlReader.java[CoverageXmlReader],
 link:../pm-core/src/main/java/de/planmarshall/core/build/CoverageReportStream.java[CoverageReportStream]
+
+Verified by (the mutation step): link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MutationStepTest.java[MutationStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SurvivingMutantsSectionTest.java[SurvivingMutantsSectionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSchemaParityTest.java[FindingSchemaParityTest]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/JacocoReportParserTest.java[JacocoReportParserTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParserTest.java[CoberturaReportParserTest],
@@ -2700,6 +2710,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageReportTest.java
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageXmlReaderTest.java[CoverageXmlReaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageXmlHardeningTest.java[CoverageXmlHardeningTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/CoverageReportStreamTest.java[CoverageReportStreamTest]
+
+Documentation (the mutation step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_mutation_step[Finalize Pipeline Developer Guide § The Mutation Step],
+link:../pm-workflow/doc/adr/workflow-finalize/006-the-mutation-step-is-non-blocking-and-files-through-the-seam.adoc[ADR workflow-finalize/006],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_coverage_reports[Build Output Parsers Developer Guide § The Coverage Reports],
 link:../pm-core/doc/adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR core-build/005],

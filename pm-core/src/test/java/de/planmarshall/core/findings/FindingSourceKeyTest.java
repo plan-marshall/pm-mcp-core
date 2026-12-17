@@ -147,17 +147,17 @@ class FindingSourceKeyTest {
     class SourceKinds {
 
         @Test
-        @DisplayName("the source vocabulary is the ten wire names of the store, each found by its name")
+        @DisplayName("the source vocabulary is the eleven wire names of the store, each found by its name")
         void wireNames() {
             var expected = new String[]{"analysis", "github_pr", "gitlab_mr", "ci", "self_review", "arch_gate",
-                    "compiler", "qgate", "security_audit", "code_review"};
+                    "compiler", "qgate", "security_audit", "code_review", "mutation"};
 
             var actual = Arrays.stream(FindingSourceKind.values()).map(FindingSourceKind::wireName)
                     .toArray(String[]::new);
 
             assertAll(
                     () -> assertEquals(Arrays.asList(expected), Arrays.asList(actual),
-                            "wire names are the ten source kinds"),
+                            "wire names are the eleven source kinds"),
                     () -> assertTrue(Arrays.stream(FindingSourceKind.values()).allMatch(
                                     kind -> FindingSourceKind.fromWireName(kind.wireName()).equals(Optional.of(kind))),
                             "every source kind round-trips its wire name"),
