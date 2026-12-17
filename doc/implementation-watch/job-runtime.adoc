@@ -530,6 +530,9 @@ and at its merge base; a test dirties it and asserts that the next base run repl
 Fixture:: import-order churn on `test/test_shared_harness_parse_ns_{defaults,no_seam}.py`, files never edited by hand,
 recurring across plans (test-quality PLAN-183 quality-gate run, orchestrator-refactor PLAN-02 chore commit, PR body of
 review-apparatus PLAN-PR-067).
+Coverage:: `BaselineWorktreePlanTest` covers the reuse/replace/create/remove decision table, the dirty-tree replacement
+and the dirtying-base report; the real-repository lifecycle test and the port implementation remain owed to PLAN-PV-01
+and the assembly.
 Source:: plan-marshall lesson 2026-09-23-23-001.
 
 [#PM-WATCH-JOB-17]
@@ -545,6 +548,9 @@ plan finding is filed, and no remediation loop is offered; matched negative cont
 still routes to `triage_required` through `remediation.build-failure`.
 Fixture:: whole-tree gate red on the plan worktree (3×) and on a pristine `origin/main` scratch worktree, per-bundle gates green, CI green;
 Token-Sheriff #744 (JaCoCo 0.70 / 0.57 against 0.80) fanning out into 5 findings.
+Coverage:: `BaselineRedRowTest` and `ChangeLedgerRowStepTest` cover the all-baseline red row for the same
+`worktree_sha`, its freshness acceptance, the plan-caused negative control and the baseline-debt count; the remediation
+routing of a plan-caused red remains owed to the closure epic.
 Source:: plan-marshall process-compliance inbox `truth-179-opencode-target-detection-landed-005`; truthful-signals
 PLAN-TRUTH-145 item -062.
 
@@ -571,6 +577,9 @@ beside such a covered check, a second red required check with one fingerprint th
 and enters `finalize.remediate-barrier-ci`; a base head whose provider result is green for one failing check and red
 for another ends `baseline_red_required`; a base head that `HEAD` already contains and is green for the failing check
 ends `ci_failed`, never `baseline_cleared`.
+Coverage:: the `baseline_red` verdict and proof sources are covered by `BaselineRedRowTest`,
+`ChangeLedgerRowStepTest` and `BaselineWorktreePlanTest`; the merge-barrier repeat read through `BaseResultSource` and
+its CI implementation remain owed to PLAN-CL-56 and PLAN-PV-04.
 Source:: design review.
 
 [#PM-WATCH-JOB-26]
@@ -588,9 +597,9 @@ _Kept: the pure schema-validated `FailureEnvelope` / `FailureEnvelopeCodec` / `E
 link:../../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java[FailureEnvelopeSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java[EvidenceDirectoryTest], and
 link:../../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest]. What remains
-owed outside `pm-core` is the runtime wiring in settlement (`PLAN-AR-11`), out-of-process `log_parser` invocation fault
-fallback, and failure-class gathering for `ci`, `review`, `analysis`, `merge_conflict`, and `qgate` (`PLAN-CL-41`),
-so the item stays for that remainder._
+owed outside `pm-core` is the runtime build-failure gathering wiring in settlement (it does not call `FailureGathering`),
+out-of-process `log_parser` invocation fault fallback, and failure-class gathering for `ci`, `review`, `analysis`,
+`merge_conflict`, and `qgate` (`PLAN-CL-41`), so the item stays for that remainder._
 Source:: design review.
 
 [#PM-WATCH-JOB-37]
@@ -639,16 +648,16 @@ records `stale_report`; the changed lines are read from the changed-line set the
 with its job record, never from the current working tree, so an edit after the start adds no line; a changed file with two uncovered ranges renders those two ranges and no line of an unchanged file. Matched control: the same change with every
 changed executable line run records an empty list with no cause.
 _Kept: line-level record extraction in JaCoCo, Cobertura, and LCOV (`CoverageLineRecords`), `ChangedLineSet`,
-`UncoveredChanges.join` (`derived` ranges and `not_derived` reasons `file_not_reported`, `no_line_data`, `stale_report`),
-and `gate_facts.uncovered_changes` schema parity are delivered and covered by
+`UncoveredChanges.join` (`derived` ranges and `not_derived` reasons `file_not_reported`, `no_line_data`, `stale_report`,
+`not_computed`), the settlement's staleness check against the job's start and the report-entry predicate for production
+and test source, and `gate_facts.uncovered_changes` schema parity are delivered and covered by
 link:../../pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java[UncoveredChangesTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/JacocoReportParserTest.java[JacocoReportParserTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParserTest.java[CoberturaReportParserTest], and
 link:../../pm-core/src/test/java/de/planmarshall/core/build/LcovReportParserTest.java[LcovReportParserTest]. What remains
-owed outside `pm-core` is capturing `changed_lines` at job start, checking coverage artifact modification timestamps
-(`stale_report`), and bounded rendering when the line verdict fails (`PLAN-AR-11`), so the item stays for that
-remainder._
+owed outside `pm-core` is capturing `changed_lines` at job start and bounded rendering when the line verdict fails, so
+the item stays for that remainder._
 Source:: Article analysis `agentic-frontend-qa` of plan-marshall-documentation: the team hands its agent a compact
 coverage diff, and the join with the change is where an empty result can mean a miss.
 

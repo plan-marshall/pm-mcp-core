@@ -23,6 +23,62 @@
         "required": ["commit_sha"],
         "properties": { "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" } }
       }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+          "dirty_paths": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          },
+          "test_files": {
+            "type": "array", "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "required": ["path", "diff_digest"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string", "pattern": "\\S" },
+                "diff_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          },
+          "failed_tests": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          },
+          "modules": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "head": { "type": "null" },
+          "dirty_paths": { "type": "array", "maxItems": 0 },
+          "test_files": { "type": "array", "maxItems": 0 },
+          "failed_tests": { "type": "array", "maxItems": 0 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "baseline_red" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "modules": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["build", "baseline_red"] } }, "required": ["kind"] },
+      "then": {},
+      "else": { "properties": { "modules": { "type": "array", "maxItems": 0 } } }
     }
   ],
   "properties": {
@@ -85,26 +141,35 @@
     },
     "dirty_paths": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "For kind == 'build': the worktree paths that were dirty when the build ran; empty for every other kind and for a clean worktree. The freshness gate tells a clean build of head from a dirty one by them."
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "For kind == 'build': the distinct non-blank worktree paths that were dirty when the build ran; empty for every other kind and for a clean worktree. The freshness gate tells a clean build of head from a dirty one by them."
     },
     "test_files": {
       "type": "array",
-      "description": "For kind == 'build': every test file the plan changed against base_ref, each with the SHA-256 digest of the plan's own diff of it; empty otherwise. The sanity check's fix-proof finds a criterion's red run in these identities (Phase Workflows, Sanity Check, fix-proof).",
+      "uniqueItems": true,
+      "description": "For kind == 'build': every test file the plan changed against base_ref, each with a non-blank path and the SHA-256 digest of the plan's own diff of it; empty otherwise. The record and codec refuse two entries naming one path whatever their digests; the schema's uniqueItems refuses identical entries only. The sanity check's fix-proof finds a criterion's red run in these identities (Phase Workflows, Sanity Check, fix-proof).",
       "items": {
         "type": "object",
         "required": ["path", "diff_digest"],
         "additionalProperties": false,
         "properties": {
-          "path": { "type": "string" },
+          "path": { "type": "string", "pattern": "\\S" },
           "diff_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         }
       }
     },
     "failed_tests": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "For kind == 'build': the identities of the failed tests of the parsed result; empty otherwise. A later build row reads them to derive failing_again (PLAN-V2-150)."
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "For kind == 'build': the distinct non-blank identities of the failed tests of the parsed result; empty otherwise. A later build row reads them to derive failing_again (PLAN-V2-150)."
+    },
+    "modules": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "For kind == 'build' or 'baseline_red': the module scope of the run; empty for a whole-tree run and every other kind. The freshness gate accepts a module-scoped row only for a required footprint it covers (modules empty or containing every required module)."
     },
     "baseline": {
       "type": ["object", "null"],

@@ -40,8 +40,8 @@ class ChangeLedgerRecordBuilderContractTest {
         var canonical = new ChangeLedgerRecord(ChangeLedgerRecord.Kind.BUILD, "a".repeat(64),
                 ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile", ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L,
                 "b-0123456789abcdef", null, List.of("pom.xml"), null, null, null, "e".repeat(40), List.of("pom.xml"),
-                List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), null, null,
-                null, RECORDED_AT);
+                List.of(new ChangeLedgerRecord.TestFile(testPath, "f".repeat(64))), List.of(failedTest), List.of(),
+                null, null, null, RECORDED_AT);
         var built = ChangeLedgerRecord.builder().kind(canonical.kind()).worktreeSha(canonical.worktreeSha())
                 .worktreeShaVersion(canonical.worktreeShaVersion())
                 .worktreeShaFailure(canonical.worktreeShaFailure()).gateKind(canonical.gateKind())
@@ -65,7 +65,7 @@ class ChangeLedgerRecordBuilderContractTest {
                                     ChangeLedgerRecord.WORKTREE_SHA_VERSION, null, "compile",
                                     ChangeLedgerRecord.Outcome.SUCCEEDED, 1_500L, null, null, changedPaths, null,
                                     null, null, null, List.of(),
-                                    List.of(testFile), List.of(failedTest),
+                                    List.of(testFile), List.of(failedTest), List.of(),
                                     null, null, null, RECORDED_AT),
                             "the constructor refuses a null kind");
                     var incomplete = ChangeLedgerRecord.builder().worktreeSha("a".repeat(64))

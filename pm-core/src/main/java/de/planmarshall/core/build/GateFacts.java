@@ -122,7 +122,7 @@ UncoveredChanges uncoveredChanges) {
                 .parityPopulation(recordedParityPopulation())
                 .skippedTests(List.of())
                 .sideState(SideState.none())
-                .uncoveredChanges(UncoveredChanges.emptyDerived())
+                .uncoveredChanges(UncoveredChanges.notComputed())
                 .build();
     }
 

@@ -38,8 +38,10 @@ import de.planmarshall.core.store.WorkerStateCodec;
  * reads the settled record ({@code WorkerEnding}). The runner revokes the worker's token once the settlement has
  * recorded the fate, and the end path revokes it once more.
  * <p>
- * A step reports what it did as an {@link Outcome}; a failure of its store it can name is a {@link Outcome.Failed},
- * and the settlement stops there.
+ * A step reports what it did as an {@link Outcome}; a failure of its store it can name is a {@link Outcome.Failed}.
+ * After the fate is recorded, {@code SLOT_RELEASE} and {@code JOB_PRIVATE_DIRECTORY} run even when an earlier step
+ * ({@code WORKER_QUEUE_TASK}, {@code METRICS_ROW}, {@code CHANGE_LEDGER_ROW}, {@code TIMING_OBSERVATION}) failed or
+ * threw, and the report names every failed step; a failed {@code FATE} still stops every later step.
  *
  * @since 0.1
  */
@@ -96,7 +98,9 @@ public interface SettlementStep {
         }
 
         /**
-         * The step failed; the settlement stops, and no later step runs.
+         * The step failed; a failed fate stops every later step, while after the fate is recorded only the remaining
+         * cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still run and the report names every
+         * failed step.
          *
          * @param reason why the step failed
          * @since 0.1

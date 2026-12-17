@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-11",
+  "slug": "baseline-separation",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-11-baseline-separation",
+  "pr": "1026",
+  "landing": "landings/PLAN-AR-11.md",
+  "seq": 11
+}

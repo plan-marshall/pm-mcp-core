@@ -148,9 +148,9 @@ named none.
 `UNKNOWN`, decided by plain label comparison against caller-mapped footprint labels.
 
 |link:{src}/FootprintLabels.java[`FootprintLabels`]
-|Pure settlement helper mapping module discovery facts (`Maven` project name, `Gradle` last project segment, `Jest` and
-`pytest` first test-path segment) to examined-population labels, failing closed to `Unknown` on underivable, unmatchable,
-or colliding labels.
+|Pure settlement helper mapping module discovery facts (`Maven` project name, `Gradle` full project path with the
+leading colon removed, `Jest` and `pytest` first test-path segment) to examined-population labels, failing closed to
+`Unknown` on underivable, unmatchable, or colliding labels.
 
 |link:{src}/ArtifactPatternTable.java[`ArtifactPatternTable`]
 |The compiled table of build output, dependency caches and tool caches that a gate's side state drops.
@@ -680,13 +680,15 @@ population is module-level only: the logs carry no compiled-source inventory, so
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
 `FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
-(operator decision 2026-12-14): Maven -> POM project name; Gradle -> last project segment; Jest and pytest -> first path
-segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no module facts; the
-settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to `PopulationCheck.evaluate` as the
-footprint, which stays a plain comparison of labels. Underivable labels (for example a missing Maven name or missing test
-path), unmatchable path labels (`.`, `..`, an absolute path's first directory, a Windows path), or two projects resolving
-to one label (`:a:core` and `:b:core`) yield `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent
-`MISSING_MODULES`. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
+(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
+removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
+Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
+receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
+`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
+missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
+(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
+`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
+project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
 like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
 population, and returns `UNKNOWN` whenever `population` is `Unknown`.
 
@@ -801,14 +803,17 @@ the differential test are owed to `plan-marshall/plan-marshall-mcp`, PLAN-PV-01)
 command and starts no process.
 
 The filter drops every path that matches an entry of the compiled `ArtifactPatternTable` — `target`, `build`, `dist`,
-`.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under
-`.marshall/`, the runtime's own store. An entry matches a segment at any depth, so the check grades a path by what it is,
-not by where a worker put it. The exclusion and the de-duplication read the complete normalised path (a leading `./` and a
-trailing separator removed, whitespace inside a non-blank name preserved, because a git path may begin with a space), so a
-truncation can never turn a kept path into a cache lookalike or merge two distinct paths; only the recorded value is cut
-at the schema's 1024 characters, without splitting a surrogate pair. The remainder is recorded in the listing's order, at
-most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) with the total
-count of the distinct complete paths, so the count still names the paths beyond the bound. A null or blank element names
+`.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under the
+root `.marshall/`, the runtime's own store (a nested `sub/.marshall/x` is recorded). `target`, `node_modules` and the
+caches drop as a directory at any depth; a file named `target` and capitalised `Target/` or `Node_Modules/` are
+recorded; `build` and `dist` are anchored to the first path segment or directly below a module directory from the
+discovery facts, so `docs/build/local.cfg` and `src/main/dist/seed.json` are recorded. The exclusion and the
+de-duplication read the complete normalised path (a leading `./` and a trailing separator removed, whitespace inside a
+non-blank name preserved, because a git path may begin with a space), so a truncation can never turn a kept path into a
+cache lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters, without
+splitting a surrogate pair. The remainder is sorted and recorded at most `GateFacts.SideState.MAX_PATHS` (100, the
+schema's bound and the fixed constant of Timeouts & Budgets) with the total count of the distinct complete paths, so the
+first 100 do not depend on the source order and the count names the paths beyond the bound. A null or blank element names
 nothing, and neither does one that normalises to blank; a deep path is a legal ignored path, so the filter records or
 drops it rather than failing the gate. A collapsed ignored directory costs one entry, and a cache with ten thousand files
 never fills the record. The record
@@ -885,11 +890,44 @@ excerpt via `UnparsedEvidence`, checks `ExcerptValidator`, and drops the excerpt
 hit data (`FileLines.empty()`) so an Istanbul summary alone yields `no_line_data`. `UncoveredChanges.join`
 intersects `CoverageLineRecords` with a `ChangedLineSet`, resolving exact paths or unique `/` suffix matches (for
 example JaCoCo package paths), merging contiguous uncovered lines into `[start, end]` ranges, and failing closed to
-`not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined.
+`not_derived` (`file_not_reported`, `no_line_data`, or `stale_report`) when a required source file cannot be joined;
+`GateFacts.derive` defaults the member to `not_derived` with the closed reason `not_computed` until the settlement's join
+replaces it.
 `GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
+`GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
+the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's
+modification time against the job's start and a predicate that requires a report entry only for changed files the build
+map classifies as production or test source (`BuildMapRole`). A documentation change beside a covered source change
+derives; an unreported source file stays `file_not_reported`. `FreshnessGate` reads the build row's `modules` scope: a
+module-scoped row satisfies only a required footprint it covers, a whole-tree row every footprint. The Gradle examined
+label and footprint label share one rule, the full project path with the leading colon removed.
+
+`SideStateFilter.filter(ignoredPaths, moduleDirectories)` records the ignored paths that match no entry of
+`ArtifactPatternTable` and lie outside the root `.marshall/` store; `target`, `node_modules` and the caches drop as a
+directory at any depth, `build` and `dist` only as the first path segment or directly below a module directory from the
+discovery facts, the match is case-sensitive (a file named `target` and `Target/` are recorded) and the kept paths are
+sorted before the 100-path bound.
+
+=== Baseline Proof Sources and the Baseline Worktree Lifecycle
+
+`BaseResultSource` is the primary proof seam: it takes a check and a commit and answers the provider's CI result of
+the same check at that commit (the implementation is the CI contract, PLAN-PV-04). The fallback is a local build of
+the merge base in the baseline scratch worktree `.marshall/local/worktrees/baseline-<plan_id>-<sha12>`.
+`BaselineWorktreePlan` is the pure decision table over the observed state: create when absent, reuse while the merge
+base is unchanged and the worktree is clean, replace when the merge base moved or the worktree is dirty, remove when
+the plan left finalize, and never accept a job that rewrote committed files in the baseline worktree (reported as
+dirtying the base). `BaselineWorktrees` observes and applies the decision through its `Port` of worktree operations and
+the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics; with neither
+available the verdict is fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
+`BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
+plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
+diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
+degraded assurance verdict. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree root to
+its root-relative form in both `file` and the message before fingerprinting, so the same failure from two worktrees has
+one `FailureFingerprint`; a path outside the root stays absolute and is reported as outside.
 
 == Specification Tracing
 
 * Specification: link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime Specification § Native Build Output Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime Specification § Native Coverage Report Parsers]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime Specification § Unparseable Output Fallback]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime Specification § Gate Honesty Verification]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime Specification § Evidence Gathering]; link:{spec}/job-runtime/03-parsers-and-gates.adoc#changed-uncovered[Job Runtime Specification § Changed Lines without Coverage]; link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows Specification § Worktree Freshness Gate]; link:{spec}/store-schemas/13-leases-integrity-testing.adoc#ported-tests[Store Schemas Specification § Ported-Primitive Tests]
 * Watch: link:../../../doc/implementation-watch/job-runtime.adoc[Job Runtime]; the parser guards and pure types of `core.build` are covered by tests while settlement and runtime wiring (`PM-WATCH-JOB-26`, `PM-WATCH-JOB-49`) remain open
-* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module], link:../adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR 019 the examined population and the artifact pattern table], link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020 the build-neutral freshness gate and build row members], link:../adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR 021 failure gathering, unknown tail parser, and uncovered changed lines]
+* Decisions: link:../adr/core-build/001-the-parsed-build-keeps-five-facts-apart.adoc[ADR 001 the parsed build keeps its five components apart], link:../adr/core-build/002-deliberate-changes-against-the-ported-parsers.adoc[ADR 002 the JVM deliberate changes], link:../adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR 003 the six remaining parsers and their deliberate changes], link:../adr/core-build/004-the-unparsed-excerpt-is-bounded-redacted-and-diagnostic-free.adoc[ADR 004 the unparsed excerpt is bounded, redacted and diagnostic-free], link:../adr/core-build/005-the-coverage-model-and-the-xml-hardening.adoc[ADR 005 the coverage model and the XML hardening], link:../adr/core-build/006-the-redactor-shapes-and-the-npm-diagnostic-redaction.adoc[ADR 006 the redactor shapes and the npm diagnostic redaction], link:../adr/core-build/007-the-read-and-the-patterns-are-bounded.adoc[ADR 007 the read and the patterns are bounded], link:../adr/core-build/008-the-coverage-parsers-read-with-dtd-off-and-bounded.adoc[ADR 008 the coverage parsers read with DTD off and bounded], link:../adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR 009 the redactor shapes, the diagnostic redaction and the input bounds], link:../adr/core-build/010-the-key-block-runs-first-and-the-record-redacts-its-read-outs.adoc[ADR 010 the key block runs first and a record redacts its read-outs], link:../adr/core-build/011-a-cut-build-log-reports-unmeasured.adoc[ADR 011 a cut build log reports unmeasured], link:../adr/core-build/012-the-cut-tails-failing-count-is-taken-per-execution.adoc[ADR 012 the cut tail's failing count is taken per execution], link:../adr/core-build/013-the-cut-tails-failing-count-reduces-per-execution.adoc[ADR 013 the cut tail's failing count reduces per execution], link:../adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR 014 the gate facts are typed and written as the schema states], link:../adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR 015 the parsed build carries the skipped tests], link:../adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR 016 the failure fingerprint normalises the message once], link:../adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR 017 the baseline match counts occurrences and the fingerprint kind is the envelope's], link:../adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR 018 the skipped-test record drops an unlabelled line and the parsers derive one module], link:../adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR 019 the examined population and the artifact pattern table], link:../adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR 020 the build-neutral freshness gate and build row members], link:../adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR 021 failure gathering, unknown tail parser, and uncovered changed lines], link:../adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR 022 the baseline proof sources and the fail-closed attribution]

@@ -10,7 +10,10 @@
 package de.planmarshall.core.build;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -64,6 +67,9 @@ public class FreshnessGate {
      * @param ledgerRows          the parsed change-ledger rows in ledger order
      * @param registeredNotations the build notations registered by the project
      * @param requiredNotations   the build notations required for the plan's realized footprint
+     * @param requiredModules     per notation, the module paths of the footprint the row must cover; a lookup with no
+     *                            entry imposes no scope requirement, while an entry with an empty set requires
+     *                            whole-tree evidence (a whole-tree row covers every footprint)
      * @param buildNotNecessary   whether the build decision over the realized footprint is {@code not_necessary}
      * @param liveWorktreeSha     the current working-tree digest, or {@code unavailable}
      * @param routePrecedence     the project's build-map precedence classifier
@@ -77,6 +83,7 @@ public class FreshnessGate {
     List<ChangeLedgerRecord> ledgerRows,
     Set<String> registeredNotations,
     Set<String> requiredNotations,
+    @Nullable Map<String, Set<String>> requiredModules,
     boolean buildNotNecessary,
     String liveWorktreeSha,
     RoutePrecedence routePrecedence,
@@ -92,6 +99,12 @@ public class FreshnessGate {
             ledgerRows = List.copyOf(Objects.requireNonNull(ledgerRows, "ledgerRows"));
             registeredNotations = Set.copyOf(Objects.requireNonNull(registeredNotations, "registeredNotations"));
             requiredNotations = Set.copyOf(Objects.requireNonNull(requiredNotations, "requiredNotations"));
+            var modules = new LinkedHashMap<String, Set<String>>();
+            if (requiredModules != null) {
+                requiredModules.forEach((notation, modulePaths) -> modules.put(
+                        Objects.requireNonNull(notation, "notation"), Set.copyOf(modulePaths)));
+            }
+            requiredModules = Collections.unmodifiableMap(modules);
             Objects.requireNonNull(liveWorktreeSha, "liveWorktreeSha");
             Objects.requireNonNull(routePrecedence, "routePrecedence");
             Objects.requireNonNull(diffPathsSinceHead, "diffPathsSinceHead");
@@ -157,7 +170,10 @@ public class FreshnessGate {
                 } else {
                     nonDeltaReason = higherPriority(nonDeltaReason, reason);
                 }
-            } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD) {
+            } else if (verdict.basis() == Basis.BASELINE_RED) {
+                aggregatedBasis = Basis.BASELINE_RED;
+            } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD
+                    && aggregatedBasis != Basis.BASELINE_RED) {
                 aggregatedBasis = Basis.BUILD_NEUTRAL_SINCE_BUILD;
             }
         }
@@ -171,21 +187,50 @@ public class FreshnessGate {
     }
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
-        Optional<ChangeLedgerRecord> latestOpt = latestBuildRow(input.ledgerRows(), notation);
+        boolean explicitScope = input.requiredModules().containsKey(notation);
+        var requiredModules = input.requiredModules().getOrDefault(notation, Set.of());
+        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation);
         if (latestOpt.isEmpty()) {
             return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
         }
         ChangeLedgerRecord latest = latestOpt.get();
+        if (latest.kind() == Kind.BASELINE_RED) {
+            return evaluateBaselineRed(input, latest, requiredModules, explicitScope);
+        }
         if (latest.outcome() != Outcome.SUCCEEDED) {
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
         }
         if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
             return FreshnessVerdict.undecidable();
         }
+        if (!covers(latest, requiredModules, explicitScope)) {
+            return FreshnessVerdict.stale(Reason.MISSING_MODULE_BUILD);
+        }
         if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
                 && latest.worktreeSha().equals(input.liveWorktreeSha())) {
             return FreshnessVerdict.fresh(Basis.WORKTREE_SHA_MATCH);
         }
+        return evaluateBuildNeutral(input, latest);
+    }
+
+    private static FreshnessVerdict evaluateBaselineRed(Input input, ChangeLedgerRecord latest,
+            Set<String> requiredModules, boolean explicitScope) {
+        if (latest.baseline() == null || latest.gateKind() == null
+                || !latest.gateKind().equals(latest.baseline().gateKind())) {
+            return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+        }
+        if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
+            return FreshnessVerdict.undecidable();
+        }
+        if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
+                && latest.worktreeSha().equals(input.liveWorktreeSha())
+                && covers(latest, requiredModules, explicitScope)) {
+            return FreshnessVerdict.fresh(Basis.BASELINE_RED);
+        }
+        return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+    }
+
+    private static FreshnessVerdict evaluateBuildNeutral(Input input, ChangeLedgerRecord latest) {
         String head = latest.head();
         if (head == null) {
             return FreshnessVerdict.stale(Reason.NO_SUCCESSFUL_BUILD);
@@ -202,7 +247,8 @@ public class FreshnessGate {
 
     private static boolean hasUnrecognizedBuildNotation(List<ChangeLedgerRecord> rows, Set<String> registered) {
         for (ChangeLedgerRecord row : rows) {
-            if (row.kind() == Kind.BUILD && (row.gateKind() == null || !registered.contains(row.gateKind()))) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && (row.gateKind() == null || !registered.contains(row.gateKind()))) {
                 return true;
             }
         }
@@ -218,14 +264,25 @@ public class FreshnessGate {
         return false;
     }
 
-    private static Optional<ChangeLedgerRecord> latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
+    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation) {
         @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
-            if (isGateCandidate(row) && notation.equals(row.gateKind())) {
+            boolean gateRow = isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
+            if (gateRow && notation.equals(row.gateKind())) {
                 latest = row;
             }
         }
         return Optional.ofNullable(latest);
+    }
+
+    private static boolean covers(ChangeLedgerRecord row, Set<String> requiredModules, boolean explicitScope) {
+        if (!explicitScope) {
+            return true;
+        }
+        if (requiredModules.isEmpty()) {
+            return row.modules().isEmpty();
+        }
+        return row.modules().isEmpty() || row.modules().containsAll(requiredModules);
     }
 
     private static boolean isGateCandidate(ChangeLedgerRecord row) {

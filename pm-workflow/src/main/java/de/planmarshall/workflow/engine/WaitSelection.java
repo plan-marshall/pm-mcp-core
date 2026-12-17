@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * The selection is one rule in one place. A progress wait needs both the profile's
  * {@code connection.progress_resets_timeout} and a {@code _meta.progressToken} in the request; without either the
  * call is held by the bounded long-poll. For a {@code pm_build} that qualifies, the wait holds up to the progress wait
- * upper bound; a {@code pm_wait} keeps the bounded wait window in both cases, and the progress frames hold the host's
+ * upper bound; a {@code pm_wait} keeps the bounded wait window in both cases, and the progress frames hold the harness's
  * timer through it. A wait whose window is not longer than the machine's interval takes half its window as the
  * interval, so it always emits at least one frame before it answers.
  *

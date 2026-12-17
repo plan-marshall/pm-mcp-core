@@ -24,7 +24,9 @@ missing steps named seams (ADR 006 of `runtime-start`).
 
 * `SettlementStep.Name` lists the steps in the fixed write order: `FATE`, `WORKER_QUEUE_TASK`, `METRICS_ROW`,
   `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`, `SLOT_RELEASE`, `JOB_PRIVATE_DIRECTORY`. `JobSettlement` needs exactly one
-  step per name, runs them in that order whatever order they are given in, and stops at the first step that fails.
+  step per name and runs them in that order whatever order they are given in; a failed fate stops every later step,
+  while after the fate is recorded `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even after an earlier `Failed` step
+  (D5 of PLAN-AR-11).
 * Two steps are implemented: `SettlementStep.fate` writes the settled record in one transaction under the owning lock,
   and `SettlementStep.slotRelease` releases the slot through `LeaseStore.release(key, expectedOwner)`, only while the
   lease still has the owner the job claimed it with; a job without a slot releases nothing.

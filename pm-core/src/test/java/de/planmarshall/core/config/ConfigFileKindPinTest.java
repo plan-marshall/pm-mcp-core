@@ -68,12 +68,14 @@ class ConfigFileKindPinTest {
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
-     * place under version 1 per PLAN-CL-74, and for {@code build-system-v1.schema.json} added,
-     * {@code fact-module-discovery.schema.json} opened, {@code job-record.schema.json} ({@code template_source}) and
-     * {@code domain-descriptor-v1.schema.json} (kit label and provides grammars, build-system id grammar) changed in
-     * place under version 1 by PLAN-AR-15.
+     * place under version 1 per PLAN-CL-74; in place under version 1 for
+     * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
+     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019); and
+     * for {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json} opened,
+     * {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json} (kit label
+     * and provides grammars, build-system id grammar) changed in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "9294d8b714437ecbf860d53240a42632c546234e44878b1ca63eefee1e089375";
+    private static final String PIN = "75f709751985a0d797de8ed1bdc577fd5f70b832568ca088fdd694a186f939da";
 
     private static final int COUNT = 73;
 
