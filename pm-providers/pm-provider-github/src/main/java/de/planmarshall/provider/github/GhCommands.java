@@ -49,7 +49,9 @@ public final class GhCommands {
     private static final Pattern SHA = Pattern.compile("[0-9a-fA-F]{7,64}");
     private static final Pattern THREAD_ID = Pattern.compile("[A-Za-z0-9_=-]{1,128}");
     private static final int MAX_TEXT_LENGTH = 4096;
+    private static final Pattern ARGUMENT_TEXT = Pattern.compile("(?s)(?!\\s*$)[^-].{0," + (MAX_TEXT_LENGTH - 1) + "}");
     private static final String REPO_FLAG = "--repo";
+    private static final String HOSTNAME_FLAG = "--hostname";
     private static final String REPOS_PREFIX = "repos/";
     private static final String PAGINATE_FLAG = "--paginate";
     private static final String THREAD_ID_KEY = "threadId";
@@ -305,12 +307,12 @@ public final class GhCommands {
     }
 
     private List<String> graphqlBase() {
-        return new ArrayList<>(List.of("gh", "api", "graphql", "--hostname", hostname, PAGINATE_FLAG, "-f",
+        return new ArrayList<>(List.of("gh", "api", "graphql", HOSTNAME_FLAG, hostname, PAGINATE_FLAG, "-f",
                 "query=" + REVIEW_THREADS_QUERY));
     }
 
     private Invocation graphqlMutation(String query, Map<String, Object> variables) {
-        var argv = new ArrayList<>(List.of("gh", "api", "graphql", "--hostname", hostname, "--method", "POST",
+        var argv = new ArrayList<>(List.of("gh", "api", "graphql", HOSTNAME_FLAG, hostname, "--method", "POST",
                 "--input", "-"));
         var payload = new LinkedHashMap<String, Object>();
         payload.put("query", query);
@@ -325,7 +327,7 @@ public final class GhCommands {
     }
 
     private List<String> base() {
-        return new ArrayList<>(List.of("gh", "api", "--hostname", hostname));
+        return new ArrayList<>(List.of("gh", "api", HOSTNAME_FLAG, hostname));
     }
 
     private String repositoryOwner() {
@@ -344,14 +346,7 @@ public final class GhCommands {
     }
 
     private static String requireArgumentText(@Nullable String value, String name) {
-        if (value == null || !isArgumentText(value)) {
-            throw new IllegalArgumentException("invalid " + name);
-        }
-        return value;
-    }
-
-    private static boolean isArgumentText(String value) {
-        return !value.isBlank() && !value.startsWith("-") && value.length() <= MAX_TEXT_LENGTH;
+        return requireMatch(ARGUMENT_TEXT, value, name);
     }
 
     private static String requireEncodedValue(@Nullable String value, String name) {

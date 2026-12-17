@@ -90,8 +90,10 @@ public final class ForgejoClient {
     private static final String TOTAL_COUNT = "x-total-count";
     /** The header with which Forgejo states whether another page follows. */
     private static final String HAS_MORE = "x-hasmore";
+    @SuppressWarnings("java:S1075") // the forge's fixed REST path segment, not a configurable endpoint
     private static final String ISSUES_PATH = "/issues/";
     private static final String COMMENTS_PATH = "/comments";
+    @SuppressWarnings("java:S1075") // the forge's fixed REST path segment, not a configurable endpoint
     private static final String PULLS_PATH = "/pulls/";
     /** The prefix of a refusal of a pull-request answer that lacks a required member. */
     private static final String NO_PULL_REQUEST_MEMBER = "the pull-request response carries no ";
@@ -197,7 +199,7 @@ public final class ForgejoClient {
     }
 
     private final HttpClient http;
-    private final @Nullable String repository;
+    private final String repository;
 
     /**
      * An identity-only client: it reads {@code GET /user} and addresses no repository. The operations that read a
@@ -207,7 +209,7 @@ public final class ForgejoClient {
      */
     public ForgejoClient(HttpClient http) {
         this.http = Objects.requireNonNull(http, "http");
-        this.repository = null;
+        this.repository = "";
     }
 
     /**
@@ -493,8 +495,10 @@ public final class ForgejoClient {
      * @throws IllegalStateException when the client is the identity-only one, which addresses none
      */
     private String repositoryOrFail() {
-        return Optional.ofNullable(repository)
-                .orElseThrow(() -> new IllegalStateException("the client addresses no repository"));
+        if (repository.isEmpty()) {
+            throw new IllegalStateException("the client addresses no repository");
+        }
+        return repository;
     }
 
     /**
@@ -648,8 +652,7 @@ public final class ForgejoClient {
 
     private static void latestStatus(Map<String, StatusRow> latest, Map<String, Long> ids, String context,
             StatusRow row, @Nullable Long id) {
-        if (!latest.containsKey(context)) {
-            latest.put(context, row);
+        if (latest.putIfAbsent(context, row) == null) {
             if (id != null) {
                 ids.put(context, id);
             }

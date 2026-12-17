@@ -694,6 +694,7 @@ public final class GitHubClient {
      * @return the newest comments, with {@link Result#complete()} {@code true}; {@code FAILED} when the last-page link
      *         lies outside the origin or a page is not a JSON array or an entry lacks its id
      */
+    @SuppressWarnings("java:S1075") // GitHub's fixed REST path grammar, not a configurable endpoint
     public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
         String firstPath = REPOS + owner + "/" + name + ISSUES + number + COMMENTS;
         var first = http.getWithHeaders(firstPath);
