@@ -296,9 +296,8 @@ public final class AsciidocFormatter {
 
     private static boolean startsDescriptionDelimiter(String stripped, int index) {
         var character = stripped.charAt(index);
-        return (character == ':' || character == ';')
-                && stripped.charAt(index + 1) == character
-                && !Character.isWhitespace(stripped.charAt(index - 1));
+        return index > 0 && (character == ':' || character == ';')
+                && stripped.charAt(index + 1) == character;
     }
 
     private static int delimiterEnd(String stripped, int index) {
@@ -320,6 +319,10 @@ public final class AsciidocFormatter {
     private static boolean isBlockMacroOrConditional(String stripped) {
         var colon = stripped.indexOf("::");
         if (colon <= 0 || !stripped.endsWith("]")) {
+            return false;
+        }
+        var open = stripped.indexOf('[', colon + 2);
+        if (open < 0 || open >= stripped.length() - 1) {
             return false;
         }
         for (int index = 0; index < colon; index++) {

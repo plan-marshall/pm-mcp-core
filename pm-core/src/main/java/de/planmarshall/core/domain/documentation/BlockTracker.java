@@ -31,14 +31,22 @@ final class BlockTracker {
 
     private enum Kind {LITERAL_STYLE, COMPOUND, TABLE}
 
-    private record Delimiter(char marker, int length, Kind kind) {
+    private record Delimiter(char marker, int length, Kind kind, char cellSeparator) {
+
+        private Delimiter(char marker, int length, Kind kind) {
+            this(marker, length, kind, marker);
+        }
     }
 
     private static final String REPEATED_DELIMITER_CHARACTERS = "-.+/";
     private static final String COMPOUND_DELIMITER_CHARACTERS = "=*_";
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
+    private static final String CELL_STYLE_LETTERS = "adehlmrsv";
+    private static final String TABLE_SEPARATOR_ATTRIBUTE = "separator=";
 
     private final Deque<Delimiter> stack = new ArrayDeque<>();
+    private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
+    private char pendingTableSeparator;
 
     /** @return whether the scan is inside a literal-style block whose content is not rendered text */
     boolean inside() {
@@ -75,7 +83,7 @@ final class BlockTracker {
 
     /** @return the active table cell separator, or {@code 0} when the scan is outside a table */
     char tableSeparator() {
-        return insideTable() ? stack.peek().marker() : 0;
+        return insideTable() ? stack.peek().cellSeparator() : '\0';
     }
 
     /**
@@ -98,21 +106,99 @@ final class BlockTracker {
         var top = stack.peek();
         if (top != null && top.kind() == Kind.LITERAL_STYLE) {
             if (matches(top, stripped)) {
-                stack.pop();
+                popBlock();
                 return true;
             }
             return false;
         }
+        if (top != null && top.kind() == Kind.TABLE) {
+            updateTableCellStyle(stripped, top.cellSeparator());
+        }
         if (top != null && matches(top, stripped)) {
-            stack.pop();
+            popBlock();
             return true;
         }
-        var delimiter = delimiter(rawLine);
+        var attributeSeparator = tableSeparatorAttribute(stripped);
+        if (attributeSeparator != '\0') {
+            pendingTableSeparator = attributeSeparator;
+            return false;
+        }
+        var delimiter = delimiter(rawLine, pendingTableSeparator);
         if (delimiter.isEmpty()) {
             return false;
         }
-        stack.push(delimiter.get());
+        var opener = delimiter.get();
+        if (isNestedTableOutsideAsciiDocCell(opener, top)) {
+            return false;
+        }
+        pushBlock(opener);
+        pendingTableSeparator = 0;
         return true;
+    }
+
+    private boolean isNestedTableOutsideAsciiDocCell(Delimiter opener, Delimiter top) {
+        return opener.kind() == Kind.TABLE && top != null && top.kind() == Kind.TABLE
+                && !Boolean.TRUE.equals(tableCellAsciiDoc.peek());
+    }
+
+    private void pushBlock(Delimiter delimiter) {
+        stack.push(delimiter);
+        if (delimiter.kind() == Kind.TABLE) {
+            tableCellAsciiDoc.push(false);
+        }
+    }
+
+    private void popBlock() {
+        var popped = stack.pop();
+        if (popped.kind() == Kind.TABLE) {
+            tableCellAsciiDoc.pop();
+        }
+    }
+
+    private void updateTableCellStyle(String stripped, char separator) {
+        var separatorIndex = stripped.indexOf(separator);
+        if (separatorIndex < 0) {
+            return;
+        }
+        var style = cellStyle(stripped.substring(0, separatorIndex));
+        if (style == '\0') {
+            return;
+        }
+        tableCellAsciiDoc.pop();
+        tableCellAsciiDoc.push(style == 'a');
+    }
+
+    /** @return the cell style letter, {@code 'd'} for a default cell, or {@code 0} when the prefix is no specifier */
+    private static char cellStyle(String prefix) {
+        var style = '\0';
+        for (int index = 0; index < prefix.length(); index++) {
+            var character = prefix.charAt(index);
+            if (isCellPunctuation(character)) {
+                continue;
+            }
+            if (style != '\0' || CELL_STYLE_LETTERS.indexOf(character) < 0) {
+                return 0;
+            }
+            style = character;
+        }
+        return style == '\0' ? 'd' : style;
+    }
+
+    private static boolean isCellPunctuation(char character) {
+        return Character.isDigit(character) || character == '.' || character == '+' || character == '*'
+                || character == '<' || character == '>' || character == '^';
+    }
+
+    private static char tableSeparatorAttribute(String stripped) {
+        if (!stripped.startsWith("[") || !stripped.endsWith("]")) {
+            return 0;
+        }
+        var marker = stripped.indexOf(TABLE_SEPARATOR_ATTRIBUTE);
+        if (marker < 0) {
+            return 0;
+        }
+        var valueIndex = marker + TABLE_SEPARATOR_ATTRIBUTE.length();
+        return valueIndex < stripped.length() - 1 ? stripped.charAt(valueIndex) : '\0';
     }
 
     /**
@@ -120,10 +206,10 @@ final class BlockTracker {
      * @return whether the line is a block delimiter of the shared grammar
      */
     static boolean isDelimiter(String rawLine) {
-        return delimiter(rawLine).isPresent();
+        return delimiter(rawLine, '\0').isPresent();
     }
 
-    private static Optional<Delimiter> delimiter(String rawLine) {
+    private static Optional<Delimiter> delimiter(String rawLine, char tableSeparatorOverride) {
         var stripped = rawLine.stripTrailing();
         if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
             return Optional.empty();
@@ -140,7 +226,7 @@ final class BlockTracker {
             return compoundDelimiter(stripped, candidate, run);
         }
         if (TABLE_DELIMITER_SEPARATORS.indexOf(candidate) >= 0) {
-            return tableDelimiter(stripped, candidate);
+            return tableDelimiter(stripped, candidate, tableSeparatorOverride);
         }
         if (REPEATED_DELIMITER_CHARACTERS.indexOf(candidate) >= 0) {
             return literalStyleDelimiter(stripped, candidate, run);
@@ -158,9 +244,12 @@ final class BlockTracker {
                 ? Optional.of(new Delimiter(marker, run, Kind.COMPOUND)) : Optional.empty();
     }
 
-    private static Optional<Delimiter> tableDelimiter(String stripped, char marker) {
-        return stripped.length() >= 4 && allSame(stripped, '=', 1)
-                ? Optional.of(new Delimiter(marker, stripped.length(), Kind.TABLE)) : Optional.empty();
+    private static Optional<Delimiter> tableDelimiter(String stripped, char marker, char tableSeparatorOverride) {
+        if (stripped.length() < 4 || !allSame(stripped, '=', 1)) {
+            return Optional.empty();
+        }
+        var cellSeparator = tableSeparatorOverride != '\0' ? tableSeparatorOverride : marker;
+        return Optional.of(new Delimiter(marker, stripped.length(), Kind.TABLE, cellSeparator));
     }
 
     private static Optional<Delimiter> literalStyleDelimiter(String stripped, char marker, int run) {

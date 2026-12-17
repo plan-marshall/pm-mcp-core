@@ -80,8 +80,10 @@ class AsciidocFormatterTest {
         var lines = new ArrayList<Arguments>();
         lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
         lines.add(Arguments.of("Term::", "* item\n"));
+        lines.add(Arguments.of("Term ::", "* item\n"));
         lines.add(Arguments.of("std::string::", "* item\n"));
         lines.add(Arguments.of("Term;;", "* item\n"));
+        lines.add(Arguments.of("ifeval::[1 == 1]", "* item\n"));
         for (var macro : List.of("image::x.png[]", "include::p.adoc[]", "ifdef::x[]")) {
             for (var follower : List.of("* item\n", "----\ncode\n----\n")) {
                 lines.add(Arguments.of(macro, follower));
@@ -245,6 +247,46 @@ class AsciidocFormatterTest {
                     () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
                     () -> assertTrue(result.text().contains("read!write\n\n* item"),
                             "The blank line is inserted before the list"));
+        }
+
+        @Test
+        @DisplayName("inserts a blank before a list after a macro-like line without an opening bracket")
+        void macroWithoutOpeningBracketBeforeListNeedsBlankLine() {
+            var source = "namespace::method]\n* item\n";
+            var result = AsciidocFormatter.format(source, "macro-like.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The macro-like line",
+                    () -> assertEquals(1, blanks.size(), "The list boundary is reported"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("namespace::method]\n\n* item"),
+                            "The blank line is inserted before the list"));
+        }
+
+        @Test
+        @DisplayName("uses the declared cell separator of a table")
+        void tableWithDeclaredSeparatorNeedsNoBlankLine() {
+            var source = "[separator=;]\n|===\n;Cell\n|===\n";
+            var result = AsciidocFormatter.format(source, "declared-separator.adoc");
+
+            assertAll("The table with the declared separator",
+                    () -> assertEquals(source, result.text(), "The table gets no blank line"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the table"));
+        }
+
+        @Test
+        @DisplayName("does not let a default cell's delimiter-like text hide the table closer")
+        void defaultCellDelimiterTextDoesNotHideOuterTableCloser() {
+            var source = "|===\n|Value\n!===\n|===\n\na|b\n* item\n";
+            var result = AsciidocFormatter.format(source, "table-text.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The default cell text and the following paragraph",
+                    () -> assertEquals(1, blanks.size(), "The list boundary after the table is reported"),
+                    () -> assertEquals(7, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("a|b\n\n* item"),
+                            "The blank line is inserted after the table closes"));
         }
 
         @Test
