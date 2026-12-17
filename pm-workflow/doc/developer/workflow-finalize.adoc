@@ -31,7 +31,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 [cols="1,3,2",options="header"]
 |===
 |Rule |What the validator refuses |Named hook
-|1 `ORDER_UNIQUE` |two steps of the roster at one order; each of the two is reported |—
+|1 `ORDER_UNIQUE` |two kept steps at one order in one composed instance; each of the two is reported |—
 |2 `PRE_PUSH_PLACEMENT` |`default:pre-push-quality-gate` at another order than 10, `default:push` at another order than 11, any other step at 10 or 11 |—
 |3 `SOURCE_MUTATION_BEFORE_MERGE_GATE` |a step that mutates source at order 70 or later |—
 |4 `POST_RUN_REVIEW_BAND` |a post-run review step that mutates source or lies outside 900 to 1000 |—
@@ -42,6 +42,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 |===
 
 The parts named as hooks are not decided by the validator (link:../adr/workflow-finalize/003-validator-rules-6-and-7-as-hooks.adoc[ADR 003]); `FinalizePipelineValidatorTest` fails when a `PipelineRule` has neither a refusing case nor a named hook.
+
+The rules are applied per composed instance: `PlanInstanceComposer` validates the default roster filtered to the kept
+steps of the instance (`PlanInstanceHeader.Steps.phase6()`), after the landing axis kept its step at order `70` and
+pruned the other landing variant's step with reason `plan_default` (`default:branch-cleanup` under `landing.pull-request`
+and `landing.main`, `default:land-files` under `landing.files`). The two steps never meet in one roster; two kept steps
+at one order in one instance are refused with `ORDER_UNIQUE`, each reported.
 
 == The Project Roster
 

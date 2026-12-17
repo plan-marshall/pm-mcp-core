@@ -123,6 +123,15 @@ public final class PlanInstanceComposer {
     private static final Set<String> BOUND_SUB_UNITS = Set.of("git.commit_and_push", "replan",
             DeclarationBounds.ADJUDICATION_UNIT);
 
+    /** The landing variant that lands into the main checkout's files and owns its own step at order 70. */
+    private static final String LANDING_FILES = "landing.files";
+
+    /** The hand-over step the landing variant {@code landing.files} keeps at the merge-gate order. */
+    private static final String LAND_FILES_STEP = "default:land-files";
+
+    /** The merge-gate step every other landing variant keeps at order 70. */
+    private static final String BRANCH_CLEANUP_STEP = "default:branch-cleanup";
+
     private final VerificationContext context;
 
     private final CompiledInvariants invariants;
@@ -223,7 +232,7 @@ public final class PlanInstanceComposer {
         Objects.requireNonNull(request, "request");
         var read = factsRead(request);
         var facts = withVariantDeclarations(landingImmuneFacts(request, read), request.subUnits());
-        var effects = CompositionRuleEvaluator.evaluate(rules, facts);
+        var effects = withLandingStepPrune(CompositionRuleEvaluator.evaluate(rules, facts), facts, request);
         var bound = Arrays.stream(PlanFacts.Axis.values()).map(facts::bound).toList();
         var landingViolation = landingViolation(facts, project, request.event());
         if (landingViolation != null) {
@@ -638,6 +647,35 @@ public final class PlanInstanceComposer {
                 .realizedFootprintDigest(facts.realizedFootprintDigest().orElse(null))
                 .providersDigest(request.providersDigest())
                 .build();
+    }
+
+    /**
+     * The landing axis keeps one step at the merge-gate order (70): {@code landing.files} keeps its hand-over step
+     * {@code default:land-files} and prunes {@code default:branch-cleanup}; every other landing variant keeps
+     * {@code default:branch-cleanup} and prunes {@code default:land-files}. The unbound step of the roster is listed
+     * with the reason {@code plan_default} and the binding level as source fact, so the kept step list of the header
+     * holds one step at order 70 and the finalize pipeline validator receives only the kept steps of its default
+     * roster.
+     *
+     * @param effects the effects of the composition rules
+     * @param facts   the facts of the plan
+     * @param request the request, whose finalize steps are the roster the prune resolves against
+     * @return the effects with the prune of the unbound landing step appended when the roster holds one
+     */
+    private static RuleEffects withLandingStepPrune(RuleEffects effects, PlanFacts facts, CompositionRequest request) {
+        var bound = facts.bound(PlanFacts.Axis.LANDING);
+        var unboundStep = LANDING_FILES.equals(bound.variant()) ? BRANCH_CLEANUP_STEP : LAND_FILES_STEP;
+        if (request.finalizeSteps().stream().noneMatch(step -> unboundStep.equals(step.id()))) {
+            return effects;
+        }
+        var prunes = new ArrayList<>(effects.prunes());
+        prunes.add(PrunedElement.builder()
+                .element(PrunedElement.Kind.STEP)
+                .id(unboundStep)
+                .reason(PruneReason.PLAN_DEFAULT)
+                .sourceFact(bound.sourceFact())
+                .build());
+        return new RuleEffects(prunes, effects.bindings());
     }
 
     private static Optional<String> callee(StateNode state) {
