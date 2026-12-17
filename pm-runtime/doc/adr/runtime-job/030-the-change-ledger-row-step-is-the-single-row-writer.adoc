@@ -30,8 +30,10 @@ succeeded row for the same gate, tree and head is not stamped again), an all-bas
 through `BaselineRedRow` for the same `worktree_sha` and completes done with `assurance_verdict: degraded`, and a red
 not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same `worktree_sha`
 and gate, never a `baseline_red` row; a later passing run stamps a fresh succeeded row over it. Measured failing tests
-that no baseline-proven test diagnostic covers withhold baseline attribution and stamp the failed `build` row. A store
-failure is `Outcome.Failed`. The step is the single row writer; neither
+that no baseline-proven test diagnostic covers withhold baseline attribution and stamp the failed `build` row. The fate
+dispatch is exhaustive: only `FAILED` reaches the baseline verdict, and every other non-succeeded fate records a
+non-fresh `build` row carrying its outcome, also when persisting `gate_facts` fails. A store failure is
+`Outcome.Failed`. The step is the single row writer; neither
 the pure derivations nor another settlement step stamps the row.
 
 == Alternatives Considered

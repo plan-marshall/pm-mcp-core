@@ -65,6 +65,7 @@ import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.SettlementStep.Outcome;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -204,6 +205,15 @@ class ChangeLedgerRowStepTest {
         return rows;
     }
 
+    private void appendRow(ChangeLedgerRecord row) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, ledgerScope, auditSink, clock);
+            ledger.append(scopeTransaction, row);
+            scopeTransaction.commit();
+        }
+    }
+
     private ChangeLedgerRowStep step(ChangeLedgerRowStep.GateInput input) {
         return new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
                 jobRecord -> Optional.of(input));
@@ -250,6 +260,49 @@ class ChangeLedgerRowStepTest {
                         "the matching failure is baseline"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline_debt: 1"),
                         "one debt finding per module"));
+    }
+
+    @Test
+    @DisplayName("a failed run records its failed build row even when gate facts cannot be written")
+    void failedFactsWriteStillRecordsFailedRow() {
+        var input = inputBuilder(passingBuild()).derived(derived()).build();
+        appendRow(ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
+                .outcome(ChangeLedgerRecord.Outcome.SUCCEEDED).head(input.derived().head())
+                .dirtyPaths(List.of()).testFiles(List.of()).failedTests(List.of()).modules(List.of())
+                .recordedAt(clock.instant()).build());
+
+        var outcome = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("failed facts write",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("could not be persisted"),
+                        "the report names the gate-facts failure"),
+                () -> assertEquals(2, rows.size(), "the failed row is appended after the earlier success"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getLast().outcome(),
+                        "the latest row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("an interrupted status run records non-fresh evidence without baseline attribution")
+    void interruptedFateRecordsNonFreshRow() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+
+        var outcome = settle(step(input), Fate.TIMED_OUT);
+
+        var rows = rows();
+        assertAll("interrupted fate",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one non-fresh build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.TIMED_OUT, rows.getFirst().outcome(),
+                        "the row carries the timed-out outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("interrupted gate recorded without baseline attribution"),
+                        "the report names the interrupted gate"));
     }
 
     @Test

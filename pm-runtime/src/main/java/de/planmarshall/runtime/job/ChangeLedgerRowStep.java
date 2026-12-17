@@ -69,7 +69,11 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
  * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. A store failure it can name is a {@link Outcome.Failed}.
+ * {@code worktree_sha} and gate without a baseline row. Only a normally completed {@code FAILED} gate reaches the
+ * baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED},
+ * {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome
+ * and no baseline attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build
+ * row before the step returns {@link Outcome.Failed}. A store failure it can name is a {@link Outcome.Failed}.
  *
  * @since 0.1
  */
@@ -214,10 +218,50 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             try (var transaction = lockManager.openTransaction()) {
                 records.writeGateFacts(transaction, job.jobId(), GateFactsWriter.write(facts));
             }
-            return job.fate() == Fate.SUCCEEDED ? stampPassing(input) : stampRed(input);
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
+            return recordAfterFactsFailure(job, input, e);
+        }
+        return stampByFate(job, input);
+    }
+
+    private Outcome stampByFate(JobRecord job, GateInput input) {
+        try {
+            return switch (job.fate()) {
+                case SUCCEEDED -> stampPassing(input);
+                case FAILED -> stampRed(input);
+                case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
+                        stampInterrupted(input, job.fate());
+            };
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             return new Outcome.Failed("the change-ledger row of %s failed: %s".formatted(job.jobId(), e.getMessage()));
         }
+    }
+
+    private Outcome recordAfterFactsFailure(JobRecord job, GateInput input, RuntimeException failure) {
+        var message = "gate_facts of %s could not be persisted: %s".formatted(job.jobId(), failure.getMessage());
+        if (job.fate() == Fate.SUCCEEDED) {
+            return new Outcome.Failed(message);
+        }
+        try {
+            boolean stamped = appendGateRow(input, outcomeOf(job.fate()));
+            return new Outcome.Failed(message + "; build row " + (stamped ? STAMPED : ALREADY_PRESENT)
+                    + " recorded for " + input.gateKind());
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException rowFailure) {
+            return new Outcome.Failed(message + "; build row could not be recorded: " + rowFailure.getMessage());
+        }
+    }
+
+    private static ChangeLedgerRecord.Outcome outcomeOf(Fate fate) {
+        return switch (fate) {
+            case SUCCEEDED -> ChangeLedgerRecord.Outcome.SUCCEEDED;
+            case FAILED -> ChangeLedgerRecord.Outcome.FAILED;
+            case FAILED_UNPARSED -> ChangeLedgerRecord.Outcome.FAILED_UNPARSED;
+            case TIMED_OUT -> ChangeLedgerRecord.Outcome.TIMED_OUT;
+            case CANCELLED -> ChangeLedgerRecord.Outcome.CANCELLED;
+            case KILLED -> ChangeLedgerRecord.Outcome.KILLED;
+            case INDETERMINATE -> ChangeLedgerRecord.Outcome.INDETERMINATE;
+            case REFUSED -> ChangeLedgerRecord.Outcome.REFUSED;
+        };
     }
 
     private static GateFacts deriveFacts(JobRecord job, GateInput input) {
@@ -304,7 +348,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private Outcome stampRed(GateInput input) {
         var problem = populationProblem(input, false);
         if (problem != null) {
-            boolean stamped = appendFailedRow(input);
+            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
             return new Outcome.Done("gate_facts persisted; failed build row "
                     + (stamped ? STAMPED : ALREADY_PRESENT)
                     + "; baseline attribution withheld from the ledger: " + problem);
@@ -318,7 +362,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     .map(FailureFingerprint::of).sorted().toList();
             var coverageModules = verdict.planCausedCoverageFailures().stream()
                     .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
-            boolean stamped = appendFailedRow(input);
+            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
             return new Outcome.Done("gate_facts persisted; plan-caused red recorded without a baseline_red row: "
                     + "failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
                     + "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
@@ -326,7 +370,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
         if (unattributedFailingTests(input, verdict)) {
-            boolean stamped = appendFailedRow(input);
+            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
             return new Outcome.Done("gate_facts persisted; measured failing tests are not covered by baseline "
                     + "diagnostics; failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
                     + " recorded without a baseline_red row; " + factsText);
@@ -349,11 +393,18 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
     }
 
-    private boolean appendFailedRow(GateInput input) {
+    private Outcome stampInterrupted(GateInput input, Fate fate) {
+        boolean stamped = appendGateRow(input, outcomeOf(fate));
+        return new Outcome.Done("gate_facts persisted; interrupted gate recorded without baseline attribution: "
+                + fate.wireName() + "; build row " + (stamped ? STAMPED : ALREADY_PRESENT) + " for "
+                + input.gateKind() + " at " + input.worktreeSha());
+    }
+
+    private boolean appendGateRow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
         var derived = input.derived();
         var latest = latestGateRow(ledgerRows(), input.gateKind());
         boolean alreadyStamped = latest != null && latest.kind() == Kind.BUILD
-                && ChangeLedgerRecord.Outcome.FAILED.equals(latest.outcome())
+                && outcome.equals(latest.outcome())
                 && input.worktreeSha().equals(latest.worktreeSha())
                 && Objects.equals(derived.head(), latest.head())
                 && covers(latest, derived.modules());
@@ -362,7 +413,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
         var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
-                .outcome(ChangeLedgerRecord.Outcome.FAILED).head(derived.head()).dirtyPaths(derived.dirtyPaths())
+                .outcome(outcome).head(derived.head()).dirtyPaths(derived.dirtyPaths())
                 .testFiles(derived.testFiles()).failedTests(derived.failedTests()).modules(derived.modules())
                 .recordedAt(Instant.now(clock)).build();
         append(row);

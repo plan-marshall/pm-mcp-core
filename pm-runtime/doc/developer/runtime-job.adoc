@@ -703,7 +703,11 @@ fresh row over it. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is
-not a pass. A store failure the step can name is `Outcome.Failed` (ADR `runtime-job/030`).
+not a pass. Only a normally completed `FAILED` gate reaches the baseline verdict; other non-succeeded fates
+(`FAILED_UNPARSED`, `TIMED_OUT`, `CANCELLED`, `KILLED`, `INDETERMINATE`, `REFUSED`) record a non-fresh `build` row with
+that outcome and no baseline attribution. When persisting `gate_facts` fails, a non-succeeded fate still records its
+build row before the step returns `Outcome.Failed`. A store failure the step can name is `Outcome.Failed` (ADR
+`runtime-job/030`).
 
 == Specification Tracing
 
