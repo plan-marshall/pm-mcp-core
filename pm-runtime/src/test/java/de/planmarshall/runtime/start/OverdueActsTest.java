@@ -48,6 +48,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.ScopeStepNow;
 import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.start.HoldActs.ActRequest;
@@ -238,7 +239,7 @@ class OverdueActsTest {
         replay(auditSink, port, observation, cancel);
         var detector = new OverdueWaitDetector(auditSink, port);
         var status = WorkflowStatus.builder()
-                .scopeType(de.planmarshall.core.store.JournalScopeType.PLAN)
+                .scopeType(JournalScopeType.PLAN)
                 .scopeId(PLAN)
                 .phase("phase-6-finalize")
                 .state(WAIT_ID)

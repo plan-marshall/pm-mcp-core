@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.tools.concurrent.Ticker;
-import java.io.IOException;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -60,7 +59,6 @@ import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.job.SeededWaitBudget;
 import de.planmarshall.runtime.job.SeededWaitBudget.WaitKind;
-import de.planmarshall.runtime.start.OverdueWaitDetector.Activity;
 import de.planmarshall.runtime.start.OverdueWaitDetector.OperatorPort;
 import de.planmarshall.runtime.start.OverdueWaitDetector.View;
 import de.planmarshall.runtime.start.OverdueWaitDetector.Wait;
@@ -127,7 +125,7 @@ class OverdueWaitDetectorTest {
 
         @Test
         @DisplayName("the stalled threshold block between its tags stays byte-identical to the base text")
-        void stalledThresholdBlockStaysByteIdentical() throws IOException {
+        void stalledThresholdBlockStaysByteIdentical() throws Exception {
             // contract: the include block of Timeouts & Budgets Specification, Stalled Threshold, at d9f4aa11
             var expected = "# tag::stalled-threshold[]\npm.runtime.stalled-threshold-seconds=600\n"
                     + "# end::stalled-threshold[]\n";

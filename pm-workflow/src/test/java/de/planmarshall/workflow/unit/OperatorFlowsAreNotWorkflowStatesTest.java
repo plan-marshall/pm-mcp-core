@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +26,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.workflow.plan.PlanSettingsChange;
 import de.planmarshall.workflow.task.PlanActivityActs;
 import de.planmarshall.workflow.task.PlanEndActs;
@@ -55,7 +55,7 @@ class OperatorFlowsAreNotWorkflowStatesTest {
 
     @Test
     @DisplayName("no step name the section maps from plan.actions to plan.inform-epic is a state of a unit")
-    void planOperatorStepsAreNoUnitStates() throws IOException {
+    void planOperatorStepsAreNoUnitStates() throws Exception {
         // contract: the step names the State Catalogue maps as operator acts, none a workflow state
         var steps = planOperatorSteps();
         var states = UnitFixtures.defaultUnits().values().stream()
@@ -87,12 +87,12 @@ class OperatorFlowsAreNotWorkflowStatesTest {
         assertAll(
                 () -> assertTrue(actMethods.size() >= 6, "the package's acts are present"),
                 () -> assertTrue(methods.stream().noneMatch(
-                        method -> Future.class.isAssignableFrom(method.getReturnType())
-                                || method.getReturnType().getName().startsWith("java.util.concurrent.")),
+                                method -> Future.class.isAssignableFrom(method.getReturnType())
+                                        || method.getReturnType().getName().startsWith("java.util.concurrent.")),
                         "no act returns an asynchronous handle"),
                 () -> assertTrue(actMethods.stream().allMatch(
-                        method -> resultTypes.contains(method.getReturnType())
-                                || method.getReturnType().equals(de.planmarshall.core.spi.ScopeEnd.Result.class)),
+                                method -> resultTypes.contains(method.getReturnType())
+                                        || method.getReturnType().equals(ScopeEnd.Result.class)),
                         "each act returns a closed synchronous answer type"),
                 () -> assertTrue(resultTypes.stream().allMatch(Class::isSealed),
                         "each answer type is a closed sealed type"),

@@ -547,6 +547,7 @@ public final class OverdueWaitDetector {
         }
     }
 
+    @Builder
     private record AwakeAnchor(Instant from, long awakeNanos, long wallElapsedNanos, long sleepNanos) {
     }
 }

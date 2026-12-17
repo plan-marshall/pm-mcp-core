@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -1264,7 +1265,7 @@ class HoldActsTest {
                 .since(AT)
                 .tried(List.of())
                 .awaited(Awaited.builder().kind(Awaited.Kind.WAIT).id("wait-one").since(AT).duration(
-                        java.time.Duration.ofSeconds(60)).lastObservedChange(AT).build())
+                        Duration.ofSeconds(60)).lastObservedChange(AT).build())
                 .scopeType(AuditRecord.Scope.PLAN)
                 .scopeId(PLAN)
                 .state("execute.review")
