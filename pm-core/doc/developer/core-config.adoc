@@ -351,6 +351,41 @@ A `MetricValue` carries the instance's labels and, when the figure was measured,
 was set at. A gauge nothing measured carries neither and reads `unavailable` — never `0`, which is a value of its own. A
 counter's and a timer's accumulation is atomic per instance, so concurrent callers lose no increment.
 
+== The Checkout Check, Units, Consequence Classes and Pin Tests
+
+`ConfigCheck.check(root[, verifier])` is the engine side of the check of a checkout before it lands
+(link:{spec}/domain-extensions/06-configuration.adoc#config-check[Domain Extensions § Checking a Checkout Before It
+Lands]; link:{spec}/domain-extensions/06-configuration.adoc#config-file-kinds[§ Configuration File Kinds]). It reads
+only `.marshall/config/project.json` and `.marshall/config/workflow.json` through the closed readers, takes the unit
+verification as the `ConfigCheck.UnitVerifier` port, reads no machine level and writes nothing. A root without
+`.marshall/` is valid; an unresolvable root, a dangling `.marshall` link, a configuration directory or file that leaves
+the checkout, a directory named as a configuration file and a dangling file link are findings, never clean. The route
+`POST /api/v1/config/check` and the terminal verb `pm-operator config check` are owed outside to `plan-marshall-mcp`
+and `pm-mcp-clients`. No production class implements `UnitVerifier`: the assembly of `plan-marshall-mcp` supplies the
+unit verification of the checkout's workflow units.
+
+`ConfigUnit` is the read-model projection of one process unit the project loads (its unit, file, digest, origin,
+default revision, verification and findings), and `ConfigConsequenceClass` is the closed set of what an invalid file
+of a kind does: `refuse_lifecycle` (the two team files), `use_denied`/`refuse_use` (the act that needs the file),
+`degrade` (the operator file, never folded into the defaults) and `advisory` (redundant keys and step findings).
+`ConfigFileReader.Kind` carries the consequence class of each of the three read kinds; `ConfigConsequenceClassTest`
+pins the rows.
+
+The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`pm-core`, `pm-runtime`,
+`pm-workflow`), identical but for the module name and table. Each pins one `(path, format_version, digest)` per
+schema: an edit under an unchanged version fails the digest check, a schema without a `format_version` is listed with
+its stated reason or fails, the population is every `*.schema.json` of the module so a schema missing from the pin
+fails, and the matched pair runs on a copied schema (an unchanged version fails, a bumped table passes). A shape
+change in place under version 1 names the ADR that decided it in the pin's `adr` field.
+
+*Kinds this configuration model does not build.* `domains.json` and `build-map.json` (the team files of the domain
+descriptors and the build map) belong to the domain-extensions and architecture package (`PLAN-AR-07` /
+`PLAN-AR-02`); the sanity-check files `.marshall/sanity/<check>.json` to `PLAN-CL-57`; the recipe descriptors to
+`PLAN-CL-62`; the architecture enrichment `enriched.json` to `PLAN-AR-08` (`core.architecture.EnrichmentFile`).
+`ConfigCheck` leaves out `local-config.json` (an operator file, not a team file), those five kinds, and the unit
+verification run through the `UnitVerifier` port. `ConfigFileReader` reads the three files' team/operator JSON only; it
+does not read `.marshall/config/` workflow units.
+
 == Invariants and Failure Modes
 
 * *An optional effort is `Optional` at the parser and `@Nullable` at the validator*: `nullableString` answers
@@ -389,7 +424,13 @@ link:../adr/core-config/014-the-transcription-methods-consents-and-provider-bind
 The stores are tested against `@TempDir` roots with a lock manager that records its keys: the shapes a document accepts
 and refuses, the three effort states, the escalation, the drop of an unenrolled harness, the conflict that carries the
 current value, and the gate's answers and scope rules. `RoleAssignmentProposalTest` builds a role set from inline
-artifacts and a default assignment from an inline document, so the proposal is proved without a release.
+artifacts and a default assignment from an inline document, so the proposal is proved without a release. The
+configuration model is tested as well: `EffectiveConfigKeysTest` and `EffectiveConfigKeysSchemaParityTest` pin the key
+table to the schemas, `CompiledDefaultsTest` pins the compiled-default table to its owners and to the schema defaults,
+`ConfigFileReaderTest` covers the closed readers and the open `params` object, `EffectiveConfigurationResolverTest`
+covers every key of the table from its own single chain, `ConfigHashTest` covers `config_hash` and the read model,
+`ConfigCheckTest` covers the checkout check including the dangling and escaping shapes, `ConfigConsequenceClassTest`
+covers the consequence rows, and the three `ConfigFileKindPinTest` classes pin the schemas per kind.
 
 == The Null Contract of This Package
 

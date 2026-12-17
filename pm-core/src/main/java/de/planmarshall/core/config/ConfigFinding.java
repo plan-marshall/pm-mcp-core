@@ -21,8 +21,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The code is the finding's name in the specification ({@code config_invalid}, {@code format_outdated},
  * {@code format_newer}, {@code unknown_config_key}, {@code value_out_of_domain}, {@code redundant_config_key}). The
- * pointer is empty for a finding about the document as a whole and {@code null} for a finding raised by the resolver,
- * which has no file position.
+ * pointer is empty for a finding about the document as a whole and names the JSON pointer of the value for a file
+ * finding; the resolver sets the pointer of its redundant-key finding as well, so no finding of this repository
+ * carries a {@code null} pointer.
  *
  * @param file             the file the finding names
  * @param pointer          the JSON pointer of the value, {@code null} when the finding has no file position

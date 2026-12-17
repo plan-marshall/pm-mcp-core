@@ -480,6 +480,21 @@ Fixture:: A review bot without a published ETA and without a registered `rate_in
 window with the floor `3600`; a registry entry without `attempt_ceiling` reads `6`.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-155 D2 (carrying PLAN-TRUTH-091 D2 (b)).
 
+[#PM-WATCH-STORE-25]
+=== PM-WATCH-STORE-25: A retired key is an error, never empty
+
+Anchor:: link:../specification/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Project Configuration],
+link:../specification/store-schemas/01-format-and-session-log.adoc#format-versioning[§ Format Versioning & Atomic Write Discipline]
+Hazard:: A classification read a key that a migration had retired and got an empty value.
+Guard:: Readers of the team configuration files, of `local-config.json`, and of every server-owned store refuse a
+file at an older `format_version` (a key retired by a format change) with `format_outdated{file, found, current}`,
+and report a key the current schema does not declare as `unknown_config_key`, never as empty; `setup.reconcile-config`
+enters `setup.needs-repair` on `format_refused`.
+Reason:: Restored by PLAN-CL-59 deliverable 8: the reader half is built and covered by `ConfigFileReaderTest`
+(`format_outdated`, `unknown_config_key`); the setup half (`setup.reconcile-config` entering `setup.needs-repair` on
+`format_refused`) and the server-owned stores' format refusal are not built here and stay owed.
+Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 D6b.
+
 == Lesson Record (project lesson store)
 
 [#PM-WATCH-STORE-14]
