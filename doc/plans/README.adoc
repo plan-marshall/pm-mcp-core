@@ -29,7 +29,7 @@ The register of everything this repository owes to, or waits for from, another r
 |
 
 |`corpus-import-out-of-the-release`
-|No shipped module imports or fetches a public dataset of the verification corpus: the import and its three fetch implementations move to the local verification, the corpus destinations leave the outbound-call guard, and the qualification record loses `missed_sources`
+|No shipped module imports or fetches a public dataset of the verification corpus: the import and its three fetch implementations move to the local verification, then to the repository `pm-mcp-verification`, which holds the public sets too, and the module `pm-corpus` holds the corpus's own items; the corpus destinations leave the outbound-call guard, and the qualification record loses `missed_sources`
 |`done`
 |nothing
 |Milestone 4 (correction of code already built)

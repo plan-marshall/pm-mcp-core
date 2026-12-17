@@ -292,7 +292,7 @@ The following rules apply to every identifier in the registry; a table row state
 
 |[[id-corpus-item-id]]Verification corpus item identifier (`id`)
 |`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)+$`, 3–256: `<topic path>/<slug>`, equal to the item's file path below the corpus root without `.json`.
-|build (the corpus of the repository `plan-marshall-mcp`, `test/model/verification/`)
+|build (the corpus, the module `pm-corpus` of this repository)
 |The corpus
 |Stable while the item exists; a grading record names the items it graded by it
 |The items of the role grading and of the quorum calibration link:../model-work/01-roles-and-configuration.adoc[Model Work, Roles & Configuration]; link:../workflow-dsl/07-loop-back-diagrams-verification.adoc#role-grading[Workflow DSL, Role Configurations against the Verification Corpus]
