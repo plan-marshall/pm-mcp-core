@@ -58,6 +58,9 @@ No class of `pm-runtime` may depend on `de.cuioss.http.client..` except the dest
 
 |`de.planmarshall.runtime.endpoint.EndpointClient`
 |the loopback endpoint of a client profile (Harness Profiles § The Request, link:{spec}/harness-profiles/03-endpoint-harness.adoc#endpoint-request[`03-endpoint-harness.adoc`])
+
+|`de.planmarshall.runtime.speech.SpeechProviderClient`
+|the speech provider's transcription behind its consent (Model Work § Speech Transcription (`transcribe`), link:{spec}/model-work/01-roles-and-configuration.adoc#transcribe-role[`01-roles-and-configuration.adoc`])
 |===
 
 `de.cuioss.http.security..` — the validation pipelines of `IngestionValidator` — stays free: a pipeline validates a URL or a header and opens no connection.

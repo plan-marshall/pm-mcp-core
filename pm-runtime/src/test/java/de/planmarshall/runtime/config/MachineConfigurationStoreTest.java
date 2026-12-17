@@ -271,7 +271,7 @@ class MachineConfigurationStoreTest {
     }
 
     @Test
-    @DisplayName("a document in another format version or with an unknown provider is refused naming the file")
+    @DisplayName("a newer format version is refused naming the file and an unknown provider is reported and skipped")
     void refusedDocuments() throws Exception {
         // A fixture path beside the store; format version 2 is the next, unsupported version
         var version = base.resolve("other.json");
@@ -286,13 +286,15 @@ class MachineConfigurationStoreTest {
         var outdated = assertThrows(StoreRefusal.class,
                 () -> MachineConfigurationCodec.read(version, versionBytes),
                 "a newer format version must be refused");
-        var unknownProvider = assertThrows(StoreRefusal.class, store::read,
-                "an unknown provider must be refused");
+        var read = store.read();
 
         assertAll(
                 () -> assertEquals(StoreRefusal.Outcome.FORMAT_NEWER, outdated.outcome(),
                         "the refusal must name a newer format"),
-                () -> assertEquals(file, unknownProvider.file(), "the refusal must name the file"));
+                () -> assertEquals(version, outdated.file(), "the refusal must name the file"),
+                () -> assertEquals(1, read.findings().size(),
+                        "the unknown provider is reported as a finding"),
+                () -> assertTrue(read.providers().providers().isEmpty(), "the unknown provider is skipped"));
     }
 
     @Test

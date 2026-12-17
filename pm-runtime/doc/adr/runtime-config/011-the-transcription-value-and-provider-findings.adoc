@@ -1,0 +1,45 @@
+= ADR 011: The machine's transcription value and a provider key naming no record
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+Model Work § Speech Transcription (`transcribe`) and Store Schemas § Machine Configuration Store make the machine carry
+`transcribe`: the allowed methods (none by default, off), the local model with the path and digest of its command and
+the real-time factor its check measured, and the provider with its base URL, model id and credential key. Separately,
+the PLAN-CL-93 landing (defect M4) found that a `machine-config.json` `providers` key naming no effective record made
+the whole document unreadable, hiding `documents_mode`, `cleanup` and `plan_defaults`.
+
+== Decision
+
+`TranscribeConfiguration` is the machine's `transcribe` value in `pm-runtime`; `MachineConfigurationCodec` reads it,
+exposes it on `Document` and writes it through `writeTranscribe`/`createTranscribe`; `machine-config.schema.json` fixes
+its members. The machine's `providers` read now reports a key that names no effective record as a `CatalogueFinding`
+`unknown_catalogue_record` (pointer `/providers/<key>`) and skips it, returning every other member; the store's
+`Snapshot` carries the findings and a write rewrites the document without the skipped key.
+
+== Alternatives Considered
+
+* **Keeping the provider key and ignoring it.** Rejected by the Done-when: the store rewrites the document without the
+  key on the operator's act, and the finding names its code and pointer.
+* **Refusing the document as before.** Rejected: it hides the document's other settings for one stale provider key.
+
+== Consequences
+
+* A stale provider key no longer blocks `documents_mode`, `cleanup` and `plan_defaults`, and the next operator write
+  drops it.
+* The speech transcription value belongs to the machine configuration and projects narrow only its methods.
+* Format version stays 1 (R13).
+
+== Source
+
+* plan `PLAN-CL-74-transcribe` (pm-mcp-core-closure), deliverables 1 and 6
+* `MachineConfigurationCodec.java`, `MachineConfigurationStore.java`, `TranscribeConfiguration.java`,
+  `machine-config.schema.json`, `MachineConfigurationProviderFindingsTest.java`

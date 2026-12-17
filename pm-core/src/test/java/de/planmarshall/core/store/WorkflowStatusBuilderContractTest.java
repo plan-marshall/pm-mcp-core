@@ -41,7 +41,7 @@ class WorkflowStatusBuilderContractTest {
     void builderBuildsWorkflowStatus() {
         var canonical = new WorkflowStatus(JournalScopeType.PLAN, "plan-core", "A status title", "phase-5-execute",
                 "execute.step", List.of(), 3, 0, 0, Map.of(), List.of(), RetryCounters.empty(), null, null, Map.of(),
-                Map.of(), null, Map.of(), null, null, null, AT, AT, null, AT, Map.of());
+                Map.of(), Map.of(), null, Map.of(), null, null, null, AT, AT, null, AT, Map.of());
 
         var built = WorkflowStatus.builder().scopeType(canonical.scopeType()).scopeId(canonical.scopeId())
                 .title(canonical.title())
@@ -53,7 +53,8 @@ class WorkflowStatusBuilderContractTest {
                 .waiverRequests(canonical.waiverRequests()).retryCounters(canonical.retryCounters())
                 .commitAttemptCaps(canonical.commitAttemptCaps())
                 .activeJob(canonical.activeJob()).activeJobs(canonical.activeJobs())
-                .activeTasks(canonical.activeTasks()).pendingCondition(canonical.pendingCondition())
+                .activeTasks(canonical.activeTasks()).ciWaits(canonical.ciWaits())
+                .pendingCondition(canonical.pendingCondition())
                 .slots(canonical.slots())
                 .outcome(canonical.outcome())
                 .terminalReason(canonical.terminalReason()).setupAspect(canonical.setupAspect())
@@ -68,7 +69,8 @@ class WorkflowStatusBuilderContractTest {
                         canonical.outlineLoopBacks(), canonical.policyCounters(),
                         canonical.waiverRequests(), canonical.retryCounters(), canonical.commitAttemptCaps(),
                         canonical.activeJob(),
-                        canonical.activeJobs(), canonical.activeTasks(), canonical.pendingCondition(),
+                        canonical.activeJobs(), canonical.activeTasks(), canonical.ciWaits(),
+                        canonical.pendingCondition(),
                         canonical.slots(), canonical.outcome(), canonical.terminalReason(), canonical.setupAspect(),
                         canonical.createdAt(),
                         canonical.phaseEnteredAt(), canonical.pause(), canonical.updatedAt(), canonical.retained()),

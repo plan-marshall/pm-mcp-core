@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -44,7 +43,6 @@ import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.profile.JsonDocument;
-import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The provider records and their reader (Domain Extensions § Providers): the five shipped records carry what the enum
@@ -123,7 +121,7 @@ class ProviderCatalogueTest {
     }
 
     @Test
-    @DisplayName("a providers key naming no record is refused by the codec")
+    @DisplayName("a providers key naming no record is reported as a finding and skipped by the codec")
     void aProvidersKeyNamingNoRecordIsRefused(@TempDir Path base) throws Exception {
         var key = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
         var document = """
@@ -132,11 +130,13 @@ class ProviderCatalogueTest {
                 """.formatted(key).getBytes(StandardCharsets.UTF_8);
         var file = base.resolve("machine-config.json");
 
-        var thrown = assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(file, document),
-                "the unknown provider_id is refused");
+        var read = MachineConfigurationCodec.read(file, document);
 
-        assertTrue(thrown.getMessage().contains("unknown_catalogue_record"),
-                "the refusal carries the catalogue finding");
+        assertAll("the unknown provider_id is reported and skipped",
+                () -> assertTrue(read.providers().providers().isEmpty(), "the unknown provider is skipped"),
+                () -> assertEquals(1, read.findings().size(), "one finding is reported"),
+                () -> assertEquals(Code.UNKNOWN_CATALOGUE_RECORD, read.findings().getFirst().code(),
+                        "the finding carries unknown_catalogue_record"));
     }
 
     @Test
@@ -240,12 +240,13 @@ class ProviderCatalogueTest {
 
         var read = MachineConfigurationCodec.read(file, document, secret, CatalogueAudit.NONE);
         var tamperedAudit = new ArrayList<CatalogueFinding>();
+        var withoutKey = MachineConfigurationCodec.read(file, document, null, tamperedAudit::add);
 
         assertAll("The signed second provider instance is read",
                 () -> assertTrue(read.providers().of("gitlab-work").isPresent(),
                         "the second provider instance is present"),
-                () -> assertThrows(StoreRefusal.class, () -> MachineConfigurationCodec.read(file, document, null,
-                        tamperedAudit::add), "a missing key refuses the signed layer"),
+                () -> assertTrue(withoutKey.providers().of("gitlab-work").isEmpty(),
+                        "the tampered signed layer is not applied"),
                 () -> assertTrue(tamperedAudit.stream().anyMatch(finding -> finding.code()
                                 == CatalogueFinding.Code.CATALOGUE_TAMPERED),
                         "the refusal reports catalogue_tampered"));
