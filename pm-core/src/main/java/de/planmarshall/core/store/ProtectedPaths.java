@@ -13,21 +13,33 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
- * The protected paths of a project (PM-WF-11, PM-SEC-5): the tracked hook definitions whose change waits for the
+ * The protected paths of a project (PM-WF-11, PM-SEC-1, PM-SEC-5): the tracked paths whose change waits for the
  * operator's decision on its diff, as {@code phase-workflows/03-q-gate-and-execute.adoc} § Protected Paths states them.
  * <p>
- * The family is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so
+ * The families are the hook definitions the specification names and every tracked file below the effective
+ * {@code core.hooksPath} the caller hands in, {@code .marshall/**} except the server-written sanity team file the
+ * caller admits by its path and content digest, the project configuration of every row of
+ * {@link HarnessIntegrationTable} (both their protected paths and their project skill directories), the forge CI
+ * files, and the editor and shell auto-run files.
+ * <p>
+ * A family is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so
  * a decomposed name and a differently cased directory are the same protected path. A declaration lifts no protection:
  * the matcher takes no declared files, so a path the plan's {@code declared_files} names is protected all the same.
+ * {@code CLAUDE.md} and {@code AGENTS.md} are not protected paths.
  * <p>
- * The class is pure: it decides over the paths it is given and reads no file. The other families of the same paragraph
- * ({@code .marshall/**}, harness configuration, forge CI, editor files) are added by the plan that implements
- * {@code PM-WATCH-PHASE-130} and {@code PM-WATCH-PHASE-131}.
+ * The class is pure: it decides over the values it is given and reads no file. The effective hooks directory enters as
+ * a value and the admitted server-written file as its path and content digest, with the digest of the path's content
+ * the caller observed.
  *
  * @since 0.1
  */
@@ -38,24 +50,133 @@ public final class ProtectedPaths {
     private static final List<String> HOOK_DIRECTORIES = List.of(".husky", ".githooks");
 
     /** The hook definition files of the specification, matched at the repository root. */
-    private static final Set<String> HOOK_FILES = Set.of("lefthook.yml", ".lefthook.yml", "lefthook-local.yml",
+    private static final List<String> HOOK_FILES = List.of("lefthook.yml", ".lefthook.yml", "lefthook-local.yml",
             ".pre-commit-config.yaml");
+
+    private static final String MARSHALL = ".marshall";
+
+    private static final String MARSHALL_SANITY = ".marshall/sanity/";
+
+    private static final List<String> FORGE_DIRECTORIES = List.of(".github/workflows", ".github/actions",
+            ".gitlab/ci");
+
+    private static final List<String> FORGE_FILES = List.of(".gitlab-ci.yml");
+
+    private static final List<String> EDITOR_DIRECTORIES = List.of(".devcontainer");
+
+    private static final List<String> EDITOR_FILES = List.of(".vscode/tasks.json", ".vscode/settings.json", ".envrc");
+
+    private static final String WORKSPACE_FILE_SUFFIX = ".code-workspace";
 
     private static final String SEPARATOR = "/";
 
+    private static final String DIRECTORY_PATTERN_SUFFIX = "/**";
+
+    /** The compiled harness table's protected project-configuration patterns, normalized once. */
+    private static final List<String> HARNESS_PATTERNS = HarnessIntegrationTable.protectedProjectConfigurationPaths()
+            .stream().map(ProtectedPaths::normalizeLower).toList();
+
+    private static final List<String> HARNESS_DIRECTORIES = HARNESS_PATTERNS.stream()
+            .filter(pattern -> pattern.endsWith(DIRECTORY_PATTERN_SUFFIX))
+            .map(pattern -> pattern.substring(0, pattern.length() - DIRECTORY_PATTERN_SUFFIX.length())).toList();
+
+    private static final Set<String> HARNESS_FILES = HARNESS_PATTERNS.stream()
+            .filter(pattern -> !pattern.endsWith(DIRECTORY_PATTERN_SUFFIX))
+            .collect(Collectors.toUnmodifiableSet());
+
+    private static final List<String> PROTECTED_DIRECTORIES = Stream
+            .of(HOOK_DIRECTORIES, FORGE_DIRECTORIES, EDITOR_DIRECTORIES, HARNESS_DIRECTORIES).flatMap(List::stream)
+            .toList();
+
+    private static final Set<String> PROTECTED_FILES = Stream
+            .concat(Stream.of(HOOK_FILES, FORGE_FILES, EDITOR_FILES).flatMap(List::stream), HARNESS_FILES.stream())
+            .collect(Collectors.toUnmodifiableSet());
+
     /**
-     * Decides which of the given repository-relative paths are protected.
+     * The effective hooks directory and the server-written files admitted under {@code .marshall/**} for one decision.
+     *
+     * @param hooksDirectory      the effective {@code core.hooksPath} directory, repository-relative, or {@code null}
+     *                            when none is set
+     * @param admittedServerFiles the server-written files admitted under {@code .marshall/sanity/<check>.json}
+     * @param pathContentDigests  the content digest of the changed path, by path; a path absent here has no admitted
+     *                            content
+     * @since 0.1
+     */
+    public record MatchInputs(@Nullable String hooksDirectory, List<AdmittedServerFile> admittedServerFiles,
+    Map<String, String> pathContentDigests) {
+
+        /**
+         * @param hooksDirectory      the effective hooks directory, or {@code null}
+         * @param admittedServerFiles the admitted files, copied
+         * @param pathContentDigests  the content digests, copied
+         * @throws NullPointerException if one of the collections is {@code null}
+         */
+        public MatchInputs {
+            admittedServerFiles = List.copyOf(Objects.requireNonNull(admittedServerFiles, "admittedServerFiles"));
+            pathContentDigests = Map.copyOf(Objects.requireNonNull(pathContentDigests, "pathContentDigests"));
+        }
+
+        /**
+         * @return inputs with no hooks directory, no admitted file and no content digest
+         */
+        public static MatchInputs none() {
+            return new MatchInputs(null, List.of(), Map.of());
+        }
+    }
+
+    /**
+     * One server-written file admitted under {@code .marshall/**}: its repository-relative path and the digest of the
+     * content the server wrote.
+     *
+     * @param path          the repository-relative path
+     * @param contentDigest the digest of the server-written content
+     * @since 0.1
+     */
+    public record AdmittedServerFile(String path, String contentDigest) {
+
+        /**
+         * @param path          the path
+         * @param contentDigest the content digest
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if a component is blank
+         */
+        public AdmittedServerFile {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(contentDigest, "contentDigest");
+            if (path.isBlank() || contentDigest.isBlank()) {
+                throw new IllegalArgumentException("path and contentDigest must not be blank");
+            }
+        }
+    }
+
+    /**
+     * Decides which of the given repository-relative paths are protected, with no effective hooks directory and no
+     * admitted server-written file.
      *
      * @param repositoryRelativePaths the paths to decide over, relative to the repository root and separated by
      *                                {@code /}
      * @return the protected paths, in the order they were given
      */
     public static List<String> of(List<String> repositoryRelativePaths) {
+        return of(repositoryRelativePaths, MatchInputs.none());
+    }
+
+    /**
+     * Decides which of the given repository-relative paths are protected.
+     *
+     * @param repositoryRelativePaths the paths to decide over, relative to the repository root and separated by
+     *                                {@code /}
+     * @param inputs                  the effective hooks directory and the admitted server-written files
+     * @return the protected paths, in the order they were given
+     */
+    public static List<String> of(List<String> repositoryRelativePaths, MatchInputs inputs) {
         Objects.requireNonNull(repositoryRelativePaths, "repositoryRelativePaths");
+        Objects.requireNonNull(inputs, "inputs");
         var protectedPaths = new ArrayList<String>();
         for (var path : repositoryRelativePaths) {
             Objects.requireNonNull(path, "path");
-            if (matches(Normalizer.normalize(path, Normalizer.Form.NFC))) {
+            var normalized = Normalizer.normalize(path, Normalizer.Form.NFC);
+            if (matches(path, normalized.toLowerCase(Locale.ROOT), inputs)) {
                 protectedPaths.add(path);
             }
         }
@@ -64,23 +185,113 @@ public final class ProtectedPaths {
 
     /**
      * @param repositoryRelativePath a repository-relative path
-     * @return whether the path is protected
+     * @return whether the path is protected, with no effective hooks directory and no admitted server-written file
      */
     public static boolean isProtected(String repositoryRelativePath) {
-        Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath");
-        return !of(List.of(repositoryRelativePath)).isEmpty();
+        return isProtected(repositoryRelativePath, MatchInputs.none());
     }
 
-    private static boolean matches(String normalizedPath) {
-        var lowerCase = normalizedPath.toLowerCase(Locale.ROOT);
-        if (HOOK_FILES.contains(lowerCase)) {
+    /**
+     * @param repositoryRelativePath a repository-relative path
+     * @param inputs                 the effective hooks directory and the admitted server-written files
+     * @return whether the path is protected
+     */
+    public static boolean isProtected(String repositoryRelativePath, MatchInputs inputs) {
+        Objects.requireNonNull(repositoryRelativePath, "repositoryRelativePath");
+        return !of(List.of(repositoryRelativePath), inputs).isEmpty();
+    }
+
+    private static boolean matches(String originalPath, String lowerPath, MatchInputs inputs) {
+        if (underHooksDirectory(lowerPath, inputs.hooksDirectory())) {
             return true;
         }
-        for (var directory : HOOK_DIRECTORIES) {
-            if (lowerCase.startsWith(directory + SEPARATOR)) {
+        if (!matchesStatic(lowerPath)) {
+            return false;
+        }
+        if (lowerPath.startsWith(MARSHALL + SEPARATOR)) {
+            return !admittedSanityTeamFile(originalPath, lowerPath, inputs);
+        }
+        return true;
+    }
+
+    private static boolean matchesStatic(String lowerPath) {
+        return lowerPath.startsWith(MARSHALL + SEPARATOR) || PROTECTED_FILES.contains(lowerPath)
+                || isRootWorkspaceFile(lowerPath) || underAnyDirectory(lowerPath, PROTECTED_DIRECTORIES);
+    }
+
+    private static boolean underAnyDirectory(String lowerPath, List<String> directories) {
+        for (var directory : directories) {
+            if (lowerPath.startsWith(directory + SEPARATOR)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isRootWorkspaceFile(String lowerPath) {
+        return lowerPath.endsWith(WORKSPACE_FILE_SUFFIX) && lowerPath.indexOf('/') < 0
+                && lowerPath.length() > WORKSPACE_FILE_SUFFIX.length();
+    }
+
+    private static boolean underHooksDirectory(String lowerPath, @Nullable String hooksDirectory) {
+        var directory = resolveHooksDirectory(hooksDirectory);
+        if (directory.isEmpty()) {
+            return false;
+        }
+        var resolved = directory.get();
+        return ".".equals(resolved) || lowerPath.startsWith(resolved + SEPARATOR);
+    }
+
+    private static Optional<String> resolveHooksDirectory(@Nullable String hooksDirectory) {
+        if (hooksDirectory == null || hooksDirectory.isBlank()) {
+            return Optional.empty();
+        }
+        var normalized = normalizeLower(hooksDirectory);
+        if (normalized.startsWith(SEPARATOR)) {
+            return Optional.empty();
+        }
+        var segments = new ArrayList<String>();
+        for (var segment : normalized.split(SEPARATOR, -1)) {
+            if (!applyDirectorySegment(segments, segment)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(segments.isEmpty() ? "." : String.join(SEPARATOR, segments));
+    }
+
+    private static boolean applyDirectorySegment(List<String> segments, String segment) {
+        if (segment.isEmpty() || ".".equals(segment)) {
+            return true;
+        }
+        if ("..".equals(segment)) {
+            if (segments.isEmpty()) {
+                return false;
+            }
+            segments.removeLast();
+            return true;
+        }
+        segments.add(segment);
+        return true;
+    }
+
+    private static boolean admittedSanityTeamFile(String originalPath, String lowerPath, MatchInputs inputs) {
+        if (!lowerPath.startsWith(MARSHALL_SANITY) || !lowerPath.endsWith(".json")) {
+            return false;
+        }
+        var checkName = lowerPath.substring(MARSHALL_SANITY.length(), lowerPath.length() - ".json".length());
+        if (checkName.isEmpty() || checkName.indexOf('/') >= 0) {
+            return false;
+        }
+        var contentDigest = inputs.pathContentDigests().get(originalPath);
+        if (contentDigest == null) {
+            return false;
+        }
+        return inputs.admittedServerFiles().stream()
+                .anyMatch(file -> normalizeLower(file.path()).equals(lowerPath)
+                        && file.contentDigest().equals(contentDigest));
+    }
+
+    private static String normalizeLower(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 }
