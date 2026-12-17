@@ -61,10 +61,12 @@ class ConfigFileKindPinTest {
      * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, and for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08.
+     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
+     * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
+     * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
+     * place under version 1 per PLAN-CL-74.
      */
-
-    private static final String PIN = "d6669aee260ea004d2f54b0f78f9a9d8f5c78a32cbb03be7e3d6435222923d14";
+    private static final String PIN = "f322448ed998d8265556b1c709226e094560533c8d573f7c09a1201c2619ca5a";
 
     private static final int COUNT = 72;
 

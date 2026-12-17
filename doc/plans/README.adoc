@@ -148,10 +148,10 @@ The register of everything this repository owes to, or waits for from, another r
 |`chat-context`; `chat-plan-revision` (the revision window and its boundary); `re-planning` (the re-planning record and the apply path of a revision from a chat)
 |Milestone 9; the client work of `pm-mcp-clients`
 
-|link:transcribe.adoc[`transcribe`]
+|`transcribe`
 |The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing
-|`open`
-|`job-confinement-and-environment` (the probe and the job without network)
+|`done`
+|
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:epic-ledger-records.adoc[`epic-ledger-records`]
