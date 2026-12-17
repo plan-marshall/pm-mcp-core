@@ -12,7 +12,7 @@ Accepted
 == Context
 
 Task 4 of the plan `question-corpus-public-datasets` of plan-marshall-mcp (`question/ask-or-proceed`) generates several
-items from one source row, which link:../../../../pm-corpus-sources/doc/adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006] made possible
+items from one source row, which https://github.com/plan-marshall/pm-mcp-verification/blob/main/pm-corpus-sources/doc/adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006] made possible
 by letting a key repeat. Those items have to share a `group`, and each item's `contamination` note has to name the
 others. The members are functional: the warm form of the role grading never gives one worker items that an item's
 `contamination` note names, and a control is the original of a modified problem and gives its answer away.
@@ -74,7 +74,7 @@ the model reads, so nothing in it has to vary with the row.
 
 * Work package `corpus-group-contamination` of `doc/plans/` and its pull request
 * link:001-source-manifest-overlay-and-imported-item-formats.adoc[ADR 001] (the closed formats, changed together as
-  record, codec and schema) and link:../../../../pm-corpus-sources/doc/adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006] (one source row
+  record, codec and schema) and https://github.com/plan-marshall/pm-mcp-verification/blob/main/pm-corpus-sources/doc/adr/corpus-sources/006-source-fetch-kind-repeated-rows-and-answer-schema.adoc[ADR 006] (one source row
   selected by several overlay rows, the case these members serve)
 * Developer documentation: link:../../developer/core-role-corpus.adoc[`core-role-corpus.adoc`] § Formats, § Fetch and
   Import, § Testing

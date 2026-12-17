@@ -15,8 +15,8 @@
  * (PM-WORK-6). An item is an {@link ImportedItem}, in the format of a corpus item; the items the local verification
  * of the project's own development generates from public datasets have the same format with a fetched provenance. The
  * public datasets, their manifests and overlays, their fetch and the generation of their items are no part of this
- * package nor of any shipped module: they live in the module {@code pm-corpus-sources}, which no shipped module depends
- * on. {@link CorpusFields} holds the formats the item shares with a source manifest, and {@link CorpusValidator} checks
+ * package nor of any shipped module: they live in the repository {@code pm-mcp-verification}, which no other repository
+ * depends on. {@link CorpusFields} holds the formats the item shares with a source manifest, and {@link CorpusValidator} checks
  * the corpus's own items and any further directory of items against the item schema of the corpus.
  * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} § Role Qualification.

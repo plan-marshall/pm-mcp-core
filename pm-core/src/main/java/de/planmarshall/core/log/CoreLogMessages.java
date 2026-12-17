@@ -18,8 +18,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * Identifier ranges: INFO 001-099, WARN 100-199, ERROR 200-299. A new message takes the next free identifier of
  * its level.
- * Identifiers WARN 102 and ERROR 200, whose records of the corpus import moved with the import to the module
- * {@code pm-corpus-sources}, are not reused.
+ * Identifiers WARN 102 and ERROR 200, whose records of the corpus import moved with the import to the repository
+ * {@code pm-mcp-verification}, are not reused.
  *
  * @since 0.1
  */

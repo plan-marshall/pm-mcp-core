@@ -194,9 +194,21 @@ public final class IsolationStage {
      *
      * @return the resource that removes the decoy placement and the stage's files when the stage ends
      */
-    @SuppressWarnings("java:S112") // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, row isolation is context only
-    private static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
+    static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<List<Path>> jobRoots) throws IOException {
+        return prepare(setup, workspace, canary, jobRoots, () -> {
+        });
+    }
+
+    /**
+     * The preparation with a test hook run after the launches and before the resource is returned; production runs
+     * nothing there.
+     *
+     * @return the resource that removes the decoy placement and the stage's files when the stage ends
+     */
+    @SuppressWarnings("java:S112") // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, row isolation is context only
+    static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
+            AtomicReference<List<Path>> jobRoots, Runnable afterLaunches) throws IOException {
         // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
         // places its own, whatever canary that run used.
         var manifest = DecoyPlacement.manifestFor(setup.home(), MANIFEST);
@@ -211,6 +223,7 @@ public final class IsolationStage {
             }
             canary.set(workspace.canary());
             jobRoots.set(List.copyOf(roots));
+            afterLaunches.run();
             // The decoy below the home and the files written into the workspace are both the stage's: a later stage of
             // the run must not launch under them, so the resource removes both. A worker the runner could not confirm
             // ended keeps the workspace exactly as it is — the runner removes nothing it may still write — so the

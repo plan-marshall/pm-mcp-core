@@ -1621,7 +1621,11 @@ public final class WorkflowEngine {
             }
             var jobId = spawned;
             if (jobId == null) {
-                var started = jobs.start(new JobStarter.StartRequest(status.scopeId(), node.id(), job.primitiveId()));
+                var started = jobs.start(JobStarter.StartRequest.builder()
+                        .scopeId(status.scopeId())
+                        .stateId(node.id())
+                        .primitiveId(job.primitiveId())
+                        .build());
                 if (!(started instanceof JobStarter.StartResult.Started(var startedId))) {
                     leave(node, "refused", null);
                     return Optional.of(transitionOf(node, job.transitions(), "refused", Map.of()).targetStateId());

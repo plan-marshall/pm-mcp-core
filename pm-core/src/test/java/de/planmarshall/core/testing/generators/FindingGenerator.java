@@ -20,6 +20,7 @@ import de.planmarshall.core.findings.Finding.Reading;
 import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
+import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.findings.RemediationClass;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
@@ -58,6 +59,7 @@ public final class FindingGenerator implements TypedGenerator<Finding> {
                 .formatVersion(Finding.FORMAT_VERSION)
                 .findingId(findingId)
                 .source(FindingSourceKind.SECURITY_AUDIT)
+                .findingType(FindingType.SECURITY_GUARD_REMOVED)
                 .phase(FindingPhase.PHASE_5_EXECUTE)
                 .queueTaskId(queueTaskId)
                 .batchId(batchId)

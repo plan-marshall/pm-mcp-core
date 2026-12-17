@@ -21,6 +21,8 @@ public interface LockManager {
 
     /**
      * @return a new transaction that holds no lock yet; the caller closes it
+     * @throws RuntimeException if the implementation fails; an implementation may fail with any runtime exception,
+     *                          which callers treat as a fault of the store they were opening a transaction for
      */
     LockTransaction openTransaction();
 }
