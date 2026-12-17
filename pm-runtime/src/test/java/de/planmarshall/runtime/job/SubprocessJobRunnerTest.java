@@ -1505,8 +1505,8 @@ class SubprocessJobRunnerTest {
         @Test
         @DisplayName("a primitive without a job spec is refused")
         void unknownPrimitive() {
-            var result = runner.start(new JobStarter.StartRequest(null, "verify",
-                    Generators.letterStrings(4, 12).next()));
+            var result = runner.start(JobStarter.StartRequest.builder().stateId("verify")
+                    .primitiveId(Generators.letterStrings(4, 12).next()).build());
 
             var refused = assertInstanceOf(JobStarter.StartResult.Refused.class, result,
                     "a primitive without a job spec is refused");
@@ -1525,8 +1525,8 @@ class SubprocessJobRunnerTest {
             var job = git(30, "ok");
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), request -> Optional.of(job));
 
-            var result = runner.start(new JobStarter.StartRequest(null, "verify",
-                    Generators.letterStrings(4, 12).next()));
+            var result = runner.start(JobStarter.StartRequest.builder().stateId("verify")
+                    .primitiveId(Generators.letterStrings(4, 12).next()).build());
 
             var started = assertInstanceOf(JobStarter.StartResult.Started.class, result,
                     "a primitive with a job spec is started");
@@ -1543,12 +1543,40 @@ class SubprocessJobRunnerTest {
                     fixture.gitStatus(fixture.beside.toString()), null);
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), request -> Optional.of(job));
 
-            var result = runner.start(new JobStarter.StartRequest(null, "verify",
-                    Generators.letterStrings(4, 12).next()));
+            var result = runner.start(JobStarter.StartRequest.builder().stateId("verify")
+                    .primitiveId(Generators.letterStrings(4, 12).next()).build());
 
             // path_traversal_rejected is the reason code of the verification
             assertEquals(new JobStarter.StartResult.Refused("path_traversal_rejected"), result,
                     "the port refuses with the verification's reason");
+        }
+
+        @Test
+        @DisplayName("a request with arguments carries them to PrimitiveJobs.resolve")
+        void argumentsReachResolve() {
+            var verb = Generators.letterStrings(3, 12).next();
+            var classes = Generators.letterStrings(3, 20).next();
+            SubprocessJobRunner.PrimitiveJobs primitives = createMock(SubprocessJobRunner.PrimitiveJobs.class);
+            var captured = new AtomicReference<JobStarter.StartRequest>();
+            expect(primitives.resolve(anyObject(JobStarter.StartRequest.class))).andAnswer(() -> {
+                captured.set((JobStarter.StartRequest) getCurrentArguments()[0]);
+                return Optional.empty();
+            });
+            replay(primitives);
+            var runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), primitives);
+            var request = JobStarter.StartRequest.builder().stateId("verify").primitiveId("build.mutation")
+                    .argument("verb", verb).argument("classes", classes).build();
+
+            var result = runner.start(request);
+
+            assertAll(
+                    () -> assertEquals(request, captured.get(), "the whole request reaches resolve"),
+                    () -> assertEquals(Map.of("verb", verb, "classes", classes),
+                            captured.get().arguments(), "the arguments reach resolve"),
+                    () -> assertEquals(SubprocessJobRunner.PRIMITIVE_WITHOUT_JOB,
+                            assertInstanceOf(JobStarter.StartResult.Refused.class, result,
+                                    "no job spec refuses the start").reason(),
+                            "a primitive without a job spec is still refused"));
         }
     }
 

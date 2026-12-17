@@ -45,7 +45,7 @@ Documentation: link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-4[PM-ARCH-4]
 
-Implementation (the workflow side of bullet 4, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: the workflow engine reads the current state, call stack, bindings, counters and condition of a scope from its persisted status document alone and returns the next one for the caller's transaction, so a killed run resumes at the same state with the same next step; the workflow state store reads and writes that document; the ports through which the engine starts jobs, creates queue tasks, reads question records and reads the clock. Not implemented yet: the request handling of the first three and the last two bullets): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+Implementation (the workflow side of bullet 4, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: the workflow engine reads the current state, call stack, bindings, counters and condition of a scope from its persisted status document alone and returns the next one for the caller's transaction, so a killed run resumes at the same state with the same next step; the workflow state store reads and writes that document; the ports through which the engine starts jobs, creates queue tasks, reads question records and reads the clock; `JobStarter.StartRequest` carries the job's arguments as an immutable name-to-value map whose builder `@Singular` map starts empty and refuses an explicit null, and `SubprocessJobRunner.start` hands the whole request to `PrimitiveJobs.resolve`, the mapping of the arguments into the verified target being owed to `plan-marshall-mcp`. Not implemented yet: the request handling of the first three and the last two bullets): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RestingWait.java[RestingWait],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java[WorkflowStatusStore],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java[RetryCounters],
@@ -87,7 +87,8 @@ Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow E
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_entity_addressing[Workflow Engine Developer Guide § Entity Addressing],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide],
 link:../pm-runtime/doc/developer/runtime-question.adoc[Question Record Reader Developer Guide],
-link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive]
+link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive],
+link:../pm-core/doc/adr/core-spi/024-the-job-start-request-carries-arguments.adoc[ADR core-spi/024]
 
 [#PM-ARCH-5]
 === PM-ARCH-5: Worktree-Bound Plan Execution & Main-Bound Epic Location

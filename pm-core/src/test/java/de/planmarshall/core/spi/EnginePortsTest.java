@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -121,7 +122,8 @@ class EnginePortsTest {
             var reason = Generators.letterStrings(5, 20).next();
             var starter = (JobStarter) request -> new StartResult.Refused(reason);
 
-            var result = starter.start(new StartRequest(SCOPE_ID, "build.verify", "build.run"));
+            var result = starter.start(StartRequest.builder().scopeId(SCOPE_ID).stateId("build.verify")
+                    .primitiveId("build.run").build());
 
             assertAll(
                     () -> assertEquals(reason, assertInstanceOf(StartResult.Refused.class, result,
@@ -136,19 +138,56 @@ class EnginePortsTest {
         @Test
         @DisplayName("the request names the scope, state and primitive; blank identifiers are refused")
         void requestValidation() {
-            var workspace = new StartRequest(null, "setup.build", "build.run");
+            var workspace = StartRequest.builder().stateId("setup.build").primitiveId("build.run").build();
 
             assertAll(
                     () -> assertNull(workspace.scopeId(), "a null scope is carried through the request"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StartRequest(null, "", "build.run"),
+                            () -> StartRequest.builder().stateId("").primitiveId("build.run").build(),
                             "a blank state name is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StartRequest(null, "setup.build", " "),
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId(" ").build(),
                             "a blank primitive name is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new StartRequest(null, null, "build.run"),
+                            () -> StartRequest.builder().stateId(null).primitiveId("build.run").build(),
                             "a null state name is refused"));
+        }
+
+        @Test
+        @DisplayName("the request carries its argument map, empty when unset, and refuses an explicit null map")
+        void requestArguments() {
+            var name = CoreGenerators.lowerCaseWords(1, 8).next();
+            var value = CoreGenerators.lowerCaseWords(3, 20).next();
+            var empty = StartRequest.builder().stateId("setup.build").primitiveId("build.run").build();
+            var directNull = assertThrows(NullPointerException.class,
+                    () -> new StartRequest(null, "setup.build", "build.run", null),
+                    "the constructor refuses a null argument map");
+            var builderNull = assertThrows(NullPointerException.class,
+                    () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                            .arguments((Map<String, String>) null),
+                    "the builder refuses a null argument map");
+
+            assertAll(
+                    () -> assertTrue(empty.arguments().isEmpty(), "an unset map is empty"),
+                    () -> assertNotNull(directNull.getMessage(), "the constructor refusal carries a message"),
+                    () -> assertNotNull(builderNull.getMessage(), "the builder refusal carries a message"),
+                    () -> assertEquals(Map.of(name, value), StartRequest.builder().stateId("setup.build")
+                            .primitiveId("build.run").argument(name, value).build().arguments(),
+                            "the map carries the named argument"),
+                    () -> assertThrows(UnsupportedOperationException.class,
+                            () -> empty.arguments().put(name, value), "the argument map is unmodifiable"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                                    .argument("Bad-Name", value).build(),
+                            "an argument name outside the grammar is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                                    .argument(name, "").build(),
+                            "an empty argument value is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                                    .argument(name, "bad\u0001value").build(),
+                            "a non-printable argument value is refused"));
         }
     }
 

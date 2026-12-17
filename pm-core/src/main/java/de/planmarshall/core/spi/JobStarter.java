@@ -10,8 +10,13 @@
 package de.planmarshall.core.spi;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import lombok.Builder;
+import lombok.Singular;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -87,22 +92,74 @@ public interface JobStarter {
     }
 
     /**
-     * What the engine asks the port to start: the job of one state of one scope.
+     * What the engine asks the port to start: the job of one state of one scope, with the arguments the job runs
+     * with.
+     * <p>
+     * The argument map is name to value. A name follows the free parameter name grammar of the Identifier Registry,
+     * {@code ^[a-z][a-z0-9_]{0,31}$}; a value is non-empty printable ASCII text of at most {@value #ARGUMENT_VALUE_MAX}
+     * characters. The builder's {@code @Singular} map starts empty when no argument is given; an explicit
+     * {@code null} map is refused by the builder and by the constructor.
      *
-     * @param scopeId the identifier of the plan or epic the state belongs to; {@code null} for the workspace scope
-     * @param stateId the identifier of the job state the job is started for
+     * @param scopeId     the identifier of the plan or epic the state belongs to; {@code null} for the workspace scope
+     * @param stateId     the identifier of the job state the job is started for
      * @param primitiveId the canonical name of the state's job primitive, which decides the kind of the job
+     * @param arguments   the job's arguments by name; empty when the job takes none
      * @since 0.1
      */
-    record StartRequest(@Nullable String scopeId, String stateId, String primitiveId) {
+    @Builder
+    public record StartRequest(@Nullable String scopeId, String stateId, String primitiveId,
+            @Singular Map<String, String> arguments) {
+
+        /** The maximum length of an argument value. */
+        public static final int ARGUMENT_VALUE_MAX = 4096;
+
+        private static final Pattern ARGUMENT_NAME = Pattern.compile("^[a-z][a-z0-9_]{0,31}$");
 
         /**
-         * @throws NullPointerException if a component other than {@code scopeId} is {@code null}
-         * @throws IllegalArgumentException if the state or primitive identifier is blank
+         * @throws NullPointerException     if a component other than {@code scopeId} is {@code null}, or an argument
+         *                                  name or value is {@code null}
+         * @throws IllegalArgumentException if the state or primitive identifier is blank, an argument name breaks the
+         *                                  free parameter name grammar or an argument value is empty, longer than
+         *                                  {@value #ARGUMENT_VALUE_MAX} or not printable ASCII
          */
         public StartRequest {
             requireNonBlank(stateId, "stateId");
             requireNonBlank(primitiveId, "primitiveId");
+            arguments = copyArguments(arguments);
+        }
+
+        private static Map<String, String> copyArguments(@Nullable Map<String, String> arguments) {
+            Objects.requireNonNull(arguments, "arguments");
+            var copy = new LinkedHashMap<String, String>();
+            arguments.forEach((name, value) -> {
+                requireArgumentName(name);
+                requireArgumentValue(value);
+                copy.put(name, value);
+            });
+            return Collections.unmodifiableMap(copy);
+        }
+
+        private static void requireArgumentName(@Nullable String name) {
+            Objects.requireNonNull(name, "argument name");
+            if (!ARGUMENT_NAME.matcher(name).matches()) {
+                throw new IllegalArgumentException(
+                        "argument name does not match ^[a-z][a-z0-9_]{0,31}$: " + name);
+            }
+        }
+
+        private static void requireArgumentValue(@Nullable String value) {
+            Objects.requireNonNull(value, "argument value");
+            if (value.isEmpty() || value.length() > ARGUMENT_VALUE_MAX) {
+                throw new IllegalArgumentException(
+                        "argument value must be 1 to " + ARGUMENT_VALUE_MAX + " characters");
+            }
+            for (var index = 0; index < value.length(); index++) {
+                var character = value.charAt(index);
+                if (character < 0x20 || character > 0x7E) {
+                    throw new IllegalArgumentException(
+                            "argument value must be printable ASCII, found a character at " + index);
+                }
+            }
         }
     }
 

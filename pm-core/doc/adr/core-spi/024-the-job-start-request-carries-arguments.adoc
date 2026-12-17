@@ -1,0 +1,69 @@
+= ADR core-spi 024: The Job Start Request Carries Arguments
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+`JobStarter.StartRequest` carried three components — `scopeId`, `stateId` and `primitiveId` — and no argument. The
+engine's port therefore could not tell a job what to run beyond the primitive, while `SubprocessJobRunner.start`
+already hands the whole request to the caller's `PrimitiveJobs.resolve` (link:../../../../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[`SubprocessJobRunner`],
+`SubprocessJobRunner.PrimitiveJobs`). The engine plans that build on the port — the mutation step (`PLAN-CL-52`), the
+task verb of `PLAN-CL-47` and the detached worktree and revision of `PLAN-CL-83` — need to pass arguments from the
+state to the job.
+
+The operator decided on 2026-12-11 (grilling pass 2, H15; amended pass 3, I3) that the mutation verb is started
+through the existing `core.spi.JobStarter` with `JobKind.BUILD`, that the existing port is widened rather than a new
+build-job port declared, and that `SubprocessJobRunner` passes the arguments to the primitive.
+
+== Decision
+
+1. *`JobStarter.StartRequest` gains a fourth component, `Map<String, String> arguments`.* The record of four
+   components carries `@Builder` with `@Singular` on the map, following the record rule. An unset map is empty, an
+   explicit `null` map is refused by the builder and by the compact constructor, and the constructor stores an
+   unmodifiable copy. A name follows the free parameter name grammar of the Identifier Registry
+   (`^[a-z][a-z0-9_]{0,31}$`, never containing `-`); a value is non-empty printable ASCII text of at most
+   `StartRequest.ARGUMENT_VALUE_MAX` (4096) characters.
+2. *`SubprocessJobRunner` needs no change.* Its `start(JobStarter.StartRequest)` already hands the whole request to
+   `PrimitiveJobs.resolve(StartRequest)`; the arguments reach `resolve` and are never dropped or re-derived. A
+   primitive without a job spec is still refused `primitive_without_job`.
+3. *The engine passes no argument today.* `WorkflowEngine` constructs the request through the builder with the three
+   identifiers and no argument, so its behaviour is unchanged (pre-1.0, no compatibility shim). The tests construct the
+   request through the builder as well.
+4. *The assembly maps the arguments into the verified job's target.* How `PrimitiveJobs` of `plan-marshall-mcp` turns
+   the argument map into the `JobRequest` target (the verb, the production classes, the worktree, the revision) is owed
+   to that repository; no `JobRequest` member is added here.
+
+== Alternatives Considered
+
+1. *A new build-job port beside `JobStarter`.*
+   _Rejected_: the operator's decision (2026-12-11, H15/I3) is a widened port, not a new one, and both would reach the
+   same verified jobs, records and settlement.
+2. *A typed JSON value as the argument type* (`JobRequest.Value`).
+   _Rejected_: the job arguments of a workflow start are named text values (a verb, a worktree path, a revision, class
+   names); the JSON value type belongs to the project-script target's enrolled `argument_schema`.
+3. *A `JobRequest` member carrying the arguments.*
+   _Rejected_: the operator dropped the `JobRequest` member option (grilling pass 4, F-4); the port carries the
+   arguments and the caller's `PrimitiveJobs` maps them.
+
+== Consequences
+
+* A caller can pass arguments through the engine port; `PLAN-CL-47` passes a task's verb and `PLAN-CL-83` a detached
+  worktree and a revision through this map, and `PLAN-CL-52`'s mutation step passes its changed production classes.
+* The argument map is validated at the port boundary (name grammar, printable ASCII value, bounded length); the
+  mapping into a verified target remains the assembly's and may refuse the arguments there.
+* An argument-less request equals one built with an empty map, and the builder's singular method
+  `argument(name, value)` adds one entry at a time.
+
+== Source
+
+* The plan `PLAN-CL-52` (`cl-52-finalize-prune-and-step-order`), deliverable 4
+* link:../../../../doc/specification/identifiers/01-general-rules-and-registry.adoc#id-param-name[Identifier Registry § Free parameter name]
+* link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Job Runtime § Canonical Build Verb Set]
+* link:../../../../pm-runtime/doc/adr/runtime-job/004-runner-implements-job-runner-and-job-starter.adoc[ADR runtime-job/004]
