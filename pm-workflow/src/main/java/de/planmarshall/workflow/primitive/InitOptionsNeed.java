@@ -13,6 +13,7 @@ import java.util.Objects;
 
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.workflow.plan.PlanAxisLevels;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,13 +26,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
-public final class InitOptionsNeed {
+@UtilityClass
+public class InitOptionsNeed {
 
     /** The shipped posture preselected in the offer. */
     public static final String STANDARD_POSTURE = "standard";
-
-    private InitOptionsNeed() {
-    }
 
     /**
      * The options {@code init.options} asks.

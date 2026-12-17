@@ -372,11 +372,13 @@ of a kind does: `refuse_lifecycle` (the two team files), `use_denied`/`refuse_us
 pins the rows.
 
 The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`pm-core`, `pm-runtime`,
-`pm-workflow`), identical but for the module name and table. Each pins one `(path, format_version, digest)` per
-schema: an edit under an unchanged version fails the digest check, a schema without a `format_version` is listed with
-its stated reason or fails, the population is every `*.schema.json` of the module so a schema missing from the pin
-fails, and the matched pair runs on a copied schema (an unchanged version fails, a bumped table passes). A shape
-change in place under version 1 names the ADR that decided it in the pin's `adr` field.
+`pm-workflow`). The module rules keep the three copies (the `pm-core` test JAR include list does not publish a pin
+package and the plan does not edit `pom.xml`); each differs only in its module's schema table. Each pins one
+`(path, format_version, digest)` per schema: an edit under an unchanged version fails the digest check, a schema
+without a `format_version` is listed with its stated reason or fails, the population is every `*.schema.json` of the
+module plus named required kinds of the kind table (a schema missing from the pin or a pinned schema missing from disk
+fails), and the matched pair runs on a copied schema (an unchanged version fails, a bumped table passes). A shape
+change in place under version 1 records the ADR that decided it in the pin's `adr` field; a blank one fails.
 
 *Kinds this configuration model does not build.* `domains.json` and `build-map.json` (the team files of the domain
 descriptors and the build map) belong to the domain-extensions and architecture package (`PLAN-AR-07` /
@@ -385,6 +387,20 @@ descriptors and the build map) belong to the domain-extensions and architecture 
 `ConfigCheck` leaves out `local-config.json` (an operator file, not a team file), those five kinds, and the unit
 verification run through the `UnitVerifier` port. `ConfigFileReader` reads the three files' team/operator JSON only; it
 does not read `.marshall/config/` workflow units.
+
+== Configuration Model Invariants
+
+* The closed readers check the root before any field access, refuse an undeclared key and an out-of-domain value at
+  its pointer, keep an open registered object (`workflow.plan.phase-6-finalize.steps.*.params`) as one value, and
+  never fold an invalid operator file into the defaults.
+* The resolver takes its levels as inputs and resolves every key from its own single chain; a key with no level and no
+  compiled default is absent, never `null`.
+* `ConfigHash` is canonical over maps and files, carries the compiled-default digest, and changes with a changed
+  value, derived fact, unit digest or default.
+* The checkout check writes nothing, reads only the two team files and the `UnitVerifier` port, and reports a
+  dangling or escaping configuration entry as a finding rather than clean.
+* The three modules pin every schema per kind with its format version and digest; an edit under an unchanged version
+  fails.
 
 == Invariants and Failure Modes
 

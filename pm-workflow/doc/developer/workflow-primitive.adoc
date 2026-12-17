@@ -101,8 +101,9 @@ carry no provider type.
 
 == Testing
 
-`StartGateTest` covers the open gate and every re-check cause (EasyMock ports); `StartSourcesTest` covers the offers,
-the description store and removal, the issue and pull request ports and grant requests, the base-branch write, the
-recipe binding drop, the lesson branches and the local-changes branches; `InitOptionsNeedTest` covers the asked
-options. See also link:../../../pm-core/doc/developer/core-store.adoc#_epic_settings[Core Store § Epic Settings] for
-`EpicSettingsStore`.
+`StartGateTest` covers the open gate and every re-check cause, with EasyMock for `PlanLocationPort` and
+`EpicQueueRowPort` and fact values for the other causes; `StartSourcesTest` and `StartSourceNetworkTest` cover the
+offers, description store and removal, URL forms, provider and grant ports, pull-request authorship and head checks,
+base-branch write and recipe binding drop; `StartSourceLessonLocalTest` covers the lesson branches, remedy reference
+and local-changes branches; `InitOptionsNeedTest` covers the asked options. See also
+link:../../../pm-core/doc/developer/core-store.adoc#_epic_settings[Core Store § Epic Settings] for `EpicSettingsStore`.

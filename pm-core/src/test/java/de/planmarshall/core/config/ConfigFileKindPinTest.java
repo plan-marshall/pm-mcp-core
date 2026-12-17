@@ -231,8 +231,20 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.containsKey("de/planmarshall/core/config/config-project.schema.json"),
-                "The population should hold the project configuration schema");
+        assertTrue(PINS.keySet().containsAll(java.util.Set.of(
+                "de/planmarshall/core/config/config-project.schema.json",
+                "de/planmarshall/core/config/config-workflow.schema.json",
+                "de/planmarshall/core/config/local-config.schema.json",
+                "de/planmarshall/core/config/consents.schema.json",
+                "de/planmarshall/core/config/role-assignments.schema.json",
+                "de/planmarshall/core/config/model-catalogue.schema.json",
+                "de/planmarshall/core/architecture/enriched.schema.json",
+                "de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",
+                "de/planmarshall/core/profile/harness-profile-v1.schema.json",
+                "de/planmarshall/core/store/status.schema.json",
+                "de/planmarshall/core/store/pending-entry.schema.json",
+                "de/planmarshall/core/store/lesson-front-matter.schema.json")),
+                "The pin should cover the named kinds of the kind table");
     }
 
     @Test

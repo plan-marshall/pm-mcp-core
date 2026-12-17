@@ -18,10 +18,13 @@ import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.setup.SetupGate;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,7 +43,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
-public final class StartGate {
+@UtilityClass
+public class StartGate {
 
     /** The machine's first onboarding has not reached its resting state. */
     public static final String MACHINE_NOT_ONBOARDED = SetupGate.MACHINE_NOT_ONBOARDED;
@@ -81,14 +85,14 @@ public final class StartGate {
     /** A lesson of the plan is claimed, retired or does not resolve {@code found}. */
     public static final String LESSON_UNAVAILABLE = "lesson_unavailable";
 
+    /** The pull request's head is not writable by the plan's credential. */
+    public static final String HEAD_NOT_WRITABLE = "head_not_writable";
+
     /** The local-changes source has an empty capture. */
     public static final String NO_LOCAL_CHANGES = "no_local_changes";
 
     /** The project's landing in force is {@code landing.files}, which does not commit. */
     public static final String LANDING_NOT_COMMITTING = "landing_not_committing";
-
-    private StartGate() {
-    }
 
     /**
      * The operator's requested start.
@@ -291,7 +295,7 @@ public final class StartGate {
             return sources;
         }
         if (input.lessonRefusal() != null) {
-            return Refused.builder().reason(input.lessonRefusal()).detail("lesson").build();
+            return Refused.builder().reason(LESSON_UNAVAILABLE).detail(input.lessonRefusal()).build();
         }
         if (input.prHeadRefusal() != null) {
             return Refused.builder().reason(input.prHeadRefusal()).detail("pull_request").build();
@@ -350,22 +354,20 @@ public final class StartGate {
             LessonResolution resolution) {
         Objects.requireNonNull(resolution, "resolution");
         return switch (resolution) {
-            case LessonResolution.Found found ->
-                found.lesson().frontMatter().claim() != null
-                        ? Optional.of("claimed")
-                        : found.lesson().frontMatter().status()
-                        == LessonFrontMatter.Status.RETIRED
-                        ? Optional.of("retired")
-                        : Optional.empty();
-            case LessonResolution.EmptyShell shell ->
-                shell.lesson().frontMatter().claim() != null
-                        ? Optional.of("claimed")
-                        : shell.lesson().frontMatter().status()
-                        == LessonFrontMatter.Status.RETIRED
-                        ? Optional.of("retired")
-                        : Optional.empty();
+            case LessonResolution.Found found -> frontMatterRefusal(found.lesson().frontMatter());
+            case LessonResolution.EmptyShell _ -> Optional.of("empty_shell");
             default -> Optional.of(resolution.state().wireName());
         };
+    }
+
+    private static Optional<String> frontMatterRefusal(LessonFrontMatter frontMatter) {
+        if (frontMatter.status() == LessonFrontMatter.Status.RETIRED) {
+            return Optional.of("retired");
+        }
+        if (frontMatter.claim() != null) {
+            return Optional.of("claimed");
+        }
+        return Optional.empty();
     }
 
     /**

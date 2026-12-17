@@ -122,6 +122,10 @@ class StartSourceNetworkTest {
         var prNumber = (Resolved) StartSources.resolvePullRequestReference("7", OWN);
         var prUrl = (Resolved) StartSources.resolvePullRequestReference(
                 "https://gitlab.example.test/team/repo/pull/7", OWN);
+        var gitlabIssue = (Resolved) StartSources.resolveIssueReference(
+                "https://gitlab.com/team/repo/-/issues/9", OWN);
+        var gitlabMerge = (Resolved) StartSources.resolvePullRequestReference(
+                "https://gitlab.com/team/repo/-/merge_requests/9", OWN);
 
         assertEquals("https://github.com/plan-marshall/pm-mcp-core/issues/42", number.reference().url(),
                 "A number should become the project issue URL");
@@ -132,10 +136,13 @@ class StartSourceNetworkTest {
                 "A pull request number should become the pull URL");
         assertEquals("https://gitlab.example.test/team/repo/pull/7", prUrl.reference().url(),
                 "A pull request URL should stay its URL");
+        assertEquals("https://gitlab.com/team/repo/-/issues/9", gitlabIssue.reference().url(),
+                "A GitLab issue URL should stay its URL");
+        assertEquals("https://gitlab.com/team/repo/-/merge_requests/9", gitlabMerge.reference().url(),
+                "A GitLab merge request URL should stay its URL");
         assertInstanceOf(StartSources.ReferenceRefused.class,
-                StartSources.resolvePullRequestReference(
-                        "https://gitlab.example.test/team/repo/-/merge_requests/7", OWN),
-                "A URL with another path form should be refused");
+                StartSources.resolveIssueReference("https://github.com/o/r/issues/0", OWN),
+                "An issue number of zero should be refused");
         var other = (Resolved) StartSources.resolveIssueReference(
                 "https://gitlab.example.test/team/repo/issues/9", OWN);
         assertTrue(other.reference().otherRepository(), "Another forge repository should be another one");
@@ -196,5 +203,63 @@ class StartSourceNetworkTest {
         var stored = assertInstanceOf(StoreOutcome.Stored.class, outcome, "The owned PR should store");
         assertEquals(SourceManifest.Trust.TRUSTED,
                 stored.source().trust(), "An operator-authored PR should be trusted");
+    }
+
+    @Test
+    @DisplayName("Should store pull requests of two repositories with the same number")
+    void storesSameNumberFromTwoRepositories() {
+        var ownUrl = "https://github.com/plan-marshall/pm-mcp-core/pull/5";
+        var otherUrl = "https://github.com/other/repo/pull/5";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readPullRequest(ownUrl)).andReturn(ProviderReadResult.ok(pull(ownUrl)));
+        expect(provider.readPullRequest(otherUrl)).andReturn(ProviderReadResult.ok(pull(otherUrl)));
+        expect(provider.credentialIdentity("github")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+        GrantCheckPort grants = createMock(GrantCheckPort.class);
+        expect(grants.isGranted(GrantCheckPort.Request.builder()
+                .target("https://github.com/other/repo").access("read").planId(null).entryId(entryId.value())
+                .build())).andReturn(true);
+        replay(grants);
+
+        inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId, "5", OWN, null, grants, provider,
+                NOW));
+        var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
+                StartSources.storePullRequest(tx, entries, entryId, otherUrl, OWN, null, grants, provider, NOW),
+                "The second repository PR should store"));
+
+        assertEquals(2, second.manifest().sources().size(),
+                "Two repositories with the same PR number should both store");
+    }
+
+    @Test
+    @DisplayName("Should escape control characters in the stored issue JSON")
+    void escapesControlCharactersInStoredIssueJson() throws Exception {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        var url = "https://github.com/plan-marshall/pm-mcp-core/issues/13";
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
+                .title("title\r\n\tcontrol").body("body").state("open").labels(List.of("a\"b"))
+                .assignees(List.of()).publicIssue(true).build()));
+        replay(provider);
+
+        var stored = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
+                StartSources.storeIssue(tx, entries, entryId, "13", OWN, null,
+                        de.planmarshall.core.spi.GrantCheckPort.none(), provider, NOW),
+                "The issue with control characters should store"));
+
+        var jsonPath = entries.sourcesDirectory(entryId).resolve("issues");
+        var issueFile = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
+                .findFirst().orElseThrow();
+        var text = Files.readString(jsonPath.resolve(
+                issueFile.path().substring("issues/".length())));
+        assertTrue(text.contains("\\r\\n\\t"), "The stored JSON should escape control characters");
+        assertTrue(text.contains("\\\"b"), "The stored JSON should escape quotes");
+        var parsed = de.planmarshall.core.profile.JsonDocument.parse(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), "issue.json");
+        assertTrue(parsed.isObject(), "The stored issue JSON should parse as an object");
+    }
+
+    private static PullRequestView pull(String url) {
+        return PullRequestView.builder().url(url).state(PullRequestView.State.OPEN).title("pr").body("body")
+                .author("other").baseBranch("main").headBranch("feature").headSha("abc").headWritable(true)
+                .changedPaths(List.of("src/A.java")).build();
     }
 }

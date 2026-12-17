@@ -177,8 +177,10 @@ class StartSourceLessonLocalTest {
         var use = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
                 StartSources.premiseAnswer(PremiseAnswer.USE, lesson, premiseGone.evidence(), lessonStore, null,
                         lessonId, NOW, tx, entries, entryId), "Use should store the lesson"));
-        assertEquals("add a deterministic check for the trap", use.source().reference(),
+        assertTrue(use.source().reference().contains("add a deterministic check for the trap"),
                 "A check remedy should be in the manifest source");
+        assertTrue(use.source().reference().contains("check"),
+                "The remedy reference should name its kind");
 
         assertInstanceOf(StoreOutcome.None.class, StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson,
                         premiseGone.evidence(), lessonStore, null, lessonId, NOW, null, entries, entryId),

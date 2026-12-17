@@ -17,6 +17,7 @@ import java.util.Set;
 
 import de.planmarshall.core.store.SourceManifest.Kind;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,7 +32,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
-public final class StartSourceOffer {
+@UtilityClass
+public class StartSourceOffer {
 
     /** The landing value under which the local changes are not offered. */
     public static final String LANDING_FILES = "landing.files";
@@ -51,9 +53,6 @@ public final class StartSourceOffer {
 
     private static final Set<Kind> EXCLUSIVE = Set.of(Kind.ISSUE, Kind.LESSON, Kind.PR, Kind.LOCAL_CHANGES);
     private static final Set<Kind> COMBINABLE_WITH_EXCLUSIVE = Set.of(Kind.DESCRIPTION, Kind.DOCUMENTS);
-
-    private StartSourceOffer() {
-    }
 
     /**
      * One source kind and whether it is offered now.

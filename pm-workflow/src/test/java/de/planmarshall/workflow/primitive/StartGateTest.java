@@ -207,11 +207,47 @@ class StartGateTest {
 
         assertEquals(StartGate.LIFECYCLE_CLOSED, lifecycle.reason(), "A closed lifecycle should refuse");
         assertEquals(StartGate.SOURCE_MISSING, missingSource.reason(), "A missing source should refuse");
-        assertEquals("claimed", lesson.reason(), "A claimed lesson should refuse with its mapped cause");
+        assertEquals(StartGate.LESSON_UNAVAILABLE, lesson.reason(),
+                "A lesson source should refuse as lesson_unavailable");
+        assertEquals("claimed", lesson.detail(), "The lesson refusal should name the mapped cause");
         assertEquals(StartGate.NO_LOCAL_CHANGES, emptyChanges.reason(),
                 "An empty local-changes capture should refuse");
         assertEquals(StartGate.LANDING_NOT_COMMITTING, landingFiles.reason(),
                 "Landing files should refuse a local-changes plan");
         assertEquals(invalidConfig, repeated, "A repeated check should change nothing");
+    }
+
+    @Test
+    @DisplayName("Should refuse a not-writable pull request head and admit a writable one")
+    void refusesNotWritablePullRequestHead() {
+        var refusedHead = refused(StartGate.recheck(recheck()
+                .prHeadRefusal(StartGate.HEAD_NOT_WRITABLE).build()));
+        var admitted = StartGate.recheck(recheck().build());
+
+        assertEquals(StartGate.HEAD_NOT_WRITABLE, refusedHead.reason(),
+                "A non-writable head should refuse with head_not_writable");
+        assertInstanceOf(StartGate.Ready.class, admitted, "A writable head should leave the re-check ready");
+    }
+
+    @Test
+    @DisplayName("Should refuse an unscreened or suspicious external source")
+    void refusesUnscreenedOrSuspiciousSource() {
+        var untrusted = new SourceManifest(1, List.of(new Source("issue_1", Kind.ISSUE,
+                "https://github.com/o/r/issues/1", "https://github.com/o/r/issues/1",
+                SourceManifest.Trust.UNTRUSTED,
+                List.of(new SourceFile("issues/x/issue.md", 1, SHA)), Instant.EPOCH,
+                SourceManifest.Verdict.UNSCREENED, null)));
+        var suspicious = new SourceManifest(1, List.of(new Source("issue_1", Kind.ISSUE,
+                "https://github.com/o/r/issues/1", "https://github.com/o/r/issues/1",
+                SourceManifest.Trust.UNTRUSTED,
+                List.of(new SourceFile("issues/x/issue.md", 1, SHA)), Instant.EPOCH,
+                SourceManifest.Verdict.SUSPICIOUS, null)));
+
+        assertEquals(StartGate.SOURCE_UNSCREENED,
+                refused(StartGate.recheck(recheck().manifest(untrusted).build())).reason(),
+                "An unscreened source should refuse");
+        assertEquals(StartGate.SOURCE_SUSPICIOUS,
+                refused(StartGate.recheck(recheck().manifest(suspicious).build())).reason(),
+                "A suspicious source should refuse");
     }
 }

@@ -101,13 +101,172 @@ public class EpicSettingsCodec {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(settings, "settings");
-        var reader = new DocumentReader(file);
-        try {
-            reader.read(document, settings);
-        } catch (StrictJson.Malformed e) {
-            throw StoreRefusal.unreadable(file, 1, String.valueOf(e.getMessage()), e);
+        var current = read(file, document);
+        var raw = new String(document, java.nio.charset.StandardCharsets.UTF_8);
+        var spliced = splice(raw, current.revision() + 1, settings);
+        return spliced.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Replaces the {@code settings.epic} block and the revision by raw text splicing, so every other member of the
+     * operator's document, {@code settings.qualification} included, keeps its exact bytes.
+     */
+    private static String splice(String raw, long nextRevision, EpicSettingsStore.Settings settings) {
+        var rootStart = skipWhitespace(raw, 0);
+        if (rootStart >= raw.length() || raw.charAt(rootStart) != '{') {
+            throw unreadable("the local configuration is not a JSON object");
         }
-        return Objects.requireNonNull(reader.rewritten, "rewritten");
+        int revisionStart = -1;
+        int revisionEnd = -1;
+        int settingsStart = -1;
+        int settingsEnd = -1;
+        int rootClose = -1;
+        int p = rootStart + 1;
+        while (p < raw.length()) {
+            p = skipWhitespace(raw, p);
+            if (p < raw.length() && raw.charAt(p) == '}') {
+                rootClose = p;
+                break;
+            }
+            if (p >= raw.length() || raw.charAt(p) != '"') {
+                throw unreadable("the local configuration is not a JSON object");
+            }
+            var keyEnd = stringEnd(raw, p);
+            var key = raw.substring(p + 1, keyEnd - 1);
+            p = skipWhitespace(raw, keyEnd);
+            if (p >= raw.length() || raw.charAt(p) != ':') {
+                throw unreadable("the local configuration is not a JSON object");
+            }
+            var valueStart = skipWhitespace(raw, p + 1);
+            var valueEnd = valueEnd(raw, valueStart);
+            if ("revision".equals(key)) {
+                revisionStart = valueStart;
+                revisionEnd = valueEnd;
+            } else if ("settings".equals(key)) {
+                settingsStart = valueStart;
+                settingsEnd = valueEnd;
+            }
+            p = skipWhitespace(raw, valueEnd);
+            if (p < raw.length() && raw.charAt(p) == ',') {
+                p++;
+            }
+        }
+        if (revisionStart < 0 || rootClose < 0) {
+            throw unreadable("the local configuration lacks its revision");
+        }
+        var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
+                + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
+        var edits = new java.util.ArrayList<Edit>();
+        edits.add(new Edit(revisionStart, revisionEnd, Long.toString(nextRevision)));
+        if (settingsStart >= 0) {
+            var settingsText = raw.substring(settingsStart, settingsEnd);
+            edits.add(new Edit(settingsStart, settingsEnd, spliceSettings(settingsText, epicJson)));
+        } else {
+            var separator = isEmptyObject(raw, rootStart, rootClose) ? "" : ",";
+            edits.add(new Edit(rootClose, rootClose,
+                    separator + "\"settings\":{\"epic\":" + epicJson + "}"));
+        }
+        edits.sort((first, second) -> Integer.compare(second.start(), first.start()));
+        var result = new StringBuilder(raw);
+        for (var edit : edits) {
+            result.replace(edit.start(), edit.end(), edit.replacement());
+        }
+        return result.toString();
+    }
+
+    private static String spliceSettings(String settingsText, String epicJson) {
+        int epicStart = -1;
+        int epicEnd = -1;
+        int p = skipWhitespace(settingsText, 1);
+        while (p < settingsText.length() && settingsText.charAt(p) != '}') {
+            var keyEnd = stringEnd(settingsText, p);
+            var key = settingsText.substring(p + 1, keyEnd - 1);
+            p = skipWhitespace(settingsText, keyEnd) + 1;
+            p = skipWhitespace(settingsText, p);
+            var valueStart = p;
+            var valueEnd = valueEnd(settingsText, valueStart);
+            if ("epic".equals(key)) {
+                epicStart = valueStart;
+                epicEnd = valueEnd;
+            }
+            p = skipWhitespace(settingsText, valueEnd);
+            if (p < settingsText.length() && settingsText.charAt(p) == ',') {
+                p++;
+            }
+            p = skipWhitespace(settingsText, p);
+        }
+        if (epicStart >= 0) {
+            return settingsText.substring(0, epicStart) + epicJson + settingsText.substring(epicEnd);
+        }
+        var close = settingsText.lastIndexOf('}');
+        var separator = isEmptyObject(settingsText, 0, close) ? "" : ",";
+        return settingsText.substring(0, close) + separator + "\"epic\":" + epicJson + settingsText.substring(close);
+    }
+
+    private static boolean isEmptyObject(String text, int open, int close) {
+        return skipWhitespace(text, open + 1) == close;
+    }
+
+    private record Edit(int start, int end, String replacement) {
+    }
+
+    private static int skipWhitespace(String text, int start) {
+        var p = start;
+        while (p < text.length() && Character.isWhitespace(text.charAt(p))) {
+            p++;
+        }
+        return p;
+    }
+
+    private static int stringEnd(String text, int start) {
+        var p = start + 1;
+        while (p < text.length()) {
+            var character = text.charAt(p);
+            if (character == '\\') {
+                p += 2;
+            } else if (character == '"') {
+                return p + 1;
+            } else {
+                p++;
+            }
+        }
+        throw unreadable("a string in the local configuration is not closed");
+    }
+
+    private static int valueEnd(String text, int start) {
+        if (start >= text.length()) {
+            throw unreadable("a member of the local configuration has no value");
+        }
+        var first = text.charAt(start);
+        if (first == '"') {
+            return stringEnd(text, start);
+        }
+        if (first == '{' || first == '[') {
+            var depth = 0;
+            var p = start;
+            while (p < text.length()) {
+                var character = text.charAt(p);
+                if (character == '"') {
+                    p = stringEnd(text, p);
+                    continue;
+                }
+                if (character == '{' || character == '[') {
+                    depth++;
+                } else if (character == '}' || character == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        return p + 1;
+                    }
+                }
+                p++;
+            }
+            throw unreadable("an object in the local configuration is not closed");
+        }
+        var p = start;
+        while (p < text.length() && !Character.isWhitespace(text.charAt(p)) && ",}]".indexOf(text.charAt(p)) < 0) {
+            p++;
+        }
+        return p;
     }
 
     private static final class DocumentReader {

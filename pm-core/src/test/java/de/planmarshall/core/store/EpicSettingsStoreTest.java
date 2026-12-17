@@ -98,12 +98,16 @@ class EpicSettingsStoreTest {
                 + "\"overlap_max_files\":3}},\"integrations\":{\"git\":{\"variant\":\"cli\"}}}", UTF_8);
         var qualificationStore = new QualificationSettingsStore(storeFile, locks);
         var before = qualificationStore.read().settings();
+        var qualificationBlockBefore = qualificationBlock(Files.readString(file, UTF_8));
 
         store.write(new Settings(3, true, 5), 5);
         var afterEpicWrite = qualificationStore.read().settings();
         var qualificationAfter = QualificationSettingsCodec.read(file, Files.readAllBytes(file));
+        var rawAfter = Files.readString(file, UTF_8);
 
         assertEquals(before, afterEpicWrite, "An epic write should leave qualification equal");
+        assertTrue(rawAfter.contains(qualificationBlockBefore),
+                "An epic write should keep the qualification bytes");
         assertEquals(new Settings(3, true, 5), store.read().settings(), "The epic settings should be written");
         assertEquals(6L, store.read().revision(), "An epic write should increment the revision");
 
@@ -126,5 +130,24 @@ class EpicSettingsStoreTest {
 
         assertEquals(StoreRefusal.Outcome.CONFLICT, refusal.outcome(), "The refusal should be a conflict");
         assertEquals(2L, store.read().revision(), "A refused write should leave the revision unchanged");
+    }
+
+    private static String qualificationBlock(String document) {
+        var start = document.indexOf("\"qualification\":");
+        var p = document.indexOf('{', start);
+        var depth = 0;
+        while (p < document.length()) {
+            var character = document.charAt(p);
+            if (character == '{') {
+                depth++;
+            } else if (character == '}') {
+                depth--;
+                if (depth == 0) {
+                    return document.substring(start, p + 1);
+                }
+            }
+            p++;
+        }
+        throw new IllegalArgumentException("no qualification block in the document");
     }
 }

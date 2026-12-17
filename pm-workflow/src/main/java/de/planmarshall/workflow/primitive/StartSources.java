@@ -48,6 +48,7 @@ import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,7 +65,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
-public final class StartSources {
+@UtilityClass
+public class StartSources {
 
     /** The stage of a source-issue failure. */
     public static final String SOURCE_ISSUE_FAILED = "source-issue.failed";
@@ -93,10 +95,7 @@ public final class StartSources {
     private static final String SOURCES = PendingEntryStore.SOURCES;
     private static final String DESCRIPTION_PREFIX = "description-";
     private static final Pattern NUMBER = Pattern.compile("\\d+");
-    private static final Pattern PULL_MARKER = Pattern.compile("pull|pulls");
-
-    private StartSources() {
-    }
+    private static final Pattern PULL_MARKER = Pattern.compile("pull|pulls|merge_requests");
 
     /**
      * The chat origin of a description proposed by a chat.
@@ -296,28 +295,34 @@ public final class StartSources {
             return new ReferenceRefused("unknown_forge", "the reference is neither a number nor an absolute URL");
         }
         var segments = List.of(uri.getPath().split("/")).stream().filter(segment -> !segment.isEmpty()).toList();
-        if (segments.size() < 4) {
+        int markerIndex = 2;
+        if (segments.size() > markerIndex && "-".equals(segments.get(markerIndex))) {
+            markerIndex++;
+        }
+        if (segments.size() <= markerIndex + 1) {
             return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
         }
-        var marker = segments.get(2).toLowerCase(Locale.ROOT);
+        var marker = segments.get(markerIndex).toLowerCase(Locale.ROOT);
         var markerMatches = pullRequest ? PULL_MARKER.matcher(marker).matches() : "issues".equals(marker);
-        if (!markerMatches || !NUMBER.matcher(segments.get(3)).matches()) {
+        if (!markerMatches || !NUMBER.matcher(segments.get(markerIndex + 1)).matches()) {
             return new ReferenceRefused("not_readable", "the URL names no "
                     + (pullRequest ? "pull request" : "issue"));
         }
         int number;
         try {
-            number = Integer.parseInt(segments.get(3));
+            number = Integer.parseInt(segments.get(markerIndex + 1));
         } catch (NumberFormatException e) {
             return new ReferenceRefused("not_found", "the number is outside the forge's range");
+        }
+        if (number < 1) {
+            return new ReferenceRefused("not_found", "a number starts at 1");
         }
         var host = uri.getHost();
         var owner = segments.get(0);
         var name = segments.get(1);
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
-        var base = "https://" + host + "/" + owner + "/" + name;
-        var url = base + (pullRequest ? "/pull/" : "/issues/") + number;
+        var url = text.endsWith("/") ? text.substring(0, text.length() - 1) : text;
         return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
     }
 
@@ -334,13 +339,18 @@ public final class StartSources {
      * @return the stored source
      * @throws IllegalArgumentException if the entry does not exist
      */
-    public static StoreOutcome.Stored storeDescription(ScopeTransaction transaction, PendingEntryStore entries,
+    public static StoreOutcome storeDescription(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, String text, @Nullable ChatOrigin origin, Instant now) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(entries, "entries");
         Objects.requireNonNull(entryId, "entryId");
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(now, "now");
+        var length = text.codePointCount(0, text.length());
+        if (length < 1 || length > 32768 || text.isBlank()) {
+            return new StoreOutcome.Failed("start.store-description", "invalid_description",
+                    "the description is 1 to 32768 characters");
+        }
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
@@ -507,7 +517,8 @@ public final class StartSources {
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
-        var directory = "pull-request/" + ref.number() + "/";
+        var directory = "pull-request/" + slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-"
+                + ref.number()) + "/";
         var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
         var json = "{\"url\":\"" + escape(pullRequest.url()) + "\",\"head_sha\":\""
@@ -736,7 +747,10 @@ public final class StartSources {
                         .reason("premise no longer holds: " + evidence)
                         .lessonState(LessonFrontMatter.Retired.LessonState.FOUND).build());
                 yield retired instanceof LessonResolution.Retired ? new StoreOutcome.None("source-lesson.done")
-                        : new StoreOutcome.Failed("source-lesson.retire", "unavailable", String.valueOf(retired));
+                        : retired instanceof LessonResolution.Unavailable unavailable
+                                ? new StoreOutcome.Failed("source-lesson.choose", unavailable.refusal().wireName(),
+                                        String.valueOf(unavailable.claimingPlan()))
+                                : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null);
             }
             case REMOVE -> new StoreOutcome.None("source-lesson.done");
         };
@@ -771,8 +785,8 @@ public final class StartSources {
         var fileName = "lesson-" + lessonId.value() + ".md";
         var body = lesson.body();
         var remedy = frontMatter.remedy();
-        var reference = remedy.kind() == LessonFrontMatter.Remedy.Kind.CHECK ? remedy.statement()
-                : "lesson " + lessonId.value();
+        var reference = "remedy " + remedy.kind().wireName() + ": " + remedy.statement()
+                + (remedy.check() != null ? " (check: " + remedy.check() + ")" : "");
         var origin = evidence != null ? evidence : "lesson-store";
         var untrusted = frontMatter.derivedFromUntrusted();
         var bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -904,7 +918,27 @@ public final class StartSources {
     }
 
     private static String escape(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        var out = new StringBuilder(value.length() + 16);
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            switch (character) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\b' -> out.append("\\b");
+                case '\f' -> out.append("\\f");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (character < 0x20) {
+                        out.append(String.format(Locale.ROOT, "\\u%04x", (int) character));
+                    } else {
+                        out.append(character);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 
     private static String stringArray(List<String> values) {

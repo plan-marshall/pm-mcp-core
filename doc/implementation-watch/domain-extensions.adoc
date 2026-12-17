@@ -427,8 +427,8 @@ before any field access: a team file fails validation with `config_invalid` nami
 reported with source `invalid`, never folded into the defaults, and `setup.check-operator-files` exits `malformed`;
 fixtures `null`, `[]`, `"x"`.
 Reason:: Restored by PLAN-CL-59 deliverable 8: the root check is built and covered by `ConfigFileReaderTest`
-(non-object fixtures for all three kinds); `setup.check-operator-files` exiting `malformed` is not built here and
-stays owed.
+(non-object fixtures for all three kinds); `setup.check-operator-files` exiting `malformed` and a production
+`invalid` source for the operator file are not built here and stay owed.
 Source:: plan-marshall truthful-signals (quality-aspect) PLAN-218 D1.
 
 [#PM-WATCH-EXT-22]

@@ -129,6 +129,10 @@ class StartSourcesTest {
         }
     }
 
+    private <T> T inWorkspaceNoCommit(Function<ScopeTransaction, T> work) {
+        return withoutCommit(work);
+    }
+
     private SourceManifest manifest() {
         return entries.readSources(entryId).orElseThrow();
     }
@@ -180,6 +184,10 @@ class StartSourcesTest {
         assertEquals(1, manifest().sources().size(), "The removed source should be gone from the manifest");
         assertFalse(Files.exists(entries.sourcesDirectory(entryId).resolve("description-1.md")),
                 "The removed source's file should be deleted");
+
+        var invalid = withoutCommit(tx -> StartSources.storeDescription(tx, entries, entryId, " ", null, NOW));
+        var refused = assertInstanceOf(StoreOutcome.Failed.class, invalid, "A blank description should fail");
+        assertEquals("invalid_description", refused.cause(), "A blank description should be refused");
     }
 
     @Test
@@ -396,7 +404,7 @@ class StartSourcesTest {
         var lesson = ((StartSources.LessonAvailable) available).lesson();
         var use = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.premiseAnswer(PremiseAnswer.USE, lesson,
                 "missing: src/B.java", store, null, lessonId, NOW, tx, entries, entryId));
-        assertEquals(remedy.statement(), use.source().reference(),
+        assertTrue(use.source().reference().contains(remedy.statement()),
                 "A check remedy should travel in the manifest source");
         assertEquals("missing: src/B.java", use.source().origin(),
                 "The premise evidence should travel with the used lesson");

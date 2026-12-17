@@ -5,12 +5,12 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `start-from-clients`
 
 [horizontal]
 Roadmap item:: the plan bootstrap with the sources `description`, `issue` and `lesson`; the sources `local_changes`, `pr` and `documents`; the epic bootstrap (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-workflow (the bootstrap and source units, the end of the session-driven units, the static verifier); pm-core (the project's value `epic.parallelization_scope`)
+Where:: pm-workflow (the bootstrap and source units, the start gate and source planning logic, the static verifier); pm-core (the project's value `epic.parallelization_scope`)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-Built by PLAN-CL-59 (this repository): task 1 (the session-driven wording and fixture cleanup), the framework-free
+Built by PLAN-CL-59 (this repository): task 1 (the operator-clients wording and fixture cleanup), the framework-free
 halves of tasks 2–6 and 8: the start gate and the creation re-check (`StartGate`), the source offers and the
 description, issue, pull request, lesson and local-changes sources (`StartSourceOffer`, `StartSources`), the
 pull request's base-branch write (`StartSources.writePullRequestBaseBranch`), the options asked when needed

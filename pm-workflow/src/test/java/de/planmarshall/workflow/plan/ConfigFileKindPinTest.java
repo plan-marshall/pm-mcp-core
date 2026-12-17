@@ -87,8 +87,12 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.containsKey("de/planmarshall/workflow/plan/composition-record.schema.json"),
-                "The population should hold the composition record schema");
+        assertTrue(PINS.keySet().containsAll(java.util.Set.of(
+                "de/planmarshall/workflow/plan/composition-record.schema.json",
+                "de/planmarshall/workflow/plan/plan-instance-header.schema.json",
+                "de/planmarshall/workflow/model/job-result-v1.schema.json",
+                "de/planmarshall/workflow/question/decision-envelope-v1.schema.json")),
+                "The pin should cover the named kinds of the kind table");
     }
 
     @Test

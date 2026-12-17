@@ -44,15 +44,6 @@ public final class EpicSettingsStore implements EpicSettingsSource {
     /** The format version of the operator's local configuration document that is read and written. */
     public static final int FORMAT_VERSION = 1;
 
-    /** The compiled default of {@code epic.parallelization_scope}. */
-    public static final int DEFAULT_PARALLELIZATION_SCOPE = 1;
-
-    /** The compiled default of {@code epic.auto_start}. */
-    public static final boolean DEFAULT_AUTO_START = true;
-
-    /** The compiled default of {@code epic.overlap_max_files}. */
-    public static final int DEFAULT_OVERLAP_MAX_FILES = 0;
-
     /** The upper bound of {@code epic.overlap_max_files}. */
     public static final int MAX_OVERLAP_MAX_FILES = 20;
 
@@ -212,20 +203,23 @@ public final class EpicSettingsStore implements EpicSettingsSource {
         return CompiledDefaults.valueOf("local-config.epic.parallelization_scope")
                 .filter(node -> node.isInteger())
                 .map(node -> Math.toIntExact(node.integerValue().orElseThrow()))
-                .orElse(DEFAULT_PARALLELIZATION_SCOPE);
+                .orElseThrow(() -> new IllegalStateException(
+                        "The compiled default of local-config.epic.parallelization_scope is missing"));
     }
 
     private static boolean compiledAutoStart() {
         return CompiledDefaults.valueOf("local-config.epic.auto_start")
                 .filter(node -> node.isBoolean())
                 .flatMap(JsonNode::booleanValue)
-                .orElse(DEFAULT_AUTO_START);
+                .orElseThrow(() -> new IllegalStateException(
+                        "The compiled default of local-config.epic.auto_start is missing"));
     }
 
     private static int compiledOverlapMaxFiles() {
         return CompiledDefaults.valueOf("local-config.epic.overlap_max_files")
                 .filter(node -> node.isInteger())
                 .map(node -> Math.toIntExact(node.integerValue().orElseThrow()))
-                .orElse(DEFAULT_OVERLAP_MAX_FILES);
+                .orElseThrow(() -> new IllegalStateException(
+                        "The compiled default of local-config.epic.overlap_max_files is missing"));
     }
 }
