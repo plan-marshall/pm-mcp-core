@@ -81,7 +81,12 @@ class ConsentCodecTest {
                         + entry("run_checkout_scripts").replace("\"project_id\":\"" + PROJECT_TOKEN
                         + "\", \"scripts\":[]", "\"project_id\":\"" + PROJECT_TOKEN + "\", \"scripts\":[{\"path\":\""
                         + SCRIPT_TOKEN + "\",\"sha256\":\"nope\"}]") + "]}",
-                        "digest"));
+                        "digest"),
+                Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
+                        + entry("scan_harnesses").replace("}", ", \"provider\":{\"provider_id\":\"speech\","
+                        + " \"base_url\":\"https://speech.example\"}}") + "]}", "provider binding"),
+                Arguments.of("{\"format_version\":1,\"revision\":0,\"consents\":["
+                        + entry("transcribe_provider") + "]}", "missing provider binding"));
     }
 
     private static String entry(String kind) {
@@ -140,6 +145,36 @@ class ConsentCodecTest {
         assertAll(
                 () -> assertTrue(read.consents().isEmpty(), "an empty list reads back with no entry"),
                 () -> assertEquals(0L, read.revision(), "an empty document is at revision 0"));
+    }
+
+    @Test
+    @DisplayName("a transcribe_provider consent round-trips its provider binding")
+    void providerBindingRoundTrips() {
+        var providerId = CoreGenerators.lowerCaseWords(4, 10).next();
+        var baseUrl = "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example";
+        var granted = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var consent = Consent.transcribeProvider(new Consent.ProviderBinding(providerId, baseUrl), granted,
+                Consent.Channel.CLI, null);
+
+        var read = ConsentCodec.read(file(), ConsentCodec.write(List.of(consent), 1));
+
+        assertEquals(List.of(consent), read.consents(), "the provider binding round-trips");
+    }
+
+    @Test
+    @DisplayName("a provider binding on another kind and one missing on transcribe_provider are refused")
+    void providerBindingOnlyOnTranscribeProvider() {
+        var granted = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var binding = new Consent.ProviderBinding("speech", "https://speech.example");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Consent(ConsentKind.SCAN_SPEECH_MODEL, null, List.of(), granted,
+                                Consent.Channel.CLI, null, binding),
+                        "only transcribe_provider carries a binding"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> Consent.machine(ConsentKind.TRANSCRIBE_PROVIDER, granted, Consent.Channel.CLI, null),
+                        "transcribe_provider requires its binding"));
     }
 
     @Test

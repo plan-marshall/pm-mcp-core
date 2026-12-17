@@ -32,15 +32,47 @@ import org.jspecify.annotations.Nullable;
  * @param grantedAt when the consent was granted
  * @param channel   the channel it was granted through
  * @param deviceId  the paired device, for a {@code web} entry; {@code null} when none is named
+ * @param provider  the provider a {@code transcribe_provider} entry was given for; {@code null} for every other
+ *                  kind
  * @since 0.1
  */
 @Builder
 public record Consent(ConsentKind kind, @Nullable String projectId, List<ConsentScript> scripts, Instant grantedAt,
-Channel channel, @Nullable String deviceId) {
+Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) {
 
     private static final Pattern PROJECT_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
 
     private static final Pattern DEVICE_ID = Pattern.compile("dev-[0-9a-f]{12}");
+
+    /**
+     * The provider a {@code transcribe_provider} consent was given for: its id and base URL. Another provider asks
+     * again.
+     *
+     * @param providerId the provider id the consent covers
+     * @param baseUrl    the provider's base URL the consent covers
+     * @since 0.1
+     */
+    public record ProviderBinding(String providerId, String baseUrl) {
+
+        private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
+        private static final Pattern BASE_URL = Pattern.compile("https://[^/@]+/?");
+
+        /**
+         * @throws NullPointerException     if either component is {@code null}
+         * @throws IllegalArgumentException if the provider id is outside its grammar or the base URL is not an
+         *                                  HTTP(S) base URL without credentials
+         */
+        public ProviderBinding {
+            Objects.requireNonNull(providerId, "providerId");
+            Objects.requireNonNull(baseUrl, "baseUrl");
+            if (!PROVIDER_ID.matcher(providerId).matches()) {
+                throw new IllegalArgumentException("Not a provider id of a consent: " + providerId);
+            }
+            if (!BASE_URL.matcher(baseUrl).matches()) {
+                throw new IllegalArgumentException("Not a base URL of a consent provider: " + baseUrl);
+            }
+        }
+    }
 
     /** The channel a consent was granted through. */
     public enum Channel {
@@ -90,6 +122,22 @@ Channel channel, @Nullable String deviceId) {
         requireProject(kind, projectId);
         requireScripts(kind, scripts);
         requireDevice(channel, deviceId);
+        requireProvider(kind, provider);
+    }
+
+    private static void requireProvider(ConsentKind kind, @Nullable ProviderBinding provider) {
+        if (kind == ConsentKind.TRANSCRIBE_PROVIDER) {
+            if (provider == null) {
+                throw new IllegalArgumentException(
+                        "The consent kind 'transcribe_provider' requires the provider binding");
+            }
+            return;
+        }
+        if (provider != null) {
+            throw new IllegalArgumentException(
+                    "Only transcribe_provider names a provider binding, and '%s' names %s"
+                            .formatted(kind.wireName(), provider.providerId()));
+        }
     }
 
     private static void requireProject(ConsentKind kind, @Nullable String projectId) {
@@ -139,7 +187,19 @@ Channel channel, @Nullable String deviceId) {
      * @return the entry of the machine-wide kind
      */
     public static Consent machine(ConsentKind kind, Instant grantedAt, Channel channel, @Nullable String deviceId) {
-        return new Consent(kind, null, List.of(), grantedAt, channel, deviceId);
+        return new Consent(kind, null, List.of(), grantedAt, channel, deviceId, null);
+    }
+
+    /**
+     * @param provider  the provider the consent was given for, its id and base URL
+     * @param grantedAt when the operator granted it
+     * @param channel   the channel it was granted through
+     * @param deviceId  the paired device, for a {@code web} entry; may be {@code null}
+     * @return the entry of {@code transcribe_provider} bound to the provider
+     */
+    public static Consent transcribeProvider(ProviderBinding provider, Instant grantedAt, Channel channel,
+            @Nullable String deviceId) {
+        return new Consent(ConsentKind.TRANSCRIBE_PROVIDER, null, List.of(), grantedAt, channel, deviceId, provider);
     }
 
     /**
@@ -152,7 +212,7 @@ Channel channel, @Nullable String deviceId) {
      */
     public static Consent project(ConsentKind kind, String projectId, Instant grantedAt, Channel channel,
             @Nullable String deviceId) {
-        return new Consent(kind, projectId, List.of(), grantedAt, channel, deviceId);
+        return new Consent(kind, projectId, List.of(), grantedAt, channel, deviceId, null);
     }
 
     /**
@@ -165,7 +225,7 @@ Channel channel, @Nullable String deviceId) {
      */
     public static Consent checkoutScripts(String projectId, List<ConsentScript> scripts, Instant grantedAt,
             Channel channel, @Nullable String deviceId) {
-        return new Consent(ConsentKind.RUN_CHECKOUT_SCRIPTS, projectId, scripts, grantedAt, channel, deviceId);
+        return new Consent(ConsentKind.RUN_CHECKOUT_SCRIPTS, projectId, scripts, grantedAt, channel, deviceId, null);
     }
 
     /**

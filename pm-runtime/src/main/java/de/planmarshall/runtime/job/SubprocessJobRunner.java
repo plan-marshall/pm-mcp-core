@@ -323,6 +323,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final JobConfinementComposer confinementComposer;
     private final Environment environment;
     private final ProbeEnvironment probeEnvironment;
+    private final SpeechEnvironment speechEnvironment;
     private final OutputParser parser;
     private final PrimitiveJobs primitives;
     private final Map<SettlementStep.Name, SettlementStep> settlementSteps;
@@ -372,6 +373,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param confinementComposer the composer of the confinement of a job; {@code null} for the standard composer
      * @param environment      the environment of a verified job
      * @param probeEnvironment the environment of a verified probe
+     * @param speechEnvironment the environment of a verified speech job
      * @param parser           the parser of the job log of an ended job that is no probe
      * @param primitives       the jobs of the primitives the engine port starts
      * @param clock            the clock of the records and the budgets; {@code null} for the system clock
@@ -393,7 +395,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     @SuppressWarnings("java:S5443")
     private SubprocessJobRunner(Path base, LockManager lockManager, VerifyNotResolvePipeline pipeline,
             PmExecLauncher launcher, TerminationProtocol termination, @Nullable JobConfinementComposer confinementComposer,
-            @Nullable Environment environment, @Nullable ProbeEnvironment probeEnvironment, OutputParser parser,
+            @Nullable Environment environment, @Nullable ProbeEnvironment probeEnvironment,
+            @Nullable SpeechEnvironment speechEnvironment, OutputParser parser,
             PrimitiveJobs primitives, @Nullable InstantSource clock, @Nullable Supervision supervision,
             @Nullable AuditSink audit, @Nullable JobTokenStore jobTokens, @Nullable Integer settledRecordsKept,
             @Nullable Map<SettlementStep.Name, SettlementStep> settlementSteps,
@@ -409,6 +412,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 this.confinementComposer.systemTemp(), this.confinementComposer.deviceRoot());
         this.environment = environment != null ? environment : defaultEnvironment;
         this.probeEnvironment = probeEnvironment != null ? probeEnvironment : defaultEnvironment;
+        this.speechEnvironment = speechEnvironment != null ? speechEnvironment : defaultEnvironment::forSpeech;
         this.parser = Objects.requireNonNull(parser, "parser");
         this.primitives = Objects.requireNonNull(primitives, "primitives");
         this.settlementSteps = settlementSteps == null ? Map.of() : JobSettlement.replacements(settlementSteps);
@@ -500,6 +504,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         default Map<String, String> of(ProbeCandidate candidate, JobId jobId, SortedMap<String, String> captured) {
             return of(candidate, jobId);
         }
+    }
+
+    /**
+     * The environment a verified speech job runs with: the directory of its program on {@code PATH}, the locale
+     * default and the job id; nothing of the runtime's own environment.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface SpeechEnvironment {
+
+        /**
+         * @param executable the verified program of the speech job
+         * @param jobId      the id of the speech job
+         * @return the complete environment
+         */
+        Map<String, String> of(Path executable, JobId jobId);
     }
 
     /**
@@ -1058,6 +1079,68 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         candidate.kind() == ProbeCandidate.Kind.SCRIPT ? request.toolchainCaches() : List.of(),
                         candidate.kind() != ProbeCandidate.Kind.SCRIPT,
                         candidate.kind() == ProbeCandidate.Kind.SCRIPT ? List.of() : request.harnessWritablePaths()))
+                .build());
+    }
+
+    /**
+     * Starts a speech job of the machine scope (Job Runtime Specification § Speech Jobs): the verified local program
+     * runs as a process under the fixed budget {@link SpeechBudget#KEY} with the confinement of
+     * {@link JobConfinementComposer#forSpeech}, the recording on its standard input and its text on its standard
+     * output. A program whose digest does not match the path's digest is refused {@code executable_digest_mismatch}
+     * and recorded {@code refused}; nothing is launched.
+     *
+     * @param request the verified program, its arguments and the recording
+     * @return the started job, or the refusal of the verification
+     * @throws UncheckedIOException if a record or the job-private directory cannot be written
+     * @throws StoreRefusal         if a record of the machine store cannot be read
+     */
+    public JobRunner.StartResult startSpeech(SpeechStart request) {
+        Objects.requireNonNull(request, ARG_REQUEST);
+        var budget = SpeechBudget.of();
+        var scope = new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null);
+        var store = JobRecordStore.ofMachine(base);
+        var executable = request.executable();
+        var argv = new ArrayList<String>(request.arguments().size() + 1);
+        argv.add(executable.path().toString());
+        argv.addAll(request.arguments());
+        JobRecord first;
+        Optional<RunningJob> job;
+        admission.lock();
+        try {
+            try (var transaction = lockManager.openTransaction()) {
+                var jobId = store.allocate(transaction, JobId.Kind.SPEECH, scope);
+                var refusal = FileDigest.of(executable.path()).matches(executable.sha256()) ? null
+                        : "executable_digest_mismatch";
+                var now = clock.instant();
+                var draft = newRecord(jobId, scope, budget, argvDigest(argv), now);
+                if (refusal != null) {
+                    var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(refusal));
+                    first = draft.status(Status.REFUSED).fate(outcome.fate()).outcomeRow(outcome.row())
+                            .refusalReason(refusal).endedAt(now).build();
+                    store.writeFate(transaction, first);
+                    remember(first);
+                } else {
+                    first = admit(transaction, store, draft);
+                }
+            }
+            job = register(first, store, budget, Set.of(), null, null);
+        } finally {
+            admission.unlock();
+        }
+        if (first.status() == Status.REFUSED) {
+            LOGGER.info(INFO.JOB_SETTLED, first.jobId(), first.fate().wireName(), first.outcomeRow());
+            return new JobRunner.StartResult.Refused(Objects.requireNonNull(first.refusalReason()));
+        }
+        if (job.isEmpty()) {
+            return new JobRunner.StartResult.Started(first.jobId());
+        }
+        return run(job.get(), log -> Launch.builder()
+                .workingDirectory(createDirectories(jobPrivateCwd(first.jobId())))
+                .argv(argv)
+                .environment(speechEnvironment.of(executable.path(), first.jobId()))
+                .stdin(request.stdin())
+                .log(log)
+                .confinement(confinementComposer.forSpeech(first.jobId()))
                 .build());
     }
 

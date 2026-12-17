@@ -65,6 +65,10 @@ public class ConsentCodec {
     private static final String FIELD_DEVICE_ID = "device_id";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_SHA256 = "sha256";
+    private static final String FIELD_PROVIDER = "provider";
+    private static final String FIELD_PROVIDER_ID = "provider_id";
+    private static final String FIELD_BASE_URL = "base_url";
+    private static final String DETAIL_FORMAT = "%s: %s";
 
     /**
      * What a read of the store found: the entries and the revision the document carries.
@@ -141,6 +145,12 @@ public class ConsentCodec {
         if (consent.deviceId() != null) {
             generator.writeStringField(FIELD_DEVICE_ID, consent.deviceId());
         }
+        if (consent.provider() != null) {
+            generator.writeObjectFieldStart(FIELD_PROVIDER);
+            generator.writeStringField(FIELD_PROVIDER_ID, consent.provider().providerId());
+            generator.writeStringField(FIELD_BASE_URL, consent.provider().baseUrl());
+            generator.writeEndObject();
+        }
         generator.writeEndObject();
     }
 
@@ -199,6 +209,7 @@ public class ConsentCodec {
         @Nullable Instant grantedAt = null;
         Consent.@Nullable Channel channel = null;
         @Nullable String deviceId = null;
+        Consent.@Nullable ProviderBinding provider = null;
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
@@ -208,15 +219,37 @@ public class ConsentCodec {
                 case FIELD_GRANTED_AT -> grantedAt = instant(parser, field);
                 case FIELD_CHANNEL -> channel = channel(parser);
                 case FIELD_DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
+                case FIELD_PROVIDER -> provider = provider(parser);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "consent entry", FIELD_KIND, FIELD_GRANTED_AT, FIELD_CHANNEL);
         requireOptionalMember(kind, seen);
         try {
-            return new Consent(kind, projectId, scripts, grantedAt, channel, deviceId);
+            return new Consent(kind, projectId, scripts, grantedAt, channel, deviceId, provider);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
+        }
+    }
+
+    private static Consent.ProviderBinding provider(JsonParser parser) throws IOException {
+        requireObject(parser, FIELD_PROVIDER);
+        var seen = new HashSet<String>();
+        @Nullable String providerId = null;
+        @Nullable String baseUrl = null;
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_PROVIDER_ID -> providerId = string(parser, field);
+                case FIELD_BASE_URL -> baseUrl = string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "consent provider", FIELD_PROVIDER_ID, FIELD_BASE_URL);
+        try {
+            return new Consent.ProviderBinding(providerId, baseUrl);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw unreadable(DETAIL_FORMAT.formatted(FIELD_PROVIDER, e.getMessage()), e);
         }
     }
 
@@ -265,7 +298,7 @@ public class ConsentCodec {
         try {
             return new ConsentScript(path, sha256);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }
     }
 }

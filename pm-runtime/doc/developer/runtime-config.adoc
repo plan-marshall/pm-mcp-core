@@ -195,6 +195,15 @@ in this resolver until the configuration model of PLAN-CL-86 supplies its table.
 accessors feed `SweepRetention`, which the residue sweeps read. link:../adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR
 runtime-config/009] records the decision.
 
+== Speech transcription and provider findings
+
+`TranscribeConfiguration` is the machine's `transcribe` value (`methods`, `local_model`, `provider`) and
+`MachineConfigurationCodec` reads, exposes and writes it (`writeTranscribe`, `createTranscribe`). A `providers` key
+that names no effective record is reported as a `CatalogueFinding` with code `unknown_catalogue_record` and skipped:
+the document's other members (`documents_mode`, `cleanup`, `plan_defaults`, `transcribe`) still read, and a store
+write drops the key. See
+link:../adr/runtime-config/011-the-transcription-value-and-provider-findings.adoc[ADR runtime-config/011].
+
 == Specification Tracing
 
 * Specification: link:{spec}/store-schemas/12-machine-stores.adoc#machine-config[Store Schemas § Machine Configuration

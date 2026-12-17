@@ -29,14 +29,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.store.JobId.Kind;
 
 /**
- * The {@code job_id} of a job record (PM-EXEC-4): the grammar {@code ^[bcglpv]-[0-9a-f]{16}$} per kind, the random
+ * The {@code job_id} of a job record (PM-EXEC-4): the grammar {@code ^[bcglpsv]-[0-9a-f]{16}$} per kind, the random
  * draw, and the names of the record and the log it gives.
  */
 // Every datum in this class is a contract: the grammar, the kind prefixes and wire names, the file names.
 @DisplayName("Job id")
 class JobIdTest {
 
-    private static final Pattern FORM = Pattern.compile("^[bcglpv]-[0-9a-f]{16}$");
+    private static final Pattern FORM = Pattern.compile("^[bcglpsv]-[0-9a-f]{16}$");
 
     /** A source of digits that answers one fixed value, so the drawn digits are known. */
     private static final RandomGenerator FIXED = () -> 0x0123456789abcdefL;
@@ -69,7 +69,8 @@ class JobIdTest {
                 "GIT, g, git",
                 "PROJECT_SCRIPT, p, project_script",
                 "LLM, l, llm",
-                "PROBE, v, probe"})
+                "PROBE, v, probe",
+                "SPEECH, s, speech"})
         @DisplayName("each kind has its prefix and its store wire name")
         void vocabulary(Kind kind, char prefix, String wireName) {
             assertAll("Each kind carries its prefix and wire name",

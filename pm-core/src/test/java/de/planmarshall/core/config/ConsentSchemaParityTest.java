@@ -112,6 +112,52 @@ class ConsentSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the provider binding rule requires the binding for transcribe_provider only")
+    void providerBindingRule() {
+        var consents = SchemaResource.object(
+                SchemaResource.object(SchemaResource.load(SCHEMA).get("properties")).get("consents"));
+        var items = SchemaResource.object(consents.get("items"));
+        var provider = SchemaResource.object(SchemaResource.object(items.get("properties")).get("provider"));
+        var condition = SchemaResource.object(SchemaResource.array(items.get("allOf")).get(2));
+        var kind = SchemaResource.object(SchemaResource.object(
+                SchemaResource.object(condition.get("if")).get("properties")).get("kind"));
+
+        assertAll(
+                () -> assertEquals(List.of("provider_id", "base_url"),
+                        names(SchemaResource.array(provider.get("required"))),
+                        "the provider binding names both members"),
+                () -> assertEquals("transcribe_provider", kind.get("const"),
+                        "the binding rule names transcribe_provider"));
+    }
+
+    @Test
+    @DisplayName("a store with a bound transcribe_provider consent is valid against the schema")
+    void boundProviderConsentIsValid() {
+        var recorded = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var consent = Consent.transcribeProvider(
+                new Consent.ProviderBinding("speech", "https://speech.example"), recorded,
+                Consent.Channel.CLI, null);
+        var written = new String(ConsentCodec.write(List.of(consent), 1), UTF_8);
+
+        assertEquals(List.of(), violationsIn(written), "the bound provider consent validates");
+    }
+
+    @Test
+    @DisplayName("a transcribe_provider consent without its binding is refused by the schema")
+    void unboundProviderConsentIsInvalid() {
+        var recorded = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var consent = Consent.transcribeProvider(
+                new Consent.ProviderBinding("speech", "https://speech.example"), recorded,
+                Consent.Channel.CLI, null);
+        var written = new String(ConsentCodec.write(List.of(consent), 1), UTF_8);
+        var unbound = written.replace(",\"provider\":{\"provider_id\":\"speech\","
+                + "\"base_url\":\"https://speech.example\"}", "");
+
+        assertFalse(violationsIn(unbound).isEmpty(),
+                "the schema refuses a transcribe_provider without provider");
+    }
+
+    @Test
     @DisplayName("a store with an undeclared member is refused by the schema")
     void rejectingUndeclaredMember() {
         var written = new String(ConsentCodec.write(List.of(), 0), UTF_8);
