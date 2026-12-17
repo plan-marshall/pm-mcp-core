@@ -75,7 +75,7 @@ numbered answer or a flag a test sets before the call does not qualify: `Capture
 |K3 |`pm-runtime` `job.FakePmExec` |8 |S1: a real `/bin/sh` launcher script; not an interface
 |K4 |`pm-core` `core.store.RecordingLockManager` |34 |S2: `holds` follows `acquire` and `close` of each open transaction; `held()` and `acquisitions()` are asserted by the store tests
 |K5 |`pm-runtime` `credentials.FakeOsStore` (in `CredentialStoreMoveTest`) |1 |S2: an in-memory `SecretStore` with five fault-injection states that change what later calls answer
-|K6 |`pm-core` `role.corpus.FakeRepository`, `FakeLfs` |1 |S2: in-memory keyed stores with keyed failure injection the test fills before the import runs
+|K6 |`pm-corpus-sources` `corpus.sources.CorpusImportTest.FakeRepository`, `FakeLfs` (in `pm-core` `role.corpus` until ADR 036 moved the import; the module has no scan, like the provider modules) |1 |S2: in-memory keyed stores with keyed failure injection the test fills before the import runs
 |K7 |`RecordingSignals` (2) and `FakeTime` (2) of the termination and recovery tests; the process-table `RecordingSignals` of `ProcessTreeTrackerTest` is an EasyMock mock before this plan |3 |S3: the simulated process table (a SIGTERM removes the group or pid) and the virtual clock that only the protocol's pauses advance
 |K8 |`pm-runtime` `job.SubprocessJobRunnerTest.RecordingLocks` |1 |S2: a decorator over the real lock manager of the fixture with one-shot hooks that tests re-arm from inside a hook; EasyMock has no spy
 |K9 |`pm-runtime` `start.RuntimeDrainTest.FakeParticipant` |1 |S2, a close call: the drain participants share one ordered `calls` list that the test asserts whole

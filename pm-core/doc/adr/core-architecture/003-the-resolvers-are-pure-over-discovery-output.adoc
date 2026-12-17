@@ -26,7 +26,10 @@ module id to its per-module discovery job facts, keyed by the recorded `<build s
 `maven.modules`), and the context reads only that qualified key; `edgeResolverJobs` carries the recorded outputs of the
 enrolled `edge_resolver` project scripts, each an `EdgeResolverJobOutput(scriptId, output)` whose `output` is the parsed
 `JsonValue` document or `null` when the job produced none. A builder that omits `jobFacts` or `edgeResolverJobs` answers
-empty collections, and the two-argument constructor stays for a context without job facts or script outputs.
+empty collections; the canonical constructor accepts a `null` `jobFacts` or `edgeResolverJobs` the same way and stores
+the empty collection, and both nullable components carry `@Nullable` under `@NullMarked`. The two-argument
+PLAN-AR-01 constructor is removed against the pre-1.0 no-compatibility-shim rule; its one caller uses the four-component
+constructor.
 
 The eight resolvers are the permitted classes of the sealed `EdgeDerivationAxis`: `MavenEdgeResolver`,
 `GradleEdgeResolver`, `NpmEdgeResolver`, `PyprojectEdgeResolver`, `MarkdownCrossRefResolver`,

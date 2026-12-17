@@ -58,9 +58,6 @@ public sealed interface GradingOutcome {
      */
     record Refused(String reason, String detail) implements GradingOutcome {
 
-        /** The corpus import failed: no role is qualified on it. */
-        public static final String CORPUS_IMPORT_FAILED = "corpus_import_failed";
-
         /** The judge's model is the graded model or its sibling at the default configuration. */
         public static final String SCORER_NOT_INDEPENDENT = "scorer_not_independent";
 

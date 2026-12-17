@@ -1,0 +1,60 @@
+= ADR core-store/122: The integrity breach carries a list of causes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-15
+
+== Context
+
+The specification has the condition `integrity_breach` carry every integrity cause raised on the scope, each with
+its kind (`store_tampered`, `enrolment_tampered`, `git_metadata_changed`) and its facts (State Catalogue §
+Conditions). The status schema held one `integrity` object of the two file kinds only, and nothing raised the
+condition at all: `EngineStep.raise` refuses the kind, `ScopeIntegrity` leaves the raise to its caller, the
+enrolment check refuses without holding any plan, and the git-metadata detection audits and refuses the job without
+holding the project.
+
+== Decision
+
+The `integrity` member of `pending_condition` becomes a list of causes in place, at format version 1 (R13: no
+reader of the former single-object shape): each cause carries its kind and the facts of its kind — store, recorded
+and current size and digest for a tampered file, the changed `parts` (path, recorded and current digest, a hook's
+mode) for `git_metadata_changed`. `WorkflowStatus.Integrity` and the codec change with the schema in one pull
+request. One raise function, `IntegrityBreachRaise` in `core.store`, sets the condition on a scope without one,
+adds a cause to the list a breach already carries, or replaces any other condition, in one scope transaction; a
+cause already present (same kind and store) is not added twice, and raising no cause writes nothing. The raisers
+call it: `store_tampered` from the recovery-time locked reader (`JournalRollForwardStep` verifies the
+rolled-forward stores under the scope lock), `enrolment_tampered` from the enrolment check through a sink the
+assembly wires to raise on every plan, and `git_metadata_changed` at a worker's end or before a git job from
+`SubprocessJobRunner`, raised on every plan of the project. `EngineStep.raise` keeps refusing the kind.
+
+== Alternatives Considered
+
+Keeping the single object and letting the newest cause replace it: rejected — the catalogue requires every cause
+the breach carries to be listed, and an act clears only its own cause, which a replaced cause could no longer name.
+Raising through the engine (`EngineStep.raise`): rejected — the raise is no engine step and the engine's raise
+already refuses the kind by design; the raisers sit in the readers and checks that see the evidence.
+
+== Consequences
+
+The byte-stability of `status.schema.json` is lifted for the `integrity` member only. A scope's status written in
+the former shape is refused rather than migrated (pre-1.0, R13). An older runtime that predates the list shape refuses
+a status with a nonempty cause list; because the old stored readers fail open on a refused status, an operator who
+rolls a binary back must resolve every outstanding cause before the rollback or keep only runtimes with the fail-closed
+readers of D6. No conversion path is built into the old binary. The acts that clear a cause are `pm-runtime`'s
+`HoldActs` (ADR runtime-start/030); the stored reader that answers whether a scope is held fails closed on an
+unreadable status (PLAN-CL-17 D6). The cause kinds are the typed `IntegrityKind` enum, whose values and the schema's
+`integrity.items.kind` enum are pinned together by the schema-parity test; the schema conditionals require a nonempty
+cause list for `integrity_breach` and no causes for other conditions, a store and recorded digest for file causes with no
+parts, and nonempty parts with null file facts for `git_metadata_changed`. A raise whose recovery leaves the journal
+open writes nothing and fails the recovery scope for retry; the enrolment check raises for every tampered refusal that
+carries recorded-digest evidence (a file without its sidecar raises none).
+
+== Source
+
+PLAN-CL-17 deliverable 5 of the epic `pm-mcp-core-closure` (operator decision M2, 2026-12-11); State Catalogue §
+Conditions, `integrity_breach` (`doc/specification/state-catalogue/01-conventions-generic-conditions.adoc`).

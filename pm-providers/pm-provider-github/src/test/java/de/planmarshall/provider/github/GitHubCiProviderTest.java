@@ -1379,15 +1379,68 @@ class GitHubCiProviderTest {
      */
     private void primeObservation(String state, String baseBranch, String headSha,
             @Nullable String mergeStateStatus, boolean inQueue, @Nullable String mergeCommitSha) {
+        primeObservation(state, baseBranch, headSha, mergeStateStatus, inQueue, mergeCommitSha, null, null);
+    }
+
+    /**
+     * Primes the GraphQL observation answer with the refusal-reading members; {@code null} omits that member.
+     */
+    private void primeObservation(String state, String baseBranch, String headSha,
+            @Nullable String mergeStateStatus, boolean inQueue, @Nullable String mergeCommitSha,
+            @Nullable String reviewDecision, @Nullable String rollupState) {
         var pullRequest = new LinkedHashMap<String, Object>();
         pullRequest.put("state", state);
         pullRequest.put("baseRefName", baseBranch);
         pullRequest.put("headRefOid", headSha);
         pullRequest.put("mergeStateStatus", mergeStateStatus);
+        if (reviewDecision != null) {
+            pullRequest.put("reviewDecision", reviewDecision);
+        }
+        if (rollupState != null) {
+            pullRequest.put("commits", Map.of("nodes", List.of(Map.of("commit",
+                    Map.of("statusCheckRollup", Map.of("state", rollupState))))));
+        }
         pullRequest.put("mergeQueueEntry", inQueue ? Map.of("state", "QUEUED") : null);
         pullRequest.put("mergeCommit", mergeCommitSha == null ? null : Map.of("oid", mergeCommitSha));
         graphqlResponse.set(
                 json(200, Map.of("data", Map.of("repository", Map.of("pullRequest", pullRequest)))));
+    }
+
+    @Test
+    @DisplayName("prObserve ignores the refusal-reading members of the observation")
+    void observesWithRefusalMembersPresent(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), "BLOCKED", false, null,
+                "REVIEW_REQUIRED", "PENDING");
+        rulesResponse.set(json(200, List.of()));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the observation with refusal members",
+                () -> assertEquals(PullRequest.State.OPEN, observation.prState(), "the state is still observed"),
+                () -> assertEquals(fixture.baseBranch(), observation.baseBranch(), "the base is still observed"),
+                () -> assertEquals(fixture.headSha(), observation.headSha(), "the head is still observed"),
+                () -> assertNull(observation.behind(), "BLOCKED still says nothing about ancestry"),
+                () -> assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, observation.queueState(),
+                        "the queue state is unchanged by the new members"),
+                () -> assertEquals(Boolean.FALSE, observation.mergeQueueRequired(),
+                        "the queue requirement is unchanged by the new members"),
+                () -> assertTrue(observation.mergeCommit().isEmpty(), "the merge commit is still absent"));
+    }
+
+    @Test
+    @DisplayName("prObserve reports a missing merge state as an unspecified behind value")
+    void observesWithMissingMergeStateStatus(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeObservation("OPEN", fixture.baseBranch(), fixture.headSha(), null, false, null);
+        rulesResponse.set(json(200, List.of()));
+
+        var observation = tokenProvider(server, CLASSIC_TOKEN).prObserve(PULL_REQUEST).value();
+
+        assertAll("the missing merge state",
+                () -> assertEquals(PullRequest.State.OPEN, observation.prState(), "the state is still observed"),
+                () -> assertEquals(fixture.headSha(), observation.headSha(), "the head is still observed"),
+                () -> assertNull(observation.behind(), "a missing merge state says nothing about ancestry"));
     }
 
     @Test
@@ -1642,11 +1695,32 @@ class GitHubCiProviderTest {
 
     /** @return the GraphQL observation answer of the follow-up read; {@code null} is an absent member */
     private static MockResponse observation(String state, @Nullable String mergeStateStatus) {
+        return observation(state, mergeStateStatus, "head", null, null);
+    }
+
+    /** @return the GraphQL observation answer with the given head commit; {@code null} is an absent member */
+    private static MockResponse observation(String state, @Nullable String mergeStateStatus, String headSha) {
+        return observation(state, mergeStateStatus, headSha, null, null);
+    }
+
+    /**
+     * The GraphQL observation answer of the follow-up read with the review decision and the head commit's check
+     * rollup; {@code null} is an absent member and the member is omitted from the answer.
+     */
+    private static MockResponse observation(String state, @Nullable String mergeStateStatus, String headSha,
+            @Nullable String reviewDecision, @Nullable String rollupState) {
         var pullRequest = new LinkedHashMap<String, Object>();
         pullRequest.put("state", state);
         pullRequest.put("baseRefName", "main");
-        pullRequest.put("headRefOid", "head");
+        pullRequest.put("headRefOid", headSha);
         pullRequest.put("mergeStateStatus", mergeStateStatus);
+        if (reviewDecision != null) {
+            pullRequest.put("reviewDecision", reviewDecision);
+        }
+        if (rollupState != null) {
+            pullRequest.put("commits", Map.of("nodes", List.of(Map.of("commit",
+                    Map.of("statusCheckRollup", Map.of("state", rollupState))))));
+        }
         pullRequest.put("mergeQueueEntry", null);
         pullRequest.put("mergeCommit", null);
         return json(200, Map.of("data", Map.of("repository", Map.of("pullRequest", pullRequest))));
@@ -1708,6 +1782,20 @@ class GitHubCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.merge answers a 409 without a moved-head marker text as HEAD_MOVED and reads nothing")
+    void merge409WithoutMarkerIsHeadMoved(MockWebServer server) {
+        // the refusal text carries no moved-head marker, so only the 409 status can classify it
+        primeMerge(409, "the base branch refused the merge");
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the bare 409",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "a 409 without a marker is still the head-moved outcome"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows the 409 status"));
+    }
+
+    @Test
     @DisplayName("ci.merge classifies a table refusal without a follow-up read")
     void mergeMethodNotAllowed(MockWebServer server) {
         primeMerge(405, "Merge commits are not allowed on this repository");
@@ -1744,6 +1832,45 @@ class GitHubCiProviderTest {
                         "exactly one follow-up read follows the refusal"));
     }
 
+    @ParameterizedTest(name = "{0} / {1} is {2}")
+    @DisplayName("ci.merge classifies a BLOCKED state from the review decision and the head check rollup")
+    @CsvSource(nullValues = "NONE", value = {"REVIEW_REQUIRED, NONE, review_required", "APPROVED, PENDING, checks_pending",
+            "APPROVED, EXPECTED, checks_pending", "APPROVED, FAILURE, checks_failed", "APPROVED, ERROR, checks_failed",
+            "NONE, NONE, blocked", "NONE, SUCCESS, blocked"})
+    // the review-decision and rollup-state names are GitHub's GraphQL wire format; the third cell is the wire name
+    void mergeBlockedRefusalFromObservationMembers(@Nullable String reviewDecision, @Nullable String rollupState,
+            String expected, MockWebServer server) {
+        primeMerge(405, "Pull Request is not mergeable");
+        graphqlQueue.add(observation("OPEN", "BLOCKED", "head", reviewDecision, rollupState));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the blocked refusal",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
+                        result.value().refusal(), "the observation's members decide the blocked class"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("ci.merge answers an observation without a merge state as UNKNOWN")
+    void mergeMissingMergeStateStatusIsUnknown(MockWebServer server) {
+        primeMerge(405, "Pull Request is not mergeable");
+        graphqlQueue.add(observation("OPEN", null, "head"));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
+
+        assertAll("the missing merge state",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the refusal is not mergeable"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a missing merge state is unknown, no guessed class"),
+                () -> assertEquals(2, server.getRequestCount(),
+                        "exactly one follow-up read follows the refusal"));
+    }
+
     @Test
     @DisplayName("ci.merge re-reads an ambiguous 422 once before it classifies")
     void mergeAmbiguous422(MockWebServer server) {
@@ -1765,7 +1892,7 @@ class GitHubCiProviderTest {
         var fixture = CiGenerators.pullRequests().next();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
         graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
-        graphqlQueue.add(observation("OPEN", "DRAFT"));
+        graphqlQueue.add(observation("OPEN", "DRAFT", fixture.headSha()));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
 
@@ -1840,13 +1967,72 @@ class GitHubCiProviderTest {
         var fixture = CiGenerators.pullRequests().next();
         prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
         graphqlQueue.add(enqueueRefusal("Head branch was modified. Review and try the merge again."));
+        // whatever head an observation would report, the marker fast path reads none
+        graphqlQueue.add(observation("OPEN", "CLEAN", comment()));
 
         var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
 
         assertAll("the moved head",
                 () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
                         "the refusal text names the moved head"),
-                () -> assertEquals(2, server.getRequestCount(), "no membership read follows the moved head"));
+                () -> assertEquals(2, server.getRequestCount(),
+                        "a marker text requests no observation and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers HEAD_MOVED when the observation reports another head and no marker matched")
+    void enqueueObservationReportsAnotherHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(observation("OPEN", "CLEAN", comment()));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the moved head read from the observation",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "another head in the observation is a moved head"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue classifies from the observation when its head is the expected one")
+    void enqueueObservationReportsExpectedHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(observation("OPEN", "DRAFT", fixture.headSha()));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the expected head is classified from the observation",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the expected head keeps the refusal not mergeable"),
+                () -> assertEquals(MergeRefusal.DRAFT, result.value().refusal(),
+                        "the observation's merge state decides the class"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue answers UNKNOWN when the follow-up read fails and no marker matched")
+    void enqueueFailedFollowUpReadIsUnknown(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        prime(fixture, pullBody(fixture, "open", false, OWNER, false, fixture.paths().size()));
+        graphqlQueue.add(enqueueRefusal("Pull request is not mergeable"));
+        graphqlQueue.add(json(200, Map.of("data", Map.of("repository", Map.of("pullRequest",
+                Map.of("state", "OPEN"))))));
+
+        var result = tokenProvider(server, CLASSIC_TOKEN).enqueue(PULL_REQUEST, fixture.headSha());
+
+        assertAll("the failed follow-up read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "a failed read is not a moved head without a marker"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a failed read and no marker is unknown"),
+                () -> assertEquals(3, server.getRequestCount(),
+                        "one follow-up read and no membership read"));
     }
 
     @Test

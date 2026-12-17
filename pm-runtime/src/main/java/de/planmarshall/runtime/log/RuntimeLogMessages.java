@@ -18,6 +18,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * Identifier ranges: INFO 001-099, WARN 100-199, ERROR 200-299. A new message takes the next free identifier of
  * its level.
+ * Identifiers WARN 126 and 127, whose records of the corpus fetch moved with the fetch to the module
+ * {@code pm-corpus-sources}, are not reused.
  *
  * @since 0.1
  */
@@ -882,37 +884,6 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(125)
                 .template("Audit log rotation pending after its checkpoint, the record is not appended: %s")
-                .build();
-
-        /**
-         * Logged when the Git LFS object of a corpus source is not downloaded: the endpoint did not answer, timed out
-         * or answered an error status, refused the object in its batch answer, or does not have it; names the oid, the
-         * repository without user information and the detail, never a credential, a header value of the download
-         * action or the query of a download URL. Bytes the endpoint delivers are not logged here; the import checks
-         * them against the pinned SHA-256 ({@code PM_CORE-200}).
-         * <p>
-         * The component is {@code LfsBatchClient}.
-         */
-        public static final LogRecord CORPUS_LFS_OBJECT_UNAVAILABLE = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(126)
-                .template("LFS object '%s' of '%s' not downloaded: %s")
-                .build();
-
-        /**
-         * Logged when a step of the HTTPS fetch of a corpus source does not fetch: the dataset API did not answer,
-         * timed out or answered an error status, the pinned commit or the file is absent at the pin, or the request
-         * was refused; names the repository without user information, query or fragment, and the detail. A repository
-         * URL without scheme or host is named {@code <a URL without scheme or host>} and none of its parts is logged,
-         * so writing the WARN never fails on what the caller handed in. Bytes the raw endpoint delivers are not logged
-         * here; the import checks them against the pinned SHA-256.
-         * <p>
-         * The component is {@code HuggingFaceSourceRepository}.
-         */
-        public static final LogRecord CORPUS_HTTPS_SOURCE_UNAVAILABLE = LogRecordModel.builder()
-                .prefix(PREFIX)
-                .identifier(127)
-                .template("HTTPS source '%s' not fetched: %s")
                 .build();
 
         /**

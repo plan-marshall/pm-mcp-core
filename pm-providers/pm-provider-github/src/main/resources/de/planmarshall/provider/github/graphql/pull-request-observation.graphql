@@ -5,6 +5,14 @@ query PullRequestObservation($owner: String!, $name: String!, $number: Int!) {
       baseRefName
       headRefOid
       mergeStateStatus
+      reviewDecision
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup { state }
+          }
+        }
+      }
       mergeQueueEntry { state }
       mergeCommit { oid }
     }

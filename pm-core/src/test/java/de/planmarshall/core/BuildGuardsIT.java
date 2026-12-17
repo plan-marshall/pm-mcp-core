@@ -37,7 +37,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * Hazards the guards answer: a framework dependency in the engine ties the plain-Java modules to the
  * assembly; a dependency of the foundation on a module of the product other than {@code pm-api}, or on JGit
  * or {@code cui-http}, turns the dependency direction; so does the engine {@code pm-workflow} when it reaches a
- * provider module, {@code pm-runtime}, JGit or {@code cui-http}; a provider module that reaches the engine,
+ * provider module, {@code pm-runtime}, JGit or {@code cui-http}; the unshipped import of the corpus sources
+ * ({@code pm-corpus-sources}) that reaches a module of the product other than {@code pm-core} and {@code pm-api} could
+ * pull the release into the local verification; a provider module that reaches the engine,
  * {@code pm-runtime} or another provider implementation sees internals it must not, and a contract module that
  * reaches another provider module does the same; so does a code analysis adapter that reaches the CI contract
  * module, which Sonar does not depend on; {@code commonmark} or LSP4J outside {@code pm-runtime}
@@ -63,6 +65,7 @@ class BuildGuardsIT {
             "workflow-cui-http, validate, workflow",
             "runtime-product-module, validate, runtime",
             "runtime-library, validate, runtime-libraries",
+            "corpus-sources-product-module, validate, corpus-sources",
             "provider-product-module, validate, provider",
             "provider-sibling-module, validate, provider",
             "provider-contract-module, validate, provider-contract",

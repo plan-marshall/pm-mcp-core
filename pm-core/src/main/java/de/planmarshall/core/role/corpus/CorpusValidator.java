@@ -11,7 +11,6 @@ package de.planmarshall.core.role.corpus;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -21,11 +20,9 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -37,34 +34,27 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonNull;
 import de.planmarshall.core.role.corpus.JsonValue.JsonNumber;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.role.corpus.JsonValue.JsonString;
-import de.planmarshall.core.store.StoreRefusal;
 
 /**
- * Validates the model verification corpus (PM-WORK-6): the Java form of {@code validate.py} of the corpus, plus the
- * rules of its sources. Every violation is reported as a {@link CorpusViolation}; none is thrown.
+ * Validates the items of the model verification corpus (PM-WORK-6): the Java form of {@code validate.py} of the corpus
+ * for its own items. Every violation is reported as a {@link CorpusViolation}; none is thrown.
  * <p>
  * An item is every {@code *.json} file below the corpus root outside a directory {@code schema/} or {@code context/}
- * at any depth and outside the directory {@code sources/} of the corpus root. Each is checked against the item schema {@code schema/verification-item.schema.json} of the corpus
- * root with the keyword subset of {@link SchemaSubset}, and against the rules the schema cannot express: the id
- * equals the path without {@code .json}, the topic equals the directory, ids are unique, the canary is the corpus
- * canary, a closed answer ({@code exact_choice}, {@code label}) is one of the choices, a rubric method has rubric items
- * unless the item is a control ({@code expected_empty}), context files exist, and provenance, review, grading, tags,
- * group and the contamination note name no transient tool, stage or local path. The group and the contamination note
- * are covered beyond {@code validate.py}, which checks only the first four.
+ * at any depth and outside the directory {@code sources/} of the corpus root, which only the local verification of the
+ * project's own development reads (module {@code pm-corpus-sources}). Each is checked against the item schema
+ * {@code schema/verification-item.schema.json} of the corpus root with the keyword subset of {@link SchemaSubset}, and
+ * against the rules the schema cannot express: the id equals the path without {@code .json}, the topic equals the
+ * directory, ids are unique, the canary is the corpus canary, a closed answer ({@code exact_choice}, {@code label}) is
+ * one of the choices, a rubric method has rubric items unless the item is a control ({@code expected_empty}), context
+ * files exist, and provenance, review, grading, tags, group and the contamination note name no transient tool, stage or
+ * local path. The group and the contamination note are covered beyond {@code validate.py}, which checks only the first
+ * four. No item stored below the corpus is an imported one ({@code provenance.kind} {@code fetched} with an origin
+ * naming the commit and the line of a source row): the corpus holds no text of a public dataset.
  * <p>
- * The {@code sources} entry of the corpus root is read by the rules of {@link CorpusImport}: absent, the corpus has
- * no sources; present but no directory, or a directory that cannot be listed, it is reported {@code unreadable}, as the
- * import refuses that corpus. Every directory below {@code sources/} is a source: its {@code manifest.json} and {@code overlay.json} must be valid
- * against {@code source-manifest.schema.json} and {@code source-overlay.schema.json} of this package and read with
- * their codecs, the manifest must name its directory, and the overlay its source and a file of the manifest.
- * {@code ATTRIBUTION.md} at the corpus root has exactly one {@code ## <name>} section per source. No third-party text
- * is stored below the corpus: no file has the SHA-256 of a file a manifest names, and no item is an imported one
- * ({@code provenance.kind} {@code fetched} with an origin naming the commit and the line of a source row).
- * <p>
- * The items an import generated below a cache root are checked as well, by {@link #validate(Path)}: against the item
- * schema, against {@code imported-item.schema.json}, and by the item rules, their ids unique together with the
- * corpus's own. An absent {@code items} directory holds no generated item; an {@code items} entry that is no directory,
- * or a directory whose files cannot be listed, is reported {@code unreadable} under the subject {@code items}.
+ * A further directory of items, such as the items the local verification generated from public datasets, is checked by
+ * {@link #validate(Path)}: against the item schema, against {@code imported-item.schema.json}, and by the item rules,
+ * their ids unique together with the corpus's own. An absent directory holds no item; an entry that is no directory, or
+ * a directory whose files cannot be listed, is reported {@code unreadable} under the subject {@code items}.
  *
  * @since 0.1
  */
@@ -73,9 +63,6 @@ public final class CorpusValidator {
     /** The item schema, relative to the corpus root. */
     public static final String ITEM_SCHEMA = "schema/verification-item.schema.json";
 
-    /** The attribution of the sources, relative to the corpus root. */
-    public static final String ATTRIBUTION = "ATTRIBUTION.md";
-
     /**
      * What a transient tool, stage or local path looks like, as {@code validate.py} defines it, with the meaning
      * Python gives its {@code \b} and {@code \d} ({@link PythonRegex}).
@@ -83,6 +70,12 @@ public final class CorpusValidator {
     public static final Pattern TRANSIENT = PythonRegex.compile(
             "fixtures/|\\.plan/|pull\\.py|judge\\.py|corpus\\.py|test-pull|\\bStage \\d\\b|\\bE\\d{1,2}\\b"
                     + "|\\bV\\d{1,2}\\b|Part A");
+
+    /** The subject a failure to list a further directory of items is reported under. */
+    public static final String ITEMS = "items";
+
+    /** The directory of the corpus root that holds the public sources, which no shipped module reads. */
+    public static final String SOURCES = "sources";
 
     /** The directories whose files are no items, at any depth, as {@code validate.py} skips them. */
     private static final Set<String> NO_ITEMS = Set.of("schema", "context");
@@ -114,14 +107,13 @@ public final class CorpusValidator {
     }
 
     /**
-     * Validates the corpus and the items an import generated below the cache root.
+     * Validates the corpus and a further directory of items, such as the items generated from public datasets.
      *
-     * @param cacheRoot the cache root whose {@code items/} directory holds the generated items
-     * @return the violations, in the order of the checks; empty if the corpus and the generated items are valid
+     * @param itemsRoot the directory whose {@code *.json} files are the further items, at any depth
+     * @return the violations, in the order of the checks; empty if the corpus and the further items are valid
      */
-    public List<CorpusViolation> validate(Path cacheRoot) {
-        var items = Objects.requireNonNull(cacheRoot, "cacheRoot").toAbsolutePath().normalize()
-                .resolve(CorpusImport.ITEMS);
+    public List<CorpusViolation> validate(Path itemsRoot) {
+        var items = Objects.requireNonNull(itemsRoot, "itemsRoot").toAbsolutePath().normalize();
         var run = new Run();
         run.corpus();
         return run.generated(items);
@@ -147,8 +139,6 @@ public final class CorpusValidator {
                     item(file, id(relative), false);
                 }
             }
-            var hashes = sources();
-            thirdPartyFiles(files, hashes);
             return List.copyOf(violations);
         }
 
@@ -161,10 +151,10 @@ public final class CorpusValidator {
                 return List.copyOf(violations);
             }
             if (!Files.isDirectory(itemsRoot)) {
-                add(CorpusImport.ITEMS, Rule.UNREADABLE,
+                add(ITEMS, Rule.UNREADABLE,
                         "the generated items %s are no directory, so no item can be read".formatted(itemsRoot));
             } else {
-                for (var file : files(itemsRoot, CorpusImport.ITEMS)) {
+                for (var file : files(itemsRoot, ITEMS)) {
                     var relative = relative(itemsRoot, file);
                     if (relative.endsWith(JSON)) {
                         item(file, id(relative), true);
@@ -243,7 +233,7 @@ public final class CorpusValidator {
             if (!string(item, "topic").filter(directory::equals).isPresent()) {
                 add(id, Rule.TOPIC_DIRECTORY, "topic differs from the directory");
             }
-            if (!string(item, "canary").filter(ItemGenerator.CANARY::equals).isPresent()) {
+            if (!string(item, "canary").filter(CorpusFields.CANARY::equals).isPresent()) {
                 add(id, Rule.CANARY, "missing or wrong canary");
             }
         }
@@ -305,148 +295,6 @@ public final class CorpusValidator {
         }
 
         /**
-         * Checks the sources by the rules {@link CorpusImport} reads them with: an absent {@code sources} entry is a
-         * corpus without sources; an entry that is no directory (a file, a dangling link, an entry that cannot be told
-         * to be absent) and a directory that cannot be listed are violations, never read as no sources.
-         *
-         * @return the SHA-256 of every file the manifests name
-         */
-        private Set<String> sources() {
-            var sources = corpusRoot.resolve(CorpusImport.SOURCES);
-            if (Files.notExists(sources, LinkOption.NOFOLLOW_LINKS)) {
-                return Set.of();
-            }
-            if (!Files.isDirectory(sources)) {
-                add(CorpusImport.SOURCES, Rule.UNREADABLE,
-                        "the sources %s are no directory, so no source can be read".formatted(sources));
-                return Set.of();
-            }
-            var hashes = new HashSet<String>();
-            var names = new ArrayList<String>();
-            for (var directory : directories(sources)) {
-                var name = directory.getFileName().toString();
-                names.add(name);
-                var prefix = CorpusImport.SOURCES + "/" + name + "/";
-                var manifestSubject = prefix + CorpusImport.MANIFEST;
-                var manifest = format(directory.resolve(CorpusImport.MANIFEST), manifestSubject, Schemas.MANIFEST,
-                        Rule.MANIFEST, SourceManifestCodec::read);
-                manifest.ifPresent(document -> hashes.addAll(fileHashes(document.value())));
-                var manifestRead = manifest.map(Document::decoded).orElse(null);
-                if (manifestRead != null) {
-                    manifest(manifestRead, manifestSubject, name);
-                }
-                var overlaySubject = prefix + CorpusImport.OVERLAY;
-                var overlayRead = format(directory.resolve(CorpusImport.OVERLAY), overlaySubject, Schemas.OVERLAY,
-                        Rule.OVERLAY, SourceOverlayCodec::read).map(Document::decoded).orElse(null);
-                if (overlayRead != null) {
-                    overlay(overlayRead, overlaySubject, name, manifestRead);
-                }
-            }
-            attribution(names);
-            return hashes;
-        }
-
-        private void manifest(SourceManifest manifest, String subject, String name) {
-            if (!manifest.name().equals(name)) {
-                add(subject, Rule.MANIFEST, "the manifest names the source '%s' in the directory '%s'"
-                        .formatted(manifest.name(), name));
-            }
-        }
-
-        private void overlay(SourceOverlay overlay, String subject, String name, @Nullable SourceManifest manifest) {
-            if (!overlay.source().equals(name)) {
-                add(subject, Rule.OVERLAY, "the overlay names the source '%s' in the directory '%s'"
-                        .formatted(overlay.source(), name));
-            }
-            if (manifest != null && manifest.file(overlay.file()).isEmpty()) {
-                add(subject, Rule.OVERLAY,
-                        "the overlay reads the file '%s' the manifest does not name".formatted(overlay.file()));
-            }
-        }
-
-        /**
-         * Reads a document of a source, checks it against its schema and, if it is valid, reads it with its codec.
-         *
-         * @return the document; empty if it is missing, unreadable or no JSON
-         */
-        private <T> Optional<Document<T>> format(Path file, String subject, JsonValue schema, Rule rule,
-                BiFunction<Path, byte[], T> codec) {
-            if (!Files.isRegularFile(file)) {
-                add(subject, rule, "the file is missing");
-                return Optional.empty();
-            }
-            try {
-                var bytes = Files.readAllBytes(file);
-                var value = JsonValue.parse(bytes);
-                var errors = SchemaSubset.validate(value, schema);
-                errors.forEach(error -> add(subject, rule, error));
-                var decoded = errors.isEmpty() ? decode(file, bytes, subject, rule, codec).orElse(null) : null;
-                return Optional.of(new Document<>(value, decoded));
-            } catch (IOException e) {
-                add(subject, Rule.UNREADABLE, describe(e));
-            } catch (MalformedJson e) {
-                add(subject, rule, NOT_JSON + e.getMessage());
-            }
-            return Optional.empty();
-        }
-
-        /** @return the document read with its codec; empty, with the refusal reported, if the codec refuses it */
-        private <T> Optional<T> decode(Path file, byte[] bytes, String subject, Rule rule,
-                BiFunction<Path, byte[], T> codec) {
-            try {
-                return Optional.of(codec.apply(file, bytes));
-            } catch (StoreRefusal e) {
-                add(subject, rule, e.getMessage());
-                return Optional.empty();
-            }
-        }
-
-        private void attribution(List<String> names) {
-            if (names.isEmpty()) {
-                return;
-            }
-            var file = corpusRoot.resolve(ATTRIBUTION);
-            if (!Files.isRegularFile(file)) {
-                names.forEach(name -> add(ATTRIBUTION, Rule.ATTRIBUTION,
-                        "%s is missing, so the source '%s' has no section".formatted(ATTRIBUTION, name)));
-                return;
-            }
-            List<String> lines;
-            try {
-                lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                add(ATTRIBUTION, Rule.UNREADABLE, describe(e));
-                return;
-            }
-            for (var name : names) {
-                var heading = "## " + name;
-                var sections = lines.stream().filter(line -> line.strip().equals(heading)).count();
-                if (sections != 1) {
-                    add(ATTRIBUTION, Rule.ATTRIBUTION, String.format(Locale.ROOT,
-                            "the section '%s' appears %d times, not once", heading, sections));
-                }
-            }
-        }
-
-        private void thirdPartyFiles(List<Path> files, Set<String> hashes) {
-            if (hashes.isEmpty()) {
-                return;
-            }
-            for (var file : files) {
-                var relative = relative(corpusRoot, file);
-                try (var content = Files.newInputStream(file)) {
-                    var hash = Sha256.hex(content);
-                    if (hashes.contains(hash)) {
-                        add(relative, Rule.THIRD_PARTY_TEXT,
-                                "the file has the SHA-256 %s of a file a source manifest names".formatted(hash));
-                    }
-                } catch (IOException e) {
-                    add(relative, Rule.UNREADABLE, describe(e));
-                }
-            }
-        }
-
-        /**
          * @param root    the directory whose regular files are listed
          * @param subject the subject a listing failure is reported under: {@code .} for the corpus, {@code items} for
          *                the generated items
@@ -462,37 +310,14 @@ public final class CorpusValidator {
             }
         }
 
-        private List<Path> directories(Path root) {
-            try (Stream<Path> entries = Files.list(root)) {
-                return entries.filter(Files::isDirectory).sorted().toList();
-            } catch (IOException | UncheckedIOException e) {
-                add(CorpusImport.SOURCES, Rule.UNREADABLE,
-                        "the sources cannot be listed: %s".formatted(e.getMessage()));
-                return List.of();
-            }
-        }
-
         private void add(String subject, Rule rule, String detail) {
             violations.add(new CorpusViolation(subject, rule, detail));
         }
     }
 
-    /**
-     * A document of a source, read and checked against its schema.
-     *
-     * @param value   the JSON value
-     * @param decoded the document read with its codec; {@code null} if the value is not valid against its schema or the
-     *                codec refuses it
-     * @param <T>     the type the codec reads
-     */
-    private record Document<T>(JsonValue value, @Nullable T decoded) {
-    }
-
-    /** The schema resources of this package, read on first use. */
+    /** The schema resource of the imported item, read on first use. */
     private static final class Schemas {
 
-        private static final JsonValue MANIFEST = resource("source-manifest.schema.json");
-        private static final JsonValue OVERLAY = resource("source-overlay.schema.json");
         private static final JsonValue IMPORTED_ITEM = resource("imported-item.schema.json");
 
         private Schemas() {
@@ -510,19 +335,6 @@ public final class CorpusValidator {
         }
     }
 
-    private static Set<String> fileHashes(JsonValue manifest) {
-        var hashes = new HashSet<String>();
-        if (manifest instanceof JsonObject(var members) && members.get("files") instanceof JsonList(var files)) {
-            for (var file : files) {
-                if (file instanceof JsonObject(var entry) && entry.get("sha256") instanceof JsonString(var hash)
-                        && SourceManifest.SHA256.matcher(hash).matches()) {
-                    hashes.add(hash);
-                }
-            }
-        }
-        return hashes;
-    }
-
     /**
      * @return {@code true} for an item in the imported form: fetched, its origin naming the commit and the line of a
      *         row of a source; an item of the corpus's own part fetched from a review comment names no line
@@ -538,11 +350,11 @@ public final class CorpusValidator {
     /**
      * @return {@code true} for a file that is an item: outside every directory {@code schema/} and {@code context/}
      *         at any depth, as {@code validate.py} skips them, and outside the {@code sources/} directory of the corpus
-     *         root, which {@link Run#sources()} reads; a {@code sources} directory deeper in the tree holds items
+     *         root, which only the local verification reads; a {@code sources} directory deeper in the tree holds items
      */
     private static boolean isItem(String relative) {
         var segments = relative.split("/");
-        return !CorpusImport.SOURCES.equals(segments[0]) && Stream.of(segments).noneMatch(NO_ITEMS::contains);
+        return !SOURCES.equals(segments[0]) && Stream.of(segments).noneMatch(NO_ITEMS::contains);
     }
 
     private static String id(String relative) {

@@ -15,8 +15,7 @@ foundation does not serve:
 * the commit with an explicit path set and its refusals;
 * the worktree digest `git.worktree-sha`, whose version-1 framing is a contract of PM-MCP;
 * the project reads (the status with the ignored listing, the merge base, the tree listing, the blame, the trial merge,
-  the diff and the range log) and the capture operations;
-* the corpus adapter `JGitSourceRepository`.
+  the diff and the range log) and the capture operations.
 
 The dependency is a `SNAPSHOT` until the library has its first release; its version is the root POM's property
 `version.git-document-repository`, and `.mvn/settings.xml` resolves it through the profile `cuioss-snapshots` only.
@@ -36,7 +35,7 @@ its nearest constant with a detail that opens with the lost class, mapped in one
 The line is the first sentence of the package's `package-info.java`.
 
 * `de.planmarshall.provider.git`: the git contract of PM-MCP, its native variant on JGit as a facade over the JGit
-foundation `de.cuioss:git-core`, the one outcome and credential mapping, and the cache repository adapter.
+foundation `de.cuioss:git-core`, the one outcome and credential mapping.
 * `de.planmarshall.provider.git.primitive`: the commit primitives of the sub-workflow `git.commit_and_push` (PM-WF-16) over the port `CommitSite`, which the assembly implements per scope.
 * `de.planmarshall.provider.git.ported` (test tree): the ported-primitive tests of the git contract (PM-TEST-2, PM-MIG-4): Java tests of a primitive whose `plan-marshall` original is classified `Ported` in the migration inventory.
 

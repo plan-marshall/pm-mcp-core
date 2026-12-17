@@ -9,7 +9,7 @@
  */
 package de.planmarshall.core.role.corpus;
 
-import static de.planmarshall.core.role.corpus.SourceManifest.fragment;
+import static de.planmarshall.core.role.corpus.CorpusFields.fragment;
 import static de.planmarshall.core.store.StrictJson.string;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 
@@ -34,14 +34,14 @@ import de.planmarshall.core.store.StrictJson;
  * The reading helpers the codecs of the corpus formats share beside the field helpers of {@link StrictJson}.
  */
 @UtilityClass
-class CorpusJson {
+public class CorpusJson {
 
     /**
      * The pattern of every date of the schemas of the package, compiled with {@link PythonRegex}: a four-digit year,
      * no sign, so a date {@link LocalDate#parse} reads beyond it ({@code +12345-01-01}, {@code -0001-01-01}) is
      * refused as the schema refuses it.
      */
-    static final Pattern DATE_PATTERN = PythonRegex.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
+    public static final Pattern DATE_PATTERN = PythonRegex.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$");
 
     /**
      * Turns a value a record refuses into the refusal of the document.
@@ -50,7 +50,7 @@ class CorpusJson {
      * @param <V>         the record
      * @return the record
      */
-    static <V> V construct(Supplier<V> constructor) {
+    public static <V> V construct(Supplier<V> constructor) {
         try {
             return constructor.get();
         } catch (IllegalArgumentException e) {
@@ -61,14 +61,14 @@ class CorpusJson {
     /**
      * Accepts the one spelling of a date the schemas admit and the writer produces: {@code YYYY-MM-DD} with a
      * four-digit year ({@link #DATE_PATTERN}), naming a day of the calendar. A refusal echoes the text cut by
-     * {@link SourceManifest#fragment(String)}.
+     * {@link CorpusFields#fragment(String)}.
      *
      * @param parser the parser, positioned on the value of the field
      * @param field  the name of the field
      * @return the date
      * @throws IOException if the document does not parse as JSON
      */
-    static LocalDate date(JsonParser parser, String field) throws IOException {
+    public static LocalDate date(JsonParser parser, String field) throws IOException {
         var text = string(parser, field);
         if (!DATE_PATTERN.matcher(text).matches()) {
             throw unreadable(
@@ -87,7 +87,7 @@ class CorpusJson {
      * @return the date; empty for a JSON {@code null}
      * @throws IOException if the document does not parse as JSON
      */
-    static Optional<LocalDate> nullableDate(JsonParser parser, String field) throws IOException {
+    public static Optional<LocalDate> nullableDate(JsonParser parser, String field) throws IOException {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty() : Optional.of(date(parser, field));
     }
 
@@ -97,7 +97,7 @@ class CorpusJson {
      * @return the strings of the array; empty for a JSON {@code null}
      * @throws IOException if the document does not parse as JSON
      */
-    static Optional<List<String>> nullableStringList(JsonParser parser, String field) throws IOException {
+    public static Optional<List<String>> nullableStringList(JsonParser parser, String field) throws IOException {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty()
                 : Optional.of(StrictJson.stringList(parser, field));
     }
@@ -108,7 +108,7 @@ class CorpusJson {
      * @return the number, as written in the document
      * @throws IOException if the document does not parse as JSON
      */
-    static BigDecimal number(JsonParser parser, String field) throws IOException {
+    public static BigDecimal number(JsonParser parser, String field) throws IOException {
         var token = parser.currentToken();
         if (token != JsonToken.VALUE_NUMBER_INT && token != JsonToken.VALUE_NUMBER_FLOAT) {
             throw unreadable("'%s' must be a number".formatted(field));
@@ -122,7 +122,7 @@ class CorpusJson {
      * @return the number; empty for a JSON {@code null}
      * @throws IOException if the document does not parse as JSON
      */
-    static Optional<BigDecimal> nullableNumber(JsonParser parser, String field) throws IOException {
+    public static Optional<BigDecimal> nullableNumber(JsonParser parser, String field) throws IOException {
         return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty() : Optional.of(number(parser, field));
     }
 
@@ -136,7 +136,7 @@ class CorpusJson {
      * @return the member
      * @throws IOException if the document does not parse as JSON
      */
-    static <V> V wireValue(JsonParser parser, String field, Function<String, Optional<V>> lookup)
+    public static <V> V wireValue(JsonParser parser, String field, Function<String, Optional<V>> lookup)
             throws IOException {
         var wireName = string(parser, field);
         return lookup.apply(wireName).orElseThrow(
@@ -151,7 +151,7 @@ class CorpusJson {
      * @param value     the value; {@code null} writes a JSON {@code null}
      * @throws IOException if the generator cannot write
      */
-    static void writeNullableString(JsonGenerator generator, String field, @Nullable String value) throws IOException {
+    public static void writeNullableString(JsonGenerator generator, String field, @Nullable String value) throws IOException {
         if (value == null) {
             generator.writeNullField(field);
         } else {
@@ -167,7 +167,7 @@ class CorpusJson {
      * @param values    the strings
      * @throws IOException if the generator cannot write
      */
-    static void writeStringList(JsonGenerator generator, String field, List<String> values) throws IOException {
+    public static void writeStringList(JsonGenerator generator, String field, List<String> values) throws IOException {
         generator.writeArrayFieldStart(field);
         for (var value : values) {
             generator.writeString(value);

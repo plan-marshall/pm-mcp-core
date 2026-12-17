@@ -1014,6 +1014,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The registration of each provider (GitHub, GitLab, Forgejo) builds its `HttpClient` on the origin the provider validates repositories against; the provider does not check that the two agree, so a wiring that pairs origin A with a client on origin B would validate against A and send the token to B.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The local verification on `pm-corpus-sources`
+|`corpus-import-out-of-the-release`
+|The tagged corpus test (`CorpusSourcesTest`) imports from `de.planmarshall.corpus.sources`, validates through `SourceValidator` (in place of `CorpusValidator` with a cache root), and `pm-mcp-server` takes `pm-corpus-sources` in test scope only; no main dependency of the assembly may name it.
+|`plan-marshall-mcp` (`qualification-corpus-in-the-build`)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1182,6 +1188,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |The "Remaining" text of `roadmap.adoc:615` is brought to what that plan's Phase 4 deliverables now do; it is owed to the documentation repository (R05), named in that plan's pull request and not edited there.
 |`plan-marshall-documentation`
 |`phase-sub-workflows`
+
+|The module `pm-corpus-sources` in the module listing
+|`corpus-import-out-of-the-release`
+|Module Structure names `pm-corpus-sources` (package `de.planmarshall.corpus.sources`, its dependencies `pm-core`, `cui-http`, `git-core` and JGit, consumed in test scope by plan-marshall-mcp only, in no release artifact) and drops the corpus import from the rows of `pm-core`, `pm-provider-git` and `pm-runtime`.
+|`plan-marshall-documentation` (`doc/specification/module-structure.adoc`)
+|none
 |===
 
 == To `pm-mcp-parent`

@@ -299,7 +299,7 @@ Each aspect is a compiled sub-workflow of the machine scope (`scope subworkflow`
 
 [#state-catalogue-kit-intake]
 === Kit Intake: `kit-intake`
-_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28]_
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28], link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]_
 
 Called with an item's source and pin by the machine's settings (`kit_add`, `kit_update`; <<state-settings.kit-intake>>), by the project's onboarding for a skill of the checkout (xref:15-project-onboarding.adoc#state-project.kit-intake[`project.kit-intake`]), by a later run of the setup for a skill new in the checkout (xref:06-setup-epic-other.adoc#state-setup.checkout-skill-intake[`setup.checkout-skill-intake`]), and by an epic's start (xref:09-bootstrap-and-lessons.adoc#state-start-epic.kit-intake[`start-epic.kit-intake`]); it runs in the scope of its caller, its states have the caller's phase value, and it writes only the machine's registry. It ends in one of three terminals, each of which every call site routes: `recorded`, the item written by the confirmation; `refused`, a failed fetch or connection or a refusal of level 1, nothing written; `rejected`, the operator's rejection at the screening or at the confirmation, nothing written (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]).
 
@@ -328,14 +328,14 @@ Called with an item's source and pin by the machine's settings (`kit_add`, `kit_
 |`job`
 |`kit-intake.validate`.
 |`job llm screen role screener`, one task with the prompt `kit-item`: the verdict per file or tool (link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]).
-|`clean` -> `kit-intake.label`; `suspicious` -> `kit-intake.suspicious`; `lost` (the screener's task closed without a verdict, its role unqualified, undefined, or unavailable included) -> `kit-intake.suspicious`, fail closed: every file or tool counts as `suspicious`, the task's reason shown.
+|`clean` -> `kit-intake.label`, unless the server's flag holds a span (`absolute_url`, link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]), which routes it to `kit-intake.suspicious`; `suspicious` -> `kit-intake.suspicious`; `lost` (the screener's task closed without a verdict, its role unqualified, undefined, or unavailable included) -> `kit-intake.suspicious`, fail closed: every file or tool counts as `suspicious`, the task's reason shown.
 |link:../model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]
 
 |[[state-kit-intake.suspicious]]`kit-intake.suspicious`
 |the caller's phase value
 |`operator_wait`
-|`kit-intake.screen` (`suspicious`, `lost`).
-|The flagged spans. `reject`; `accept` with a reason (the item stays marked untrusted).
+|`kit-intake.screen` (`suspicious`, `lost`, `clean` with a span of the server's flag).
+|The flagged spans, the screener's and the server's. `reject`; `accept` with a reason (the item stays marked untrusted).
 |`accept` -> `kit-intake.label`; `reject` -> `kit-intake.rejected` (nothing written).
 |link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]
 

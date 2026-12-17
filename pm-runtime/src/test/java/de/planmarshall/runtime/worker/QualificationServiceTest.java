@@ -31,7 +31,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.role.corpus.ImportResult;
 import de.planmarshall.core.role.qualification.GradingConsent;
 import de.planmarshall.core.role.qualification.GradingOffer;
 import de.planmarshall.core.role.qualification.GradingOutcome;
@@ -102,7 +101,6 @@ class QualificationServiceTest {
         return GradingPlan.builder()
                 .role(role)
                 .items(List.of())
-                .importResult(new ImportResult(List.of(), List.of()))
                 .corpusRevision("corpus-" + Generators.integers(1, 99).next())
                 .projectRepository(URI.create("https://example.org/project"))
                 .profile(GradingProfile.single())

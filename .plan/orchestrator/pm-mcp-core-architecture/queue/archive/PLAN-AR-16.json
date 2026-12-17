@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-16",
+  "slug": "documentation-verbs-hardening",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-16-documentation-verbs-hardening",
+  "pr": "993",
+  "landing": "landings/PLAN-AR-16.md",
+  "seq": 16
+}

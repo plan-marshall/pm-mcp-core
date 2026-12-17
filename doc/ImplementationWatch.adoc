@@ -73,6 +73,6 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/kits.adoc[Kits]
 |`TOOL`
-|4
+|5
 |link:specification/kits.adoc[Kits Specification]
 |===

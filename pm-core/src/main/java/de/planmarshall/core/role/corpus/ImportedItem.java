@@ -9,13 +9,13 @@
  */
 package de.planmarshall.core.role.corpus;
 
-import static de.planmarshall.core.role.corpus.SourceManifest.COMMIT_MAX_LENGTH;
-import static de.planmarshall.core.role.corpus.SourceManifest.COMMIT_PATTERN;
-import static de.planmarshall.core.role.corpus.SourceManifest.RELATIVE_PATH;
-import static de.planmarshall.core.role.corpus.SourceManifest.RELATIVE_PATH_MAX_LENGTH;
-import static de.planmarshall.core.role.corpus.SourceManifest.fragment;
-import static de.planmarshall.core.role.corpus.SourceManifest.require;
-import static de.planmarshall.core.role.corpus.SourceManifest.requireRepository;
+import static de.planmarshall.core.role.corpus.CorpusFields.COMMIT_MAX_LENGTH;
+import static de.planmarshall.core.role.corpus.CorpusFields.COMMIT_PATTERN;
+import static de.planmarshall.core.role.corpus.CorpusFields.RELATIVE_PATH;
+import static de.planmarshall.core.role.corpus.CorpusFields.RELATIVE_PATH_MAX_LENGTH;
+import static de.planmarshall.core.role.corpus.CorpusFields.fragment;
+import static de.planmarshall.core.role.corpus.CorpusFields.require;
+import static de.planmarshall.core.role.corpus.CorpusFields.requireRepository;
 
 import java.math.BigDecimal;
 import java.net.URI;
@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  * item) are not part of it. So an imported item is accepted by the item schema of the corpus and by
  * {@code imported-item.schema.json} of this package; {@link ImportedItemCodec} reads and writes it. Each pattern of the
  * record is the pattern of the schema, compiled with {@link PythonRegex} and matched against the whole value, as
- * {@link SourceManifest} does; only {@link #TEXT_PATTERN} is found anywhere in the value, as the schema's {@code .} is.
+ * {@link CorpusFields} does; only {@link #TEXT_PATTERN} is found anywhere in the value, as the schema's {@code .} is.
  *
  * @param id            {@code <topic>/<slug>}, the path of the item below the corpus without {@code .json}
  * @param topic         the directory of the item
@@ -383,9 +383,9 @@ public record ImportedItem(String id, String topic, String role, String title, L
      * @param value the value; {@code null} if not given
      * @param field the name of the member, named by a refusal
      * @throws IllegalArgumentException if a present value holds no character other than a line feed; the refusal
-     *                                  echoes the value cut by {@link SourceManifest#fragment(String)}
+     *                                  echoes the value cut by {@link CorpusFields#fragment(String)}
      */
-    static void requireText(@Nullable String value, String field) {
+    public static void requireText(@Nullable String value, String field) {
         if (value != null && !TEXT_PATTERN.matcher(value).find()) {
             throw new IllegalArgumentException(
                     "'%s' must hold a character other than a line feed: %s".formatted(field, fragment(value)));

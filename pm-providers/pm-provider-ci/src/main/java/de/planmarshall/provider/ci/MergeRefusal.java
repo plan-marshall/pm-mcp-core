@@ -29,10 +29,11 @@ import lombok.Builder;
  * it classifies. A refusal neither the table nor the follow-up read recognises is {@link #UNKNOWN}.
  * <p>
  * The table is data ({@link #rows()}), so a test walks it row by row: a refusal status a provider can answer without a
- * row of its forge fails the walk, and a row no provider answers fails it too. A row's {@code status} is the HTTP status
- * the refusal carries; a refusal a forge answers without an HTTP status (GitHub's GraphQL enqueue error) carries no row
- * and is classified by the one follow-up read. The recorded rows are the contract's reading of each forge; where no
- * recorded response shows a body, the ADR of the closed class names the row an assumption.
+ * row of its forge — other than a status the one follow-up read alone classifies (GitLab's {@code 422}) and the
+ * {@code 409} moved head — fails the walk, and a row no provider answers fails it too. A row's {@code status} is the
+ * HTTP status the refusal carries; a refusal a forge answers without an HTTP status (GitHub's GraphQL enqueue error)
+ * carries no row and is classified by the one follow-up read. The recorded rows are the contract's reading of each
+ * forge; where no recorded response shows a body, the ADR of the closed class names the row an assumption.
  *
  * @since 0.1
  */
@@ -145,14 +146,14 @@ public enum MergeRefusal {
         rows.add(new Row(GITHUB, 405, "not allowed", METHOD_NOT_ALLOWED));
         rows.add(new Row(GITHUB, 422, "not allowed", METHOD_NOT_ALLOWED));
         // GitLab's REST merge and merge-train refusal bodies. The disabled merge train's 400 body is a recorded
-        // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class.
+        // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class. A
+        // GitLab 422 carries no row: the one follow-up read of the merge request's detailed merge status decides it.
         rows.add(new Row(GITLAB, 405, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 405, "not allowed to merge", BLOCKED));
         rows.add(new Row(GITLAB, 406, "cannot be merged", CONFLICT));
         rows.add(new Row(GITLAB, 406, "conflict", CONFLICT));
         rows.add(new Row(GITLAB, 400, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 400, "not mergeable", BLOCKED));
-        rows.add(new Row(GITLAB, 422, "cannot be merged", CONFLICT));
         return List.copyOf(rows);
     }
 }

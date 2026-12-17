@@ -32,8 +32,44 @@ A finding is the closed five-member record `DocumentFinding(file, line, severity
 `Integer` (absent where the finding concerns no single line, such as an `asciidoctor` diagnostic without `line <n>`),
 and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`ERROR` whose wire names are `warning`
 and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
-`asciidoc.target`, `asciidoc.attribute` and `asciidoc.unreadable` for the link checker, `format.<rule>` for the
-formatter, and `asciidoctor` for the diagnostics parser.
+`asciidoc.target`, `asciidoc.target-outside-roots`, `asciidoc.attribute` and `asciidoc.unreadable` for the link
+checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
+`link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project
+roots or through a failed canonicalization (a denied probe, for example) is the warning
+`asciidoc.target-outside-roots`, naming the target as written and never opened or existence-checked after the
+refusal, while a missing target inside the roots, an unparseable path or a `..` after a missing component stays the
+error `asciidoc.target` (PLAN-AR-16).
+
+The hardening decisions of PLAN-AR-16 are:
+
+* *One block tracker.* The link checker and the formatter share `BlockTracker`. A delimiter starts in column 0; an
+  indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; and a Markdown-style
+  fence of three or more backticks is a listing block whose `{attr}` and macros are not checked. The built-in attribute
+  list was checked against the Asciidoctor Document Attributes Reference: the intrinsic attributes `blank`, `deg`, `pp`
+  and `cxx` are present, and `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are removed because
+  Asciidoctor documents no such intrinsic attributes.
+* *Bounded and sanitised findings.* The checked document and every anchor target are read through `BoundedDocumentRead`
+  (1 MiB) confined by `PathConfinement`; an oversized document yields one `asciidoc.unreadable` finding naming the
+  limit, while an oversized anchor target is reported as `oversized`, not as `unreadable`, in the link checker and in
+  `CrossRefDocuments`. Every finding message passes `DiagnosticText`, so it is single-line, bounded to 200 characters
+  and never carries an absolute path from an I/O message; `data:` is an external prefix, so a `data:` image is no
+  missing target.
+* *Asciidoctor's section id.* `AsciidocLinkChecker.sectionId` derives the heading id as Asciidoctor's
+  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`): lower case,
+  every character outside letters, digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the
+  separator `_`, a run squeezed to one, a trailing separator removed, and the result prefixed with `_`. `Pre-1.0 Notes`
+  gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis` and `Intro.` gives `_intro`; a repeated
+  heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order,
+  a heading with an explicit ID and the document header (`= Title`) get no generated ID. The same function serves the
+  heading anchors `extractAnchors` records.
+* *Bounded, non-backtracking macros and the `--` marker.* The macro scanner is linear in the line length, requires a
+  word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the
+  attribute list and a closing bracket inside a target before the attribute list, and skips an escaped `\xref:`. The
+  `asciidoctor` argument vector ends with `--` before the file (`<ruby> <asciidoctor> -v --failure-level=WARN -o
+  /dev/null -- <file>`), so a file whose name starts with `-` is never an option, and a relative enrolled executable
+  path is refused. The diagnostics parser takes the file parameter, turns a recognised diagnostic line without `: `
+  into an `asciidoc.unparsed` finding, and reports an exit code other than 0 and 1 as `failed_unparsed` even beside
+  parsed lines. The formatter reports CRLF and lone CR line endings as `format.line-ending`.
 
 A verb outcome is the closed sealed interface `DocumentVerbOutcome` with three records: `Findings(findings)` for a
 completed check (an empty list is a measured clean result), `FailedUnparsed(detail)` for a non-zero exit without a
@@ -69,6 +105,7 @@ the tool's `stderr`; running the confined job is the assembly's. No dependency i
 
 == Source
 
-PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; Domain Extensions §
+PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; PLAN-AR-16
+(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; Domain Extensions §
 Documentation Domain Verbs (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`); Core Domain
 Developer Guide (`pm-core/doc/developer/core-domain.adoc`).

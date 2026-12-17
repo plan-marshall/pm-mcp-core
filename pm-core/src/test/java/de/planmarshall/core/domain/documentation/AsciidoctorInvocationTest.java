@@ -68,9 +68,38 @@ class AsciidoctorInvocationTest {
         var ready = assertInstanceOf(Ready.class, invocation, "The enrolled host tools produce an invocation");
         assertAll("The invocation vector",
                 () -> assertEquals(List.of(RUBY_PATH, ASCIIDOCTOR_PATH, "-v", "--failure-level=WARN", "-o", "/dev/null",
-                        "guide.adoc"), ready.argv(), "The vector starts with the interpreter as contract"),
+                        "--", "guide.adoc"), ready.argv(), "The vector starts with the interpreter as contract"),
                 () -> assertEquals(RUBY_DIGEST, ready.interpreter().sha256(), "The interpreter digest is carried"),
                 () -> assertEquals(ASCIIDOCTOR_DIGEST, ready.script().sha256(), "The script digest is carried"));
+    }
+
+    @Test
+    @DisplayName("places -- before a file whose name starts with a hyphen")
+    void doubleDashPinsHyphenFile() {
+        var invocation = AsciidoctorInvocation.prepare(enrolmentWith(List.of(ruby(), asciidoctor(Interpreter.RUBY))),
+                "-x.adoc");
+
+        var ready = assertInstanceOf(Ready.class, invocation, "The enrolled host tools produce an invocation");
+        assertAll("The hyphen-prefixed file",
+                () -> assertEquals(List.of("--", "-x.adoc"),
+                        ready.argv().subList(ready.argv().size() - 2, ready.argv().size()),
+                        "The -- marker pins the hyphen-prefixed file"),
+                () -> assertTrue(ready.argv().contains("--"), "The argument vector carries the -- marker"));
+    }
+
+    @Test
+    @DisplayName("refuses a relative executable path of the enrolled interpreter")
+    void relativeInterpreterPathIsRefused() {
+        var relativeRuby = new HostTool(HostToolName.RUBY, "bin/ruby", RUBY_DIGEST, null, null);
+        var invocation = AsciidoctorInvocation.prepare(
+                enrolmentWith(List.of(relativeRuby, asciidoctor(Interpreter.RUBY))), "guide.adoc");
+
+        var missing = assertInstanceOf(Missing.class, invocation, "A relative interpreter path is refused");
+        assertAll("The relative interpreter refusal",
+                () -> assertTrue(missing.outcome().detail().contains("absolute"),
+                        "The detail names the absolute-path requirement"),
+                () -> assertTrue(missing.outcome().detail().contains("pm-operator project add"),
+                        "The detail names the enrolment command"));
     }
 
     @Test
