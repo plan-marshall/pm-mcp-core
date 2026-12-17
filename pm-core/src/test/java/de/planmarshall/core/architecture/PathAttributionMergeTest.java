@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.architecture.PathAttributionMerge.ActivePathClaim;
 import de.planmarshall.core.architecture.PathAttributionMerge.AttributionTable;
@@ -335,16 +335,16 @@ class PathAttributionMergeTest {
         }
 
         @ParameterizedTest(name = "refuses {0}")
-        @CsvSource(textBlock = """
-                .marshall/../outside/X.java
-                ../x
-                /x
-                C:/x
-                C:\\x
-                /
-                ///
-                \\
-                """)
+        @ValueSource(strings = {
+                ".marshall/../outside/X.java",
+                "../x",
+                "/x",
+                "C:/x",
+                "C:\\x",
+                "/",
+                "///",
+                "\\"
+        })
         @DisplayName("refuses a repository-escaping path (.marshall fixture contract)")
         void refusesARepositoryEscapingPath(String path) throws Exception {
             var module = word();

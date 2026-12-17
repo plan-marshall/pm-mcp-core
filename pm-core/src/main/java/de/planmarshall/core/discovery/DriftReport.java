@@ -176,7 +176,7 @@ public record DriftReport(List<String> changed, List<IndeterminateModule> indete
     }
 
     private record SnapshotModule(Optional<String> descriptorHash, Map<String, JsonValue> moduleMembers,
-            Map<String, JsonValue> facts) {
+    Map<String, JsonValue> facts) {
 
         boolean carriesJobFacts() {
             return moduleMembers.get("job_facts") instanceof JsonObject(var jobFacts) && !jobFacts.isEmpty();
