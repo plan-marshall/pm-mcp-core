@@ -163,7 +163,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:plan-and-epic-control.adoc[`plan-and-epic-control`]
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
 |`open`
-|`epic-ledger-records`; `project-onboarding-unit`; `stall-clocks-and-overdue-waits` (the engine side of the hold record and of the hold `overdue` whose acts are built here)
+|`epic-ledger-records`; `project-onboarding-unit`
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
@@ -199,7 +199,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:runtime-control.adoc[`runtime-control`]
 |Controlling the runtime from the clients: stop now or after a drain, the withdrawable drain, restart, and a runtime reported "not responding"
 |`open`
-|`stall-clocks-and-overdue-waits` (the heartbeats the "not responding" report reads)
+|nothing
 |Milestone 2; the client work of `pm-mcp-clients`
 
 |`runtime-update`
@@ -214,9 +214,9 @@ The register of everything this repository owes to, or waits for from, another r
 |`plan-and-epic-control` (held and paused)
 |Milestone 2; the client work of `pm-mcp-clients`
 
-|link:stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]
+|`stall-clocks-and-overdue-waits`
 |The run-time side of the liveness guarantee: the hold record's `awaited`, position and correlation ids, the stall clocks on awake time with the clock gap, the hold `overdue` with its `plan_overdue` record, and the runtime's self-watch with its heartbeats and thread dump
-|`open`
+|`done`
 |nothing
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
@@ -307,7 +307,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
 |The finalize pipeline from re-entry to merge: verdict currency and the step records of a firing, the merge path's states with the gate entry's observation of the pull request and the adoption of a pull request (`finalize.adopt-pr`), the branch-sync-state probes of that path, the landing message, the surfacer and retrospective-aspect selection, the late `ACCEPT` in the landing, the Pre-Merge Review Barrier and its waivable gates, the composite wait, the pull-request author's title, the compiled-in review-bot records, and the phase `sanity-check`
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation); `stall-clocks-and-overdue-waits` (the hold `overdue` of the stall-watched CI and analysis waits)
+|`phase-sub-workflows` (the default units as phase sub-workflows, the simplify step); `domain-extensions-and-architecture`; `re-planning` (the `finalize.replan` call and the triggers it consumes); `build-parsers-and-gate-honesty` (the build-neutral freshness derivation)
 |Milestone 10
 
 |link:security-audit-and-code-scanning.adoc[`security-audit-and-code-scanning`]

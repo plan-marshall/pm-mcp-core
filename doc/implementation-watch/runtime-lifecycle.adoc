@@ -163,6 +163,13 @@ times the expected duration are shown `overdue` with cause `long_running` until 
 model-facing representation. Matched control: a run whose check runs change within the span and that ends within the
 long-wait span is never `overdue`.
 
+Disposition (PLAN-CL-19):: Amended, not deleted. The engine-side guard is built: `OverdueWaitDetector` derives the
+hold `overdue` with cause `no_change` (each expected-duration source, repeated `Retry-After`) and `long_running`,
+records one `plan_overdue` per episode, keeps the route and clears with the next observed change or the end of the
+wait, and its clock-gap and matched controls pass (`OverdueWaitDetectorTest`). The guard names both clients and the event
+stream; their rendering and the routes are owed to `plan-marshall-mcp` and `pm-mcp-clients`, so the item stays for
+the client work.
+
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-LIFE-4]

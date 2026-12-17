@@ -314,6 +314,58 @@ writes it once; the fold keeps one report per id
 Journal]). The hoist of the adapter into the assembly's wiring, and the start hook that calls `recoverOwed`, are
 `plan-marshall-mcp`'s.
 
+[#_the_overdue_wait_detection]
+== The Overdue-Wait Detection
+
+_Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}/02-workflow.adoc#PM-WF-8[PM-WF-8]
+
+`OverdueWaitDetector` decides on read whether a plan or an epic resting in a stall-watched wait is held `overdue`
+(link:../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#overdue-waits[Runtime Lifecycle
+Specification, Overdue Waits]). It is a detector class of its own beside `StalledScopeDetector` with its own
+`OperatorPort`, because the stall's precondition is the opposite (a scope that awaits no event); the stall's detector is
+not extended. Its `View` is the project, the `WorkflowStatus` and whether the scope rests in an operator wait; whether
+it is paused is derived from the stored `pause` record and whether it is under an integrity hold from the stored
+`integrity_breach` condition. A paused or pausing plan, a scope in an operator wait, a scope under an integrity hold, a
+terminal scope and a non-plan/epic scope are never overdue.
+
+[horizontal]
+`OVERDUE_FACTOR`:: The overdue factor `3`, read from `pm.runtime.overdue-factor` in the module's
+`stalled-scope.properties` when the class loads; a missing resource or key fails the load, never defaults.
+`LONG_WAIT_FACTOR`:: The long-wait factor `10`, read from `pm.runtime.long-wait-factor` the same way.
+`Cause`:: The closed cause set `no_change` (the span since the last observed change and the expected duration) and
+`long_running` (the wait's duration and the expected duration).
+`Wait`:: The fixture of the wait: its expected duration, the span since the last observed change, the span since the
+wait began and the time a provider deferred; the deferred time counts toward both spans.
+`OperatorPort`:: Where the hold is announced: `holdOpened` when an episode begins, `holdReleased` with the report
+`plan.hold_released` when it clears by itself.
+
+The detection has two entry points. `detect(View, Wait, Instant)` derives the hold from the wait fixture, for a caller
+that already has the spans. `detect(View, Instant)` derives them from the real sources: the expected duration, the
+beginning, the last observed change and the deferral come from the scope's `CiWaitRecord` keyed by its current state
+in `status.ci_waits` (PLAN-CL-18; the writer that opens and observes the record is `PLAN-CL-55` deliverable 5); the
+spans run on awake time through the `SleepSpanObserver` and the `ProgressAwakeClock` (`ProgressAwakeStamps`), so no
+sleep span makes a wait overdue and an open hold stays open over one; and the time a provider deferred (the interval
+from the last observation to the deferral instant) is subtracted from the awake spans and added back, so it counts
+toward both without double counting. An observation that saw no change does not restart the last observed change
+(`PM-WATCH-GEN-64`), so a re-check only brings the deadline closer.
+
+A scope is overdue when the effective span since the last observed change is at least `OVERDUE_FACTOR` times the
+expected duration (cause `no_change`), or the effective wait span is at least `LONG_WAIT_FACTOR` times it (cause
+`long_running`, whatever changed); the value exactly at a threshold is overdue, following the stalled threshold's
+rule, and when both conditions hold the cause is `long_running`. A change of cause continues the same episode and
+appends no second `plan_overdue` record. The open episodes are kept in memory, keyed by project, scope type and scope
+id; the first detection of an episode hands one `AuditEvent.planOverdue` record (`transition`, `warning`,
+`details{scope_type, scope_id, state, cause, wait_reason, awaited, overdue_since}` with `wait_reason` `ci` and
+`awaited` as the nested hold shape) to the `AuditSink` and announces the hold, whose `awaited` is the wait
+(`kind` `wait`, the wait's state id, the wait's `since`, the expected duration and the last observed change). A hold of
+cause `no_change` clears with the next observed change and a later stall is a new episode; a hold of cause
+`long_running` stands until the wait ends; a release announces `plan.hold_released`. The detector writes no store and
+the status gains no member. `OverdueNeedsOperator` implements `NeedsOperatorSource` for the kind `overdue` over the
+open holds, contributing one entry with the count and the address of the first, and none at zero. The acts
+`observe_now` and `cancel_run` are built over the ports `WaitObservation` and `RunCancelPort`; the provider adapters
+and the endpoints are owed to `plan-marshall-mcp`
+(link:../adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR runtime-start/032]).
+
 [#_holds_and_their_acts]
 == Holds and Their Acts
 
@@ -1113,6 +1165,15 @@ every awaited event, a pause, an operator wait and another hold, one record per 
 `needs_operator` count, the untouched status document, the threshold seam reading the resource it is given, and the
 class loaded under an alternate limits resource, whose `THRESHOLD` carries that resource's value — the check a constant
 hard-coded to its current value fails.
+link:{test}/OverdueWaitDetectorTest.java[`OverdueWaitDetectorTest`]:: The two factors read from the limits resource with a
+missing or non-numeric value a fault and the stalled-threshold include block byte-identical; the boundary cases of
+`no_change` and `long_running`, two expected durations, time a provider deferred, both conditions choosing
+`long_running`, a change of cause continuing the episode without a second record, the exclusions (paused and pausing, an
+operator wait, an integrity hold) each with an overdue twin, one record per episode and the release as
+`plan.hold_released`, the matched control, the unchanged status, the record's details with its `awaited` equal to the
+hold's, the `NeedsOperatorSource` contribution, and the scenarios on the real `CiWaitRecord`, awake clock and sleep
+observer (each expected-duration source, repeated `Retry-After`, changing check runs, the matched control, the
+clock-gap controls and an observation without change leaving the stamp).
 link:{test}/ServiceUnitInstallerTest.java[`ServiceUnitInstallerTest`]:: Install, uninstall and the restore of a failed
 load over the recording fake of the service manager: a failed load after replacing a unit leaves the previous bytes in
 place and loaded, at the first and at the second command of the load, a failed load on a machine without a unit leaves
@@ -1262,6 +1323,7 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}
   link:../adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013],
   link:../adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR 014],
   link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
+  link:../adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR 032],
   link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR 029]
 * Audit trail: link:runtime-audit.adoc[`runtime.audit`]
 * Credential store move: link:runtime-credentials.adoc[`runtime.credentials`],
