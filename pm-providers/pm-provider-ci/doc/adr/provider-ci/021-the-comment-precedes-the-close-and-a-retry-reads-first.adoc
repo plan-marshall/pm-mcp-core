@@ -59,7 +59,8 @@ A retry is safe when a prior close took effect (detected by reading state) and w
 pull request open (detected by reading the newest comments/notes for the operation marker before posting); a cut
 newest-first read with the marker reuses its id and closes, and one without the marker posts once and closes. It costs
 one state read and, while open, one newest-first comment/note read (the first page kept beside the last page on GitHub
-when a last link exists, one row-bounded answer on Forgejo, and at most the page bound on GitLab). A forge that words a cancel refusal differently reports it as a cause rather
+when a last link exists, one unpaged answer whose cost grows with the comment count on Forgejo, and at most the page
+bound on GitLab). A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
 `actions: write` and to report the list's gap in the owed-outside register.

@@ -724,7 +724,29 @@ public final class GitHubClient {
         }
         var comments = new ArrayList<>(lastPage.value());
         comments.addAll(firstPage.value());
-        return Result.ok(List.copyOf(comments));
+        return Result.ok(List.copyOf(comments), coversWholeList(last.get()));
+    }
+
+    /**
+     * @param last the {@code rel="last"} page URI
+     * @return whether the last page is the second page (the first and last pages then cover the whole list); a later
+     *         page, a cursor without a page number or a malformed page number leaves pages omitted and is incomplete
+     */
+    private static boolean coversWholeList(URI last) {
+        String query = last.getRawQuery();
+        if (query == null) {
+            return false;
+        }
+        for (String pair : query.split("&")) {
+            if (pair.startsWith("page=")) {
+                try {
+                    return Integer.parseInt(pair.substring("page=".length())) <= 2;
+                } catch (NumberFormatException _) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     /**

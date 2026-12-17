@@ -32,6 +32,8 @@ import de.planmarshall.provider.http.Json;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The {@code gh api}/{@code gh pr}/{@code gh run} argument vectors.
@@ -83,18 +85,17 @@ class GhCommandsTest {
                 () -> assertNull(invocation.stdin(), "the merge carries no stdin payload"));
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(MergeMethod.class)
     @DisplayName("every merge method carries its own strategy flag on merge and enqueue")
-    void everyMergeMethodCarriesItsStrategyFlag() {
-        Map<MergeMethod, String> flags = Map.of(MergeMethod.MERGE, "--merge", MergeMethod.SQUASH, "--squash",
-                MergeMethod.REBASE, "--rebase");
+    void everyMergeMethodCarriesItsStrategyFlag(MergeMethod method) {
+        String flag = "--" + method.wireName();
 
-        assertAll("the merge strategies",
-                () -> flags.forEach((method, flag) -> assertAll("the strategy " + method,
-                        () -> assertTrue(gh.merge(number, sha, method).argv().contains(flag),
-                                "the merge vector carries the strategy flag"),
-                        () -> assertTrue(gh.enqueue(number, sha, method).argv().contains(flag),
-                                "the enqueue vector carries the strategy flag"))));
+        assertAll("the strategy " + method,
+                () -> assertTrue(gh.merge(number, sha, method).argv().contains(flag),
+                        "the merge vector carries the strategy flag"),
+                () -> assertTrue(gh.enqueue(number, sha, method).argv().contains(flag),
+                        "the enqueue vector carries the strategy flag"));
     }
 
     @Test
