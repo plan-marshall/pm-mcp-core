@@ -206,6 +206,26 @@ class WorkflowStatusSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the ci_waits schema declares the record's members in codec order")
+    void ciWaitMembersEqualSchema() {
+        var ciWaits = SchemaResource.object(properties.get("ci_waits"));
+        var record = SchemaResource.object(ciWaits.get("additionalProperties"));
+        var recordProperties = SchemaResource.object(record.get("properties"));
+        var expected = List.of("expected_duration_seconds", "since", "last_change", "observed_at", "retry_after");
+
+        assertAll(
+                () -> assertEquals("object", String.valueOf(ciWaits.get("type")),
+                        "ci_waits should be an object keyed by the wait state"),
+                () -> assertEquals(expected, List.copyOf(recordProperties.keySet()),
+                        "the ci_waits members should be in codec order"),
+                () -> assertEquals(Set.copyOf(expected),
+                        Set.copyOf(names(SchemaResource.array(record.get("required")))),
+                        "the ci_waits members should all be required"),
+                () -> assertEquals(0, minimum(recordProperties.get("expected_duration_seconds")),
+                        "the expected duration should be non-negative"));
+    }
+
+    @Test
     @DisplayName("the phases of the status are the values of the phase enum of the schema")
     void phasesEqualSchema() {
         var expected = enumOf("phase");
@@ -511,6 +531,14 @@ class WorkflowStatusSchemaParityTest {
 
     private static int maximum(Object declaration) {
         return ((Number) SchemaResource.object(declaration).get("maximum")).intValue();
+    }
+
+    private static int minimum(Object declaration) {
+        return ((Number) SchemaResource.object(declaration).get("minimum")).intValue();
+    }
+
+    private static List<String> names(Collection<?> values) {
+        return values.stream().map(String::valueOf).toList();
     }
 
     private static int minimumLength(Object declaration) {

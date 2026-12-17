@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -106,6 +107,7 @@ class WorkflowStatusCodecTest {
             + "{\"retry_used\":0,\"fix_used\":1,\"replan_id\":\"RP-1\"},\"fix_used\":2,\"last_retry\":{\"reason\":"
             + "\"flaky\",\"fingerprints\":[\"" + "a".repeat(64) + "\"]}}},\"waiver_requests\":[]," + METADATA + ","
             + STEPS + ","
+            + "\"ci_waits\":{},"
             + "\"active_jobs\":{\"sync\":{\"job_id\":\"g-0123456789abcdef\",\"kind\":\"git\",\"status\":\"running\","
             + "\"started_at\":\"2026-10-12T10:01:00Z\"}},\"active_job\":{\"state_id\":\"finalize.merge-sync\","
             + "\"job_id\":\"g-0123456789abcdef\"},\"active_tasks\":{\"TASK-001\":{\"queue_task_id\":"
@@ -122,7 +124,8 @@ class WorkflowStatusCodecTest {
             + "\"phase\":\"workspace\",\"outcome\":null,\"terminal_reason\":null,\"instance_version\":null,"
             + "\"setup_aspect\":null,"
             + "\"state\":\"setup.entry\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
-            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,"
+            + "\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     /** An epic status in the canonical form, the matched control of the epic-only {@code terminal_reason}. */
@@ -133,7 +136,7 @@ class WorkflowStatusCodecTest {
             + "\"phase\":\"epic\",\"outcome\":null,\"terminal_reason\":\"completed\",\"instance_version\":null,"
             + "\"setup_aspect\":null,"
             + "\"state\":\"epic.archived\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
-            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,"
             + "\"active_tasks\":{},\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     /** A terminal plan status; the outcome is the typed member, the reason is not a member of the schema. */
@@ -144,7 +147,7 @@ class WorkflowStatusCodecTest {
             + "\"setup_aspect\":null,\"state\":\"plan.aborted\",\"call_stack\":[],\"slots\":{},"
             + "\"loop_back_iteration\":0,\"retry_counters\":{},\"commit_attempt_caps\":null,"
             + "\"outline_loop_backs\":0,\"policy_counters\":{},\"waiver_requests\":[],"
-            + "\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
+            + "\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
             + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     @Test
@@ -203,6 +206,68 @@ class WorkflowStatusCodecTest {
 
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next());
+    }
+
+    /** One CI-wait entry in the canonical form, its members in schema order (wire shape). */
+    static final String CI_WAIT = "{\"expected_duration_seconds\":3600,\"since\":\"2026-10-12T09:00:00Z\","
+            + "\"last_change\":\"2026-10-12T09:30:00Z\",\"observed_at\":\"2026-10-12T10:00:00Z\","
+            + "\"retry_after\":\"2026-10-12T10:05:00Z\"}";
+
+    /** @return the workspace document with one CI-wait record under the state id {@code finalize.watch-ci-and-bots} */
+    static String withCiWait(String wait) {
+        return WORKSPACE.replace("\"ci_waits\":{}", "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + wait + "}");
+    }
+
+    @Nested
+    @DisplayName("the CI waits")
+    class CiWaits {
+
+        @Test
+        @DisplayName("a status with a CI-wait record round-trips through the codec")
+        void ciWaitRoundTrip() {
+            var document = withCiWait(CI_WAIT);
+            var status = read(document);
+            var written = new String(WorkflowStatusCodec.write(status), UTF_8);
+
+            assertAll(
+                    () -> assertEquals(document, written, "the CI-wait document round-trips byte for byte"),
+                    () -> assertEquals(Optional.of(Duration.ofSeconds(3_600)),
+                            status.ciWait("finalize.watch-ci-and-bots").map(CiWaitRecord::expectedDuration),
+                            "the record is read by the wait's state id"),
+                    () -> assertEquals(status, read(written), "the record is read back equal"));
+        }
+
+        @Test
+        @DisplayName("an absent CI-wait record reads as absent and is written as an empty object")
+        void absentCiWaitReadAsAbsent() {
+            var status = read(WORKSPACE.replace("\"ci_waits\":{},", ""));
+
+            assertAll(
+                    () -> assertTrue(status.ciWaits().isEmpty(), "the absent member reads as the empty map"),
+                    () -> assertFalse(status.ciWait("finalize.watch-ci-and-bots").isPresent(),
+                            "an absent wait reads as absent"),
+                    () -> assertArrayEquals(bytes(WORKSPACE), WorkflowStatusCodec.write(status),
+                            "the absent member is written as an empty object"));
+        }
+
+        @Test
+        @DisplayName("a deferral at the cap round-trips and none is written as null")
+        void deferralCapAndAbsentDeferral() {
+            var at = Instant.parse("2026-10-12T10:00:00Z");
+            var record = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(at)
+                    .lastObservedChange(at).observedAt(at).retryAfter(at.plus(CiWaitRecord.RETRY_AFTER_CAP)).build();
+            var status = read(WORKSPACE).withCiWaits(Map.of("finalize.watch-ci-and-bots", record));
+            var written = new String(WorkflowStatusCodec.write(status), UTF_8);
+            var withoutDeferral = CiWaitRecord.builder().expectedDuration(Duration.ofSeconds(60)).since(at)
+                    .lastObservedChange(at).observedAt(at).build();
+            var statusWithout = status.withCiWaits(Map.of("finalize.watch-ci-and-bots", withoutDeferral));
+
+            assertAll(
+                    () -> assertEquals(record, read(written).ciWait("finalize.watch-ci-and-bots").orElseThrow(),
+                            "the capped deferral round-trips"),
+                    () -> assertTrue(new String(WorkflowStatusCodec.write(statusWithout), UTF_8)
+                            .contains("\"retry_after\":null"), "an absent deferral is written as null"));
+        }
     }
 
     @Nested
@@ -575,7 +640,26 @@ class WorkflowStatusCodecTest {
                         "field 'filled_at' of the slot 'plan:message' is missing"),
                 Arguments.of("a slot with an unknown provenance",
                         withSlot(SLOT.replace("\"task_submit\"", "\"literal\"")),
-                        "'slots.source' has the undeclared value 'literal'"));
+                        "'slots.source' has the undeclared value 'literal'"),
+                Arguments.of("a CI wait with a negative expected duration",
+                        withCiWait(CI_WAIT.replace("\"expected_duration_seconds\":3600",
+                                "\"expected_duration_seconds\":-1")),
+                        "'ci_waits.expected_duration_seconds' must not be negative"),
+                Arguments.of("a CI wait whose last change is before its beginning",
+                        withCiWait(CI_WAIT.replace("\"last_change\":\"2026-10-12T09:30:00Z\"",
+                                "\"last_change\":\"2026-10-12T08:59:59Z\"")),
+                        "'ci_waits.last_change' is before 'ci_waits.since'"),
+                Arguments.of("a CI wait whose retry-after is beyond the cap",
+                        withCiWait(CI_WAIT.replace("\"retry_after\":\"2026-10-12T10:05:00Z\"",
+                                "\"retry_after\":\"2026-10-12T11:00:01Z\"")),
+                        "'ci_waits.retry_after' is beyond the cap"),
+                Arguments.of("a CI wait without its since member",
+                        withCiWait(CI_WAIT.replace("\"since\":\"2026-10-12T09:00:00Z\",", "")),
+                        "field 'since' of the ci wait 'finalize.watch-ci-and-bots' is missing"),
+                Arguments.of("a CI wait with an unknown member",
+                        withCiWait(CI_WAIT.replace("{\"expected_duration_seconds\"",
+                                "{\"made_up\":1,\"expected_duration_seconds\"")),
+                        "undeclared field 'made_up'"));
     }
 
     /** @return one call frame in the canonical form (wire shape) */
