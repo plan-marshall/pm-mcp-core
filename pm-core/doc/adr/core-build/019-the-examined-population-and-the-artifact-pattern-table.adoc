@@ -99,20 +99,25 @@ outline had to reuse it for the examined population or record here why the popul
   (`:a:core` and `:b:core` resolving to `core`) fails closed to `UNKNOWN`.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
-  `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a
-  table entry when one of its segments equals the entry, also with a trailing separator (the collapsed directory form the
-  git status reports), at any depth: the check grades the path by what it is, not by where a worker put it. The table is
-  fixed: extending it is a decision this ADR must record, and an entry that would hide a worker-created file is rejected,
-  not added.
-* *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A null or blank element names no path and is
-  dropped, and one that normalises to blank — a separator-only path — is dropped too; a path that matches the table or
-  lies under `.marshall/` (the runtime's own store) is dropped. The exclusion
-  and the de-duplication read the COMPLETE normalised path, so a truncation can never turn a kept path into a cache
-  lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters (never splitting a
-  surrogate pair), and the listing's order is kept up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the
-  fixed constant of Timeouts & Budgets) with the total count of the distinct complete paths, so the count still names the
-  paths beyond the bound. Whitespace inside a non-blank name is preserved, because a git path may begin with a space. The
-  record blocks nothing, changes no `gate_coverage` and is never rendered to the model.
+  `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). The match is
+  case-sensitive and knows the directory form: `target`, `node_modules` and the caches drop as a directory segment at any
+  depth (a file named `target` is recorded, a `Target/` or `Node_Modules/` on a case-insensitive file system is recorded),
+  while `build` and `dist` are anchored to the start of a module directory: they drop only as the first segment of a
+  path or as the segment directly below a directory that holds a build file (`pom.xml`, `build.gradle`,
+  `build.gradle.kts`, `package.json`, `pyproject.toml` — the module directories the caller supplies from the discovery
+  facts). A worker-created `docs/build/local.cfg` or `src/main/dist/seed.json` is recorded; a path under no known module
+  directory keeps `build` and `dist` recorded (fail open to a record). `tmp`, `out`, `bin`, `logs` and `coverage` are
+  refused and match no entry.
+* *`SideStateFilter.filter(ignoredPaths, moduleDirectories)` is the pure record builder.* A null or blank element names
+  no path and is dropped, and one that normalises to blank — a separator-only path — is dropped too; a path that matches
+  the table (with the module directories from the discovery facts) or lies under the root `.marshall/` (the runtime's own
+  store; a nested `sub/.marshall/x` is recorded) is dropped. The exclusion and the de-duplication read the COMPLETE
+  normalised path, so a truncation can never turn a kept path into a cache lookalike or merge two distinct paths; only
+  the recorded value is cut at the schema's 1024 characters (never splitting a surrogate pair), and the kept paths are
+  sorted before the bound of `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts
+  & Budgets) is applied, so the recorded first 100 do not depend on the order of the source listing; the total count
+  still names every distinct complete path. Whitespace inside a non-blank name is preserved, because a git path may begin
+  with a space. The record blocks nothing, changes no `gate_coverage` and is never rendered to the model.
 * *`IgnoredPathSource` is the seam.* A functional interface returning the repository-relative ignored listing; the
   implementation is the git contract's `git.status` operation with its ignored set (PLAN-PV-01), so this package composes
   no `git` command and starts no process.
@@ -133,7 +138,13 @@ outline had to reuse it for the examined population or record here why the popul
 * *Cap the listing before filtering.* Not taken: the bound is on the recorded paths, so 150 caches must not fill it and
   hide the one worker file behind them.
 * *Extend the table with `tmp`, `out`, `bin`, `logs` or `coverage`.* Not taken before a family owns them: each can hold a
-  file a worker created, and an entry that hides such a file defeats the check. They are added only with a decision here.
+  file a worker created, and an entry that hides such a file defeats the check. They are added only with a decision here
+  and pinned by the negative test that asserts they match no entry.
+* *Drop `build` and `dist` as an unanchored segment at any depth.* Not taken: a worker's `docs/build/local.cfg` or
+  `src/main/dist/seed.json` is hidden by it; anchoring to the first segment and to module directories drops build output
+  and records the worker file.
+* *Keep the listing's source order for the recorded first 100.* Not taken: two listings of the same ignored set in another
+  order would record different paths; the filter sorts instead.
 
 == Consequences
 

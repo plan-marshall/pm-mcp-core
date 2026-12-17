@@ -888,6 +888,12 @@ example JaCoCo package paths), merging contiguous uncovered lines into `[start, 
 `not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined.
 `GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
 
+`SideStateFilter.filter(ignoredPaths, moduleDirectories)` records the ignored paths that match no entry of
+`ArtifactPatternTable` and lie outside the root `.marshall/` store; `target`, `node_modules` and the caches drop as a
+directory at any depth, `build` and `dist` only as the first path segment or directly below a module directory from the
+discovery facts, the match is case-sensitive (a file named `target` and `Target/` are recorded) and the kept paths are
+sorted before the 100-path bound.
+
 === Baseline Proof Sources and the Baseline Worktree Lifecycle
 
 `BaseResultSource` is the primary proof seam: it takes a check and a commit and answers the provider's CI result of

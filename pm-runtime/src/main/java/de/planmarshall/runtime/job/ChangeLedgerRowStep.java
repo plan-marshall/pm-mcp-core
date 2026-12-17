@@ -204,9 +204,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var staleReport = input.coverageReportModifiedAt() != null
                 && input.coverageReportModifiedAt().isBefore(jobStarted(job));
         var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(), staleReport);
+        var moduleDirectories = input.footprintModules().stream()
+                .map(FootprintLabels.ModuleInput::modulePath).toList();
         return input.baseFacts()
                 .withSkippedTests(input.parsedBuild().skippedTests())
-                .withSideState(SideStateFilter.filter(input.ignoredPaths()))
+                .withSideState(SideStateFilter.filter(input.ignoredPaths(), moduleDirectories))
                 .withUncoveredChanges(uncovered);
     }
 
