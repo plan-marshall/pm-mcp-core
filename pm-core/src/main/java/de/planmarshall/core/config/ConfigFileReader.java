@@ -276,7 +276,7 @@ public class ConfigFileReader {
             return value.isArray() && !value.elements().isEmpty() && value.elements().size() <= 64
                     && value.elements().stream().allMatch(child -> child.isString()
                     && child.text().map(text -> !text.isEmpty()
-                            && text.codePointCount(0, text.length()) <= 128).orElse(false));
+                    && text.codePointCount(0, text.length()) <= 128).orElse(false));
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()

@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -216,7 +217,7 @@ class GitHubCodeScanningProviderTest {
         if (!(root instanceof List<?> alerts)) {
             return List.of();
         }
-        var numbers = new java.util.ArrayList<Integer>();
+        var numbers = new ArrayList<Integer>();
         for (Object alert : alerts) {
             if (!Set.of(TOOL_A, TOOL_B).contains(Json.string(alert, "tool", "name").orElse(""))) {
                 continue;
