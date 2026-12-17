@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-72",
+  "slug": "question-continuation-resume-gate-and-inline-settings",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-72-question-continuation-resume-gate-and-inline-settings",
+  "pr": "#1015",
+  "landing": "landings/PLAN-CL-72.md",
+  "seq": 72
+}
