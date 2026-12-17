@@ -442,14 +442,17 @@ Hazard:: A skill adopted a technique that silently required a new third-party de
 check reads the build files instead of what the build resolved, so a dependency a plugin, a version catalog, or a
 transitive change brings in goes unseen; or a dependency the change removed goes unjudged; or a listing that could
 not run is read as no new dependency.
-Guard:: The `dependencies` step reads the resolved dependencies and plugins per module offline from the build that ran
+Guard:: The `dependencies` step's in-repo half is built by `PLAN-CL-57` (`DependenciesStep` in `pm-workflow`'s
+`workflow.sanity`): the offline listing enters through the `DependencyListing` port as values, per module the resolved
+coordinates with their versions (dependencies and build plugins, direct or transitive with the direct dependency that
+brings them), compared with the baseline `.marshall/sanity/dependencies.json` (`SanityTeamFiles` in `pm-core`): every
+new coordinate is an item, a transitive one grouped under its direct dependency, a changed version is a removed and an
+added coordinate of the same module and scope, and a failed listing or a missing port is `indeterminate`, never read
+as an empty difference. An item is filtered out through the `ItemDecisions` port when decided, and
+`DependenciesStep.accepted(listing)` turns the listing into the baseline the server writes on the operator's
+`accept_kind` act. Remaining (owed to `plan-marshall-mcp` and the assembly): the offline listing job per build system
 (`mvn -o dependency:list` and `dependency:resolve-plugins`, `gradle --offline dependencies` and `buildEnvironment`,
-`npm ls`, the virtual environment's `pip list`) and compares
-them with the baseline `.marshall/sanity/dependencies.json`: every new coordinate is an item of the one operator
-question of the phase, a transitive one grouped under its direct dependency, and so is every baseline coordinate the
-build no longer resolves; an accepted item updates the baseline by the plan's own commit, an added coordinate added and
-a removed one removed. Matched negative controls: a coordinate in the baseline is not asked; a coordinate decided in
-an earlier run of the phase is not asked again; a listing that fails is never read as an empty difference.
+`npm ls`, `pip list`), the server's write of the team file on the operator's act, and the unit's question text.
 Source:: plan-marshall defect instrumentation-substrate PLAN-07 § Claim Labels (hypothesis dependency needs user approval).
 
 == Phase 5 Execute & Verification Sweep
@@ -1786,15 +1789,17 @@ Hazard:: The scan reads the working tree or the whole file instead of the lines 
 unchanged legacy line blocks every plan, or a line added by a finalize fix after Phase 6 entry is never scanned; or the
 emoji exception is matched by code point alone, so a lone zero-width joiner or variation selector passes; or the rule
 table runs in a plan that read no untrusted text and floods every skill change with findings.
-Guard:: Scenario over a plan whose writer adds one line with a tag-block code point and one with a right-to-left
-override, and whose finalize fix adds a third with a zero-width space after Phase 6 entry: the first two are items of
-the question of the phase `sanity-check`, the third an item of its re-run before the merge barrier, and the merge is
-refused until each is answered `accept` or fixed. Matched controls: an existing line
-with such a character that the plan does not touch is not reported; `\uE0001` spelled in source, an emoji with
-`U+FE0F`, and a byte-order mark at offset 0 are not hits; in a plan without untrusted text the rule table does not run
-(`rule_table_ran: false`) over an added skill line that addresses a model, and in a plan with an issue source the same
-line is one `model_instruction` item. An item's key holds no line number: a later commit that inserts lines above an
-accepted occurrence leaves its key unchanged, and the re-run before the landing does not ask it again.
+Guard:: The `added-lines` step's in-repo half is built by `PLAN-CL-57` (`AddedLinesStep` in `pm-workflow`'s
+`workflow.sanity`, `LedgerTextCheck` in `pm-core` `core.text`): the step reads the added lines per file against
+`base_ref` from the run's `GitInput` values and detects the hidden characters of `HiddenCharacters` through the one
+predicate of `LedgerTextCheck`, exempting an emoji-sequence variation selector or zero-width joiner and a byte-order
+mark at the start of a file; a code point spelled as an escape sequence in source is no occurrence; each affected line
+is one `hidden_characters` item whose key carries the digest of the line's text, never the line number. The
+instruction-rule table runs over the NFKC copy of the added lines through the `InstructionRules` port only in a plan
+that read untrusted text, and a hit is one `model_instruction` item naming the rule. `AddedLinesStepTest` and
+`LedgerTextCheckTest` cover each class, the matched negative controls and the key stability across a line shift.
+Remaining (owed to `plan-marshall-mcp`): the phase unit and its re-run after Phase 6 entry, the git read adapter, the
+rule table's port implementation and the question text.
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (an instruction hidden in a Word document
 copied by the model into each document it drafts, which then carries it on).
 
@@ -1808,13 +1813,16 @@ adds and a later fix removes passes while the push publishes the commit that hol
 or the finding's summary, the audit record, or the refusal of a provider write repeats the value it found; or a
 hand-back before `create-pr` pushes the branch while the finding is open; or the outbound check runs on the text before
 the server adds its own sections, or not at all for a review reply.
-Guard:: Scenario over a plan with three commits: the first adds a `.env` line with a `ghp_` token of valid length, the
-second removes it, the third's message holds an `AKIA` key: two `credential_shaped` items in the question of the phase
-`sanity-check`, the credential barrier of `git.commit_and_push` refusing every push, and the plan waiting for the operator; the operator's end of the plan at its hand-back takes the local form; neither the findings store, the audit log, nor the landing record
-contains either value. A worker that writes a redaction-registry value into a pull-request body gets
-`credential_shaped_text` and no request is sent to the provider. Matched controls: the word `ghp_` in prose, a value of
-the pattern table's example set, and a PEM public key are no hits; the operator's `accept` of both items lets the
-push proceed.
+Guard:: The credential stage's in-repo half is built by `PLAN-CL-57` (`AddedLinesStep`): it reads the lines each
+commit of `base_ref..HEAD` adds and each commit message from the run's `GitInput` values, so a value one commit adds
+and a later one removes is still found, and detects a token of the compiled `PROVIDER_PREFIXES` table (the GitHub
+classic and fine-grained tokens, GitLab, Anthropic, AWS, npm, Google, Slack prefixes, each with its length and
+alphabet), a PEM private-key header and the exact values of the redaction registry. A hit is a `credential_shaped`
+item naming the pattern and the file and line or the commit and never the value; a prefix without a value of its
+format, a documented example of the table and a PEM public key are no item (`AddedLinesStepTest`). Remaining (owed to
+`plan-marshall-mcp` and `pm-mcp-clients`): the credential barrier of `git.commit_and_push` and the push stage's
+refusal, the `security` audit record of an item, the operator's `accept` act letting the push proceed, the
+`credential_shaped_text` refusal of an outbound provider write, and the hand-back's local form.
 Source:: Article analysis `digitalocean-agent-credentials` of plan-marshall-documentation (credentials kept outside the
 agent's reach because a persuaded agent sends on whatever it can read).
 
@@ -1825,16 +1833,16 @@ Anchor:: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check
 Hazard:: A compile error of the new test counts as its red, so the proof holds for a test that never ran; or a red run
 after the last green is taken for the proof; or a worker edits the test after its red run and the edit goes unseen; or
 the `FIX` of a missing proof leaves the reverted production change in the worktree.
-Guard:: Scenario over a plan with a `fix` criterion verified by `test`: a red run through a compile error, one
-`failed_unparsed`, one after the last green run, one whose only failed test lies in a file the plan did not change, and
-one run by a task of a deliverable whose `Satisfies` does not name the criterion each leave `fix_red_missing` open; a
-`failed` run before the last green run, by a task of a deliverable that satisfies the criterion, with a failed test in a
-test file the plan changed closes it; an edit of that file afterwards, which changes the plan's diff digest of it, is
-the item `fix_test_changed`; after the remediation task of a `fix` answer, whether it ends `submitted`, `infeasible`, or
-`lost`, the tree equals `HEAD` before it and the verification is green. Matched controls: a record with only `new`
-criteria and a `fix` criterion verified by `inspection` owe nothing; a run submitted with `expect: red` that went red
-outside these conditions closes nothing; a rebase that changes such a test file only through the base raises no
-`fix_test_changed`; an unreadable ledger is `indeterminate`, never clean.
+Guard:: The `fix-proof` step's in-repo half is built by `PLAN-CL-57` (`FixProofStep` in `pm-workflow`'s
+`workflow.sanity`): for every `fix` criterion verified by `test` of the intent record it finds a proving red run in
+the change ledger — a `build` row that ended `failed` before the last green run, with at least one failed test of its
+listed test files and the file's diff digest unchanged between the red run and the green one — and yields a
+`fix_red_missing` item keyed by the criterion where none exists; a compile error, a `failed_unparsed` run, a red run
+after the last green, a red run of another test and a test changed between the runs prove nothing, and an unreadable
+ledger is `indeterminate` (`FixProofStepTest`). The items go in a task of their own that runs first and commits
+nothing. Remaining (owed to `plan-marshall-mcp`): matching the red run to a task of a deliverable whose `Satisfies`
+names the criterion (`deliverable_id`), the `fix_test_changed` item for a test file whose plan diff digest changes
+after its red run, the remediation task's revert, red run and tree restoration, and the `expect: red` rule.
 Source:: Article analysis `ai-native-sdlc-playbook-anthropic` of plan-marshall-documentation (the failing test committed
 before the fix, which the agent may not rewrite).
 

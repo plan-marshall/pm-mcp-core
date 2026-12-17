@@ -154,14 +154,18 @@ Hazard:: The dominant finalize finding class (about two thirds) was a set restat
 definition: a hard-coded literal beside the symbol that defines the set, a test table hand-mirroring an exported
 production set, exclusive-quantifier prose ("only", "every", "exactly N", "closed vocabulary") contradicted by the
 code. No surfacer detector covered it.
-Guard:: The corpus below is the regression fixture of the detectors the domain surfacer declares; per content class
-the round records `files`, `files_with_candidates`, and `detectors`, a class with files and no detector is `gap`,
-never clean, and when the plan's outline names this class as its target defect class every round seeds candidates
-of it over the plan footprint (Target-Class Seeding). The surfacers and the retrospective aspects that run are those of
-the domains `domain-detect` finds in the realized change at the step, never of the plan's recorded domains: a plan whose
-recorded domains lack the domain of its realized change runs that domain's surfacer and aspect; matched control: a plan
-whose recorded domain has a surfacer but whose realized change touches only domains without a registered surfacer
-records `not_run` (`no_domain_surfacer`).
+Guard:: The domain selection's in-repo half is built by `PLAN-CL-57` (`SurfacerSelection` in `pm-workflow`'s
+`workflow.sanity`): the surfacers and retrospective aspects that run are those of the domains `domain-detect` finds in
+the realized change at the step (taken as a value), never of the plan's recorded domains, and a round records
+`reviewed`, `not_covered` (`no_covered_content_class` with the uncovered classes, or `zero_detectors`) or `not_run`
+(`no_domain_surfacer`); neither of the last two is ever clean or passed; `*.adoc` is its own content class `asciidoc`;
+matched control: a plan whose recorded domain has a surfacer but whose realized change touches only domains without a
+registered surfacer records `not_run`; a re-round at an unchanged `HEAD` records the same outcome and reason
+(`SurfacerSelectionTest`). Rewritten to the detector remainder it keeps — the restated-set and closed-set-literal
+detectors, the stale-count/ordinal-prose detector over `asciidoc`, their corpora and round accounting, target-class
+seeding, the removed-guard detector, the consumers outside the footprint, and the `domain-detect` operation
+(`PLAN-AR-07`), the self-review step and the report engine — owed to the packages that build the detectors and the
+step (a package not cut yet).
 Fixture:: 17 findings from 2 detectors reduce to one shape (self-review `cae00c` … `037198`; CodeRabbit PR #1539
 `f97bff`, `3bcf06`, `15ddea`); `7fa03a` four stale counts; `037198` "closed population of 3" when there were 4.
 Escapes `a1ebb0`, `986369`, `bc1344`, `df7702`: 4 of 5 escapes closed-set literals, 0 of 21 detectors covering the
@@ -488,8 +492,12 @@ kinds of the table, with its consequence class, so a reader without a row fails.
 is `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json` (class path
 `de/planmarshall/core/architecture/enriched.schema.json`), read by `core.architecture.EnrichmentFile`; its refusing
 fixture per rule is `EnrichmentFileTest`, and `ArchitectureQueriesOverviewTest` proves the degraded module answer names
-the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. Remaining: the population test over every reader of `.marshall/` and every operator
-file reader, and the sanity-file refusal with `config_invalid`, owed to the plans that build those kinds.
+the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. The sanity-check team
+files `.marshall/sanity/dependencies.json` and `.marshall/sanity/markers.json` now carry their closed schemas in
+`pm-core/src/main/resources/de/planmarshall/core/store/` (`SanityTeamFiles`, consequence class `refuse_lifecycle`), with
+a refusing fixture per rule in `SanityTeamFilesTest` and both kinds listed in the population test
+(`ConfigConsequenceClassTest`), built by `PLAN-CL-57`; ADR `core-store/125`. Remaining: the population test over every
+reader of `.marshall/` and every operator file reader, owed to the plans that build those kinds and the assembly.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Catalogues as Data

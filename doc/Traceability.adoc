@@ -984,6 +984,34 @@ link:../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_s
 link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait],
 link:../doc/specification/timeouts/01-job-budgets-and-waits.adoc#retry-after-cap[Timeouts § `Retry-After` Cap]
 
+Implementation (the sanity-check run engine, the four steps, the team-file stores and the surfacer selection by the
+realized footprint, PLAN-CL-57): link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SanityRun.java[SanityRun],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SanityStepRegistry.java[SanityStepRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SanityStep.java[SanityStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SanityItem.java[SanityItem],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SanityStepResult.java[SanityStepResult],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/MarkersStep.java[MarkersStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/AddedLinesStep.java[AddedLinesStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/DependenciesStep.java[DependenciesStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/FixProofStep.java[FixProofStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/SurfacerSelection.java[SurfacerSelection],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SanityTeamFiles.java[SanityTeamFiles]
+(the phase units, the git read adapter, the offline listing job and the operator acts are owed outside)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/SanityRunTest.java[SanityRunTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/MarkersStepTest.java[MarkersStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/AddedLinesStepTest.java[AddedLinesStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/DependenciesStepTest.java[DependenciesStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/FixProofStepTest.java[FixProofStepTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/SurfacerSelectionTest.java[SurfacerSelectionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.java[SanityTeamFilesTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc[Finalize Pipeline Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
+link:../pm-workflow/doc/adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
+link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
+
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
@@ -3274,6 +3302,17 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_
 link:../pm-core/doc/adr/core-store/124-the-protected-families-are-one-matcher.adoc[ADR core-store/124],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR provider-git-primitive/014]
 
+Implementation (the hidden-character ledger check and the added-lines step's instruction and credential stages,
+PLAN-CL-57): link:../pm-core/src/main/java/de/planmarshall/core/text/LedgerTextCheck.java[LedgerTextCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/sanity/AddedLinesStep.java[AddedLinesStep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/text/LedgerTextCheckTest.java[LedgerTextCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/AddedLinesStepTest.java[AddedLinesStepTest]
+
+Documentation: link:../pm-core/doc/developer/core-text.adoc#_the_ledger_text_check[Hidden-Character Table Developer Guide § The Ledger Text Check],
+link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
+link:../pm-core/doc/adr/core-text/001-the-ledger-text-check.adoc[ADR core-text/001]
+
 [#PM-SEC-2]
 === PM-SEC-2: Workspace Confinement & Path Traversal Prevention
 
@@ -5411,6 +5450,18 @@ link:../pm-workflow/doc/adr/workflow-plan/003-versions-and-log-over-scope-transa
 link:../pm-workflow/doc/adr/workflow-plan/028-only-a-version-the-composer-verified-is-stored.adoc[ADR workflow-plan/028],
 link:../pm-workflow/doc/adr/workflow-engine/016-the-composition-runs-in-the-entering-transactions.adoc[ADR workflow-engine/016],
 link:../pm-core/doc/adr/core-store/074-the-instance-version-is-a-field-of-the-workflow-state.adoc[ADR core-store/074]
+
+Implementation (the sanity-check team files `.marshall/sanity/<check>.json` with closed schemas, refusing fixtures per
+rule and consequence class `refuse_lifecycle`, PLAN-CL-57): link:../pm-core/src/main/java/de/planmarshall/core/store/SanityTeamFiles.java[SanityTeamFiles],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/sanity-dependencies.schema.json[sanity-dependencies.schema.json],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/sanity-markers.schema.json[sanity-markers.schema.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.java[SanityTeamFilesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigConsequenceClassTest.java[ConfigConsequenceClassTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
+link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
 
 [#PM-EXT-8]
 === PM-EXT-8: Project Onboarding as One Process
