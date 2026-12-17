@@ -1,0 +1,156 @@
+[
+  {
+    "number": 101,
+    "state": "open",
+    "rule": {
+      "id": "java/sql-injection",
+      "severity": "error",
+      "security_severity_level": "high",
+      "description": "SQL injection",
+      "help": "Use a prepared statement with bound parameters."
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "Unsanitized input reaches SQL execution" },
+      "location": { "path": "src/main/java/App.java", "start_line": 42, "end_line": 42 }
+    }
+  },
+  {
+    "number": 102,
+    "state": "open",
+    "rule": {
+      "id": "java/unsafe-deserialization",
+      "severity": "note",
+      "security_severity_level": "critical",
+      "description": "Unsafe deserialization"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "ObjectInputStream reads untrusted bytes" },
+      "location": { "path": "src/main/java/Loader.java", "start_line": 17, "end_line": 17 }
+    }
+  },
+  {
+    "number": 103,
+    "state": "open",
+    "rule": {
+      "id": "java/xxe",
+      "severity": "error",
+      "security_severity_level": "medium",
+      "description": "XML external entity"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "DocumentBuilder enables external entities" },
+      "location": { "path": "src/main/java/Xml.java", "start_line": 8, "end_line": 8 }
+    }
+  },
+  {
+    "number": 104,
+    "state": "open",
+    "rule": {
+      "id": "java/debug-logging",
+      "severity": "error",
+      "security_severity_level": "low",
+      "description": "Debug logging of user data"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "User input is written to debug logs" },
+      "location": { "path": "src/main/java/Logging.java", "start_line": 5, "end_line": 5 }
+    }
+  },
+  {
+    "number": 105,
+    "state": "open",
+    "rule": {
+      "id": "java/rule-error",
+      "severity": "error",
+      "security_severity_level": null,
+      "description": "Rule level error fixture"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "Rule level error alert" },
+      "location": { "path": "src/main/java/LevelError.java", "start_line": 3, "end_line": 3 }
+    }
+  },
+  {
+    "number": 106,
+    "state": "open",
+    "rule": {
+      "id": "java/rule-warning",
+      "severity": "warning",
+      "security_severity_level": null,
+      "description": "Rule level warning fixture"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "Rule level warning alert" },
+      "location": { "path": "src/main/java/LevelWarning.java", "start_line": 4, "end_line": 4 }
+    }
+  },
+  {
+    "number": 107,
+    "state": "open",
+    "rule": {
+      "id": "java/rule-note",
+      "severity": "note",
+      "security_severity_level": null,
+      "description": "Rule level note fixture"
+    },
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "Rule level note alert" },
+      "location": { "path": "src/main/java/LevelNote.java", "start_line": 6, "end_line": 6 }
+    }
+  },
+  {
+    "number": 201,
+    "state": "open",
+    "rule": {
+      "id": "js/dom-xss",
+      "severity": "error",
+      "security_severity_level": "high",
+      "description": "DOM cross-site scripting"
+    },
+    "tool": { "name": "tool-b", "version": "0.9.1" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "Untrusted HTML reaches innerHTML" },
+      "location": { "path": "web/app.js", "start_line": 21, "end_line": 21 }
+    }
+  },
+  {
+    "number": 301,
+    "state": "open",
+    "rule": {
+      "id": "other/secret",
+      "severity": "error",
+      "security_severity_level": "critical",
+      "description": "Secret in source"
+    },
+    "tool": { "name": "tool-unconfigured", "version": "2.0.0" },
+    "most_recent_instance": {
+      "ref": "refs/pull/12/merge",
+      "commit_sha": "1111111111111111111111111111111111111111",
+      "message": { "text": "A token is hard-coded" },
+      "location": { "path": "web/config.js", "start_line": 2, "end_line": 2 }
+    }
+  }
+]

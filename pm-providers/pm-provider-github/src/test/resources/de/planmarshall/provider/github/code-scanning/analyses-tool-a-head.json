@@ -1,0 +1,15 @@
+[
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "analysis_key": "refs/pull/12/merge:tool-a",
+    "environment": "production",
+    "error": "",
+    "results_count": 7,
+    "rules_count": 12,
+    "id": 9001,
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "deletable": false,
+    "warning": ""
+  }
+]

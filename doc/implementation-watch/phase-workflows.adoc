@@ -1758,24 +1758,6 @@ override skips with its reason.
 Source:: Article analysis `agentic-graph-engineering` of plan-marshall-documentation (17 of 105 archived plans of plan-marshall with Maven logs had three or more failed builds in a
 row; plan-marshall has no localisation).
 
-[#PM-WATCH-PHASE-120]
-=== PM-WATCH-PHASE-120: A tool that did not report is never clean, and a plan never dismisses an alert it did not raise
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows § Code Scanning Alerts as a Code Analysis Provider]
-Hazard:: The adapter reads "no open alert" as `passed` while a configured tool's upload for the head commit is missing
-or failed, so the finalize wait goes green on a scan that never happened; or the issue set takes every open alert of
-the pull request's ref, base-branch alerts included, and a `SUPPRESS` of such a finding dismisses an alert for the
-whole repository; or a re-run that GitHub keys to the same alert files a second finding.
-Guard:: Scenario against a recorded code-scanning fixture of a pull request with two configured tools: tool A uploaded
-for the head commit with one new alert, tool B uploaded only for an older commit; after CI completes the status is
-`undecidable` naming B, never `passed`. A `SUPPRESS` with `claim_refuted` transmits one dismissal for A's alert; a
-finding on an alert whose first instance is on the base branch is absent from the issue set. Matched controls: with
-B's upload for the head commit and A's alert fixed, the status is `passed`; a second poll after a re-run files no
-duplicate; an alert of an unconfigured tool is ignored.
-Source:: Article analysis `mantis` of plan-marshall-documentation (Mantis writes SARIF and must run in an isolated
-environment, so PM-MCP takes its results through code scanning instead of running it; a dismissal on GitHub is
-repository-wide).
-
 [#PM-WATCH-PHASE-121]
 === PM-WATCH-PHASE-121: A severity cap only lowers, and a reproduced claim names its run
 
