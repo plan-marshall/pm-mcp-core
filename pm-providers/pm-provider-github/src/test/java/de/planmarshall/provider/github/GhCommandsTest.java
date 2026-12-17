@@ -123,6 +123,8 @@ class GhCommandsTest {
                 () -> assertTrue(invocation.argv().contains("--hostname"), "the read names the host flag"),
                 () -> assertTrue(query.contains("$endCursor"), "the query declares the pagination cursor"),
                 () -> assertTrue(query.contains("pageInfo{hasNextPage endCursor}"), "the query reads the page info"),
+                () -> assertEquals(2, query.split("pageInfo", -1).length - 1,
+                        "the query reads the page info on comments too"),
                 () -> assertEquals(opening, closing, "the query braces are balanced"),
                 () -> assertTrue(invocation.argv().contains("owner=" + owner), "the owner variable is bound"),
                 () -> assertTrue(invocation.argv().contains("name=" + repository), "the name variable is bound"),

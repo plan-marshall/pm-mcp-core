@@ -34,8 +34,9 @@ The operator delegated the decision of scope (2026-12-10, more than 70 % confide
   head-owner filter (the CLI rejects `owner:branch`), `pr close --comment`, `run cancel`, the check read and the
   code-scanning reads (`alerts`, `alert instances`, `analyses`).
 * Every GraphQL vector carries the configured `--hostname`; the review-thread query declares `$endCursor` and selects
-  `pageInfo { hasNextPage endCursor }` so `--paginate` can advance it, and binds owner and name with `-f` (raw string)
-  and the number with `-F` (integer).
+  `pageInfo { hasNextPage endCursor }` on the threads and on their nested comments, so `--paginate` can advance the
+  threads and the caller can see an incomplete nested-comment read; owner and name are bound with `-f` (raw string) and
+  the number with `-F` (integer).
 * The class runs nothing: executing a CLI job is the assembly's (`plan-marshall-mcp`, owed outside).
 * The CLI variant is selected only by the integration's one-variant setting and never alongside the native variant;
   PM-EXEC-5 forbids running both for one integration. GitLab's equivalent vectors for the operations `GlabCommands`

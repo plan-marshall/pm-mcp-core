@@ -62,7 +62,8 @@ public final class GhCommands {
             + "pullRequest(number:$number){"
             + "reviewThreads(first:100,after:$endCursor){"
             + "pageInfo{hasNextPage endCursor}"
-            + "nodes{id isResolved comments(first:100){nodes{author{login} body path line}}}}}}}";
+            + "nodes{id isResolved comments(first:100){pageInfo{hasNextPage endCursor}"
+            + "nodes{author{login} body path line}}}}}}}";
     private static final String REPLY_MUTATION = "mutation($threadId:ID!,$body:String!){"
             + "addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId,body:$body}){"
             + "comment{id body}}}";

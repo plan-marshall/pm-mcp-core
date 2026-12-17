@@ -464,7 +464,8 @@ link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instan
 `GhCommands` composes the `gh` argument vectors (REST and GraphQL) for the CLI variant: the vectors mirror
 `GlabCommands` (merge with the head bound by `--match-head-commit` and the strategy flag of the requested `MergeMethod`,
 enqueue with `--auto`, the strategy flag and the same bind, the review threads read with `$endCursor` pagination and
-`pageInfo`, reply and resolve, the job log read, the token identity, `gh pr create` with the body on stdin) and add
+`pageInfo` on threads and nested comments, reply and resolve, the job log read, the token identity, `gh pr create` with
+the body on stdin) and add
 `gh pr view` with the supported observation fields, `gh pr list --head` with its `--limit` bound, `gh pr close
 --comment`, `gh run cancel`, the check read and the code-scanning reads (`alerts`, `alert instances`, `analyses`). Every
 GraphQL vector carries the configured `--hostname`; `pr list` names the branch alone (the CLI rejects `owner:branch`) and

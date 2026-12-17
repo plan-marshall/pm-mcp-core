@@ -410,8 +410,8 @@ class ForgejoOperationsTest {
                 () -> assertEquals(repoPath() + "/pulls", create.getTarget(), "the creation addresses pulls"),
                 () -> assertEquals("feature", body.get("head"), "the head branch is sent"),
                 () -> assertEquals("main", body.get("base"), "the base branch is sent"),
-                () -> assertEquals("a title", body.get("title"), "the title is sent"),
-                () -> assertEquals("a body", body.get("body"), "the body is sent"),
+                () -> assertEquals("a title", body.get("title"), "the title is sent in the payload"),
+                () -> assertEquals("a body", body.get("body"), "the body is sent in the payload"),
                 () -> assertFalse(body.containsKey("draft"), "no unsupported draft member is sent"));
     }
 
@@ -702,4 +702,346 @@ class ForgejoOperationsTest {
                         "a label without its name is refused"));
     }
 
+    static Stream<Arguments> statusRows() {
+        return Stream.of(
+                Arguments.of("pending", CheckRuns.State.QUEUED, CheckRuns.Conclusion.NONE),
+                Arguments.of("running", CheckRuns.State.QUEUED, CheckRuns.Conclusion.NONE),
+                Arguments.of("in_progress", CheckRuns.State.QUEUED, CheckRuns.Conclusion.NONE),
+                Arguments.of("success", CheckRuns.State.COMPLETED, CheckRuns.Conclusion.SUCCESS),
+                Arguments.of("failure", CheckRuns.State.COMPLETED, CheckRuns.Conclusion.FAILURE),
+                Arguments.of("error", CheckRuns.State.COMPLETED, CheckRuns.Conclusion.FAILURE),
+                Arguments.of("warning", CheckRuns.State.COMPLETED, CheckRuns.Conclusion.NEUTRAL),
+                Arguments.of("weird", CheckRuns.State.UNKNOWN, CheckRuns.Conclusion.NONE));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}/{2}")
+    @MethodSource("statusRows")
+    @DisplayName("checks map every Forgejo status name to its state and conclusion")
+    void checksMapStatusRows(String status, CheckRuns.State state, CheckRuns.Conclusion conclusion) {
+        enqueue(json(200, "[{\"context\":\"c\",\"status\":\"" + status + "\"}]"));
+
+        Result<CheckRuns> result = provider.checks(repository, commit());
+
+        assertAll("the status mapping",
+                () -> assertEquals(state, result.value().checks().getFirst().state(),
+                        "the state is mapped from the status name"),
+                () -> assertEquals(conclusion, result.value().checks().getFirst().conclusion(),
+                        "the conclusion is mapped from the status name"));
+    }
+
+    @Test
+    @DisplayName("checks refuse a commit status without its context or status")
+    void checksRefuseMalformedStatus() {
+        enqueue(json(200, "[{\"context\":\"build\"}]"));
+        Result<CheckRuns> malformed = provider.checks(repository, commit());
+        enqueue(json(500, "{}"));
+        Result<CheckRuns> failed = provider.checks(repository, commit());
+
+        assertAll("the malformed status read",
+                () -> assertEquals(Result.Outcome.FAILED, malformed.outcome(),
+                        "a status without its status member is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, failed.outcome(),
+                        "a failed status page keeps its outcome"));
+    }
+
+    static Stream<Arguments> mergeFailureRows() {
+        return Stream.of(
+                Arguments.of(401, Result.Outcome.AUTH_FAILED),
+                Arguments.of(403, Result.Outcome.PERMISSION_DENIED),
+                Arguments.of(404, Result.Outcome.NOT_FOUND),
+                Arguments.of(500, Result.Outcome.FAILED));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @MethodSource("mergeFailureRows")
+    @DisplayName("merge maps each infrastructure failure to its result outcome")
+    void mergeInfrastructureFailures(int status, Result.Outcome outcome) {
+        enqueue(json(status, "{}"));
+
+        Result<MergeOutcome> result = provider.merge(new PullRequestRef(repository, number()), commit(),
+                MergeMethod.MERGE);
+
+        assertEquals(outcome, result.outcome(), "the infrastructure failure keeps its outcome");
+    }
+
+    @Test
+    @DisplayName("a moved-head marker text and an ambiguous refusal follow up on the state")
+    void ambiguousRefusalFollowsUp() {
+        int index = number();
+        enqueue(json(405, "{\"message\":\"head branch was modified\"}"));
+        enqueue(json(405, "{\"message\":\"something unexpected\"}"));
+        enqueue(json(200, pullBody(index, "closed", false)));
+        enqueue(json(405, "{\"message\":\"something unexpected\"}"));
+        enqueue(json(200, pullBody(index, "closed", true)));
+        enqueue(json(405, "{\"message\":\"something unexpected\"}"));
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(405, "{\"message\":\"something unexpected\"}"));
+        enqueue(json(405, "{}"));
+
+        Result<MergeOutcome> moved = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+        Result<MergeOutcome> closed = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+        Result<MergeOutcome> merged = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+        Result<MergeOutcome> open = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+        Result<MergeOutcome> unreadable = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+
+        assertAll("the ambiguous refusal follow-up",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, moved.value().kind(),
+                        "a moved-head marker text is head moved"),
+                () -> assertEquals(MergeRefusal.CLOSED, closed.value().refusal(),
+                        "a closed pull request maps to closed"),
+                () -> assertEquals(MergeRefusal.MERGED, merged.value().refusal(),
+                        "a merged pull request maps to merged"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, open.value().refusal(),
+                        "an open pull request falls to unknown"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, unreadable.value().refusal(),
+                        "an unreadable follow-up falls to unknown"));
+    }
+
+    @Test
+    @DisplayName("finalize operations refuse another origin and blank values before sending")
+    void finalizeInputRefusals() {
+        var other = new RepositoryRef(FORGE, "https://forgejo.example", owner, name);
+        var pull = new PullRequestRef(repository, number());
+        var otherPull = new PullRequestRef(other, number());
+
+        assertAll("the finalize refusals",
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.enqueue(otherPull, commit()).outcome(), "enqueue refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.enqueue(pull, " ").outcome(),
+                        "enqueue refuses a blank head"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.queueMembership(otherPull).outcome(),
+                        "queue membership refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.checks(other, commit()).outcome(),
+                        "checks refuse another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.checks(repository, " ").outcome(),
+                        "checks refuse a blank commit"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.cancelRun(other, commit()).outcome(), "cancel refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.cancelRun(repository, " ").outcome(),
+                        "cancel refuses a blank commit"),
+                () -> assertEquals(0, received(), "the refusals send no request"));
+    }
+
+    @Test
+    @DisplayName("the read operations refuse another origin, blank input or wrong target")
+    void readInputRefusals() {
+        var other = new RepositoryRef(FORGE, "https://forgejo.example", owner, name);
+        var org = GrantedTarget.organisation("acme");
+
+        assertAll("the read refusals",
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.editPullRequestBody(new PullRequestRef(other, number()), "b").outcome(),
+                        "the body edit refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.findPullRequests(other, "feature", null).outcome(),
+                        "pr-find refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.findPullRequests(repository, " ", null).outcome(),
+                        "pr-find refuses a blank head branch"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.closePullRequest(new PullRequestRef(other, number()), "r").outcome(),
+                        "pr-close refuses another origin"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.closePullRequest(new PullRequestRef(repository, number()), " ").outcome(),
+                        "pr-close refuses a blank reason"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.orgRepos(GrantedTarget.repository(repository)).outcome(),
+                        "org-repos refuses a repository target"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.orgRepos(GrantedTarget.organisation("a/b")).outcome(),
+                        "org-repos refuses a slash in the organisation"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.codeSearch(GrantedTarget.repository(repository), "q").outcome(),
+                        "code-search refuses a repository target"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.codeSearch(GrantedTarget.organisation("a/b"), "q").outcome(),
+                        "code-search refuses a slash in the organisation"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.codeSearch(org, " ").outcome(), "code-search refuses a blank query"),
+                () -> assertEquals(Result.Outcome.REJECTED,
+                        provider.repoFile(org, "a", "main").outcome(),
+                        "repo-file refuses an organisation target"),
+                () -> assertEquals(Result.Outcome.REJECTED, provider.labels(org).outcome(),
+                        "labels refuse an organisation target"),
+                () -> assertEquals(0, received(), "the read refusals send no request"));
+    }
+
+    @Test
+    @DisplayName("repo-file refuses a file without content, a symlink, a submodule and an unknown type")
+    void repoFileVariants() {
+        GrantedTarget target = GrantedTarget.repository(repository);
+        enqueue(json(200, "{\"type\":\"file\",\"sha\":\"blob\"}"));
+        Result<RepositoryFile> cap = provider.repoFile(target, "a.txt", "main");
+        enqueue(json(200, "{\"type\":\"file\",\"sha\":\"\"}"));
+        Result<RepositoryFile> noIdentity = provider.repoFile(target, "a.txt", "main");
+        enqueue(json(200, "{\"type\":\"symlink\",\"sha\":\"blob\"}"));
+        Result<RepositoryFile> symlink = provider.repoFile(target, "link", "main");
+        enqueue(json(200, "{\"type\":\"submodule\",\"sha\":\"blob\"}"));
+        Result<RepositoryFile> submodule = provider.repoFile(target, "sub", "main");
+        enqueue(json(200, "{\"type\":\"weird\",\"sha\":\"blob\"}"));
+        Result<RepositoryFile> unknown = provider.repoFile(target, "x", "main");
+        enqueue(json(500, "{}"));
+        Result<RepositoryFile> failed = provider.repoFile(target, "a.txt", "main");
+        enqueue(json(200, "{\"type\":\"file\",\"sha\":\"blob\",\"encoding\":\"base64\",\"content\":\"YQ==\"}"));
+        Result<RepositoryFile> rejectedPath = provider.repoFile(target, "../a", "main");
+
+        assertAll("the file variants",
+                () -> assertEquals(CheckRuns.Completeness.PROVIDER_RESULT_CAP,
+                        cap.value().completeness(), "a file without content is provider result cap"),
+                () -> assertEquals(Result.Outcome.FAILED, noIdentity.outcome(),
+                        "a file without its identity is refused"),
+                () -> assertEquals(Result.Outcome.REJECTED, symlink.outcome(),
+                        "a symbolic link is refused"),
+                () -> assertEquals(RepositoryFile.Refusal.SYMBOLIC_LINK.detail(), symlink.detail(),
+                        "the symbolic link refusal is closed"),
+                () -> assertEquals(Result.Outcome.REJECTED, submodule.outcome(),
+                        "a submodule is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, unknown.outcome(),
+                        "an unknown content type is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, failed.outcome(),
+                        "a failed contents page keeps its outcome"),
+                () -> assertEquals(Result.Outcome.REJECTED, rejectedPath.outcome(),
+                        "a path escaping the repository is refused"));
+    }
+
+    @Test
+    @DisplayName("org-repos reports 403 invisible, refuses a malformed row and reports a cut list")
+    void orgReposErrorAndCut() {
+        var entries = new StringBuilder("[");
+        for (int i = 0; i < ForgejoClient.LIST_PAGE_SIZE; i++) {
+            if (i > 0) {
+                entries.append(',');
+            }
+            entries.append("{\"full_name\":\"").append(owner).append("/r").append(i).append("\"}");
+        }
+        entries.append(']');
+        enqueue(json(403, "{}"));
+        Result<OrganisationRepositories> invisible = provider.orgRepos(GrantedTarget.organisation("acme"));
+        enqueue(json(200, "[{\"full_name\":\"noslash\"}]"));
+        Result<OrganisationRepositories> malformed = provider.orgRepos(GrantedTarget.organisation("acme"));
+        enqueue(json(200, "[{\"name\":\"x\"}]"));
+        Result<OrganisationRepositories> nameless = provider.orgRepos(GrantedTarget.organisation("acme"));
+        enqueueFullPages(entries.toString());
+        Result<OrganisationRepositories> cut = provider.orgRepos(GrantedTarget.organisation("acme"));
+
+        assertAll("the organisation error reads",
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, invisible.value().completeness(),
+                        "a forbidden organisation is not visible"),
+                () -> assertEquals(Result.Outcome.FAILED, malformed.outcome(),
+                        "a repository without a slash is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, nameless.outcome(),
+                        "a repository without a full name is refused"),
+                () -> assertEquals(CheckRuns.Completeness.PAGE_CAP, cut.value().completeness(),
+                        "a cut repository list is page cap"),
+                () -> assertFalse(cut.complete(), "the cut repository result is incomplete"));
+    }
+
+    @Test
+    @DisplayName("pr-find refuses malformed rows and applies a supplied head owner")
+    void findRefusesMalformedRowsAndFiltersOwner() {
+        String fork = "fork-" + owner;
+        String rows = "[" + pullRow(number(), "open", false, "feature", fork + "/" + name) + ","
+                + pullRow(number(), "open", false, "feature", owner + "/" + name) + "]";
+        enqueue(json(200, rows));
+        Result<PullRequestLookup> forkRead = provider.findPullRequests(repository, "feature", fork);
+        enqueue(json(200, rows));
+        Result<PullRequestLookup> blankOwner = provider.findPullRequests(repository, "feature", " ");
+        enqueue(json(200, "[1]"));
+        Result<PullRequestLookup> notObject = provider.findPullRequests(repository, "feature", null);
+        enqueue(json(200, "[{\"number\":1,\"state\":\"open\"}]"));
+        Result<PullRequestLookup> missingHead = provider.findPullRequests(repository, "feature", null);
+        enqueue(json(200, "[{\"number\":1,\"state\":\"weird\",\"head\":{\"ref\":\"feature\"}}]"));
+        Result<PullRequestLookup> unknownState = provider.findPullRequests(repository, "feature", null);
+        enqueue(json(500, "{}"));
+        Result<PullRequestLookup> failed = provider.findPullRequests(repository, "feature", null);
+
+        assertAll("the pull-request find errors",
+                () -> assertEquals(1, forkRead.value().pullRequests().size(),
+                        "a supplied fork owner filters to the fork"),
+                () -> assertEquals(1, blankOwner.value().pullRequests().size(),
+                        "a blank owner falls back to the repository owner"),
+                () -> assertEquals(Result.Outcome.FAILED, notObject.outcome(),
+                        "a non-object entry is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, missingHead.outcome(),
+                        "an entry without its head is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, unknownState.outcome(),
+                        "an unknown pull-request state is refused"),
+                () -> assertEquals(Result.Outcome.FAILED, failed.outcome(),
+                        "a failed pull list keeps its outcome"));
+    }
+
+    @Test
+    @DisplayName("pr-create and the body edit propagate failed and malformed answers")
+    void createAndEditFailures() {
+        int index = number();
+        var creation = new PullRequestCreation(repository, "feature", "main", "a title", "", false);
+        enqueue(json(500, "{}"));
+        Result<PullRequestCreation.Created> lookupFailed = provider.createPullRequest(creation);
+        enqueue(json(200, "[]"));
+        enqueue(json(422, "{\"message\":\"exists\"}"));
+        Result<PullRequestCreation.Created> createRefused = provider.createPullRequest(creation);
+        enqueue(json(200, "[]"));
+        enqueue(json(201, "{\"number\":1}"));
+        Result<PullRequestCreation.Created> createMalformed = provider.createPullRequest(creation);
+        enqueue(json(500, "{}"));
+        Result<PullRequestCreation.Created> editFailed = provider.editPullRequestBody(
+                new PullRequestRef(repository, index), "body");
+        enqueue(json(200, "{\"html_url\":\"https://example.invalid/x\"}"));
+        Result<PullRequestCreation.Created> editMalformed = provider.editPullRequestBody(
+                new PullRequestRef(repository, index), "body");
+
+        assertAll("the creation and edit errors",
+                () -> assertFalse(lookupFailed.isOk(), "a failed duplicate lookup stays failed"),
+                () -> assertFalse(createRefused.isOk(), "a refused creation is not ok"),
+                () -> assertFalse(createMalformed.isOk(), "a malformed creation answer is not ok"),
+                () -> assertFalse(editFailed.isOk(), "a failed body edit is not ok"),
+                () -> assertFalse(editMalformed.isOk(), "a malformed edit answer is not ok"));
+    }
+
+    @Test
+    @DisplayName("pr-close rejects a merged pull request, returns closed and propagates failures")
+    void closePullRequestStates() {
+        int index = number();
+        var pull = new PullRequestRef(repository, index);
+        enqueue(json(200, pullBody(index, "closed", true)));
+        Result<PullRequestClosure> merged = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "closed", false)));
+        Result<PullRequestClosure> closed = provider.closePullRequest(pull, "reason");
+        enqueue(json(500, "{}"));
+        Result<PullRequestClosure> failedRead = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(200, "{}"));
+        Result<PullRequestClosure> notArray = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(200, "[null]"));
+        Result<PullRequestClosure> nullEntry = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(200, "[{\"body\":\"x\"}]"));
+        Result<PullRequestClosure> noId = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(500, "{}"));
+        Result<PullRequestClosure> failedComments = provider.closePullRequest(pull, "reason");
+        enqueue(json(200, pullBody(index, "open", false)));
+        enqueue(json(200, "[]"));
+        enqueue(json(500, "{}"));
+        Result<PullRequestClosure> failedPost = provider.closePullRequest(pull, "reason");
+
+        assertAll("the close states",
+                () -> assertEquals(Result.Outcome.REJECTED, merged.outcome(),
+                        "a merged pull request is rejected"),
+                () -> assertEquals(PullRequestClosure.Outcome.ALREADY_CLOSED, closed.value().outcome(),
+                        "a closed pull request is already closed"),
+                () -> assertFalse(failedRead.isOk(), "a failed pull-request read is not ok"),
+                () -> assertFalse(notArray.isOk(), "a non-array comment answer is not ok"),
+                () -> assertFalse(nullEntry.isOk(), "a null comment entry is not ok"),
+                () -> assertFalse(noId.isOk(), "a comment without id is not ok"),
+                () -> assertFalse(failedComments.isOk(), "a failed comment read is not ok"),
+                () -> assertFalse(failedPost.isOk(), "a failed comment post is not ok"));
+    }
 }
