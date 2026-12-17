@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.Builder;
@@ -127,50 +128,61 @@ public class BuildRowMembers {
         Objects.requireNonNull(changedDiffsByPath, "changedDiffsByPath");
         Objects.requireNonNull(routePrecedence, "routePrecedence");
         Objects.requireNonNull(parsedBuild, "parsedBuild");
+        var normalizedDirty = normalizedDirty(dirtyPaths);
+        var testFiles = testFiles(changedDiffsByPath, routePrecedence);
+        var failed = failedTests(parsedBuild, testFiles);
+        return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed), List.of());
+    }
 
+    private static TreeSet<String> normalizedDirty(Collection<String> dirtyPaths) {
         var normalizedDirty = new TreeSet<String>();
         for (String path : dirtyPaths) {
             if (path != null && !path.isEmpty()) {
                 normalizedDirty.add(path);
             }
         }
+        return normalizedDirty;
+    }
 
+    private static List<TestFile> testFiles(Map<String, String> changedDiffsByPath, RoutePrecedence routePrecedence) {
         var testFiles = new ArrayList<TestFile>();
         for (String path : new TreeSet<>(changedDiffsByPath.keySet())) {
-            if (path.isEmpty()) {
-                continue;
-            }
-            boolean isTest = routePrecedence.classify(path)
-                    .map(claim -> claim.entry().role() == BuildMapRole.TEST)
-                    .orElse(false);
-            if (isTest) {
+            if (!path.isEmpty() && isTest(path, routePrecedence)) {
                 String diff = Objects.requireNonNull(changedDiffsByPath.get(path), "diff of " + path);
                 testFiles.add(new TestFile(path, sha256Hex(diff)));
             }
         }
+        return List.copyOf(testFiles);
+    }
 
+    private static boolean isTest(String path, RoutePrecedence routePrecedence) {
+        return routePrecedence.classify(path)
+                .map(claim -> claim.entry().role() == BuildMapRole.TEST)
+                .orElse(false);
+    }
+
+    private static LinkedHashSet<String> failedTests(ParsedBuild parsedBuild, List<TestFile> testFiles) {
         var failed = new LinkedHashSet<String>();
         for (Diagnostic diagnostic : parsedBuild.diagnostics()) {
             if (diagnostic.category() == Category.TEST_FAILURE) {
-                var file = diagnostic.file() == null ? null : resolveTestPath(diagnostic, testFiles);
-                String identity = file != null ? file + ":" + diagnostic.message() : diagnostic.message();
+                var file = diagnostic.file();
+                String identity = file == null
+                        ? diagnostic.message()
+                        : resolveTestPath(diagnostic, testFiles) + ":" + diagnostic.message();
                 failed.add(identity);
             }
         }
-
-        return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed), List.of());
+        return failed;
     }
 
     private static final Pattern QUALIFIED_TEST_FAILURE = Pattern.compile("(?:^|\\s)([\\w.$]+Test)\\.(\\w+):(\\d+)");
 
     private static String resolveTestPath(Diagnostic diagnostic, List<TestFile> testFiles) {
-        var file = diagnostic.file();
-        var candidate = qualifiedTestFile(diagnostic.message());
-        if (candidate == null && file != null && file.contains("/")) {
-            candidate = file;
-        }
-        if (candidate != null) {
-            var target = candidate;
+        var file = Objects.requireNonNull(diagnostic.file(), "file");
+        var candidate = qualifiedTestFile(diagnostic.message())
+                .or(() -> file.contains("/") ? Optional.of(file) : Optional.empty());
+        if (candidate.isPresent()) {
+            var target = candidate.get();
             var matches = testFiles.stream().map(TestFile::path)
                     .filter(path -> path.equals(target) || path.endsWith("/" + target)).toList();
             if (matches.size() == 1) {
@@ -180,13 +192,13 @@ public class BuildRowMembers {
         return file;
     }
 
-    private static String qualifiedTestFile(String message) {
+    private static Optional<String> qualifiedTestFile(String message) {
         var matcher = QUALIFIED_TEST_FAILURE.matcher(message);
         if (!matcher.find()) {
-            return null;
+            return Optional.empty();
         }
         var path = matcher.group(1).replace('.', '/') + ".java";
-        return path.contains("/") ? path : null;
+        return path.contains("/") ? Optional.of(path) : Optional.empty();
     }
 
     private static String sha256Hex(String value) {
