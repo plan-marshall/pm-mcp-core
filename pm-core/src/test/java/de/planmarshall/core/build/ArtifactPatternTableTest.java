@@ -94,9 +94,9 @@ class ArtifactPatternTableTest {
                 () -> assertTrue(ArtifactPatternTable.matches("target/", MODULES),
                         "target as a directory is dropped at any depth"),
                 () -> assertFalse(ArtifactPatternTable.matches("Target/", MODULES),
-                        "Target/ is a capitalised name, recorded by the case-sensitive match"),
+                        "Target/ is recorded: the match is case-sensitive"),
                 () -> assertFalse(ArtifactPatternTable.matches("Node_Modules/", MODULES),
-                        "Node_Modules/ is a capitalised name, recorded by the case-sensitive match"),
+                        "Node_Modules/ is recorded: the match is case-sensitive"),
                 () -> assertEqualsList(List.of("Node_Modules", "Target", "target"), state));
     }
 

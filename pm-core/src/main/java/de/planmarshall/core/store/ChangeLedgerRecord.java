@@ -56,6 +56,7 @@ import org.jspecify.annotations.Nullable;
  * @param dirtyPaths         the paths dirty when a build row ran
  * @param testFiles          the test files a build row's plan changed, with their diff digests
  * @param failedTests        the identities of the failed tests of a build row
+ * @param modules            the module scope of a build row; empty for a whole-tree run and every other kind
  * @param baseline           the baseline proof of a {@code baseline_red} row; {@code null} for every other kind
  * @param deliverableId      the deliverable a row belongs to, or {@code null}
  * @param taskId             the task of a {@code task_diff} row, or {@code null}
@@ -68,7 +69,8 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
 @Nullable Long durationMs, @Nullable String jobId, @Nullable String commitSha, List<String> changedPaths,
 @Nullable ChangeOrigin changeOrigin, @Nullable Expect expect, @Nullable ExpectResult expectResult,
 @Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
-@Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId, Instant recordedAt) {
+List<String> modules, @Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId,
+Instant recordedAt) {
 
     /** The format version of a change-ledger record that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -426,6 +428,7 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
         dirtyPaths = dirtyPaths == null ? List.of() : List.copyOf(dirtyPaths);
         testFiles = testFiles == null ? List.of() : List.copyOf(testFiles);
         failedTests = failedTests == null ? List.of() : List.copyOf(failedTests);
+        modules = modules == null ? List.of() : List.copyOf(modules);
         if (kind != Kind.BUILD) {
             if (head != null) {
                 throw new IllegalArgumentException("Only a 'build' row carries 'head'");
@@ -439,9 +442,13 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
             if (!failedTests.isEmpty()) {
                 throw new IllegalArgumentException("Only a 'build' row carries 'failed_tests'");
             }
+            if (!modules.isEmpty()) {
+                throw new IllegalArgumentException("Only a 'build' row carries 'modules'");
+            }
         }
         requireDistinctNonBlank(dirtyPaths, "dirty_paths");
         requireDistinctNonBlank(failedTests, "failed_tests");
+        requireDistinctNonBlank(modules, "modules");
         var testPaths = new HashSet<String>();
         for (var testFile : testFiles) {
             if (!testPaths.add(testFile.path())) {

@@ -48,6 +48,10 @@
           "failed_tests": {
             "type": "array", "uniqueItems": true,
             "items": { "type": "string", "pattern": "\\S" }
+          },
+          "modules": {
+            "type": "array", "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
           }
         }
       },
@@ -56,7 +60,8 @@
           "head": { "type": "null" },
           "dirty_paths": { "type": "array", "maxItems": 0 },
           "test_files": { "type": "array", "maxItems": 0 },
-          "failed_tests": { "type": "array", "maxItems": 0 }
+          "failed_tests": { "type": "array", "maxItems": 0 },
+          "modules": { "type": "array", "maxItems": 0 }
         }
       }
     }
@@ -144,6 +149,12 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "\\S" },
       "description": "For kind == 'build': the distinct non-blank identities of the failed tests of the parsed result; empty otherwise. A later build row reads them to derive failing_again (PLAN-V2-150)."
+    },
+    "modules": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "For kind == 'build': the module scope of the run; empty for a whole-tree run and every other kind. The freshness gate accepts a module-scoped row only for a required footprint it covers (modules empty or containing every required module)."
     },
     "baseline": {
       "type": ["object", "null"],

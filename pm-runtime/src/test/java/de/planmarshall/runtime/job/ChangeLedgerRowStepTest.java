@@ -43,6 +43,8 @@ import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
+import de.planmarshall.core.discovery.BuildMap;
+import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
@@ -157,6 +159,7 @@ class ChangeLedgerRowStepTest {
                 .parsedBuild(parsed).baseFacts(baseFacts())
                 .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).ignoredPaths(List.of())
                 .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
+                .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
                 .coverageFailures(List.of()).derived(derived());
     }
 
@@ -206,7 +209,7 @@ class ChangeLedgerRowStepTest {
         var rows = rows();
         var stored = records.read(job).orElseThrow();
         assertAll("all-baseline red",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("assurance_verdict: degraded"),
                         "the report names the degraded assurance verdict"),
                 () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
@@ -231,7 +234,7 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("baseline debt",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline diagnostics: 1"),
                         "the matching failure is baseline"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline_debt: 1"),
@@ -251,7 +254,7 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("plan-caused red",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
                 () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("plan-caused"),
                         "the report records the plan-caused remainder"));
@@ -265,7 +268,7 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertAll("fail-closed base",
-                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
                 () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("could not be obtained"),
                         "the facts say the base could not be obtained"));
@@ -291,6 +294,24 @@ class ChangeLedgerRowStepTest {
                         "the stamped row is a passing build row"),
                 () -> assertTrue(records.read(job).orElseThrow().gateFacts().contains("secret.txt"),
                         "the persisted side state records the ignored path"));
+    }
+
+    @Test
+    @DisplayName("a lint-only log with a measured population does not satisfy a module-tests gate")
+    void lintOnlyLogDoesNotSatisfyModuleTestsGate() {
+        gateKind = "module-tests";
+        var lintParsed = new ParsedBuild(List.of(), de.planmarshall.core.build.BuildStatus.SUCCESS, true, null,
+                false, List.of(), de.planmarshall.core.build.ExaminedPopulation.of(List.of("mod")));
+        var input = inputBuilder(lintParsed).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("lint-only log",
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("no measured test execution"),
+                        "the report states that test execution was not measured"),
+                () -> assertTrue(rows().isEmpty(),
+                        "no fresh row without measured test evidence"));
     }
 
     @Test

@@ -74,7 +74,7 @@ class FootprintLabelsTest {
                 [INFO] BUILD SUCCESS
                 """);
         var gradleParsed = GradleOutputParser.parse("""
-                > Task :app-core:test
+                > Task :subprojects:app-core:test
                 BUILD SUCCESSFUL
                 """);
         var jestParsed = JestOutputParser.parse("""
@@ -92,10 +92,10 @@ class FootprintLabelsTest {
         return Stream.of(
                 Arguments.of("Maven POM name", mavenParsed.examinedPopulation(),
                         ModuleInput.fromDiscovery(mavenModule, BuildFamily.MAVEN, "Core Engine", null).orElseThrow()),
-                Arguments.of("Gradle last segment", gradleParsed.examinedPopulation(),
+                Arguments.of("Gradle full project path", gradleParsed.examinedPopulation(),
                         ModuleInput.fromDiscovery(gradleModule, BuildFamily.GRADLE, null, null).orElseThrow()),
                 Arguments.of("Gradle colon coordinate", gradleParsed.examinedPopulation(),
-                        ModuleInput.gradle("subprojects:app-core")),
+                        ModuleInput.gradle(":subprojects:app-core")),
                 Arguments.of("Jest first test segment", jestParsed.examinedPopulation(),
                         ModuleInput.jest("packages/client", "tests/unit/client.test.ts")),
                 Arguments.of("pytest first test segment", pytestParsed.examinedPopulation(),
@@ -164,21 +164,42 @@ class FootprintLabelsTest {
     @Test
     @DisplayName("returns UNKNOWN when two distinct projects map to the same label (:a:core and :b:core)")
     void returnsUnknownWhenDistinctProjectsCollideOnOneLabel() {
-        var measured = ExaminedPopulation.of(List.of("core", "packages"));
+        var measured = ExaminedPopulation.of(List.of("packages"));
         var aCore = ModuleInput.gradle(":a:core");
         var bCore = ModuleInput.gradle(":b:core");
         var pkgA = ModuleInput.jest("packages/a", "packages/a/a.test.ts");
         var pkgB = ModuleInput.jest("packages/b", "packages/b/b.test.ts");
 
-        assertAll("colliding projects yield UNKNOWN",
-                () -> assertSame(Resolution.Unknown.INSTANCE, FootprintLabels.resolve(List.of(aCore, bCore)),
-                        ":a:core and :b:core collide into Unknown"),
-                () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
-                        FootprintLabels.evaluate(measured, List.of(aCore, bCore)).verdict(),
-                        "colliding Gradle projects yield UNKNOWN verdict"),
+        assertAll("colliding projects yield UNKNOWN and nested Gradle projects stay distinct",
+                () -> assertEquals(List.of("a:core", "b:core"),
+                        ((Resolution.Resolved) FootprintLabels.resolve(List.of(aCore, bCore))).labels(),
+                        ":a:core and :b:core keep their full project paths"),
                 () -> assertEquals(PopulationCheck.Verdict.UNKNOWN,
                         FootprintLabels.evaluate(measured, List.of(pkgA, pkgB)).verdict(),
                         "colliding Jest packages yield UNKNOWN verdict"));
+    }
+
+    @Test
+    @DisplayName("a nested Gradle log matches its footprint and an unrelated top-level :core does not")
+    void nestedGradleLogMatchesFullProjectPath() {
+        var nested = GradleOutputParser.parse("""
+                > Task :subprojects:app-core:test
+                BUILD SUCCESSFUL
+                """);
+        var topLevel = GradleOutputParser.parse("""
+                > Task :core:test
+                BUILD SUCCESSFUL
+                """);
+        var nestedFootprint = ModuleInput.gradle(":subprojects:app-core");
+        var unrelatedFootprint = ModuleInput.gradle(":x:core");
+
+        assertAll("full Gradle project path",
+                () -> assertEquals(PopulationCheck.Verdict.PASS,
+                        FootprintLabels.evaluate(nested.examinedPopulation(), List.of(nestedFootprint)).verdict(),
+                        "the nested footprint passes against its log"),
+                () -> assertEquals(PopulationCheck.Verdict.MISSING_MODULES,
+                        FootprintLabels.evaluate(topLevel.examinedPopulation(), List.of(unrelatedFootprint)).verdict(),
+                        "the unrelated top-level :core does not satisfy :x:core"));
     }
 
     @Test
@@ -195,7 +216,7 @@ class FootprintLabelsTest {
 
         assertAll("resolved label lists",
                 () -> assertTrue(emptyResolved.labels().isEmpty(), "empty input produces empty label list"),
-                () -> assertEquals(List.of("Alpha Module", "beta"), multiResolved.labels(),
+                () -> assertEquals(List.of("Alpha Module", "sub:beta"), multiResolved.labels(),
                         "resolved labels are distinct and sorted"));
     }
 

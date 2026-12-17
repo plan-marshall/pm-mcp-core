@@ -15,10 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +69,66 @@ class FailureEnvelopeFingerprintParityTest {
                 false,
                 false,
                 Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()));
+    }
+
+    private static final Path SPECIFICATION =
+            Path.of("../doc/specification/job-runtime/03-parsers-and-gates.adoc");
+
+    private static Map<String, String> categoryToKindFromSpecification() throws IOException {
+        var lines = Files.readAllLines(SPECIFICATION);
+        int start = lines.indexOf("|Build Kind |Count |Parser `Category` values");
+        if (start < 0) {
+            throw new IllegalStateException("category-to-kind table not found in the specification");
+        }
+        var table = new LinkedHashMap<String, String>();
+        var backtick = Pattern.compile("`([^`]+)`");
+        int index = start + 1;
+        while (index < lines.size()) {
+            while (index < lines.size() && lines.get(index).isBlank()) {
+                index++;
+            }
+            if (index + 2 >= lines.size() || lines.get(index).startsWith("|===")) {
+                break;
+            }
+            if (!lines.get(index).startsWith("|")) {
+                break;
+            }
+            var kindLine = lines.get(index);
+            var countLine = lines.get(index + 1);
+            var categoriesLine = lines.get(index + 2);
+            var kindMatcher = backtick.matcher(kindLine);
+            if (!kindMatcher.find() || !countLine.startsWith("|")) {
+                throw new IllegalStateException("malformed table row at line " + (index + 1));
+            }
+            String kind = kindMatcher.group(1);
+            var categoryMatcher = Pattern.compile("`([A-Z][A-Z_]*)`").matcher(categoriesLine);
+            int count = 0;
+            while (categoryMatcher.find()) {
+                table.put(categoryMatcher.group(1), kind);
+                count++;
+            }
+            if (count != Integer.parseInt(countLine.substring(1).strip())) {
+                throw new IllegalStateException("count mismatch for " + kind);
+            }
+            index += 3;
+        }
+        return table;
+    }
+
+    @Test
+    @DisplayName("the category-to-kind table of the specification is read as a fixture and compared entry by entry")
+    void specificationCategoryTableMatchesKindOf() throws IOException {
+        var expected = categoryToKindFromSpecification();
+
+        assertAll("specification table",
+                () -> assertEquals(Category.values().length, expected.size(),
+                        "the table names every category once"),
+                () -> {
+                    for (Category category : Category.values()) {
+                        assertEquals(expected.get(category.name()), FailureFingerprint.kindOf(category),
+                                "category " + category + " matches the specification table");
+                    }
+                });
     }
 
     @Test

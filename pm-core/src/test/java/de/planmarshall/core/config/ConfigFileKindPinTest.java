@@ -53,9 +53,11 @@ class ConfigFileKindPinTest {
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for
      * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}.
+     * schemas of the corpus sources moved out of {@code pm-core}; in place under version 1 for
+ * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
+ * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "3e2585b7468118698195d7c483bddb55060a395893452a0a153be2c036dbcb05";
+    private static final String PIN = "a0506a352a9603121f24596d4bfbaf5535e31cfcb0e05ae7fbfcdbf370bba125";
 
     private static final int COUNT = 71;
 

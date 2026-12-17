@@ -110,7 +110,7 @@ class DiagnosticPathsTest {
                 .planDiagnostics(List.of(plan)).baseDiagnostics(List.of(base)).coverageFailures(List.of()).build());
 
         assertAll("baseline match",
-                () -> assertFalse(verdict.failClosed(), "the base is usable"),
+                () -> assertFalse(verdict.failClosed(), "the base is usable, not fail-closed"),
                 () -> assertEquals(1, verdict.baseline().size(), "the failure is baseline"),
                 () -> assertTrue(verdict.planCaused().isEmpty(), "the failure is not plan-caused"));
     }

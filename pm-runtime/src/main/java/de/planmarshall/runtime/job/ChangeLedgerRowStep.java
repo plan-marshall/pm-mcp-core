@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -36,6 +37,8 @@ import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.ChangeLedger;
@@ -111,6 +114,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param ignoredPaths             the worktree's ignored paths, filtered into the side state
      * @param coverageLineRecords      the line-level coverage records for the uncovered-changes join
      * @param changedLines             the plan's changed lines
+     * @param routePrecedence          the build-map precedence classifying changed files as production or test source
      * @param coverageReportModifiedAt the coverage report's modification instant, or {@code null} when no report was
      *                                 read
      * @param coverageFailures         the plan run's coverage threshold failures
@@ -133,6 +137,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     List<String> ignoredPaths,
     CoverageLineRecords coverageLineRecords,
     ChangedLineSet changedLines,
+    RoutePrecedence routePrecedence,
     @Nullable Instant coverageReportModifiedAt,
     List<CoverageFailure> coverageFailures,
     BuildRowMembers.Derived derived) {
@@ -155,6 +160,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             ignoredPaths = List.copyOf(Objects.requireNonNull(ignoredPaths, "ignoredPaths"));
             Objects.requireNonNull(coverageLineRecords, "coverageLineRecords");
             Objects.requireNonNull(changedLines, "changedLines");
+            Objects.requireNonNull(routePrecedence, "routePrecedence");
             coverageFailures = List.copyOf(Objects.requireNonNull(coverageFailures, "coverageFailures"));
             Objects.requireNonNull(derived, "derived");
             if (baseDiagnostics != null) {
@@ -211,7 +217,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static GateFacts deriveFacts(JobRecord job, GateInput input) {
         var staleReport = input.coverageReportModifiedAt() != null
                 && input.coverageReportModifiedAt().isBefore(jobStarted(job));
-        var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(), staleReport);
+        Predicate<String> requiresCoverage = path -> input.routePrecedence().classify(path)
+                .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
+                        || claim.entry().role() == BuildMapRole.TEST)
+                .orElse(false);
+        var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(), staleReport,
+                requiresCoverage);
         var moduleDirectories = input.footprintModules().stream()
                 .map(FootprintLabels.ModuleInput::modulePath).toList();
         return input.baseFacts()

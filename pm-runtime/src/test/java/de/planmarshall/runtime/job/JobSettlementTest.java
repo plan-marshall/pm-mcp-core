@@ -481,7 +481,7 @@ class JobSettlementTest {
                     () -> assertFalse(report.complete(), "the failed settlement did not complete"),
                     () -> assertEquals(crash != Name.FATE, fateRecorded, "the fate is recorded unless it failed"),
                     () -> assertEquals(cleanupExpected && crash != Name.SLOT_RELEASE, slotReleased,
-                            "the slot is released after any earlier failure, not after a fate failure"),
+                            "the slot is released after any earlier failure only"),
                     () -> assertTrue(fateRecorded || !slotReleased, "a released slot precedes the recorded fate"),
                     () -> assertEquals(crash == Name.FATE, report.steps().size() == 1,
                             "a failed fate stops every later step"),

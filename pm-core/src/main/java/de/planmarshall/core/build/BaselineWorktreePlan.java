@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import java.util.Objects;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -85,6 +86,7 @@ public class BaselineWorktreePlan {
      * @param planActive   whether the plan still holds a phase that uses the baseline worktree (finalize)
      * @since 0.1
      */
+    @Builder
     public record Observation(boolean exists, @Nullable String mergeBase, boolean clean, boolean planActive) {
 
         /**
@@ -114,6 +116,7 @@ public class BaselineWorktreePlan {
      * @param reason     why the action was chosen; empty for {@link Action#REUSE} and {@link Action#NONE}
      * @since 0.1
      */
+    @Builder
     public record Decision(Action action, String path, @Nullable String removePath, @Nullable String reason) {
 
         /** @throws NullPointerException if the action or path is {@code null} */

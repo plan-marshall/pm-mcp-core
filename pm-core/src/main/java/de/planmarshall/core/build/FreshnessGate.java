@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -64,6 +65,8 @@ public class FreshnessGate {
      * @param ledgerRows          the parsed change-ledger rows in ledger order
      * @param registeredNotations the build notations registered by the project
      * @param requiredNotations   the build notations required for the plan's realized footprint
+     * @param requiredModules     per notation, the module paths of the footprint the row must cover; a lookup with no
+     *                            entry requires no module scope (a whole-tree row covers every footprint)
      * @param buildNotNecessary   whether the build decision over the realized footprint is {@code not_necessary}
      * @param liveWorktreeSha     the current working-tree digest, or {@code unavailable}
      * @param routePrecedence     the project's build-map precedence classifier
@@ -77,6 +80,7 @@ public class FreshnessGate {
     List<ChangeLedgerRecord> ledgerRows,
     Set<String> registeredNotations,
     Set<String> requiredNotations,
+    @Nullable Map<String, Set<String>> requiredModules,
     boolean buildNotNecessary,
     String liveWorktreeSha,
     RoutePrecedence routePrecedence,
@@ -92,6 +96,12 @@ public class FreshnessGate {
             ledgerRows = List.copyOf(Objects.requireNonNull(ledgerRows, "ledgerRows"));
             registeredNotations = Set.copyOf(Objects.requireNonNull(registeredNotations, "registeredNotations"));
             requiredNotations = Set.copyOf(Objects.requireNonNull(requiredNotations, "requiredNotations"));
+            var modules = new java.util.LinkedHashMap<String, Set<String>>();
+            if (requiredModules != null) {
+                requiredModules.forEach((notation, modulePaths) -> modules.put(
+                        Objects.requireNonNull(notation, "notation"), Set.copyOf(modulePaths)));
+            }
+            requiredModules = java.util.Collections.unmodifiableMap(modules);
             Objects.requireNonNull(liveWorktreeSha, "liveWorktreeSha");
             Objects.requireNonNull(routePrecedence, "routePrecedence");
             Objects.requireNonNull(diffPathsSinceHead, "diffPathsSinceHead");
@@ -174,7 +184,8 @@ public class FreshnessGate {
     }
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
-        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation);
+        var requiredModules = input.requiredModules().getOrDefault(notation, Set.of());
+        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation, requiredModules);
         if (latestOpt.isEmpty()) {
             return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
         }
@@ -232,15 +243,23 @@ public class FreshnessGate {
         return false;
     }
 
-    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation) {
+    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation,
+            Set<String> requiredModules) {
         @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
             boolean gateRow = isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
-            if (gateRow && notation.equals(row.gateKind())) {
+            if (gateRow && notation.equals(row.gateKind()) && covers(row, requiredModules)) {
                 latest = row;
             }
         }
         return Optional.ofNullable(latest);
+    }
+
+    private static boolean covers(ChangeLedgerRecord row, Set<String> requiredModules) {
+        if (requiredModules.isEmpty() || row.kind() == Kind.BASELINE_RED) {
+            return true;
+        }
+        return row.modules().isEmpty() || row.modules().containsAll(requiredModules);
     }
 
     private static boolean isGateCandidate(ChangeLedgerRecord row) {

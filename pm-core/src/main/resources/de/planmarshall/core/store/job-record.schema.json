@@ -196,7 +196,7 @@
           "additionalProperties": false,
           "properties": {
             "status": { "type": "string", "enum": ["derived", "not_derived"] },
-            "reason": { "type": ["string", "null"], "enum": ["file_not_reported", "no_line_data", "stale_report", null] },
+            "reason": { "type": ["string", "null"], "enum": ["file_not_reported", "no_line_data", "stale_report", "not_computed", null] },
             "unresolved_files": { "type": "array", "items": { "type": "string", "minLength": 1 } },
             "files": {
               "type": "array",

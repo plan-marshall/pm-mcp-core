@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 
 /**
  * The primary baseline proof: the provider's CI result of one check at one base commit (Job Runtime § Gate Honesty
@@ -47,6 +48,7 @@ public interface BaseResultSource {
      *                    no located diagnostic
      * @since 0.1
      */
+    @Builder
     record Result(String check, String commit, boolean green, List<Diagnostic> diagnostics) {
 
         /**

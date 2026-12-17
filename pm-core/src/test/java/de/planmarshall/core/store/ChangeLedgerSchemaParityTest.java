@@ -146,7 +146,7 @@ class ChangeLedgerSchemaParityTest {
                         "head's schema pattern stays the 40-hex commit grammar"),
                 () -> assertEquals("^[0-9a-f]{64}$",
                         SchemaParity.object(testFileProperties.get("diff_digest")).get("pattern"),
-                        "diff_digest's schema pattern stays the 64-hex SHA-256 grammar"));
+                        "diff_digest keeps the 64-hex SHA-256 pattern"));
     }
 
     @Test
