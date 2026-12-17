@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -79,6 +80,7 @@ public class SpeechModelCheck {
      *                          a fast program
      * @since 0.1
      */
+    @Builder
     public record Result(Path path, String sha256, double realTimeFactor,
     @Nullable Duration longestRecording) {
 

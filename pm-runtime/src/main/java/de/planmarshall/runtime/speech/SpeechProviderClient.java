@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
@@ -56,6 +57,7 @@ public final class SpeechProviderClient {
      * @param duration   the length of the recording
      * @since 0.1
      */
+    @Builder
     public record ProviderCall(String baseUrl, String modelId, @Nullable String credential, byte[] wav,
     Duration duration) {
 

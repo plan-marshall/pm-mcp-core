@@ -103,6 +103,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
      * @param credentialKey the credential key the provider's token is stored under
      * @since 0.1
      */
+    @Builder
     public record SpeechProvider(String providerId, String baseUrl, String modelId, String credentialKey) {
 
         /**

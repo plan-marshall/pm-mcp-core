@@ -94,7 +94,7 @@ class SpeechProviderClientTest {
         var answered = assertInstanceOf(SpeechProviderClient.Text.class, result, "the provider answers text");
         assertAll("the provider's call and its answer",
                 () -> assertEquals(text, answered.text(), "the text is the provider's answer"),
-                () -> assertEquals("POST", recorded.getMethod(), "the call is a POST"),
+                () -> assertEquals("POST", recorded.getMethod(), "the call must be sent as a POST request"),
                 () -> assertEquals(SpeechProviderClient.PATH, recorded.getTarget(), "the path is the transcription"),
                 () -> assertTrue(recorded.getHeaders().get("Content-Type").startsWith("multipart/form-data"),
                         "the body is multipart/form-data"),
@@ -129,7 +129,8 @@ class SpeechProviderClientTest {
     void consentOffOpensNoConnection() {
         var result = client.call(call(word(), "RIFF", Duration.ofSeconds(1)), false);
 
-        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result, "the call is refused");
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
+                "the client should refuse the call");
         assertAll("with the consent off no request is sent",
                 () -> assertEquals("transcription_not_allowed", refused.reasonCode(),
                         "the refusal is transcription_not_allowed"),
@@ -141,10 +142,11 @@ class SpeechProviderClientTest {
     void boundsRefusedBeforeCall() {
         var result = client.call(call(word(), "RIFF", Duration.ofSeconds(121)), true);
 
-        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result, "the call is refused");
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
+                "the client should refuse the call");
         assertAll("an oversized recording is refused before any call",
                 () -> assertEquals("invalid_arguments", refused.reasonCode(), "the refusal is invalid_arguments"),
-                () -> assertEquals(0, server.getRequestCount(), "no request is sent"));
+                () -> assertEquals(0, server.getRequestCount(), "no request should reach the service"));
     }
 
     @Test

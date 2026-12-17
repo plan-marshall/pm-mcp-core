@@ -75,7 +75,8 @@ class MachineConfigurationProviderFindingsTest {
                 () -> assertEquals("/providers/" + ghost, read.findings().getFirst().pointer(),
                         "the finding points at the provider key"),
                 () -> assertEquals(DocumentsMode.COPY, read.documentsMode(), "documents_mode comes back"),
-                () -> assertEquals(14, read.cleanup().plansAfterDays().days(), "cleanup comes back"),
+                () -> assertEquals(14, read.cleanup().plansAfterDays().days(),
+                        "the cleanup durations come back"),
                 () -> assertEquals("landing.main", read.planDefaults().landing(), "plan_defaults comes back"));
     }
 

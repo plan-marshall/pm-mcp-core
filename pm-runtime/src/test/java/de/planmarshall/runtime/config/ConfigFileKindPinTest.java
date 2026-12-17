@@ -35,7 +35,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("pm-runtime configuration file kind pin")
 class ConfigFileKindPinTest {
 
-    private static final String PIN = "f4777dce7bf25d33e77c55a2b657dabe56b1351bba1cab9ccc2a8b081775e9b0";
+    private static final String PIN = "9813971e403c257c33744b72ebe98a4e25038093727479e67fc5dd2b04ede164";
 
     private static final int COUNT = 15;
 
