@@ -39,8 +39,13 @@ and reseed of the build map, and the seeding of its Failsafe route, are owed out
 PLAN-CL-44's. Task 6 is built in this repository: the compiled `asciidoc.verify-links` checker, the `asciidoc.format`
 house-rule formatter and the `asciidoc.validate` invocation vector, diagnostics parser and outcomes (PLAN-AR-03);
 the primitive registration of the three verbs, the job that writes the plan worktree for `asciidoc.format` and the
-confined job run of `asciidoc.validate` are owed outside (R24) to `plan-marshall/plan-marshall-mcp`. Task 5 remains, so
-the package stays open.
+confined job run of `asciidoc.validate` are owed outside (R24) to `plan-marshall/plan-marshall-mcp`. Task 5 is built in
+this repository: the read-only `ArchitectureQueries` service behind the `pm://architecture/*` resources (the closed
+`QueryResult` with provenance, the overview, module facts, tier-0 file inventory, which-module, merged graph, module
+and file neighbours, impact closure and drift report; PLAN-AR-08). The resource routing, URI parsing and TOON encoding
+of the resources, and the task 3 remainder (the registration and lazy start of the two discovery jobs under the job
+runtime and the call of the job write path), are owed outside (R24) to `plan-marshall/plan-marshall-mcp`. The package
+stays open on that outside-owed remainder of task 3, and its task count is rewritten to the truth (R01).
 
 == Trace
 

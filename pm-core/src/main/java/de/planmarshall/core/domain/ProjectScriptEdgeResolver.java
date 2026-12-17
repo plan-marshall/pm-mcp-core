@@ -59,6 +59,16 @@ public final class ProjectScriptEdgeResolver implements EdgeDerivationAxis {
     }
 
     @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return true;
+    }
+
+    @Override
+    public boolean absentIsClean() {
+        return true;
+    }
+
+    @Override
     public ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(context, "context");
         var jobs = context.edgeResolverJobs();
