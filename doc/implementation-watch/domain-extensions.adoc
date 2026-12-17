@@ -62,7 +62,10 @@ single-module zero-edge case is the only empty edge set, and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminate` asserts the file-level neighbours of a file over an
 empty multi-module graph are `indeterminate`, never an empty set, and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminateForUnknownEdges` asserts the same when the owning
-module's build system has no `RAN` report from its Axis-C resolver (its discovery job could not run). Remaining (owed
+module's build system has no `RAN` report from its Axis-C resolver (its discovery job could not run), and
+`makesAdjacencyIndeterminateForAFailedProjectScript` asserts that a failed project-script producer makes adjacency
+indeterminate even when the owner's resolver ran and the graph is nonempty; `ArchitectureQueriesImpactDriftTest.answersIndeterminateForAFailedResolver`
+asserts the same for the impact closure. Remaining (owed
 to the assembly and the planning phases, R24): the end-to-end `pm://architecture/graph` resource test, not resolver
 counts, and the light gate's `deep` routing on an indeterminate graph.
 Fixture:: markdown 24, maven 0, python 5 edges → merged 0; 12 modules, all roots and leaves.
@@ -485,7 +488,7 @@ kinds of the table, with its consequence class, so a reader without a row fails.
 is `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json` (class path
 `de/planmarshall/core/architecture/enriched.schema.json`), read by `core.architecture.EnrichmentFile`; its refusing
 fixture per rule is `EnrichmentFileTest`, and `ArchitectureQueriesOverviewTest` proves the degraded module answer names
-the refused file and the rule. Remaining: the population test over every reader of `.marshall/` and every operator
+the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. Remaining: the population test over every reader of `.marshall/` and every operator
 file reader, and the sanity-file refusal with `config_invalid`, owed to the plans that build those kinds.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 

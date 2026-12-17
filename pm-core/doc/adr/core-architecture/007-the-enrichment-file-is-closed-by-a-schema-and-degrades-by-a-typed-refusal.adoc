@@ -23,16 +23,21 @@ as a typed member of the module answer rather than only as a diagnostics line.
 
 **A closed schema file in `pm-core`.** `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json`
 is closed (`additionalProperties: false` at the document level and at every `key_packages` entry), requires
-`format_version` (the integer 1; R13) and `responsibility`, and admits `responsibility_reasoning`, `purpose` (the closed
-eight-value enumeration), `purpose_reasoning`, `reasoning` and `key_packages` (`{package, description, components}`).
+`format_version` (the integer 1; R13), the stable `module_path` of the described module and `responsibility`, and admits
+`responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning` and
+`key_packages` (`{package, description, components}`). The stable subject binding keeps an old enrichment file from
+being attributed to another module when discovery reassigns an id: the reader compares `module_path` with the queried
+module's discovered path and refuses a mismatch as `subject_mismatch`.
 
 **A degrading reader that names the file and the rule.** `de.planmarshall.core.architecture.EnrichmentFile.read(projectRoot,
-module)` answers a closed `Reading`: `Present(file, JsonValue)`, `Absent(file)` or `Refused(Refusal(file, rule, detail))`.
-It never throws a schema error, confines the canonical path to the project root and bounds the document to 1 MiB. A
-refusal always names the repository-relative file and the closed rule it broke
-(`undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
-`invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`,
-`unreadable_document`, `outside_project_root`). An absent file is `Absent`, never a refusal.
+module, modulePath)` answers a closed `Reading`: `Present(file, JsonValue)`, `Absent(file)` or
+`Refused(Refusal(file, rule, detail))`. It never throws a schema error, confines the canonical path to the project root,
+bounds the document to 1 MiB and reads through a secure directory stream without following links, so a path component
+replaced by a link between the containment check and the read is refused. A refusal always names the repository-relative
+file and the closed rule it broke (`undeclared_member`, `missing_format_version`, `unknown_format_version`,
+`wrong_member_type`, `missing_member`, `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`,
+`malformed_document`, `unreadable_document`, `outside_project_root`, `subject_mismatch`). An absent file is `Absent`,
+never a refusal.
 
 **The refusal is a typed member of the module answer.** `ArchitectureQueries.module(moduleId)` carries
 `enrichmentRefusal` on its `ModuleAnswer` when the file is refused and answers the module without its enrichment; the

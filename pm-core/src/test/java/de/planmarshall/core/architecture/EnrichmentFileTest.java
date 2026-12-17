@@ -44,10 +44,13 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 @DisplayName("The architecture enrichment file")
 class EnrichmentFileTest {
 
-    private static final String VALID = "{\"format_version\": 1, \"responsibility\": \"does things\"}";
-
     private static String module() {
         return Generators.letterStrings(6, 10).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static String document(String module, String extra) {
+        var prefix = "{\"format_version\": 1, \"module_path\": \"" + module + "\"";
+        return extra.isEmpty() ? prefix + "}" : prefix + ", " + extra + "}";
     }
 
     private static Path write(Path root, String module, String content) throws IOException {
@@ -59,7 +62,7 @@ class EnrichmentFileTest {
 
     private static EnrichmentFile.Refusal refusalOf(Path root, String module, String content) throws IOException {
         write(root, module, content);
-        var reading = EnrichmentFile.read(root, module);
+        var reading = EnrichmentFile.read(root, module, module);
         var refused = assertInstanceOf(EnrichmentFile.Reading.Refused.class, reading,
                 "The invalid document is refused");
         return refused.refusal();
@@ -89,9 +92,11 @@ class EnrichmentFileTest {
             assertAll("The schema file is closed at every level",
                     () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
                             "The document level is closed"),
-                    () -> assertEquals(List.of("format_version"), SchemaResource.array(schema.get("required"))
-                                    .stream().filter("format_version"::equals).map(String::valueOf).toList(),
-                            "format_version is required"),
+                    () -> assertEquals(List.of("format_version", "module_path"),
+                            SchemaResource.array(schema.get("required")).stream()
+                                    .filter(required -> !"responsibility".equals(required))
+                                    .map(String::valueOf).toList(),
+                            "format_version and module_path are required"),
                     () -> assertEquals(Boolean.FALSE, item.get("additionalProperties"),
                             "A key_packages entry is closed"));
         }
@@ -99,10 +104,11 @@ class EnrichmentFileTest {
         @Test
         @DisplayName("compiles as a JSON Schema and refuses an undeclared member")
         void compilesAndRefusesAnUndeclaredMember() {
+            var module = module();
             var compiled = SchemaValidation.compile(SchemaResource.text(EnrichmentFile.SCHEMA));
-            var valid = SchemaValidation.validate(compiled, VALID);
+            var valid = SchemaValidation.validate(compiled, document(module, "\"responsibility\": \"does things\""));
             var undeclared = SchemaValidation.validate(compiled,
-                    "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+                    document(module, "\"responsibility\": \"x\", \"unexpected\": true"));
 
             assertAll("The schema validates the document",
                     () -> assertTrue(valid.isEmpty(), "The valid document satisfies the schema"),
@@ -120,14 +126,15 @@ class EnrichmentFileTest {
             var validModule = module();
             var absentModule = module();
             var invalidModule = module();
-            write(root, validModule, "{\"format_version\": 1, \"responsibility\": \"does things\", "
+            write(root, validModule, document(validModule, "\"responsibility\": \"does things\", "
                     + "\"purpose\": \"library\", \"key_packages\": [{\"package\": \"src/main/java\", "
-                    + "\"description\": \"the package\", \"components\": [\"Type\"]}]}");
-            write(root, invalidModule, "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+                    + "\"description\": \"the package\", \"components\": [\"Type\"]}]"));
+            write(root, invalidModule, document(invalidModule,
+                    "\"responsibility\": \"x\", \"unexpected\": true"));
 
-            var present = EnrichmentFile.read(root, validModule);
-            var absent = EnrichmentFile.read(root, absentModule);
-            var invalid = EnrichmentFile.read(root, invalidModule);
+            var present = EnrichmentFile.read(root, validModule, validModule);
+            var absent = EnrichmentFile.read(root, absentModule, absentModule);
+            var invalid = EnrichmentFile.read(root, invalidModule, invalidModule);
 
             assertAll("Present, absent and refused are told apart",
                     () -> assertInstanceOf(EnrichmentFile.Reading.Present.class, present,
@@ -152,43 +159,63 @@ class EnrichmentFileTest {
         @Test
         @DisplayName("refuses an undeclared member")
         void refusesAnUndeclaredMember(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}",
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"unexpected\": true"),
                     EnrichmentFile.Refusal.UNDECLARED_MEMBER);
         }
 
         @Test
         @DisplayName("refuses a missing format_version")
         void refusesAMissingFormatVersion(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(), "{\"responsibility\": \"x\"}",
+            var module = module();
+            assertRefusal(root, module, "{\"module_path\": \"" + module + "\", \"responsibility\": \"x\"}",
                     EnrichmentFile.Refusal.MISSING_FORMAT_VERSION);
         }
 
         @Test
         @DisplayName("refuses an unknown format_version")
         void refusesAnUnknownFormatVersion(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(), "{\"format_version\": 2, \"responsibility\": \"x\"}",
+            var module = module();
+            assertRefusal(root, module,
+                    "{\"format_version\": 2, \"module_path\": \"" + module + "\", \"responsibility\": \"x\"}",
                     EnrichmentFile.Refusal.UNKNOWN_FORMAT_VERSION);
         }
 
         @Test
         @DisplayName("refuses a wrong member type")
         void refusesAWrongMemberType(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": 42}",
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": 42"),
                     EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 
         @Test
         @DisplayName("refuses a missing required member")
         void refusesAMissingRequiredMember(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(), "{\"format_version\": 1}",
+            var module = module();
+            assertRefusal(root, module, document(module, ""), EnrichmentFile.Refusal.MISSING_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a missing module_path identity")
+        void refusesAMissingModulePath(@TempDir Path root) throws Exception {
+            assertRefusal(root, module(), "{\"format_version\": 1, \"responsibility\": \"x\"}",
                     EnrichmentFile.Refusal.MISSING_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a module_path that names another module")
+        void refusesASubjectMismatch(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module() + "/other", "\"responsibility\": \"x\""),
+                    EnrichmentFile.Refusal.SUBJECT_MISMATCH);
         }
 
         @Test
         @DisplayName("refuses a value outside the closed enumeration")
         void refusesAnInvalidEnumValue(@TempDir Path root) throws Exception {
-            assertRefusal(root, module(),
-                    "{\"format_version\": 1, \"responsibility\": \"x\", \"purpose\": \"unknown\"}",
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"purpose\": \"unknown\""),
                     EnrichmentFile.Refusal.INVALID_VALUE);
         }
 
@@ -201,9 +228,10 @@ class EnrichmentFileTest {
         @Test
         @DisplayName("refuses an oversized document")
         void refusesAnOversizedDocument(@TempDir Path root) throws Exception {
-            var oversized = "{\"format_version\": 1, \"responsibility\": \"" + "a".repeat((int) EnrichmentFile.MAX_BYTES)
-                    + "\"}";
-            assertRefusal(root, module(), oversized, EnrichmentFile.Refusal.OVERSIZED_DOCUMENT);
+            var module = module();
+            var oversized = document(module,
+                    "\"responsibility\": \"" + "a".repeat((int) EnrichmentFile.MAX_BYTES) + "\"");
+            assertRefusal(root, module, oversized, EnrichmentFile.Refusal.OVERSIZED_DOCUMENT);
         }
 
         @Test
@@ -220,7 +248,7 @@ class EnrichmentFileTest {
             Files.createDirectories(file);
 
             var refused = assertInstanceOf(EnrichmentFile.Reading.Refused.class,
-                    EnrichmentFile.read(root, module), "A directory is refused");
+                    EnrichmentFile.read(root, module, module), "A directory is refused");
             assertAll("The non-regular file refusal",
                     () -> assertEquals(EnrichmentFile.Refusal.NOT_REGULAR_FILE, refused.refusal().rule(),
                             "The rule is not a regular file"),

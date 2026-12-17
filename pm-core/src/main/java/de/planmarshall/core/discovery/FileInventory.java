@@ -96,7 +96,7 @@ public record FileInventory(Map<String, Count> contentClasses, Map<String, Count
      * The coverage block of the inventory.
      *
      * @param filesScanned the number of tracked files the listing examined
-     * @param excluded     the excluded path counts per reason
+     * @param excluded     the excluded path counts per measured reason; an unmeasured reason is absent, never a zero
      * @param complete     whether the listing examined the whole working tree
      * @since 0.1
      */
@@ -156,15 +156,21 @@ public record FileInventory(Map<String, Count> contentClasses, Map<String, Count
         }
         var excluded = new LinkedHashMap<String, Integer>();
         excluded.put("git-ignored", source.ignored().size());
-        excluded.put("binary", 0);
-        excluded.put("size-capped", 0);
-        excluded.put("unreadable", 0);
+        putMeasured(excluded, "binary", source.binaryExcluded());
+        putMeasured(excluded, "size-capped", source.sizeCappedExcluded());
+        putMeasured(excluded, "unreadable", source.unreadableExcluded());
         var coverage = new Coverage(source.tracked().size(), excluded, source.complete());
         var contentClasses = new LinkedHashMap<String, Count>();
         contentCounts.forEach((contentClass, count) -> contentClasses.put(contentClass, countOf(count, coverage)));
         var fileTypes = new LinkedHashMap<String, Count>();
         typeCounts.forEach((type, count) -> fileTypes.put(type, countOf(count, coverage)));
         return new FileInventory(contentClasses, fileTypes, coverage);
+    }
+
+    private static void putMeasured(Map<String, Integer> excluded, String reason, Integer count) {
+        if (count != null) {
+            excluded.put(reason, count);
+        }
     }
 
     private static Count countOf(long count, Coverage coverage) {

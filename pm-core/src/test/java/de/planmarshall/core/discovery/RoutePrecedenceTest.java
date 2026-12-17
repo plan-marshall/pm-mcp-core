@@ -108,8 +108,8 @@ class RoutePrecedenceTest {
         @DisplayName("breaks an equal glob by the alphabetically first domain")
         void breaksAnEqualGlobByDomain() {
             var map = map(routes(
-                    "alpha", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
-                    "zeta", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
+                    "zeta", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY)),
+                    "alpha", List.of(entry("pom.xml", BuildMapRole.CONFIG, BuildClass.VERIFY))));
 
             var claim = new RoutePrecedence(map).classify("pom.xml").orElseThrow();
 

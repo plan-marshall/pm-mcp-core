@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -36,9 +37,11 @@ import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
 import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverExecutionResult;
+import de.planmarshall.core.domain.ResolverStatus;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -84,17 +87,34 @@ class ArchitectureQueriesImpactDriftTest {
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results, JsonValue snapshotValue,
             ArchitectureQueries.EnrolmentCheck enrolment) {
+        return queries(root, modules, results, snapshotValue, enrolment, FileInventorySource.of(Set.of(), Set.of()));
+    }
+
+    private static List<ResolverExecutionResult> withDefaultResolvers(List<ResolverExecutionResult> results) {
+        var present = results.stream().map(ResolverExecutionResult::resolverId).collect(Collectors.toSet());
+        var completed = new ArrayList<>(results);
+        for (var resolver : EdgeDerivationAxis.all()) {
+            if (!present.contains(resolver.resolverId())) {
+                completed.add(ResolverExecutionResult.ran(resolver.resolverId(), List.of()));
+            }
+        }
+        return List.copyOf(completed);
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, JsonValue snapshotValue,
+            ArchitectureQueries.EnrolmentCheck enrolment, FileInventorySource source) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
         return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
                 .projectRoot(root)
                 .modules(modules)
-                .derivation(new DerivationMerge().merge(ids, results))
+                .derivation(new DerivationMerge().merge(ids, withDefaultResolvers(results)))
                 .owningModule(OwningModule.of(roots,
                         new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
                 .buildMapReading(reading())
-                .fileInventorySource(FileInventorySource.of(Set.of(), Set.of()))
+                .fileInventorySource(source)
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(snapshotValue)
                 .enrolment(enrolment)
@@ -155,6 +175,29 @@ class ArchitectureQueriesImpactDriftTest {
         }
 
         @Test
+        @DisplayName("recognizes a repository-wide test module from the tracked listing")
+        void containsRepositoryWideTestFromTrackedListing(@TempDir Path root) {
+            var coreId = moduleId();
+            var namingId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(namingId, "services/" + namingId, Set.of(), "a".repeat(64)));
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(namingId, coreId, null))));
+            var source = FileInventorySource.of(
+                    Set.of("services/" + namingId + "/src/test/java/NamingTest.java"), Set.of());
+
+            var closure = answered(queries(root, modules, results, EMPTY_SNAPSHOT, () -> true, source)
+                    .impact(List.of(coreId))).value();
+
+            assertAll("The tracked listing supplies the whole-tree test module",
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(namingId),
+                            "The whole-tree test module is recognized from tracked"),
+                    () -> assertTrue(closure.closure().contains(namingId),
+                            "The whole-tree test module is in the closure"));
+        }
+
+        @Test
         @DisplayName("excludes a requested seed module from the reverse dependents")
         void excludesSeedsFromReverseDependents(@TempDir Path root) {
             var coreId = moduleId();
@@ -173,6 +216,37 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertEquals(List.of(coreId, appId).stream().sorted().toList(),
                             closure.modules().stream().sorted().toList(),
                             "Both requested modules are in the modules list"));
+        }
+
+        @Test
+        @DisplayName("answers indeterminate when a nonempty graph still misses a failed resolver's edges")
+        void answersIndeterminateForAFailedResolver(@TempDir Path root) {
+            var coreId = moduleId();
+            var appId = moduleId();
+            var modules = List.of(
+                    module(coreId, "services/" + coreId, Set.of("src/main/java/Core.java"), "a".repeat(64)),
+                    module(appId, "services/" + appId, Set.of("src/main/java/App.java"), "a".repeat(64)));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(appId, coreId, null))),
+                    ResolverExecutionResult.builder()
+                            .resolverId("project-script")
+                            .status(ResolverStatus.ERROR)
+                            .nonRunReason(NonRunReason.NONE)
+                            .diagnosticMessage("the enrolled edge resolver failed")
+                            .edges(List.of())
+                            .notes(List.of())
+                            .build());
+
+            var result = queries(root, modules, results, EMPTY_SNAPSHOT, () -> true).impact(List.of(coreId));
+
+            var indeterminate = indeterminate(result);
+            assertAll("A partial graph makes the impact indeterminate",
+                    () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The answer names the unknown-edges reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "project-script".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.ERROR),
+                            "The answer carries the failed resolver report"));
         }
 
         @Test

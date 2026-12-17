@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -152,6 +153,9 @@ class PathAttributionMergeTest {
                 'a/./b'     | a/./b
                 'a/../b'    | a/../b
                 '/a'        | /a
+                '/'         | /
+                '///'       | /
+                '\\'        | /
                 'a//b'      | a//b
                 """)
         @DisplayName("trims, folds backslashes, strips leading ./ runs and trailing slashes only")
@@ -330,26 +334,36 @@ class PathAttributionMergeTest {
                             "The prefix itself resolves"));
         }
 
-        @Test
-        @DisplayName("refuses a repository-escaping path (.marshall fixture contract) and keeps the matched control")
-        void refusesARepositoryEscapingPath() throws Exception {
+        @ParameterizedTest(name = "refuses {0}")
+        @CsvSource(textBlock = """
+                .marshall/../outside/X.java
+                ../x
+                /x
+                C:/x
+                C:\\x
+                /
+                ///
+                \\
+                """)
+        @DisplayName("refuses a repository-escaping path (.marshall fixture contract)")
+        void refusesARepositoryEscapingPath(String path) throws Exception {
             var module = word();
             var table = merge.buildTable(Set.of(module),
                     List.of(call(word(), claimsOf(claim(".marshall", module)))));
 
-            assertAll("A path that leaves the repository is attributed to no claim",
-                    () -> assertTrue(table.attributePath(".marshall/../outside/X.java").isEmpty(),
-                            "A path with a .. segment is refused"),
-                    () -> assertTrue(table.attributePath("../x").isEmpty(),
-                            "A leading parent segment is refused"),
-                    () -> assertTrue(table.attributePath("/x").isEmpty(),
-                            "An absolute leading slash is refused"),
-                    () -> assertTrue(table.attributePath("C:/x").isEmpty(),
-                            "A drive-letter spelling is refused"),
-                    () -> assertTrue(table.attributePath("C:\\x").isEmpty(),
-                            "A backslash drive-letter spelling is refused"),
-                    () -> assertEquals(module, table.attributePath(".marshall/X.java").orElseThrow().targetModule(),
-                            "The matched control still resolves the path"));
+            assertTrue(table.attributePath(path).isEmpty(),
+                    "A path that leaves the repository is refused");
+        }
+
+        @Test
+        @DisplayName("keeps the matched control below the claim that resolves")
+        void resolvesTheMatchedControl() throws Exception {
+            var module = word();
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(".marshall", module)))));
+
+            assertEquals(module, table.attributePath(".marshall/X.java").orElseThrow().targetModule(),
+                    "The matched control still resolves the path");
         }
 
         @Test

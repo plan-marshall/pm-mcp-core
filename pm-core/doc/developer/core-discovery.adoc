@@ -273,13 +273,14 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
 * `module(moduleId)` — the discovered facts of one module with its activated profiles per applicable domain, its
   resolved `skill://` URIs (the union of the core and activated-profile skills of the applicable domains) and its
   persisted enrichment read as an opaque `JsonValue`; an unknown module id answers `NotFound`.
-* `files()` — the tier-0 file inventory through the `FileInventorySource` seam (the tracked and ignored paths the
-  assembly supplies). It carries the content-class and file-type counts and the coverage block
+* `files()` — the tier-0 file inventory through the `FileInventorySource` seam (the tracked and ignored paths and the
+  measured exclusions the assembly supplies). It carries the content-class and file-type counts and the coverage block
   `{files_scanned, excluded{reason: n}, complete}` with the exclusion reasons `git-ignored`, `binary`, `size-capped`
-  and `unreadable`. The content classes are `code`, `configuration`, `documentation` and `other`; non-module document
-  trees (`docs/`, `workflow/` and any other tracked markdown tree) are counted in `documentation`. A zero count is
-  honest only when `files_scanned > 0` and `complete: true`; otherwise the category renders `FileInventory.Count.Indeterminate`,
-  never `0`.
+  and `unreadable`; an exclusion reason the source marks unmeasured is omitted from the map, never reported as `0`. The
+  content classes are `code`, `configuration`, `documentation` and `other`; non-module document trees (`docs/`,
+  `workflow/` and any other tracked markdown tree) are counted in `documentation`. A zero count is honest only when
+  `files_scanned > 0` and `complete: true`; otherwise the category renders `FileInventory.Count.Indeterminate`, never
+  `0`.
 * `whichModule(path)` — the owning module through `OwningModule` (the longest prefix over the module roots and the
   surviving claims of `PathAttributionMerge`, a module root winning a tie) and the matching `RoutePrecedence.Claim` of
   the build map; a path no root and no claim bounds answers `Unattributed`.
@@ -291,17 +292,20 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
   the `Indeterminate` answer of an empty multi-module graph, or `NotFound` for an unknown module id.
 * `fileNeighbours(path)` — the file-level neighbours: the paired test or production file by the owning build system's
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
-  `src/test/<language>` or `src/integrationTest/<language>`; `none` when the paired file is absent from the module's
-  discovered files), the `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph
-  (adjacent modules indeterminate where the graph is indeterminate or the owning module's edges are unknown: for a
-  build system of the module its Axis-C resolver — `markdown` for `marshall-plugin`, `documentation` and `markdown`
-  for `documentation`, the build system's own resolver for the others — has no `RAN` report, the signal of a discovery
-  job that could not run). No import scanner runs and no content search.
+  `src/test/<language>` or `src/integrationTest/<language>`, the integration-test direction Gradle-only; `none` when
+  the paired file is absent from the module's discovered files and tracked listing after spelling normalization), the
+  `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph (adjacent modules
+  indeterminate where the graph is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose
+  own `mayDeriveEdgesFor` scope covers the module has no clean report — a build-system resolver for the module's build
+  system, the markdown resolver over every module, or the project-script resolver, whose absent script is clean but
+  whose failure is unknown). No import scanner runs and no content search.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`) and the `VerificationPlan` `derive-verification` derives over the closure's paths (or the
-  footprint paths). An empty graph over two or more modules makes the answer `Indeterminate`.
+  or `RepositoryTest.java`, matched in the discovered files or the tracked listing) and the `VerificationPlan`
+  `derive-verification` derives over the closure's paths (or the footprint paths). An empty graph over two or more
+  modules, or a nonempty graph with any resolver that may cover a module lacking a clean report, makes the answer
+  `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
 * `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
   `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
   cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry
@@ -335,14 +339,17 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
   of `core.domain` restates its comparison.
 * `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
   job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
-* A path that leaves the repository (a `..` segment or an absolute spelling, a leading `/` or a drive letter) is owned
-  by no module, attributed to no claim and returned unverified by `derive-verification`, never as passed and never
-  verified on a module guessed from the spelling; `PathAttributionMerge.isRepositoryRelative` is the one policy for the
-  claim side, the lookup and the owning module, and `..` is never collapsed. The lookup normalizes only the spelling
-  `PathAttributionMerge.normalizeSpelling` normalizes: an interior `//` and a case variant of a module root are kept as
-  distinct spellings and match no root. The `unverified` list holds the normalized spelling, so `./x` and `x` yield one
-  entry; a `null` path element raises `NullPointerException` and a blank domain key or validating verb raises
-  `IllegalArgumentException`.
+* A path that leaves the repository (a `..` segment or an absolute spelling, a leading `/` or a drive letter, a bare
+  slash or backslash included) is owned by no module, attributed to no claim and returned unverified by
+  `derive-verification`, never as passed and never verified on a module guessed from the spelling;
+  `PathAttributionMerge.isRepositoryRelative` is the one policy for the claim side, the lookup and the owning module,
+  and `..` is never collapsed. The lookup normalizes only the spelling `PathAttributionMerge.normalizeSpelling`
+  normalizes: a leading slash of an absolute spelling is kept while trailing slashes are removed, so an absolute root
+  spelling never becomes the empty relative spelling; an interior `//` and a case variant of a module root are kept as
+  distinct spellings. A `//` inside the root's spelling, or a case variant of the root, matches no such root; a `//`
+  after the complete root spelling still matches, because the segment test accepts the `/` after the root. The
+  `unverified` list holds the normalized spelling, so `./x` and `x` yield one entry; a `null` path element raises
+  `NullPointerException` and a blank domain key or validating verb raises `IllegalArgumentException`.
 
 == Extending the Crawl
 

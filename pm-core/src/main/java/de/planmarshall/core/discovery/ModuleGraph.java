@@ -24,6 +24,9 @@ import de.planmarshall.core.architecture.DerivationMerge.DerivationMergeResult;
 import de.planmarshall.core.architecture.DerivationMerge.MergedDependencyEdge;
 import de.planmarshall.core.architecture.DerivationMerge.ResolverStatusReport;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
+import de.planmarshall.core.domain.NonRunReason;
+import de.planmarshall.core.domain.ResolverStatus;
 
 /**
  * The merged Axis-C dependency graph of a project and its read-only queries (Domain Extensions § Architecture Query
@@ -40,6 +43,9 @@ public final class ModuleGraph {
 
     /** The reason stated when the graph is empty over two or more modules. */
     public static final String EMPTY_GRAPH_REASON = "empty_graph_is_not_clean";
+
+    /** The reason stated when a resolver that may contribute edges did not run cleanly. */
+    public static final String GRAPH_EDGES_UNKNOWN_REASON = "graph_edges_unknown";
 
     /**
      * One topological layer of the graph: the modules whose dependencies are all in the earlier layers, ordered by
@@ -289,6 +295,47 @@ public final class ModuleGraph {
     /** @return the module ids the graph knows, ordered */
     public List<String> moduleIds() {
         return moduleIds;
+    }
+
+    /**
+     * Answers whether every Axis-C resolver whose scope may cover the module has a clean report: a {@link
+     * ResolverStatus#RAN} report, or a {@link ResolverStatus#NOT_RUN} report with {@link NonRunReason#ABSENT} for a
+     * resolver whose absent prerequisite proves it has no edge in this workspace.
+     *
+     * @param module          the discovered module facts
+     * @param resolverReports the resolver status reports
+     * @return whether the evidence for the module's edges is complete
+     */
+    static boolean edgesKnownFor(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
+        for (var resolver : EdgeDerivationAxis.all()) {
+            if (!resolver.mayDeriveEdgesFor(module)) {
+                continue;
+            }
+            var report = resolverReports.stream().filter(candidate -> candidate.resolverId()
+                    .equals(resolver.resolverId())).findFirst();
+            if (report.isEmpty()) {
+                return false;
+            }
+            var status = report.get();
+            if (status.status() == ResolverStatus.RAN) {
+                continue;
+            }
+            if (status.status() == ResolverStatus.NOT_RUN && status.nonRunReason() == NonRunReason.ABSENT
+                    && resolver.absentIsClean()) {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * @param modules         the discovered modules
+     * @param resolverReports the resolver status reports
+     * @return whether the edge evidence is complete for every discovered module
+     */
+    static boolean allEdgesKnown(List<DiscoveredModuleFacts> modules, List<ResolverStatusReport> resolverReports) {
+        return modules.stream().allMatch(module -> edgesKnownFor(module, resolverReports));
     }
 
     private static List<QueryResult.Provenance> provenance() {

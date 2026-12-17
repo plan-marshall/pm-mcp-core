@@ -44,8 +44,9 @@ attributed to no claim and owned by no module, and `..` is never collapsed. A re
 
 **The spelling the normalizer does not touch is kept.** `normalizeSpelling` folds backslashes, trims and removes
 leading `./` runs and trailing slashes only. An interior `//` and a case variant of a module root are kept as distinct
-spellings: the lookup does not collapse `//` and does not fold case, so neither matches the root (PLAN-AR-08
-deliverable 5(b)).
+spellings: the lookup does not collapse `//` and does not fold case. A `//` inside the root's spelling, or a case variant
+of the root, does not match that root (PLAN-AR-08 deliverable 5(b)). A `//` that follows the complete root spelling
+still matches, because the segment test accepts the `/` after the root.
 
 **The derived plan's spelling and inputs are pinned.** The `unverified` list holds the normalized spelling of each
 path, so `./x` and `x` yield one entry; a `null` path element raises `NullPointerException` and a blank domain key or

@@ -233,7 +233,8 @@ class ArchitectureQueriesOverviewTest {
             var module = module(id, id, Set.of("maven"), Set.of("src/main/java/X.java"));
             var enrichment = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
             Files.createDirectories(enrichment.getParent());
-            Files.writeString(enrichment, "{\"format_version\": 1, \"responsibility\": \"does things\"}");
+            Files.writeString(enrichment, "{\"format_version\": 1, \"module_path\": \"" + id
+                    + "\", \"responsibility\": \"does things\"}");
 
             var result = queries(root, List.of(module), FileInventorySource.of(Set.of(), Set.of()), () -> true)
                     .module(id);
@@ -263,10 +264,12 @@ class ArchitectureQueriesOverviewTest {
             var absentId = moduleId();
             var refusedFile = root.resolve(EnrichmentFile.relativePath(refusedId));
             Files.createDirectories(refusedFile.getParent());
-            Files.writeString(refusedFile, "{\"format_version\": 1, \"responsibility\": \"x\", \"unexpected\": true}");
+            Files.writeString(refusedFile, "{\"format_version\": 1, \"module_path\": \"" + refusedId
+                    + "\", \"responsibility\": \"x\", \"unexpected\": true}");
             var validFile = root.resolve(EnrichmentFile.relativePath(validId));
             Files.createDirectories(validFile.getParent());
-            Files.writeString(validFile, "{\"format_version\": 1, \"responsibility\": \"does things\"}");
+            Files.writeString(validFile, "{\"format_version\": 1, \"module_path\": \"" + validId
+                    + "\", \"responsibility\": \"does things\"}");
             var modules = List.of(
                     module(refusedId, refusedId, Set.of("maven"), Set.of()),
                     module(validId, validId, Set.of("maven"), Set.of()),
@@ -291,6 +294,33 @@ class ArchitectureQueriesOverviewTest {
                     () -> assertNotNull(valid.enrichment(), "A valid file carries its enrichment"),
                     () -> assertNull(absent.enrichmentRefusal(), "An absent file carries no refusal member"),
                     () -> assertNull(absent.enrichment(), "An absent file carries no enrichment"));
+        }
+
+        @Test
+        @DisplayName("refuses an enrichment whose stable module path names another module")
+        void refusesEnrichmentForAReassignedModuleId(@TempDir Path root) throws Exception {
+            var id = moduleId();
+            var module = module(id, "services/" + id, Set.of("maven"), Set.of());
+            var enrichment = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
+            Files.createDirectories(enrichment.getParent());
+            Files.writeString(enrichment, "{\"format_version\": 1, \"module_path\": \"services/previous\", "
+                    + "\"responsibility\": \"belongs to another path\"}");
+
+            var answer = assertInstanceOf(ArchitectureQueries.ModuleAnswer.class,
+                    answered(queries(root, List.of(module), FileInventorySource.of(Set.of(), Set.of()), () -> true)
+                            .module(id)).value(), "The module is still answered");
+            var overview = assertInstanceOf(ArchitectureQueries.Overview.class,
+                    answered(queries(root, List.of(module), FileInventorySource.of(Set.of(), Set.of()), () -> true)
+                            .overview()).value(), "The overview is still answered");
+
+            assertAll("A reassigned module id does not inherit an old enrichment",
+                    () -> assertNull(answer.enrichment(), "The mismatched enrichment is not returned"),
+                    () -> assertNotNull(answer.enrichmentRefusal(),
+                            "The mismatch is a typed refusal of the module answer"),
+                    () -> assertEquals(EnrichmentFile.Refusal.SUBJECT_MISMATCH,
+                            answer.enrichmentRefusal().rule(), "The refusal names the subject mismatch rule"),
+                    () -> assertEquals(1, overview.enrichment().refused(),
+                            "The overview counts the mismatched file as refused"));
         }
 
         @Test
@@ -334,6 +364,42 @@ class ArchitectureQueriesOverviewTest {
                             "A zero category is a measured zero"),
                     () -> assertEquals("1", inventory.fileTypes().get("java").render(),
                             "The observed file type is counted"));
+        }
+
+        @Test
+        @DisplayName("carries measured exclusions and omits the reasons the producer did not measure")
+        void carriesMeasuredExclusionsAndOmitsUnmeasuredOnes(@TempDir Path root) {
+            var id = moduleId();
+            var measured = FileInventorySource.builder()
+                    .tracked(Set.of(id + "/src/main/java/X.java"))
+                    .ignored(Set.of(id + "/.env"))
+                    .complete(true)
+                    .binaryExcluded(2)
+                    .sizeCappedExcluded(3)
+                    .unreadableExcluded(4)
+                    .build();
+            var unmeasured = FileInventorySource.of(Set.of(id + "/src/main/java/X.java"), Set.of());
+
+            var measuredInventory = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), measured, () -> true).files()).value();
+            var unmeasuredInventory = answered(queries(root,
+                    List.of(module(id, id, Set.of("maven"), Set.of())), unmeasured, () -> true).files()).value();
+
+            assertAll("Measured exclusions are carried and unmeasured ones omitted",
+                    () -> assertEquals(1, measuredInventory.coverage().excluded().get("git-ignored"),
+                            "The ignored count is reported"),
+                    () -> assertEquals(2, measuredInventory.coverage().excluded().get("binary"),
+                            "The measured binary count is carried"),
+                    () -> assertEquals(3, measuredInventory.coverage().excluded().get("size-capped"),
+                            "The measured size-capped count is carried"),
+                    () -> assertEquals(4, measuredInventory.coverage().excluded().get("unreadable"),
+                            "The measured unreadable count is carried"),
+                    () -> assertFalse(unmeasuredInventory.coverage().excluded().containsKey("binary"),
+                            "An unmeasured binary count is omitted, not zero"),
+                    () -> assertFalse(unmeasuredInventory.coverage().excluded().containsKey("size-capped"),
+                            "An unmeasured size-capped count is omitted"),
+                    () -> assertFalse(unmeasuredInventory.coverage().excluded().containsKey("unreadable"),
+                            "An unmeasured unreadable count is omitted"));
         }
 
         @Test

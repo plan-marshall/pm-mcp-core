@@ -19,8 +19,8 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.architecture.DerivationMerge.ResolverStatusReport;
+import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
-import de.planmarshall.core.domain.ResolverStatus;
 
 /**
  * The file-level neighbours of one repository-relative file (Domain Extensions § Architecture Query Resources,
@@ -32,13 +32,13 @@ import de.planmarshall.core.domain.ResolverStatus;
  * The source-set convention is the owning build system's: Maven pairs {@code src/main/java/...} with
  * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
  * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
- * files carry it; otherwise the pair is {@code none}. Where the module graph is {@code indeterminate} (two or more
- * modules with zero edges) or the owning module's edges are unknown (for a build system of the module its Axis-C
- * resolver has no {@code RAN} report — the {@code markdown} resolver for {@code marshall-plugin}, the
- * {@code documentation} and {@code markdown} resolvers for {@code documentation}, the build system's own resolver for
- * the others — the signal of a discovery job that could not run), the adjacent-modules part is
- * {@link QueryResult.Indeterminate}, never an empty set, with the reason {@link #MODULE_EDGES_UNKNOWN_REASON} or the
- * graph's empty-graph reason and the resolver status reports.
+ * files or the tracked path listing carry it; otherwise the pair is {@code none}. Where the module graph is
+ * {@code indeterminate} (two or more modules with zero edges) or the owning module's edges are unknown (an Axis-C
+ * resolver whose own scope may cover the module has no clean report — a resolver that filters by the module's build
+ * system, the markdown resolver over every module, or the project-script resolver, whose absence of an enrolled script
+ * is clean but whose failure is not), the adjacent-modules part is {@link QueryResult.Indeterminate}, never an empty
+ * set, with the reason {@link #MODULE_EDGES_UNKNOWN_REASON} or the graph's empty-graph reason and the resolver status
+ * reports.
  *
  * @param path             the repository-relative file path
  * @param owningModule     the descriptor of the file's owning module
@@ -57,16 +57,6 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     private static final String GRADLE = "gradle";
 
-    private static final String NPM = "npm";
-
-    private static final String PYPROJECT = "pyproject";
-
-    private static final String DOCUMENTATION = "documentation";
-
-    private static final String MARSHALL_PLUGIN = "marshall-plugin";
-
-    private static final String MARKDOWN = "markdown";
-
     private static final String SOURCE_MAIN = "src/main/";
 
     private static final String SOURCE_TEST = "src/test/";
@@ -74,11 +64,6 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     private static final String SOURCE_INTEGRATION_TEST = "src/integrationTest/";
 
     private static final String TEST_SUFFIX = "Test";
-
-    /** The Axis-C resolver ids that derive the edges of one build system. */
-    private static final Map<String, Set<String>> BUILD_SYSTEM_RESOLVERS = Map.of(MAVEN, Set.of(MAVEN),
-            GRADLE, Set.of(GRADLE), NPM, Set.of(NPM), PYPROJECT, Set.of(PYPROJECT),
-            DOCUMENTATION, Set.of(DOCUMENTATION, MARKDOWN), MARSHALL_PLUGIN, Set.of(MARKDOWN));
 
     /**
      * @throws NullPointerException if a required member is {@code null}
@@ -142,16 +127,19 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
      * @param graph           the merged module graph
      * @param byId            the discovered modules keyed by module id
      * @param resolverReports the Axis-C resolver status reports
+     * @param trackedPaths    the tracked repository-relative paths behind the file-inventory seam
      * @return the neighbours
      */
     public static QueryResult<FileNeighbours> resolve(String path, DiscoveredModuleFacts module, ModuleGraph graph,
-            Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
+            Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports,
+            Set<String> trackedPaths) {
         Objects.requireNonNull(path);
         Objects.requireNonNull(module);
         Objects.requireNonNull(graph);
         Objects.requireNonNull(byId);
         Objects.requireNonNull(resolverReports);
-        var paired = pairedFile(path, module).orElse(null);
+        Objects.requireNonNull(trackedPaths);
+        var paired = pairedFile(path, module, trackedPaths).orElse(null);
         var descriptor = new ModuleDescriptor(module.moduleId(), module.path());
         var adjacent = adjacent(module, graph, byId, resolverReports);
         return new QueryResult.Answered<>(new FileNeighbours(path, descriptor, paired, adjacent), provenance());
@@ -160,7 +148,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     @SuppressWarnings("unchecked") // the graph's answer carries a List<ModuleGraph.Neighbour>, read as an Object
     private static QueryResult<List<AdjacentModule>> adjacent(DiscoveredModuleFacts module, ModuleGraph graph,
             Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
-        if (edgesUnknown(module, resolverReports)) {
+        if (!ModuleGraph.edgesKnownFor(module, resolverReports)) {
             return new QueryResult.Indeterminate<>(MODULE_EDGES_UNKNOWN_REASON, provenance(), resolverReports);
         }
         var result = graph.adjacentModules(module.moduleId());
@@ -187,36 +175,20 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         };
     }
 
-    private static boolean edgesUnknown(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
-        for (var buildSystem : module.buildSystems()) {
-            var resolverIds = BUILD_SYSTEM_RESOLVERS.getOrDefault(buildSystem, Set.of());
-            if (resolverIds.isEmpty()) {
-                return true;
-            }
-            for (var resolverId : resolverIds) {
-                var report = resolverReports.stream().filter(candidate -> candidate.resolverId().equals(resolverId))
-                        .findFirst();
-                if (report.isEmpty() || report.get().status() != ResolverStatus.RAN) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module) {
+    private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module, Set<String> trackedPaths) {
         var maven = module.hasBuildSystem(MAVEN);
         var gradle = module.hasBuildSystem(GRADLE);
         if (!maven && !gradle) {
             return Optional.empty();
         }
         var modulePrefix = modulePrefix(module.path());
-        var relative = path.startsWith(modulePrefix) ? path.substring(modulePrefix.length()) : path;
+        var normalized = PathAttributionMerge.normalizeSpelling(path);
+        var relative = normalized.startsWith(modulePrefix) ? normalized.substring(modulePrefix.length()) : normalized;
         var candidates = new ArrayList<String>();
         productionToTest(relative, gradle).forEach(candidates::add);
         testToProduction(relative, gradle).ifPresent(candidates::add);
         for (var candidate : candidates) {
-            if (existsInModule(module, modulePrefix, candidate)) {
+            if (module.files().contains(candidate) || trackedPaths.contains(modulePrefix + candidate)) {
                 return Optional.of(modulePrefix + candidate);
             }
         }
@@ -235,8 +207,11 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
     }
 
     private static Optional<String> testToProduction(String relative, boolean gradle) {
-        return swapSourceSet(relative, SOURCE_TEST, SOURCE_MAIN, gradle)
-                .or(() -> swapSourceSet(relative, SOURCE_INTEGRATION_TEST, SOURCE_MAIN, gradle))
+        var unitTest = swapSourceSet(relative, SOURCE_TEST, SOURCE_MAIN, gradle);
+        if (unitTest.isPresent() || !gradle) {
+            return unitTest.map(FileNeighbours::removeTestSuffix);
+        }
+        return swapSourceSet(relative, SOURCE_INTEGRATION_TEST, SOURCE_MAIN, gradle)
                 .map(FileNeighbours::removeTestSuffix);
     }
 
@@ -282,11 +257,6 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
             return relative;
         }
         return directory + stem.substring(0, stem.length() - TEST_SUFFIX.length()) + extension;
-    }
-
-    private static boolean existsInModule(DiscoveredModuleFacts module, String modulePrefix, String candidate) {
-        var relative = candidate.startsWith(modulePrefix) ? candidate.substring(modulePrefix.length()) : candidate;
-        return module.files().contains(relative);
     }
 
     private static String modulePrefix(String modulePath) {

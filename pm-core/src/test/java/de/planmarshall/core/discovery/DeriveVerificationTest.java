@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.BuildClass;
@@ -316,6 +318,19 @@ class DeriveVerificationTest {
                             "The Maven module path matched control is owned"),
                     () -> assertEquals(Optional.of(ROOT), rootOwner.owner("services/auth/src/main/java/X.java"),
                             "The root-module path matched control is owned"));
+        }
+
+        @ParameterizedTest(name = "refuses absolute spelling {0}")
+        @CsvSource(textBlock = """
+                /
+                ///
+                \\
+                """)
+        @DisplayName("refuses every absolute root spelling for the root module")
+        void refusesEveryAbsoluteRootSpelling(String path) {
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertTrue(rootOwner.owner(path).isEmpty(), "An absolute spelling is owned by no root");
         }
 
         @Test

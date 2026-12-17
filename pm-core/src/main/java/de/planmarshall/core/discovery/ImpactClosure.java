@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
 
@@ -78,10 +79,41 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
      * @return the ids of the repository-wide test modules, sorted
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules) {
-        Objects.requireNonNull(modules, "modules");
+        return repositoryWideTestModules(modules, Set.of());
+    }
+
+    /**
+     * @param modules      the discovered modules
+     * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
+     * @return the ids of the repository-wide test modules whose discovered facts or tracked paths carry a matching test
+     *         source, sorted
+     */
+    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths) {
+        Objects.requireNonNull(modules);
+        Objects.requireNonNull(trackedPaths);
         var ids = new TreeSet<String>();
-        modules.stream().filter(ImpactClosure::isRepositoryWideTestModule)
-                .forEach(module -> ids.add(module.moduleId()));
+        for (var module : modules) {
+            if (isRepositoryWideTestModule(module) || trackedTestUnder(module, trackedPaths)) {
+                ids.add(module.moduleId());
+            }
+        }
         return List.copyOf(ids);
+    }
+
+    private static boolean trackedTestUnder(DiscoveredModuleFacts module, Set<String> trackedPaths) {
+        var modulePath = module.path().replace('\\', '/');
+        var prefix = modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
+        for (var path : trackedPaths) {
+            var normalized = path.replace('\\', '/');
+            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
+                continue;
+            }
+            var relative = prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
+            if (isRepositoryWideTestFile(relative)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

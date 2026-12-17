@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
 import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverExecutionResult;
@@ -73,17 +75,33 @@ class ArchitectureQueriesFileNeighboursTest {
 
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results) {
+        return queries(root, modules, results, FileInventorySource.of(Set.of(), Set.of()));
+    }
+
+    private static List<ResolverExecutionResult> withDefaultResolvers(List<ResolverExecutionResult> results) {
+        var present = results.stream().map(ResolverExecutionResult::resolverId).collect(Collectors.toSet());
+        var completed = new ArrayList<>(results);
+        for (var resolver : EdgeDerivationAxis.all()) {
+            if (!present.contains(resolver.resolverId())) {
+                completed.add(ResolverExecutionResult.ran(resolver.resolverId(), List.of()));
+            }
+        }
+        return List.copyOf(completed);
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, FileInventorySource source) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
         return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
                 .projectRoot(root)
                 .modules(modules)
-                .derivation(new DerivationMerge().merge(ids, results))
+                .derivation(new DerivationMerge().merge(ids, withDefaultResolvers(results)))
                 .owningModule(OwningModule.of(roots,
                         new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of())))
                 .buildMapReading(new BuildMapReader.Reading.Read(new BuildMap(Map.of())))
-                .fileInventorySource(FileInventorySource.of(Set.of(), Set.of()))
+                .fileInventorySource(source)
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(() -> true)
@@ -153,6 +171,59 @@ class ArchitectureQueriesFileNeighboursTest {
 
             assertEquals(path + "/src/integrationTest/kotlin/ZTest.kt", neighbours.pairedFileAnswer(),
                     "The Gradle production file pairs its integration test");
+        }
+
+        @Test
+        @DisplayName("pairs through the tracked listing and normalizes a dot-relative path")
+        void pairsThroughTheTrackedListingAndNormalizes(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of()));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/X.java",
+                    path + "/src/test/java/XTest.java"), Set.of());
+
+            var production = answered(queries(root, modules, List.of(), source)
+                    .fileNeighbours("./" + path + "/src/main/java/X.java")).value();
+            var test = answered(queries(root, modules, List.of(), source)
+                    .fileNeighbours("./" + path + "/src/test/java/XTest.java")).value();
+
+            assertAll("The tracked listing pairs and the spelling is normalized",
+                    () -> assertEquals(path + "/src/test/java/XTest.java", production.pairedFileAnswer(),
+                            "The tracked listing supplies the paired test file"),
+                    () -> assertEquals(path + "/src/main/java/X.java", test.pairedFileAnswer(),
+                            "The tracked listing supplies the paired production file"));
+        }
+
+        @Test
+        @DisplayName("keeps the module-relative candidate unstripped for a module path named src")
+        void keepsModuleRelativeCandidateForSrcModule(@TempDir Path root) {
+            var id = moduleId();
+            var path = "src";
+            var modules = List.of(module(id, path, Set.of("maven"),
+                    Set.of("src/main/java/X.java", "src/test/java/XTest.java")));
+            var source = FileInventorySource.of(Set.of("src/src/main/java/X.java", "src/src/test/java/XTest.java"),
+                    Set.of());
+
+            var neighbours = answered(queries(root, modules, List.of(), source)
+                    .fileNeighbours(path + "/src/main/java/X.java")).value();
+
+            assertEquals(path + "/src/test/java/XTest.java", neighbours.pairedFileAnswer(),
+                    "The src module pairs its test through the tracked listing");
+        }
+
+        @Test
+        @DisplayName("keeps Maven integration-test paths unpaired in the reverse direction")
+        void keepsMavenIntegrationTestPathsUnpaired(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"),
+                    Set.of("src/main/java/X.java", "src/integrationTest/java/XTest.java")));
+
+            var integrationTest = answered(queries(root, modules, List.of())
+                    .fileNeighbours(path + "/src/integrationTest/java/XTest.java")).value();
+
+            assertEquals("none", integrationTest.pairedFileAnswer(),
+                    "A Maven integrationTest path has no production pair");
         }
 
         @Test
@@ -233,6 +304,41 @@ class ArchitectureQueriesFileNeighboursTest {
                                     .anyMatch(report -> "maven".equals(report.resolverId())
                                             && report.status() == ResolverStatus.NOT_RUN),
                             "The adjacency carries the not-run resolver report"));
+        }
+
+        @Test
+        @DisplayName("makes adjacency indeterminate when a failing project-script resolver could add edges")
+        void makesAdjacencyIndeterminateForAFailedProjectScript(@TempDir Path root) {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            var thirdId = moduleId();
+            var firstPath = "services/" + firstId;
+            var modules = List.of(
+                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")),
+                    module(thirdId, "services/" + thirdId, Set.of("maven"), Set.of("src/main/java/Z.java")));
+            var results = List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(firstId, secondId, null))),
+                    ResolverExecutionResult.builder()
+                            .resolverId("project-script")
+                            .status(ResolverStatus.ERROR)
+                            .nonRunReason(NonRunReason.NONE)
+                            .diagnosticMessage("the enrolled edge resolver failed")
+                            .edges(List.of())
+                            .notes(List.of())
+                            .build());
+
+            var neighbours = answered(queries(root, modules, results)
+                    .fileNeighbours(firstPath + "/src/main/java/X.java")).value();
+
+            var indeterminate = indeterminate(neighbours.adjacentModules());
+            assertAll("A failed project-script resolver leaves adjacency indeterminate",
+                    () -> assertEquals(FileNeighbours.MODULE_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The adjacency names the unknown-edges reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "project-script".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.ERROR),
+                            "The adjacency carries the failed resolver report"));
         }
 
         @Test

@@ -65,7 +65,10 @@ The eight Axis-C resolvers live in `de.planmarshall.core.domain`, implement the 
 directed module dependency edges as pure functions over `WorkspaceDiscoveryContext` (Domain Extensions § Sealed Java
 Interfaces for Axes A–D; § Edge Derivation Merge). A resolver is invoked by its `resolverId`, never by a file pattern,
 and the merge decides admissibility: a non-`RAN` result carries zero edges, and a candidate naming an unknown module is
-dropped with a `merge: ` note.
+dropped with a `merge: ` note. Each resolver also states its own edge scope through `mayDeriveEdgesFor(module)` (the
+build-system resolvers by their build system, `markdown` over every module, `project-script` over every module with
+its absent script clean), and the architecture queries derive from that metadata which resolver reports must be clean
+before adjacency or impact is answered.
 
 `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the
 per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded
@@ -210,7 +213,9 @@ of `core.discovery`.
   prefix wins. A path with a `..` segment or an absolute spelling (a leading `/` or a drive letter) is attributed to no
   claim: `isRepositoryRelative(normalizedPath)` is the one policy shared by the claim admission (`normalizePrefix`), the
   lookup here and `OwningModule.owner` of `core.discovery`, and `..` is never collapsed. The lookup keeps the spellings
-  `normalizeSpelling` does not touch: an interior `//` and a case variant of a prefix stay distinct and match no claim.
+  `normalizeSpelling` does not touch: an interior `//` and a case variant of a prefix stay distinct. A `//` inside a
+  prefix's spelling, or a case variant of it, matches no such claim; a `//` after the complete prefix still matches,
+  because the segment test accepts the `/` after the prefix.
 * The table's shapes are `AttributionTable(claimsByDescendingLength, collisions, attributorReports)` — whose constructor
   orders the claims longest-prefix-first, the collisions by prefix and the reports by attributor id —,
   `ActivePathClaim(normalizedPrefix, targetModule, producers)` and
@@ -222,13 +227,17 @@ of `core.discovery`.
 `EnrichmentFile` reads the persisted architecture enrichment
 `.marshall/project-architecture/<module>/enriched.json` through the closed schema
 `de/planmarshall/core/architecture/enriched.schema.json` (Domain Extensions § Configuration File Kinds, Architecture
-enrichment; ADR core-architecture/007). It answers a closed `Reading`: `Present(file, enrichment)` with the parsed
+enrichment; ADR core-architecture/007). The document requires `format_version` (stays 1, R13), `module_path` and
+`responsibility`; the reader compares `module_path` with the queried module's discovered path and refuses a mismatch as
+`subject_mismatch`, so a stale enrichment file is never attributed to another module when discovery reassigns a module
+id. `read(projectRoot, module, modulePath)` answers a closed `Reading`: `Present(file, enrichment)` with the parsed
 document as an opaque `JsonValue`, `Absent(file)` when the file does not exist, or `Refused(refusal)` where the
 `Refusal(file, rule, detail)` names the repository-relative file and the closed rule it broke. The reader never throws a
-schema error, confines the canonical path to the project root and bounds the document to 1 MiB. The closed rules are
-`undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
+schema error, confines the canonical path to the project root, bounds the document to 1 MiB and reads through a secure
+directory stream without following links, so a link appearing after the containment check is refused. The closed rules
+are `undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
 `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`,
-`unreadable_document` and `outside_project_root`; `format_version` stays 1 (R13). The `modules/{module_id}` query of
+`unreadable_document`, `outside_project_root` and `subject_mismatch`. The `modules/{module_id}` query of
 `ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its answer and answers the module
 without its enrichment; an absent file is no refusal and leaves both members unset (PM-WATCH-EXT-43).
 

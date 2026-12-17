@@ -296,7 +296,7 @@ public final class ArchitectureQueries {
         var enrichment = new int[3];
         var refusedFiles = new ArrayList<String>();
         for (var module : inputs.modules()) {
-            switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId())) {
+            switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId(), module.path())) {
                 case EnrichmentFile.Reading.Present _ -> enrichment[0]++;
                 case EnrichmentFile.Reading.Absent _ -> enrichment[1]++;
                 case EnrichmentFile.Reading.Refused(var refusal) -> {
@@ -345,7 +345,7 @@ public final class ArchitectureQueries {
         }
         JsonValue enrichment = null;
         EnrichmentFile.Refusal enrichmentRefusal = null;
-        switch (EnrichmentFile.read(inputs.projectRoot(), moduleId)) {
+        switch (EnrichmentFile.read(inputs.projectRoot(), module.moduleId(), module.path())) {
             case EnrichmentFile.Reading.Present(_, var document) -> enrichment = document;
             case EnrichmentFile.Reading.Absent _ -> {
                 // an absent file is no refusal and carries no enrichment
@@ -400,7 +400,8 @@ public final class ArchitectureQueries {
         if (module == null) {
             return new QueryResult.NotFound<>(owner.get(), provenance("owning_module", MODULE_DISCOVERY));
         }
-        return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.derivation().resolverReports());
+        return FileNeighbours.resolve(path, module, moduleGraph, byId, inputs.derivation().resolverReports(),
+                inputs.fileInventorySource().tracked());
     }
 
     /**
@@ -475,9 +476,16 @@ public final class ArchitectureQueries {
     }
 
     private QueryResult<ImpactClosure> impactOf(Set<String> seeds, @Nullable List<String> footprint) {
+        if (!ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
+                    provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
+                            "resolver_status", DERIVATION_MERGE),
+                    moduleGraph.resolverReports());
+        }
         var known = modulesById();
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
-        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules());
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
+                inputs.fileInventorySource().tracked());
         var closure = new TreeSet<>(seeds);
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);

@@ -20,14 +20,17 @@ PLAN-PV-01 owes to the assembly.
 == Decision
 
 **The listing arrives as a value, `FileInventorySource`.** It carries the tracked and ignored repository-relative
-paths and whether the listing examined the whole working tree. The assembly (`plan-marshall-mcp`) supplies it through
-the git contract operation; no class of `core.discovery` runs git or walks the working tree for this query.
+paths, whether the listing examined the whole working tree and the measured binary, size-capped and unreadable
+exclusion counts (a `null` count means the producer did not measure that reason). The assembly (`plan-marshall-mcp`)
+supplies it through the git contract operation; no class of `core.discovery` runs git or walks the working tree for
+this query.
 
 `FileInventory.of(source)` derives the content classes (`code`, `configuration`, `documentation`, `other`) and the
-observed file types from the tracked paths, counts the ignored paths under `git-ignored` and reports the remaining
-exclusion reasons as zero because the path listing carries no such classification. A zero category count is honest
-only when `files_scanned > 0` and `complete: true`; otherwise the category is `FileInventory.Count.Indeterminate`,
-never `0`. Non-module document trees (`docs/`, `workflow/`, any tracked markdown tree) count in `documentation`.
+observed file types from the tracked paths, counts the ignored paths under `git-ignored`, and carries each measured
+exclusion reason under its name; an unmeasured reason is omitted from the coverage rather than reported as `0`. A zero
+category count is honest only when `files_scanned > 0` and `complete: true`; otherwise the category is
+`FileInventory.Count.Indeterminate`, never `0`. Non-module document trees (`docs/`, `workflow/`, any tracked markdown
+tree) count in `documentation`.
 
 == Alternatives Considered
 
