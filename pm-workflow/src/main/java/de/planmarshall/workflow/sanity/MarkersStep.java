@@ -12,6 +12,7 @@ package de.planmarshall.workflow.sanity;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -20,8 +21,9 @@ import java.util.Set;
  * over the lines the plan adds against the base ref, reporting each occurrence of a marker the project has not
  * accepted in {@code .marshall/sanity/markers.json}.
  * <p>
- * The step reads only the run's git {@link SanityRun.Input} values. Each occurrence is an item keyed by the file, the
- * marker and the digest of the added line's text, so a later commit that shifts line numbers leaves the key unchanged.
+ * The step reads only the run's git {@link SanityRun.Input} values. Each occurrence is an item keyed by the digest of
+ * the file's path, the marker and the digest of the added line's text, so a later commit that shifts line numbers
+ * leaves the key unchanged; the evidence names the redacted display path and the line.
  * The four call markers {@code xit(}, {@code xdescribe(}, {@code fit(} and {@code fdescribe(} match only where a word
  * starts, so {@code exit(} and {@code benefit(} are no item. Every item supports {@code accept_kind}: an accepted marker
  * kind is no item in any later run. An unreadable git input is {@code indeterminate}, never clean.
@@ -62,23 +64,29 @@ public final class MarkersStep implements SanityStep {
         var items = new LinkedHashMap<String, SanityItem>();
         var occurrences = new HashMap<String, Integer>();
         for (var file : input.git().files()) {
-            for (var line : file.lines()) {
-                for (var marker : MARKERS) {
-                    if (input.markers().accepts(marker) || !occurs(marker, line.text())) {
-                        continue;
-                    }
-                    var baseIdentity = "marker:" + file.path() + ":" + marker + ":"
-                            + SanityRun.digest(line.text());
-                    var count = occurrences.merge(baseIdentity, 1, Integer::sum);
-                    var identity = count == 1 ? baseIdentity : baseIdentity + "#" + count;
-                    var item = SanityItem.of(STEP_ID, identity, KIND,
-                            file.path() + ":" + line.line() + " " + marker, true);
-                    items.putIfAbsent(item.key(), item);
-                }
-            }
+            addMarkers(items, occurrences, input, file);
         }
         return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
                 : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
+    }
+
+    private static void addMarkers(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
+            SanityRun.Input input, SanityRun.FileAdditions file) {
+        var displayPath = AddedLinesStep.redactedDisplayPath(file.path(), input);
+        var pathDigest = SanityRun.digest(file.path());
+        for (var line : file.lines()) {
+            for (var marker : MARKERS) {
+                if (input.markers().accepts(marker) || !occurs(marker, line.text())) {
+                    continue;
+                }
+                var baseIdentity = "marker:" + pathDigest + ":" + marker + ":" + SanityRun.digest(line.text());
+                var count = occurrences.merge(baseIdentity, 1, Integer::sum);
+                var identity = count == 1 ? baseIdentity : baseIdentity + "#" + count;
+                var item = SanityItem.of(STEP_ID, identity, KIND,
+                        displayPath + ":" + line.line() + " " + marker, true);
+                items.putIfAbsent(item.key(), item);
+            }
+        }
     }
 
     /**

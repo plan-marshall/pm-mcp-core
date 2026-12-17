@@ -40,6 +40,7 @@ import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code added-lines} step (Phase Workflows § Sanity Check, Steps, {@code added-lines}): each hidden-character class
@@ -51,7 +52,7 @@ import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
 class AddedLinesStepTest {
 
     private static Input input(GitInput git, boolean readUntrustedText,
-            SanityRun.InstructionRules instructionRules, List<String> redactionValues) {
+            SanityRun.@Nullable InstructionRules instructionRules, List<String> redactionValues) {
         return Input.builder().git(git).baseline(SanityTeamFiles.Dependencies.empty())
                 .markers(SanityTeamFiles.Markers.empty()).ledger(new LedgerInput(List.of(), null))
                 .readUntrustedText(readUntrustedText).instructionRules(instructionRules)
@@ -375,6 +376,28 @@ class AddedLinesStepTest {
                         "the item key never carries the value"),
                 () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(registered)),
                         "the item evidence never carries the value"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("[redacted]")),
+                        "the evidence names the redacted path"));
+    }
+
+    @Test
+    @DisplayName("a provider token in a file path never appears in the item key or evidence")
+    void providerTokenInPathIsRedacted() {
+        var token = "ghp_" + "B".repeat(36);
+        var commit = new CommitAdditions("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                List.of(new FileAdditions("dir/" + token + "/a.txt",
+                        List.of(new AddedLine(1, "token " + token)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of()));
+
+        assertAll("The provider token in the path is redacted",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the provider token is an item"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.key().contains(token)),
+                        "the item key never carries the token"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(token)),
+                        "the item evidence never carries the token"),
                 () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("[redacted]")),
                         "the evidence names the redacted path"));
     }

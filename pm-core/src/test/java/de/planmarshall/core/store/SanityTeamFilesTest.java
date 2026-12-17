@@ -264,7 +264,9 @@ class SanityTeamFilesTest {
                 Arguments.of("accepted entry wrong type", "{\"format_version\": 1, \"accepted\": [1]}",
                         SanityTeamFiles.WRONG_MEMBER_TYPE),
                 Arguments.of("blank accepted entry", "{\"format_version\": 1, \"accepted\": [\"\"]}",
-                        SanityTeamFiles.BLANK_VALUE));
+                        SanityTeamFiles.BLANK_VALUE),
+                Arguments.of("out-of-range number", "{\"format_version\": 35e222222222222222222222222, "
+                        + "\"accepted\": []}", SanityTeamFiles.MALFORMED_DOCUMENT));
     }
 
     @ParameterizedTest(name = "{0}")

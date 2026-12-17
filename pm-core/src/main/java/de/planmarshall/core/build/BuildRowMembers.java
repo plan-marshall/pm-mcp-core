@@ -39,9 +39,10 @@ import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
  * values; no {@code git} command runs here. Each test file identified by {@link BuildMapRole#TEST} carries the
  * lower-case SHA-256 hex digest of the plan's own diff of that file. Failed test identities are extracted from
  * {@link Category#TEST_FAILURE} diagnostics as {@code "<file>:<message>"} when a file is present or {@code "<message>"}
- * otherwise, preserving first-seen order without duplicates; a file name the diagnostic names only by its simple
- * class file name is resolved to its repository-relative test path when exactly one test file of the row matches it,
- * so the identity names the same test file the row's {@code test_files} records.
+ * otherwise, preserving first-seen order without duplicates; a test failure whose message names a package-qualified
+ * test class is resolved to its repository-relative test path when exactly one test file of the row matches it, so the
+ * identity names the same test file the row's {@code test_files} records. A class file name without its package never
+ * resolves to a changed test, because a failure of an unrelated class with the same simple name must not prove a fix.
  *
  * @since 0.1
  */
@@ -151,9 +152,8 @@ public class BuildRowMembers {
         var failed = new LinkedHashSet<String>();
         for (Diagnostic diagnostic : parsedBuild.diagnostics()) {
             if (diagnostic.category() == Category.TEST_FAILURE) {
-                String identity = diagnostic.file() != null
-                        ? resolveTestPath(diagnostic.file(), testFiles) + ":" + diagnostic.message()
-                        : diagnostic.message();
+                var file = diagnostic.file() == null ? null : resolveTestPath(diagnostic, testFiles);
+                String identity = file != null ? file + ":" + diagnostic.message() : diagnostic.message();
                 failed.add(identity);
             }
         }
@@ -161,10 +161,32 @@ public class BuildRowMembers {
         return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed), List.of());
     }
 
-    private static String resolveTestPath(String file, List<TestFile> testFiles) {
-        var matches = testFiles.stream().map(TestFile::path)
-                .filter(path -> path.equals(file) || path.endsWith("/" + file)).toList();
-        return matches.size() == 1 ? matches.getFirst() : file;
+    private static final Pattern QUALIFIED_TEST_FAILURE = Pattern.compile("(?:^|\\s)([\\w.$]+Test)\\.(\\w+):(\\d+)");
+
+    private static String resolveTestPath(Diagnostic diagnostic, List<TestFile> testFiles) {
+        var file = diagnostic.file();
+        var candidate = qualifiedTestFile(diagnostic.message());
+        if (candidate == null && file != null && file.contains("/")) {
+            candidate = file;
+        }
+        if (candidate != null) {
+            var target = candidate;
+            var matches = testFiles.stream().map(TestFile::path)
+                    .filter(path -> path.equals(target) || path.endsWith("/" + target)).toList();
+            if (matches.size() == 1) {
+                return matches.getFirst();
+            }
+        }
+        return file;
+    }
+
+    private static String qualifiedTestFile(String message) {
+        var matcher = QUALIFIED_TEST_FAILURE.matcher(message);
+        if (!matcher.find()) {
+            return null;
+        }
+        var path = matcher.group(1).replace('.', '/') + ".java";
+        return path.contains("/") ? path : null;
     }
 
     private static String sha256Hex(String value) {

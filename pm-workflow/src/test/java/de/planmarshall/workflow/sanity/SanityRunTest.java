@@ -77,7 +77,8 @@ class SanityRunTest {
                 () -> assertEquals(1, shifted.items().size(), "the shifted run finds one item"),
                 () -> assertEquals(first.items().getFirst().key(), shifted.items().getFirst().key(),
                         "the item key is equal across line shifts"),
-                () -> assertEquals("markers:marker:src/Main.java:TODO:" + SanityRun.digest("// TODO fix this"),
+                () -> assertEquals("markers:marker:" + SanityRun.digest("src/Main.java") + ":TODO:"
+                        + SanityRun.digest("// TODO fix this"),
                         first.items().getFirst().key(), "the item key carries no line number"),
                 () -> assertEquals("src/Main.java:5 TODO", first.items().getFirst().evidence(),
                         "the evidence names the line"));
@@ -232,7 +233,8 @@ class SanityRunTest {
                         "the question groups items by step order"),
                 () -> assertEquals("ext-other", result.question().get(1).step(),
                         "the second group carries the second step"),
-                () -> assertEquals("markers:marker:a.java:FIXME:" + SanityRun.digest("// FIXME x"),
+                () -> assertEquals("markers:marker:" + SanityRun.digest("a.java") + ":FIXME:"
+                        + SanityRun.digest("// FIXME x"),
                         result.question().get(0).items().getFirst().key(),
                         "the question item carries its stable key"),
                 () -> assertEquals("a.java:1 FIXME", result.question().get(0).items().getFirst().evidence(),

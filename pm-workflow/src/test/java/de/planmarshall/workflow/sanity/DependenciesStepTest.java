@@ -37,6 +37,7 @@ import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
 import de.planmarshall.workflow.sanity.SanityRun.ListedCoordinate;
 import de.planmarshall.workflow.sanity.SanityRun.Listing;
 import de.planmarshall.workflow.sanity.SanityRun.ModuleListing;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code dependencies} step and the baseline (Phase Workflows § Sanity Check, Steps, {@code dependencies}): an added
@@ -48,7 +49,7 @@ import de.planmarshall.workflow.sanity.SanityRun.ModuleListing;
 class DependenciesStepTest {
 
     private static ListedCoordinate coordinate(String group, String artifact, String version, String scope,
-            boolean plugin, String broughtBy) {
+            boolean plugin, @Nullable String broughtBy) {
         return ListedCoordinate.builder().group(group).artifact(artifact).version(version).scope(scope).plugin(plugin)
                 .broughtBy(broughtBy).build();
     }

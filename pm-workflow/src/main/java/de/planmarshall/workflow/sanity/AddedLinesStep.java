@@ -104,6 +104,7 @@ public final class AddedLinesStep implements SanityStep {
     private static final String GITHUB_TOKEN = "github_token";
     private static final String SLACK_TOKEN = "slack_token";
     private static final String EXAMPLE = "example";
+    private static final String REDACTED = "[redacted]";
     private static final String ALPHANUMERIC = "A-Za-z0-9";
     private static final String ALPHANUMERIC_HYPHEN = "A-Za-z0-9-";
     private static final String ALPHANUMERIC_UNDERSCORE_HYPHEN = "A-Za-z0-9_-";
@@ -184,11 +185,12 @@ public final class AddedLinesStep implements SanityStep {
     private static void markAddedLines(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
             SanityRun.Input input) {
         for (var file : input.git().files()) {
-            var displayPath = redacted(file.path(), input.redactionValues());
+            var pathDigest = SanityRun.digest(file.path());
+            var displayPath = redactedDisplayPath(file.path(), input);
             for (var line : file.lines()) {
-                addHiddenCharacters(items, occurrences, displayPath, line);
+                addHiddenCharacters(items, occurrences, pathDigest, displayPath, line);
                 if (input.readUntrustedText()) {
-                    addInstructions(items, occurrences, input, displayPath, line);
+                    addInstructions(items, occurrences, input, pathDigest, displayPath, line);
                 }
             }
         }
@@ -198,7 +200,7 @@ public final class AddedLinesStep implements SanityStep {
             SanityRun.Input input) {
         for (var commit : input.git().commits()) {
             for (var file : commit.files()) {
-                var displayPath = redacted(file.path(), input.redactionValues());
+                var displayPath = redactedDisplayPath(file.path(), input);
                 var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
                     var identity = distinguish(occurrences,
@@ -218,22 +220,26 @@ public final class AddedLinesStep implements SanityStep {
         return count == 1 ? baseIdentity : baseIdentity + "#" + count;
     }
 
-    private static String redacted(String text, List<String> redactionValues) {
+    static String redactedDisplayPath(String text, SanityRun.Input input) {
         var result = text;
-        for (var value : redactionValues) {
+        for (var value : input.redactionValues()) {
             if (value != null && !value.isEmpty()) {
-                result = result.replace(value, "[redacted]");
+                result = result.replace(value, REDACTED);
             }
         }
-        return result;
+        for (var compiled : COMPILED_PREFIXES) {
+            result = compiled.pattern().matcher(result).replaceAll(REDACTED);
+        }
+        return PEM_PRIVATE_KEY_HEADER.matcher(result).replaceAll(REDACTED);
     }
 
     private static final int ZERO_WIDTH_JOINER = 0x200D;
 
     private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
-            String path, SanityRun.AddedLine line) {
+            String pathDigest, String displayPath, SanityRun.AddedLine line) {
+        var codePoints = line.text().codePoints().toArray();
         var hidden = HiddenCharacters.detect(line.text()).stream()
-                .filter(occurrence -> !insideEmojiSequence(line.text(), occurrence))
+                .filter(occurrence -> !insideEmojiSequence(codePoints, occurrence))
                 .filter(occurrence -> !isFileStartByteOrderMark(line, occurrence)).toList();
         if (hidden.isEmpty()) {
             return;
@@ -242,18 +248,19 @@ public final class AddedLinesStep implements SanityStep {
         for (var occurrence : hidden) {
             named.add("U+%04X at %d".formatted(occurrence.codePoint(), occurrence.position()));
         }
-        var identity = distinguish(occurrences, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()));
-        var item = SanityItem.of(STEP_ID, identity,
-                KIND_HIDDEN_CHARACTERS, path + ":" + line.line() + " " + String.join(", ", named), false);
+        var identity = distinguish(occurrences,
+                "hidden-characters:" + pathDigest + ":" + SanityRun.digest(line.text()));
+        var item = SanityItem.of(STEP_ID, identity, KIND_HIDDEN_CHARACTERS,
+                displayPath + ":" + line.line() + " " + String.join(", ", named), false);
         items.putIfAbsent(item.key(), item);
     }
 
-    private static boolean insideEmojiSequence(String text, HiddenCharacters.Occurrence occurrence) {
+    private static boolean insideEmojiSequence(int[] codePoints, HiddenCharacters.Occurrence occurrence) {
         var position = occurrence.position();
         if (position == 0) {
             return false;
         }
-        var previous = codePointAt(text, position - 1);
+        var previous = codePoints[position - 1];
         if (occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR) {
             return isEmojiVariationSelector(occurrence.codePoint()) && isEmojiBase(previous);
         }
@@ -264,20 +271,15 @@ public final class AddedLinesStep implements SanityStep {
             if (!isEmojiVariationSelector(previous) || position < 2) {
                 return false;
             }
-            previous = codePointAt(text, position - 2);
+            previous = codePoints[position - 2];
             if (!isEmojiBase(previous)) {
                 return false;
             }
         }
-        var length = text.codePointCount(0, text.length());
-        if (position + 1 >= length) {
+        if (position + 1 >= codePoints.length) {
             return false;
         }
-        return isEmojiBase(codePointAt(text, position + 1));
-    }
-
-    private static int codePointAt(String text, int codePointIndex) {
-        return text.codePointAt(text.offsetByCodePoints(0, codePointIndex));
+        return isEmojiBase(codePoints[position + 1]);
     }
 
     private static boolean isEmojiVariationSelector(int codePoint) {
@@ -295,16 +297,16 @@ public final class AddedLinesStep implements SanityStep {
     }
 
     private static void addInstructions(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
-            SanityRun.Input input, String path, SanityRun.AddedLine line) {
+            SanityRun.Input input, String pathDigest, String displayPath, SanityRun.AddedLine line) {
         var nfkc = Normalizer.normalize(line.text(), Normalizer.Form.NFKC);
         for (var rule : input.instructionRules().match(nfkc)) {
             if (rule == null) {
                 continue;
             }
             var identity = distinguish(occurrences,
-                    "model-instruction:" + path + ":" + SanityRun.digest(line.text()) + ":" + rule);
+                    "model-instruction:" + pathDigest + ":" + SanityRun.digest(line.text()) + ":" + rule);
             var item = SanityItem.of(STEP_ID, identity,
-                    KIND_MODEL_INSTRUCTION, rule + " in " + path + ":" + line.line(), false);
+                    KIND_MODEL_INSTRUCTION, rule + " in " + displayPath + ":" + line.line(), false);
             items.putIfAbsent(item.key(), item);
         }
     }

@@ -30,7 +30,8 @@ stage 4), which `pm-workflow` may not depend on.
   with its cause, never `clean`. `SanityRun` re-runs the indeterminate steps within the compiled server-rule retry
   budget of `2` retries and returns an indeterminate run with the retries spent.
 * An item's key is the step id plus the item's identity (`<step>:<identity>`), never a line number; the marker,
-  hidden-character and credential keys include the SHA-256 digest of the line's text instead. An item never carries a
+  hidden-character and credential keys include the SHA-256 digest of the file's path and of the line's text instead,
+  and displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
   credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
 * The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (an emoji
   variation selector `U+FE0E`/`U+FE0F` after an emoji base, a joiner between emoji components, the file-start

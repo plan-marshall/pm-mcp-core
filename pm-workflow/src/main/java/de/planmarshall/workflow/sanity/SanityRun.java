@@ -494,9 +494,14 @@ public class SanityRun {
                     .question(List.of()).cause(cause.get()).retriesUsed(executed.retriesUsed()).build();
         }
         var question = question(filtered.stepResults(), filtered.fixKeys());
-        var state = question.isEmpty() ? filtered.stepResults().stream().anyMatch(result -> !result.items().isEmpty()) ? State.FIX_OPEN
-                : State.CLEAN
-                : State.ITEMS;
+        State state;
+        if (!question.isEmpty()) {
+            state = State.ITEMS;
+        } else if (filtered.stepResults().stream().anyMatch(result -> !result.items().isEmpty())) {
+            state = State.FIX_OPEN;
+        } else {
+            state = State.CLEAN;
+        }
         return Result.builder().state(state).stepResults(filtered.stepResults())
                 .question(question).retriesUsed(executed.retriesUsed()).build();
     }

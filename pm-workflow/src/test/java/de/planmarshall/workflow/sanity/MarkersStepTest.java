@@ -62,6 +62,28 @@ class MarkersStepTest {
     }
 
     @Test
+    @DisplayName("a redaction value in a marker file path never appears in the item")
+    void markerPathValueIsRedacted() {
+        var secret = "marker-path-secret-77";
+        var input = Input.builder().git(new GitInput(List.of(new FileAdditions("dir/" + secret + "/a.java",
+                List.of(new AddedLine(1, "// TODO fix")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of(secret)).build();
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("The marker path value is redacted",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the marker occurrence is an item"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.key().contains(secret)),
+                        "the marker key never carries the value"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(secret)),
+                        "the marker evidence never carries the value"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("[redacted]")),
+                        "the marker evidence names the redacted path"));
+    }
+
+    @Test
     @DisplayName("two identical affected lines in one file give two distinct items")
     void duplicateAffectedLinesGiveDistinctItems() {
         var input = Input.builder().git(new GitInput(List.of(new FileAdditions("a.java",

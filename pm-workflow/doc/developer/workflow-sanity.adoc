@@ -72,8 +72,9 @@ missing port is `indeterminate`.
 |`MarkersStep` scans the added lines per file for the literal `MARKERS` list of the specification (suppression
 markers, skipped tests and the four focus/skip call markers) the project has not accepted in `markers.json`. The four
 call markers `xit(`, `xdescribe(`, `fit(` and `fdescribe(` match only where a word starts, so `exit(` and `benefit(`
-are no item. Each occurrence is a `marker` item keyed by file, marker and the SHA-256 digest of the line's text, with
-an occurrence suffix when identical lines repeat in one file, supporting `accept_kind`.
+are no item. Each occurrence is a `marker` item keyed by the digest of the file's path, the marker and the SHA-256
+digest of the line's text (with an occurrence suffix when identical lines repeat in one file), with a redacted display
+path in its evidence, supporting `accept_kind`.
 
 |`added-lines`
 |`AddedLinesStep` runs the three stages. Hidden characters: the `HiddenCharacters` table (the same table the ledger text
@@ -86,10 +87,11 @@ with no exception (`LedgerTextCheck`, `PM-WATCH-DISP-73`). Instructions to a mod
 the NFKC copy of each added line, only when the plan read untrusted text; a `model_instruction` item naming the rule.
 Credential-shaped values: the lines each commit adds and each commit message, scanned for a token of the compiled
 `PROVIDER_PREFIXES` table (each prefix with its length and alphabet), a PEM private-key header and the exact values of
-the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. Redaction
-values are removed from any displayed path and the item identity hashes the path, so a value in a file path is never
-carried either. The `DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan
-without the rule port is `indeterminate`.
+the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. Registry
+values and provider-shaped tokens are replaced with `[redacted]` in every displayed path, and path components in item
+identities are SHA-256 digests of the original path, so a value in a file path is never carried either. The
+`DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan without the rule
+port is `indeterminate`.
 
 |`fix-proof`
 |`FixProofStep` checks every `fix` criterion verified by `test` of the intent record for its own proving red run in the

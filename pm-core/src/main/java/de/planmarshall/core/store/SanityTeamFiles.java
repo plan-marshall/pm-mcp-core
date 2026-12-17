@@ -138,6 +138,10 @@ public class SanityTeamFiles {
     private static final String SCHEMA_REQUIRED = "required";
     private static final String SCHEMA_ADDITIONAL_PROPERTIES = "additionalProperties";
     private static final String SCHEMA_ITEMS = "items";
+    private static final String MODULE_CONTEXT = "module";
+    private static final String COORDINATE_CONTEXT = "coordinate";
+    private static final String DEPENDENCIES_ROOT_CONTEXT = "dependencies root";
+    private static final String MARKERS_ROOT_CONTEXT = "markers root";
 
     private static final SchemaShape SCHEMAS = SchemaShape.load();
     private static final Set<String> DEPENDENCIES_ROOT_MEMBERS = SCHEMAS.dependenciesRootMembers();
@@ -552,20 +556,20 @@ public class SanityTeamFiles {
     List<String> coordinateRequired, Set<String> markersRootMembers, List<String> markersRootRequired) {
 
         static SchemaShape load() {
-            var dependencies = schema("dependencies", DEPENDENCIES_SCHEMA);
-            var dependenciesProperties = properties(dependencies, "dependencies root");
-            var modules = object(member(dependenciesProperties, MODULES), "modules");
-            var module = object(member(modules, SCHEMA_ADDITIONAL_PROPERTIES), "module");
-            var moduleProperties = properties(module, "module");
-            var coordinates = object(member(moduleProperties, COORDINATES), "coordinates");
-            var coordinate = object(member(coordinates, SCHEMA_ITEMS), "coordinate");
-            var markers = schema("markers", MARKERS_SCHEMA);
-            var markersProperties = properties(markers, "markers root");
+            var dependencies = schema(PARAM_DEPENDENCIES, DEPENDENCIES_SCHEMA);
+            var dependenciesProperties = properties(dependencies, DEPENDENCIES_ROOT_CONTEXT);
+            var modules = object(member(dependenciesProperties, MODULES), MODULES);
+            var module = object(member(modules, SCHEMA_ADDITIONAL_PROPERTIES), MODULE_CONTEXT);
+            var moduleProperties = properties(module, MODULE_CONTEXT);
+            var coordinates = object(member(moduleProperties, COORDINATES), COORDINATES);
+            var coordinate = object(member(coordinates, SCHEMA_ITEMS), COORDINATE_CONTEXT);
+            var markers = schema(PARAM_MARKERS, MARKERS_SCHEMA);
+            var markersProperties = properties(markers, MARKERS_ROOT_CONTEXT);
             return new SchemaShape(Set.copyOf(dependenciesProperties.keySet()),
-                    required(dependencies, "dependencies root"), Set.copyOf(moduleProperties.keySet()),
-                    required(module, "module"), Set.copyOf(properties(coordinate, "coordinate").keySet()),
-                    required(coordinate, "coordinate"), Set.copyOf(markersProperties.keySet()),
-                    required(markers, "markers root"));
+                    required(dependencies, DEPENDENCIES_ROOT_CONTEXT), Set.copyOf(moduleProperties.keySet()),
+                    required(module, MODULE_CONTEXT), Set.copyOf(properties(coordinate, COORDINATE_CONTEXT).keySet()),
+                    required(coordinate, COORDINATE_CONTEXT), Set.copyOf(markersProperties.keySet()),
+                    required(markers, MARKERS_ROOT_CONTEXT));
         }
 
         private static Map<String, JsonValue> schema(String name, String resource) {
@@ -673,19 +677,9 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new DependenciesReading.Refused(undeclared.get());
         }
-        for (var required : DEPENDENCIES_ROOT_REQUIRED) {
-            if (!members.containsKey(required)) {
-                return refusedDependencies(relative,
-                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
-                        "the document carries no " + required);
-            }
-            if (FORMAT_VERSION_MEMBER.equals(required)) {
-                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
-                if (versionRefusal.isPresent()) {
-                    return new DependenciesReading.Refused(
-                            new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
-                }
-            }
+        var rootRefusal = dependenciesRootRefusal(relative, members);
+        if (rootRefusal.isPresent()) {
+            return new DependenciesReading.Refused(rootRefusal.get());
         }
         if (!(members.get(MODULES) instanceof JsonObject(var moduleEntries))) {
             return refusedDependencies(relative, WRONG_MEMBER_TYPE, "modules is not an object");
@@ -699,6 +693,23 @@ public class SanityTeamFiles {
             modules.put(entry.getKey(), parsed.coordinates());
         }
         return new DependenciesReading.Present(new Dependencies(modules));
+    }
+
+    private static Optional<Refusal> dependenciesRootRefusal(String relative, Map<String, JsonValue> members) {
+        for (var required : DEPENDENCIES_ROOT_REQUIRED) {
+            if (!members.containsKey(required)) {
+                return Optional.of(new Refusal(relative,
+                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
+                        "the document carries no " + required));
+            }
+            if (FORMAT_VERSION_MEMBER.equals(required)) {
+                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
+                if (versionRefusal.isPresent()) {
+                    return Optional.of(new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private record ModuleResult(List<Coordinate> coordinates, Optional<Refusal> refusal) {
@@ -792,19 +803,9 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new MarkersReading.Refused(undeclared.get());
         }
-        for (var required : MARKERS_ROOT_REQUIRED) {
-            if (!members.containsKey(required)) {
-                return refusedMarkers(relative,
-                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
-                        "the document carries no " + required);
-            }
-            if (FORMAT_VERSION_MEMBER.equals(required)) {
-                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
-                if (versionRefusal.isPresent()) {
-                    return new MarkersReading.Refused(
-                            new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
-                }
-            }
+        var rootRefusal = markersRootRefusal(relative, members);
+        if (rootRefusal.isPresent()) {
+            return new MarkersReading.Refused(rootRefusal.get());
         }
         if (!(members.get(ACCEPTED) instanceof JsonList(var elements))) {
             return refusedMarkers(relative, WRONG_MEMBER_TYPE, "accepted is not an array");
@@ -822,8 +823,25 @@ public class SanityTeamFiles {
         return new MarkersReading.Present(new Markers(accepted));
     }
 
+    private static Optional<Refusal> markersRootRefusal(String relative, Map<String, JsonValue> members) {
+        for (var required : MARKERS_ROOT_REQUIRED) {
+            if (!members.containsKey(required)) {
+                return Optional.of(new Refusal(relative,
+                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
+                        "the document carries no " + required));
+            }
+            if (FORMAT_VERSION_MEMBER.equals(required)) {
+                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
+                if (versionRefusal.isPresent()) {
+                    return Optional.of(new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     private static Optional<String> validFormatVersion(JsonValue value) {
-        if (!(value instanceof JsonNumber(var number, var _))
+        if (!(value instanceof JsonNumber(var number, _))
                 || number.compareTo(BigDecimal.valueOf(FORMAT_VERSION)) != 0) {
             return Optional.of("the format_version is not the integer " + FORMAT_VERSION);
         }

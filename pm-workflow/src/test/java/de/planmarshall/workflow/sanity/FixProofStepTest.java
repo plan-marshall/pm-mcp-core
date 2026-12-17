@@ -49,6 +49,7 @@ import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code fix-proof} step over the change ledger (Phase Workflows § Sanity Check, Steps, {@code fix-proof}): a red
@@ -110,8 +111,8 @@ class FixProofStepTest {
         return new OutlineRecord("A summary of the solution text", null, List.of(deliverables));
     }
 
-    private static ChangeLedgerRecord buildRow(String deliverableId, Outcome outcome, List<TestFile> testFiles,
-            List<String> failedTests) {
+    private static ChangeLedgerRecord buildRow(@Nullable String deliverableId, Outcome outcome,
+            List<TestFile> testFiles, List<String> failedTests) {
         return ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(outcome).testFiles(testFiles)
                 .failedTests(failedTests).deliverableId(deliverableId).recordedAt(Instant.EPOCH).build();
@@ -121,7 +122,7 @@ class FixProofStepTest {
         return buildRow("D1", outcome, testFiles, failedTests);
     }
 
-    private static SanityRun.Input input(IntentRecord intent, OutlineRecord outline,
+    private static SanityRun.Input input(@Nullable IntentRecord intent, @Nullable OutlineRecord outline,
             List<ChangeLedgerRecord> rows) {
         return Input.builder().git(new GitInput(List.of(), List.of(), null))
                 .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
@@ -325,7 +326,8 @@ class FixProofStepTest {
         var path = "pm-core/src/test/java/de/planmarshall/core/build/FooTest.java";
         var diff = "@@ -1 +1 @@\n+assertTrue(true);\n";
         var parsed = ParsedBuild.builder()
-                .diagnostics(List.of(Diagnostic.builder().file("FooTest.java").message("expected: <a> but was: <b>")
+                .diagnostics(List.of(Diagnostic.builder().file("FooTest.java")
+                        .message("de.planmarshall.core.build.FooTest.fails:42 expected: <a> but was: <b>")
                         .category(Category.TEST_FAILURE).severity(Severity.ERROR).build()))
                 .status(BuildStatus.FAILURE).successMarker(false).noTestsRan(false).skippedTests(List.of())
                 .examinedPopulation(ExaminedPopulation.unknown()).build();
@@ -347,10 +349,44 @@ class FixProofStepTest {
                 outline(deliverable(1, "AC-1")), rows));
 
         assertAll("The surefire diagnostic proves the fix",
-                () -> assertEquals(List.of(path + ":expected: <a> but was: <b>"), derived.failedTests(),
-                        "the identity carries the repository-relative test path"),
+                () -> assertEquals(List.of(path + ":de.planmarshall.core.build.FooTest.fails:42 expected: <a> but was: <b>"),
+                        derived.failedTests(), "the identity carries the repository-relative test path"),
                 () -> assertEquals(SanityStepResult.State.CLEAN, result.state(),
                         "the row derived from surefire output proves the fix"));
+    }
+
+    @Test
+    @DisplayName("a failure of a same-named class in another package does not prove the fix")
+    void sameSimpleNameOtherPackageDoesNotProve() {
+        var path = "pm-core/src/test/java/a/FooTest.java";
+        var parsed = ParsedBuild.builder()
+                .diagnostics(List.of(Diagnostic.builder().file("FooTest.java")
+                        .message("b.FooTest.fails:42 expected: <a> but was: <b>")
+                        .category(Category.TEST_FAILURE).severity(Severity.ERROR).build()))
+                .status(BuildStatus.FAILURE).successMarker(false).noTestsRan(false).skippedTests(List.of())
+                .examinedPopulation(ExaminedPopulation.unknown()).build();
+        var precedence = new RoutePrecedence(new BuildMap(Map.of("java", List.of(
+                new BuildMapEntry(new BuildMapRoute("*/src/test/*", BuildMapRole.TEST), BuildClass.MODULE_TESTS)))));
+        var derived = BuildRowMembers.derive("9999999999999999999999999999999999999999", List.of(),
+                Map.of(path, "@@ -1 +1 @@\n+assertTrue(true);\n"), precedence, parsed);
+        var rows = List.of(
+                ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
+                        .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(Outcome.FAILED)
+                        .testFiles(derived.testFiles()).failedTests(derived.failedTests()).deliverableId("D1")
+                        .recordedAt(Instant.EPOCH).build(),
+                ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
+                        .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(Outcome.SUCCEEDED)
+                        .testFiles(derived.testFiles()).failedTests(List.of()).deliverableId("D1")
+                        .recordedAt(Instant.EPOCH).build());
+
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
+
+        assertAll("An unrelated same-named test does not prove the fix",
+                () -> assertEquals(List.of("FooTest.java:b.FooTest.fails:42 expected: <a> but was: <b>"),
+                        derived.failedTests(), "the unrelated class keeps its simple name"),
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the unrelated failure leaves fix_red_missing"));
     }
 
     @Test
