@@ -1,0 +1,177 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
+import de.planmarshall.core.build.FreshnessVerdict.AssuranceVerdict;
+import de.planmarshall.core.build.FreshnessVerdict.Basis;
+import de.planmarshall.core.build.FreshnessVerdict.Reason;
+import de.planmarshall.core.build.FreshnessVerdict.Status;
+import de.planmarshall.core.discovery.BuildMap;
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.store.ChangeLedger;
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
+import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.RecordingLockManager;
+import de.planmarshall.core.store.ScopeTransaction;
+
+/**
+ * The {@code baseline_red} row and the freshness acceptance against the real change ledger (Job Runtime § Gate Honesty
+ * Verification, item 4).
+ */
+@EnableGeneratorController
+@DisplayName("Baseline red row")
+class BaselineRedRowTest {
+
+    /** Contract: a worktree hash is 64 lower-case hex digits; the value behind the shape is drawn. */
+    private static String digest() {
+        return "%064x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    /** Contract: a commit id is 40 lower-case hex digits; the value behind the shape is drawn. */
+    private static String commit() {
+        return "%040x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    private static Instant instant() {
+        return Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+    }
+
+    private static Diagnostic diagnostic(String file, String message) {
+        return new Diagnostic(file, null, null, message, Category.COMPILATION_ERROR, Severity.ERROR, null);
+    }
+
+    private static ChangeLedgerRecord append(Path base, ChangeLedgerRecord row) throws Exception {
+        var scope = JournalScope.plan(base,
+                "project-" + de.planmarshall.core.testing.generators.CoreGenerators.lowerCaseWords(3, 8).next(),
+                "plan-" + de.planmarshall.core.testing.generators.CoreGenerators.lowerCaseWords(3, 8).next());
+        Files.createDirectories(scope.journalFile().getParent());
+        var ledger = new ChangeLedger(scope);
+        var locks = new RecordingLockManager();
+        var clock = Clock.fixed(instant(), ZoneOffset.UTC);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, event -> {
+            }, clock);
+            ledger.append(scopeTransaction, row);
+            scopeTransaction.commit();
+        }
+        var entries = ledger.read();
+        return switch (entries.getFirst()) {
+            case JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted -> accepted.value();
+            case JsonlStoreFile.Refused<ChangeLedgerRecord> refused -> throw new AssertionError(refused.refusal());
+        };
+    }
+
+    private static FreshnessVerdict evaluate(ChangeLedgerRecord row, String liveSha) {
+        var input = FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of(row))
+                .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify"))
+                .buildNotNecessary(false).liveWorktreeSha(liveSha)
+                .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
+                .diffPathsSinceHead(head -> List.of()).dirtyPathsNow(List.of()).build();
+        return FreshnessGate.evaluate(input);
+    }
+
+    @Test
+    @DisplayName("a baseline_red row makes a gate fresh only for its own worktree_sha, with the degraded verdict")
+    void baselineRedAcceptsSameWorktreeShaOnly(@TempDir Path base) throws Exception {
+        var worktreeSha = digest();
+        var failed = diagnostic("src/App.java", "cannot find symbol");
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(failed)).baseDiagnostics(List.of(failed)).coverageFailures(List.of()).build());
+        var row = BaselineRedRow.fromVerdict("verify", worktreeSha, commit(), commit(),
+                ProofSource.CI_BASE_RESULT, verdict, instant()).orElseThrow();
+        var stored = append(base, row);
+
+        var sameTree = evaluate(stored, worktreeSha);
+        var otherTree = evaluate(stored, digest());
+
+        assertAll("baseline_red acceptance",
+                () -> assertEquals(Kind.BASELINE_RED, stored.kind(), "the stored row is a baseline_red row"),
+                () -> assertEquals(Status.FRESH, sameTree.status(), "same worktree_sha is fresh"),
+                () -> assertEquals(Basis.BASELINE_RED, sameTree.basis(), "the basis names the baseline-red row"),
+                () -> assertEquals(AssuranceVerdict.DEGRADED, sameTree.assuranceVerdict(),
+                        "the baseline-red acceptance is degraded"),
+                () -> assertNotEquals(Status.FRESH, otherTree.status(), "another worktree_sha is not fresh"),
+                () -> assertEquals(Reason.LAST_BUILD_FAILED, otherTree.reason(),
+                        "the other-tree red row does not pass the gate"));
+    }
+
+    @Test
+    @DisplayName("a mixed or plan-caused red writes no baseline_red row")
+    void mixedOrPlanCausedRedWritesNoRow() {
+        var onBase = diagnostic("src/App.java", "cannot find symbol");
+        var planOnly = diagnostic("src/Other.java", "new failure");
+        var mixed = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(onBase, planOnly)).baseDiagnostics(List.of(onBase))
+                .coverageFailures(List.of()).build());
+        var planCaused = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(planOnly)).baseDiagnostics(List.of(onBase))
+                .coverageFailures(List.of(new CoverageFailure("touched", true))).build());
+        var failClosed = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(onBase)).baseDiagnostics(null)
+                .coverageFailures(List.of()).build());
+
+        assertAll("no row for a red not provably baseline-only",
+                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), commit(), commit(),
+                        ProofSource.CI_BASE_RESULT, mixed, instant()).isEmpty(), "mixed red writes no row"),
+                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), commit(), commit(),
+                        ProofSource.CI_BASE_RESULT, planCaused, instant()).isEmpty(), "plan-caused red writes no row"),
+                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), commit(), commit(),
+                        ProofSource.CI_BASE_RESULT, failClosed, instant()).isEmpty(), "fail-closed red writes no row"));
+    }
+
+    @Test
+    @DisplayName("the row names the worktree_sha, merge base, base commit, proof source and digest")
+    void rowCarriesProofFields() {
+        var worktreeSha = digest();
+        var mergeBase = commit();
+        var baseCommit = commit();
+        var first = diagnostic("src/App.java", "cannot find symbol");
+        var second = diagnostic("src/Other.java", "second failure");
+
+        var row = BaselineRedRow.row("verify", worktreeSha, mergeBase, baseCommit, ProofSource.LOCAL_MERGE_BASE_BUILD,
+                List.of(first, second), instant());
+
+        assertAll("proof fields",
+                () -> assertEquals(worktreeSha, row.worktreeSha(), "the row carries the gate's worktree_sha"),
+                () -> assertEquals("verify", row.gateKind(), "the row carries the gate kind"),
+                () -> assertFalse(row.baseline().fingerprints().isEmpty(), "the row names accepted fingerprints"),
+                () -> assertEquals(mergeBase, row.baseline().mergeBase(), "the row names the merge base"),
+                () -> assertEquals(baseCommit, row.baseline().baseCommit(), "the row names the base commit"),
+                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD, row.baseline().proofSource(),
+                        "the row names the proof source"),
+                () -> assertEquals(BaselineRedRow.diagnosticsDigest(row.baseline().fingerprints()),
+                        row.baseline().diagnosticsDigest(), "the digest covers the accepted diagnostics"));
+    }
+}

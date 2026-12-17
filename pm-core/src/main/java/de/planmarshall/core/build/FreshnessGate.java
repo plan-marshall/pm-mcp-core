@@ -157,7 +157,10 @@ public class FreshnessGate {
                 } else {
                     nonDeltaReason = higherPriority(nonDeltaReason, reason);
                 }
-            } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD) {
+            } else if (verdict.basis() == Basis.BASELINE_RED) {
+                aggregatedBasis = Basis.BASELINE_RED;
+            } else if (verdict.basis() == Basis.BUILD_NEUTRAL_SINCE_BUILD
+                    && aggregatedBasis != Basis.BASELINE_RED) {
                 aggregatedBasis = Basis.BUILD_NEUTRAL_SINCE_BUILD;
             }
         }
@@ -171,11 +174,21 @@ public class FreshnessGate {
     }
 
     private static FreshnessVerdict evaluateNotation(Input input, String notation, boolean anyBuildSucceeded) {
-        Optional<ChangeLedgerRecord> latestOpt = latestBuildRow(input.ledgerRows(), notation);
+        Optional<ChangeLedgerRecord> latestOpt = latestGateRow(input.ledgerRows(), notation);
         if (latestOpt.isEmpty()) {
             return FreshnessVerdict.stale(anyBuildSucceeded ? Reason.MISSING_MODULE_BUILD : Reason.NO_SUCCESSFUL_BUILD);
         }
         ChangeLedgerRecord latest = latestOpt.get();
+        if (latest.kind() == Kind.BASELINE_RED) {
+            if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
+                return FreshnessVerdict.undecidable();
+            }
+            if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
+                    && latest.worktreeSha().equals(input.liveWorktreeSha())) {
+                return FreshnessVerdict.fresh(Basis.BASELINE_RED);
+            }
+            return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+        }
         if (latest.outcome() != Outcome.SUCCEEDED) {
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
         }
@@ -202,7 +215,8 @@ public class FreshnessGate {
 
     private static boolean hasUnrecognizedBuildNotation(List<ChangeLedgerRecord> rows, Set<String> registered) {
         for (ChangeLedgerRecord row : rows) {
-            if (row.kind() == Kind.BUILD && (row.gateKind() == null || !registered.contains(row.gateKind()))) {
+            if ((row.kind() == Kind.BUILD || row.kind() == Kind.BASELINE_RED)
+                    && (row.gateKind() == null || !registered.contains(row.gateKind()))) {
                 return true;
             }
         }
@@ -218,10 +232,11 @@ public class FreshnessGate {
         return false;
     }
 
-    private static Optional<ChangeLedgerRecord> latestBuildRow(List<ChangeLedgerRecord> rows, String notation) {
+    private static Optional<ChangeLedgerRecord> latestGateRow(List<ChangeLedgerRecord> rows, String notation) {
         @Nullable ChangeLedgerRecord latest = null;
         for (ChangeLedgerRecord row : rows) {
-            if (isGateCandidate(row) && notation.equals(row.gateKind())) {
+            boolean gateRow = isGateCandidate(row) || row.kind() == Kind.BASELINE_RED;
+            if (gateRow && notation.equals(row.gateKind())) {
                 latest = row;
             }
         }

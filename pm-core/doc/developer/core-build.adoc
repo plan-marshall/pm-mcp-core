@@ -899,6 +899,10 @@ the plan left finalize, and never accept a job that rewrote committed files in t
 dirtying the base). `BaselineWorktrees` observes and applies the decision through its `Port` of worktree operations and
 the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics; with neither
 available the verdict is fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
+`BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
+plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
+diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
+degraded assurance verdict.
 
 == Specification Tracing
 
