@@ -37,6 +37,8 @@ public interface GitMetadataChangeSink {
 
     /**
      * @param change the change that was found
+     * @throws RuntimeException if the sink fails; an implementation may fail with any runtime exception or error,
+     *                          which the runner logs and never lets abort the audit, the raise or the settlement
      */
     void changed(Change change);
 

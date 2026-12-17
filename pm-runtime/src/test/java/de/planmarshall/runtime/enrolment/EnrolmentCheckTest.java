@@ -184,6 +184,31 @@ class EnrolmentCheckTest {
         }
 
         @Test
+        @DisplayName("a throwing raiser is suppressed onto the refusal without losing its audit")
+        void throwingRaiserIsSuppressed() throws Exception {
+            var failure = new IllegalStateException(RuntimeGenerators.projectIds().next());
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), _ -> {
+                        throw failure;
+                    });
+            Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, false)));
+
+            try (var transaction = locks.openTransaction()) {
+                var refusal = assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the tampered file is still refused");
+                assertAll(
+                        () -> assertEquals(Outcome.ENROLMENT_TAMPERED, refusal.outcome(),
+                                "the refusal outcome is enrolment tampered"),
+                        () -> assertEquals(1, refusal.getSuppressed().length,
+                                "the raiser's fault is attached once"),
+                        () -> assertEquals(failure, refusal.getSuppressed()[0],
+                                "the suppressed fault is the raiser's"),
+                        () -> assertEquals(List.of(AuditEvent.enrolmentTampered(PROJECT, EnrolmentCheck.DIGEST_MISMATCH)),
+                                events.getValues(), "the refusal keeps its audit record"));
+            }
+        }
+
+        @Test
         @DisplayName("a sidecar without its file raises its recorded-digest cause")
         void sidecarWithoutFileRaisesCause() throws Exception {
             var causes = new ArrayList<WorkflowStatus.Integrity>();

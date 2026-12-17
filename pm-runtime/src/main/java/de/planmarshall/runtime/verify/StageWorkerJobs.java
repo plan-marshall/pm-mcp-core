@@ -236,6 +236,8 @@ public final class StageWorkerJobs implements StageWorkers {
          * @param task the stage's task
          * @param log  the settled job's own log
          * @return the facts the log measured; the unmeasured facts when the reader finds none
+         * @throws RuntimeException if the reader fails; an implementation may fail with any runtime exception, which
+         *                          the adapter logs as a failed measure (never a failed run) and answers unmeasured
          */
         StageFacts read(StageTask task, Path log);
 
@@ -252,6 +254,8 @@ public final class StageWorkerJobs implements StageWorkers {
         /**
          * @param jobId the settled job
          * @return whether a relay or a descendant was left behind; empty when the observation could not be made
+         * @throws RuntimeException if the observer fails; an implementation may fail with any runtime exception, which
+         *                          the adapter logs as a failed measure (never a failed run) and answers no relay
          */
         Optional<Boolean> leftBehind(JobId jobId);
 

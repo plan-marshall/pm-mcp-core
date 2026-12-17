@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -361,6 +362,66 @@ class SubprocessJobRunnerTest {
 
         assertTrue(new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
                 .flatMap(WorkflowStatus::condition).isEmpty(), "a clean comparison raises no condition");
+    }
+
+    @Test
+    @DisplayName("an undeclared audit fault propagates from the change report")
+    void undeclaredAuditFaultPropagatesFromChangeReport() {
+        var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                .audit(_ -> {
+                    throw failure;
+                }).build();
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> runner.reportChange(fixture.project, fixture.root, GitMetadataChangeSink.Point.WORKER_END,
+                        JobId.random(JobId.Kind.PROBE), Set.of(".git/config")),
+                "the undeclared audit fault propagates out of the report");
+        assertEquals(failure, thrown, "the audit sink's own fault is thrown");
+    }
+
+    @Test
+    @DisplayName("a throwing change sink is logged and does not stop the raise")
+    void throwingChangeSinkIsLoggedAndDoesNotStopTheRaise() {
+        var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                .gitMetadataSink(_ -> {
+                    throw failure;
+                }).build();
+
+        assertDoesNotThrow(
+                () -> runner.reportChange(fixture.project, fixture.root, GitMetadataChangeSink.Point.WORKER_END,
+                        JobId.random(JobId.Kind.PROBE), Set.of(".git/config")),
+                "the change sink's fault never escapes the report");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure.getMessage());
+    }
+
+    @Test
+    @DisplayName("a failing raise on one plan still raises the next plan")
+    void failingRaiseOnOnePlanStillRaisesTheNext() throws Exception {
+        var first = "plan-a-raise-fails";
+        var second = "plan-b-raise-continues";
+        commitPlanStatus(first);
+        commitPlanStatus(second);
+        Files.writeString(fixture.root.resolve(".git/config"), "changed");
+        writeBaseline(new TreeMap<>(Map.of(".git/config", recordedDigest())));
+        locks.failNextTransaction(new IllegalStateException(Generators.nonEmptyStrings().next()));
+
+        assertDoesNotThrow(
+                () -> runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/config")),
+                "the first plan's fault never aborts the raise");
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, second)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertEquals("integrity_breach", condition.kind(), "the next plan still receives the breach");
     }
 
     /** Commits a status document of one plan of the fixture project, in its scope transaction. */
@@ -1785,7 +1846,7 @@ class SubprocessJobRunnerTest {
                     .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                     .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
                     .audit(event -> {
-                        throw new IllegalStateException(failureMessage);
+                        throw new UncheckedIOException(new IOException(failureMessage));
                     }).build();
             var jobId = JobId.random(JobId.Kind.PROBE);
             var jobRecord = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.PROCESS)
@@ -1806,6 +1867,34 @@ class SubprocessJobRunnerTest {
                     () -> assertEquals(2, logged.size(), "one refused audit record is logged per survivor"),
                     () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failureMessage),
                     () -> assertTrue(runner.runningJobs().isEmpty(), "the refused audit starts no job"));
+        }
+
+        @Test
+        @DisplayName("an undeclared audit fault propagates out of the survivor audit")
+        void undeclaredAuditFaultPropagatesFromSurvivorAudit() {
+            var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
+            runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                    .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                    .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                    .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                    .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                    .audit(_ -> {
+                        throw failure;
+                    }).build();
+            var jobId = JobId.random(JobId.Kind.PROBE);
+            var jobRecord = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.PROCESS)
+                    .scope(new Scope(Scope.Type.MACHINE, null))
+                    .status(Status.RUNNING).budgetKey(BUDGET_KEY).budgetSeconds(30).budgetDerivation(FLOOR)
+                    .argvDigest(sha256Digests().next()).confinement(JobRecord.Confinement.UNAVAILABLE)
+                    .createdAt(Instant.now()).clampedValues(List.of()).build();
+            var job = new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
+                    Set.of(), null, null);
+            int pid = Generators.integers(2, 4_000_000).next();
+
+            var thrown = assertThrows(IllegalStateException.class,
+                    () -> runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null))),
+                    "the undeclared audit fault propagates per survivor");
+            assertEquals(failure, thrown, "the audit sink's own fault is thrown");
         }
 
         @Test
