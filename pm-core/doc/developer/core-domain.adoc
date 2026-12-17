@@ -438,18 +438,21 @@ bounded without an absolute path from an I/O message, and `data:` is an external
 missing target. Every pattern of the checker is linear in the line length — the macro scanner, the `anchor:` macro scan
 and the HTML-tag scan of the section id; the macro scanner requires a word boundary before `xref:` and `image:`, rejects
 a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
-0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and a three-backtick
-fence is a listing block whose `{attr}` and macros are not checked. Every target path is confined through
+0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, an exactly-three-backtick
+fence is a listing block whose `{attr}` and macros are not checked (four or more backticks open none), and compound
+and table delimiters are tracked in the same grammar the formatter's blank-line rule uses. Every target path is confined through
 `PathConfinement`, never by a second check; external `http`/`https`/`data` targets are skipped and never fetched.
 
 `AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
-`format.line-ending`. Every changed content line is a warning finding with its rule; literal and listing blocks keep
-their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending` finding per
-changed file naming the first line, and `format` and `check` report the same findings. A clean file is returned
-unchanged: a
-block title (`.Steps`, `.Table title`) is no paragraph, no blank line is inserted before the closing delimiter of a
-compound block (`====`, `****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
+`format.line-ending`. Every changed content line is a warning finding with its rule; literal, listing and passthrough
+blocks keep their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending`
+finding per changed file naming the first line, and `format` and `check` report the same findings. A clean file is
+returned unchanged: a
+block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier before the closing `|===`), a
+description-list term line (`Term::`) and a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`,
+`ifdef::x[]`) are no paragraph, no blank line is inserted before the closing delimiter of a compound block (`====`,
+`****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
 `AsciidocFormatter.check(text, file)` is the `check` form: it returns the findings outcome and no formatted text, and
 writes nothing.
 

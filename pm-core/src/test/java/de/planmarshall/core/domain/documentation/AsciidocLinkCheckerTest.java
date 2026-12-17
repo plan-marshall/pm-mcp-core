@@ -588,6 +588,19 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("does not open a fence on a line of four backticks")
+        void fourBackticksDoNotOpenFence(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "````\nSee xref:missing.adoc[x].\n````\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The four-backtick lines",
+                    () -> assertEquals(1, findings.size(), "The xref between four-backtick lines is checked"),
+                    () -> assertEquals(2, findings.getFirst().line(), "The xref on line 2 is reported"),
+                    () -> assertEquals("asciidoc.xref", findings.getFirst().rule(), "The xref keeps its rule"));
+        }
+
+        @Test
         @DisplayName("skips attributes, macros and includes inside a three-backtick listing fence")
         void backtickFenceIsListingBlockSkipped(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """

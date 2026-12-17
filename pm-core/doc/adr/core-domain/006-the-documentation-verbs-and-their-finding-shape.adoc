@@ -46,8 +46,14 @@ name too long, a path through a regular file such as `link:README.md/x[]`, a sym
 The hardening decisions of PLAN-AR-16 are:
 
 * *One block tracker.* The link checker and the formatter share `BlockTracker`. A delimiter starts in column 0; an
-  indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; and a Markdown-style
-  fence of three or more backticks is a listing block whose `{attr}` and macros are not checked. The built-in attribute
+  indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; exactly three backticks
+  open a Markdown-style listing fence whose `{attr}` and macros are not checked, and a line of four or more backticks
+  opens none; the tracker also tracks the compound blocks (`====`, `****`, `____`, `--`) and the table delimiters, and
+  the formatter's blank-line rule takes its delimiter grammar from it. The formatter's `isParagraph` treats no table
+  cell line (including a cell specifier before the closing `|===`), no description-list term line (`Term::`) and no
+  block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) as a paragraph. A literal
+  (`....`), listing (`----`), passthrough (`++++`) or backtick-fence block keeps its trailing whitespace verbatim and is
+  reported by no finding; comment (`////`) content is stripped. The built-in attribute
   list was checked against the Asciidoctor Document Attributes Reference: the intrinsic attributes `blank`, `deg`, `pp`
   and `cxx` are present, and `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are removed because
   Asciidoctor documents no such intrinsic attributes.

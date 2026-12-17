@@ -19,10 +19,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
@@ -57,6 +67,38 @@ class AsciidocFormatterTest {
 
     private static List<DocumentFinding> findingsWithRule(List<DocumentFinding> findings, String rule) {
         return findings.stream().filter(finding -> finding.rule().equals(rule)).toList();
+    }
+
+    static Stream<String> formatFixtures() throws Exception {
+        var url = Objects.requireNonNull(AsciidocFormatterTest.class.getResource("/asciidoc/format/"),
+                "the format fixtures must be on the test classpath");
+        try (var files = Files.list(Path.of(url.toURI()))) {
+            return files.map(path -> path.getFileName().toString()).sorted().toList().stream();
+        }
+    }
+
+    static Stream<Arguments> nonParagraphLines() {
+        var lines = new ArrayList<Arguments>();
+        lines.add(Arguments.of("2+|A |B", "|===\n"));
+        lines.add(Arguments.of("Term::", "* item\n"));
+        for (var macro : List.of("image::x.png[]", "include::p.adoc[]", "ifdef::x[]")) {
+            for (var follower : List.of("* item\n", "----\ncode\n----\n")) {
+                lines.add(Arguments.of(macro, follower));
+            }
+        }
+        return lines.stream();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("formatFixtures")
+    @DisplayName("leaves the output of format unchanged when applied again")
+    void formatIsIdempotent(String name) {
+        var once = AsciidocFormatter.format(fixture(name), name);
+        var twice = AsciidocFormatter.format(once.text(), name);
+
+        assertAll("The formatter idempotence",
+                () -> assertEquals(once.text(), twice.text(), "Formatting the formatted text changes nothing"),
+                () -> assertTrue(twice.findings().isEmpty(), "Formatting the formatted text reports no finding"));
     }
 
     @Nested
@@ -137,18 +179,48 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("strips trailing whitespace inside comment and passthrough blocks")
+        @DisplayName("strips trailing whitespace inside comment blocks and keeps passthrough content verbatim")
         void trailingWhitespaceInCommentAndPassthroughBlocksIsStripped() {
             var source = "////\ncomment  \n////\n++++\npass  \n++++\n";
             var result = AsciidocFormatter.format(source, "comments.adoc");
             var trailing = findingsWithRule(result.findings(), "format.trailing-whitespace");
 
             assertAll("The comment and passthrough content",
-                    () -> assertEquals("////\ncomment\n////\n++++\npass\n++++\n", result.text(),
-                            "Trailing whitespace is stripped in comment and passthrough"),
-                    () -> assertEquals(2, trailing.size(), "Both changed lines are reported"),
-                    () -> assertEquals(List.of(2, 5), trailing.stream().map(DocumentFinding::line).toList(),
-                            "The findings name the changed lines"));
+                    () -> assertEquals("////\ncomment\n////\n++++\npass  \n++++\n", result.text(),
+                            "Comment content is stripped and passthrough content stays verbatim"),
+                    () -> assertEquals(1, trailing.size(), "Only the comment line is reported"),
+                    () -> assertEquals(List.of(2), trailing.stream().map(DocumentFinding::line).toList(),
+                            "The finding names the comment line"));
+        }
+
+        @ParameterizedTest(name = "indented {0} run")
+        @ValueSource(strings = {"-", ".", "+", "/"})
+        @DisplayName("does not insert a blank before an indented literal-paragraph delimiter")
+        void indentedLiteralParagraphDelimiterNeedsNoBlankLine(String marker) {
+            var source = "A paragraph line.\n    " + marker.repeat(4) + "\ncontinuation\n";
+            var result = AsciidocFormatter.format(source, "indented.adoc");
+
+            assertAll("The indented delimiter",
+                    () -> assertEquals(source, result.text(), "The indented delimiter gets no blank line"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the indented delimiter"));
+        }
+
+        @ParameterizedTest(name = "{1} after {0}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#nonParagraphLines")
+        @DisplayName("does not treat table cell, description term, macro and conditional lines as paragraphs")
+        void nonParagraphLinesNeedNoBlankLine(String line, String follower) {
+            var source = line + "\n" + follower;
+            var result = AsciidocFormatter.format(source, "clean-lines.adoc");
+            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, "clean-lines.adoc"),
+                    "The check form returns findings");
+
+            assertAll("The non-paragraph line",
+                    () -> assertEquals(source, result.text(), "The line gets no blank line before the follower"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "Format reports no blank-line finding"),
+                    () -> assertTrue(findingsWithRule(check.findings(), "format.blank-line").isEmpty(),
+                            "Check reports no blank-line finding"));
         }
 
         @Test
@@ -294,10 +366,13 @@ class AsciidocFormatterTest {
         void cleanFileIsUnchanged() {
             var source = fixture("clean.adoc");
             var result = AsciidocFormatter.format(source, "clean.adoc");
+            var check = assertInstanceOf(Findings.class, AsciidocFormatter.check(source, "clean.adoc"),
+                    "The check form returns findings");
 
             assertAll("The clean fixture",
                     () -> assertTrue(result.findings().isEmpty(), "A clean file gives no finding"),
-                    () -> assertEquals(source, result.text(), "The clean text is unchanged"));
+                    () -> assertEquals(source, result.text(), "The clean text is unchanged"),
+                    () -> assertTrue(check.findings().isEmpty(), "The check form reports no finding"));
         }
 
         @Test

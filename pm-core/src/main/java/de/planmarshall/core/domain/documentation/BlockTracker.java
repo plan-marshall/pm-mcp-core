@@ -9,41 +9,76 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Optional;
+
 /**
- * Tracks the delimited literal-style blocks of one AsciiDoc document — literal ({@code ----}), listing
- * ({@code ....}), passthrough ({@code ++++}), comment ({@code ////}) and Markdown-style backtick fences — so the link
- * checker and the formatter share one delimiter grammar (ADR core-domain/006).
+ * Tracks the delimited blocks of one AsciiDoc document — the listing ({@code ----}), literal ({@code ....}),
+ * passthrough ({@code ++++}), comment ({@code ////}) and Markdown-style three-backtick fence blocks, the compound
+ * blocks ({@code ====}, {@code ****}, {@code ____}, {@code --}) and the table blocks ({@code |===} and its separator
+ * variants) — so the link checker and the formatter share one delimiter grammar (ADR core-domain/006).
  * <p>
  * A delimiter starts in column 0 and consists solely of one repeated character; an indented run of four or more
- * {@code -}, {@code .}, {@code +} or {@code /} is a literal paragraph and flips nothing, and three or more backticks
- * open a listing block. A block closes on a delimiter of the same character and length.
+ * {@code -}, {@code .}, {@code +} or {@code /} is a literal paragraph and flips nothing, exactly three backticks open
+ * a listing fence and a line of four or more backticks opens none. A literal-style block closes on a delimiter of the
+ * same character and length, and its content is verbatim; the nested compound and table blocks close on the same
+ * delimiter that opened them.
  *
  * @since 0.1
  */
 final class BlockTracker {
 
-    private char marker;
-    private int length;
-    private boolean open;
+    private enum Kind { LITERAL_STYLE, COMPOUND, TABLE }
 
-    /** @return whether the scan is inside a tracked block */
+    private record Delimiter(char marker, int length, Kind kind) {
+    }
+
+    private static final String REPEATED_DELIMITER_CHARACTERS = "-.+/";
+    private static final String COMPOUND_DELIMITER_CHARACTERS = "=*_";
+    private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
+
+    private final Deque<Delimiter> stack = new ArrayDeque<>();
+
+    /** @return whether the scan is inside a literal-style block whose content is not rendered text */
     boolean inside() {
-        return open;
+        return !stack.isEmpty() && stack.peek().kind() == Kind.LITERAL_STYLE;
     }
 
     /** @return whether the scan is inside a comment block whose content is no rendered macro text */
     boolean commentBlock() {
-        return open && marker == '/';
+        return inside() && stack.peek().marker() == '/';
     }
 
-    /** @return whether the scan is inside a three-or-more-backtick listing fence */
+    /** @return whether the scan is inside a three-backtick listing fence */
     boolean backtickFence() {
-        return open && marker == '`';
+        return inside() && stack.peek().marker() == '`';
     }
 
-    /** @return whether the scan is inside a literal or listing block whose trailing whitespace stays verbatim */
-    boolean literalOrListing() {
-        return open && (marker == '-' || marker == '.' || marker == '`');
+    /**
+     * @return whether the scan is inside a literal, listing, passthrough or backtick-fence block whose content stays
+     *         verbatim
+     */
+    boolean verbatim() {
+        if (!inside()) {
+            return false;
+        }
+        var marker = stack.peek().marker();
+        return marker == '-' || marker == '.' || marker == '+' || marker == '`';
+    }
+
+    /** @return whether the scan is inside a compound block */
+    boolean insideCompound() {
+        return !stack.isEmpty() && stack.peek().kind() == Kind.COMPOUND;
+    }
+
+    /**
+     * @param rawLine one line as written, without its line terminator
+     * @return whether the line is the closing delimiter of the innermost open block
+     */
+    boolean closes(String rawLine) {
+        var top = stack.peek();
+        return top != null && matches(top, rawLine.stripTrailing());
     }
 
     /**
@@ -54,48 +89,79 @@ final class BlockTracker {
      */
     boolean toggled(String rawLine) {
         var stripped = rawLine.stripTrailing();
-        if (open) {
-            if (closes(stripped)) {
-                open = false;
-                marker = 0;
-                length = 0;
+        var top = stack.peek();
+        if (top != null && top.kind() == Kind.LITERAL_STYLE) {
+            if (matches(top, stripped)) {
+                stack.pop();
                 return true;
             }
             return false;
         }
-        return opens(stripped);
-    }
-
-    private boolean closes(String stripped) {
-        return !stripped.isEmpty() && stripped.charAt(0) == marker && runLength(stripped, marker) == stripped.length()
-                && stripped.length() == length;
-    }
-
-    private boolean opens(String stripped) {
-        if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
+        if (top != null && matches(top, stripped)) {
+            stack.pop();
+            return true;
+        }
+        var delimiter = delimiter(rawLine);
+        if (delimiter.isEmpty()) {
             return false;
+        }
+        stack.push(delimiter.get());
+        return true;
+    }
+
+    /**
+     * @param rawLine one line as written, without its line terminator
+     * @return whether the line is a block delimiter of the shared grammar
+     */
+    static boolean isDelimiter(String rawLine) {
+        return delimiter(rawLine).isPresent();
+    }
+
+    private static Optional<Delimiter> delimiter(String rawLine) {
+        var stripped = rawLine.stripTrailing();
+        if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
+            return Optional.empty();
+        }
+        if ("--".equals(stripped)) {
+            return Optional.of(new Delimiter('-', 2, Kind.COMPOUND));
         }
         var candidate = stripped.charAt(0);
         var run = runLength(stripped, candidate);
         if (candidate == '`') {
-            if (run < 3 || stripped.indexOf('`', run) >= 0) {
-                return false;
-            }
-            return open(candidate, run);
+            return run == 3 && stripped.indexOf('`', run) < 0
+                    ? Optional.of(new Delimiter('`', 3, Kind.LITERAL_STYLE)) : Optional.empty();
         }
-        if (run != stripped.length() || run < 4) {
-            return false;
+        if (COMPOUND_DELIMITER_CHARACTERS.indexOf(candidate) >= 0) {
+            return run == stripped.length() && run >= 4
+                    ? Optional.of(new Delimiter(candidate, run, Kind.COMPOUND)) : Optional.empty();
         }
-        if (candidate != '-' && candidate != '.' && candidate != '+' && candidate != '/') {
-            return false;
+        if (TABLE_DELIMITER_SEPARATORS.indexOf(candidate) >= 0) {
+            return stripped.length() >= 4 && allSame(stripped, '=', 1)
+                    ? Optional.of(new Delimiter(candidate, stripped.length(), Kind.TABLE)) : Optional.empty();
         }
-        return open(candidate, run);
+        if (REPEATED_DELIMITER_CHARACTERS.indexOf(candidate) >= 0) {
+            return run == stripped.length() && run >= 4
+                    ? Optional.of(new Delimiter(candidate, run, Kind.LITERAL_STYLE)) : Optional.empty();
+        }
+        return Optional.empty();
     }
 
-    private boolean open(char candidate, int length) {
-        marker = candidate;
-        this.length = length;
-        open = true;
+    private static boolean matches(Delimiter delimiter, String stripped) {
+        if (stripped.length() != delimiter.length()) {
+            return false;
+        }
+        if (delimiter.kind() == Kind.TABLE) {
+            return stripped.charAt(0) == delimiter.marker() && allSame(stripped, '=', 1);
+        }
+        return allSame(stripped, delimiter.marker(), 0);
+    }
+
+    private static boolean allSame(String text, char character, int start) {
+        for (int index = start; index < text.length(); index++) {
+            if (text.charAt(index) != character) {
+                return false;
+            }
+        }
         return true;
     }
 

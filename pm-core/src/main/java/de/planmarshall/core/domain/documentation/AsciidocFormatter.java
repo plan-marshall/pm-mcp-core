@@ -9,12 +9,9 @@
  */
 package de.planmarshall.core.domain.documentation;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
-import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
@@ -22,15 +19,15 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
 
 /**
  * The compiled, pure {@code asciidoc.format} house-rule formatter (Domain Extensions § Documentation Domain Verbs): a
- * closed list of five rules — no trailing whitespace outside literal or listing blocks
+ * closed list of five rules — no trailing whitespace outside literal, listing and passthrough blocks
  * ({@code format.trailing-whitespace}), exactly one newline at the end of a file ({@code format.final-newline}), a
  * blank line between a paragraph and a following list, table or delimited block ({@code format.blank-line}), no tab
  * indentation outside literal blocks ({@code format.tab-indent}), and no CRLF or lone CR line ending
  * ({@code format.line-ending}). Every changed content line is a finding with its {@code format.<rule>} key, while a
  * CRLF or lone CR file yields one {@code format.line-ending} finding naming the first line; the formatter writes no
  * file and the {@code check} form returns the findings without the formatted text. A clean file is returned unchanged,
- * including block titles, compound blocks and wrapped list items, and a literal or listing block keeps its trailing
- * whitespace verbatim.
+ * including block titles, compound blocks and wrapped list items, and a literal, listing or passthrough block keeps its
+ * trailing whitespace verbatim.
  *
  * @since 0.1
  */
@@ -42,9 +39,6 @@ public final class AsciidocFormatter {
     static final String RULE_BLANK_LINE = "format.blank-line";
     static final String RULE_TAB_INDENT = "format.tab-indent";
     static final String RULE_LINE_ENDING = "format.line-ending";
-
-    private static final String REPEATED_DELIMITER_CHARACTERS = "-.=*_+/";
-    private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
 
     /**
      * The formatted text and the findings of one formatting run.
@@ -159,7 +153,7 @@ public final class AsciidocFormatter {
             var text = line.text();
             var insideBefore = blocks.inside();
             var toggled = blocks.toggled(text);
-            if (insideBefore && !toggled && blocks.literalOrListing()) {
+            if (insideBefore && !toggled && blocks.verbatim()) {
                 continue;
             }
             var end = text.length();
@@ -196,7 +190,6 @@ public final class AsciidocFormatter {
 
     private static void insertBlankLines(List<Line> content, String file, List<DocumentFinding> findings) {
         var blocks = new BlockTracker();
-        var compound = new CompoundBlocks();
         var expanded = new ArrayList<Line>();
         var listContext = false;
         for (int index = 0; index < content.size(); index++) {
@@ -205,9 +198,6 @@ public final class AsciidocFormatter {
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
             var eligible = !toggled && !blocks.inside();
-            if (eligible) {
-                compound.toggled(currentText);
-            }
             var continuation = false;
             if (eligible) {
                 continuation = isContinuation(listContext, currentText);
@@ -215,7 +205,7 @@ public final class AsciidocFormatter {
             } else {
                 listContext = false;
             }
-            if (needsBlankLine(toggled, blocks, compound, content, index, continuation, currentText)) {
+            if (needsBlankLine(toggled, blocks, content, index, continuation, currentText)) {
                 var next = content.get(index + 1);
                 expanded.add(new Line("", next.line()));
                 findings.add(new DocumentFinding(file, next.line(), Severity.WARNING, RULE_BLANK_LINE,
@@ -240,13 +230,13 @@ public final class AsciidocFormatter {
         return isListItem(currentText) || listContext && isParagraph(currentText);
     }
 
-    private static boolean needsBlankLine(boolean toggled, BlockTracker blocks, CompoundBlocks compound,
+    private static boolean needsBlankLine(boolean toggled, BlockTracker blocks,
             List<Line> content, int index, boolean continuation, String currentText) {
         if (toggled || blocks.inside() || index + 1 >= content.size()) {
             return false;
         }
         var nextText = content.get(index + 1).text();
-        var closingCompound = compound.inside() && compound.closes(nextText);
+        var closingCompound = blocks.insideCompound() && blocks.closes(nextText);
         return isParagraph(currentText) && startsBlock(nextText) && !closingCompound
                 && !(continuation && isListItem(nextText));
     }
@@ -255,7 +245,8 @@ public final class AsciidocFormatter {
         var stripped = line.strip();
         return !(stripped.isEmpty() || startsBlock(line) || isBlockTitle(stripped) || stripped.startsWith("[")
                 || stripped.startsWith(":") || stripped.startsWith("//") || stripped.startsWith("=")
-                || stripped.startsWith("|"));
+                || stripped.startsWith("|") || isTableCellLine(stripped) || isDescriptionListTerm(stripped)
+                || isBlockMacroOrConditional(stripped));
     }
 
     private static boolean isBlockTitle(String stripped) {
@@ -263,32 +254,47 @@ public final class AsciidocFormatter {
     }
 
     private static boolean startsBlock(String line) {
-        return isListItem(line) || isBlockDelimiter(line.strip());
+        return isListItem(line) || BlockTracker.isDelimiter(line);
     }
 
-    private static boolean isBlockDelimiter(String stripped) {
-        if ("--".equals(stripped)) {
-            return true;
-        }
-        if (stripped.length() < 3) {
+    private static boolean isTableCellLine(String stripped) {
+        var separator = stripped.indexOf('|');
+        if (separator < 0) {
             return false;
         }
-        var first = stripped.charAt(0);
-        if (first == '`') {
-            return allSame(stripped, '`', 0);
+        for (int index = 0; index < separator; index++) {
+            var character = stripped.charAt(index);
+            if (!(Character.isDigit(character) || character == '.' || character == '+' || character == '*'
+                    || character == '<' || character == '>' || character == '^'
+                    || "adehlmrsv".indexOf(character) >= 0)) {
+                return false;
+            }
         }
-        if (stripped.length() < 4) {
-            return false;
-        }
-        if (REPEATED_DELIMITER_CHARACTERS.indexOf(first) >= 0) {
-            return allSame(stripped, first, 0);
-        }
-        return TABLE_DELIMITER_SEPARATORS.indexOf(first) >= 0 && allSame(stripped, '=', 1);
+        return true;
     }
 
-    private static boolean allSame(String text, char character, int start) {
-        for (int index = start; index < text.length(); index++) {
-            if (text.charAt(index) != character) {
+    private static boolean isDescriptionListTerm(String stripped) {
+        var colon = stripped.indexOf("::");
+        if (colon <= 0) {
+            return false;
+        }
+        var index = colon;
+        while (index < stripped.length() && stripped.charAt(index) == ':') {
+            index++;
+        }
+        var run = index - colon;
+        return run >= 2 && run <= 4
+                && (index == stripped.length() || Character.isWhitespace(stripped.charAt(index)));
+    }
+
+    private static boolean isBlockMacroOrConditional(String stripped) {
+        var colon = stripped.indexOf("::");
+        if (colon <= 0 || !stripped.endsWith("]")) {
+            return false;
+        }
+        for (int index = 0; index < colon; index++) {
+            var character = stripped.charAt(index);
+            if (!(Character.isLetterOrDigit(character) || character == '_' || character == '-')) {
                 return false;
             }
         }
@@ -361,66 +367,5 @@ public final class AsciidocFormatter {
         private void replace(String updated) {
             text = updated;
         }
-    }
-
-    /** Tracks the compound delimited blocks whose closing delimiter needs no preceding blank line. */
-    private static final class CompoundBlocks {
-
-        private final Deque<CompoundDelimiter> stack = new ArrayDeque<>();
-
-        private boolean inside() {
-            return !stack.isEmpty();
-        }
-
-        private boolean closes(String rawLine) {
-            var top = stack.peek();
-            return top != null && matches(rawLine.stripTrailing(), top);
-        }
-
-        private void toggled(String rawLine) {
-            var stripped = rawLine.stripTrailing();
-            var top = stack.peek();
-            if (top != null && matches(stripped, top)) {
-                stack.pop();
-                return;
-            }
-            var opener = opener(stripped);
-            if (opener.isPresent()) {
-                stack.push(opener.get());
-            }
-        }
-
-        private static boolean matches(String stripped, CompoundDelimiter delimiter) {
-            return stripped.length() == delimiter.length()
-                    && stripped.charAt(0) == delimiter.marker()
-                    && runLength(stripped, delimiter.marker()) == stripped.length();
-        }
-
-        private static Optional<CompoundDelimiter> opener(String stripped) {
-            if (stripped.isEmpty() || Character.isWhitespace(stripped.charAt(0))) {
-                return Optional.empty();
-            }
-            if ("--".equals(stripped)) {
-                return Optional.of(new CompoundDelimiter('-', 2));
-            }
-            var candidate = stripped.charAt(0);
-            if (candidate != '=' && candidate != '*' && candidate != '_') {
-                return Optional.empty();
-            }
-            var run = runLength(stripped, candidate);
-            return run == stripped.length() && run >= 4
-                    ? Optional.of(new CompoundDelimiter(candidate, run)) : Optional.empty();
-        }
-
-        private static int runLength(String text, char character) {
-            var run = 0;
-            while (run < text.length() && text.charAt(run) == character) {
-                run++;
-            }
-            return run;
-        }
-    }
-
-    private record CompoundDelimiter(char marker, int length) {
     }
 }
