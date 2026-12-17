@@ -309,19 +309,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + (stamped ? STAMPED : ALREADY_PRESENT)
                     + "; baseline attribution withheld from the ledger: " + problem);
         }
-        var planDiagnostics = input.parsedBuild().diagnostics().stream()
-                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, input.worktreeRoot()).diagnostic())
-                .toList();
-        var baseRoot = input.baseWorktreeRoot() != null ? input.baseWorktreeRoot() : input.worktreeRoot();
-        @Nullable List<Diagnostic> baseDiagnostics = input.baseDiagnostics() == null ? null
-                : input.baseDiagnostics().stream()
-                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, baseRoot).diagnostic())
-                .toList();
-        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
-                .planDiagnostics(planDiagnostics)
-                .baseDiagnostics(baseDiagnostics)
-                .coverageFailures(input.coverageFailures())
-                .build());
+        var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
@@ -379,6 +367,22 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .recordedAt(Instant.now(clock)).build();
         append(row);
         return true;
+    }
+
+    private static BaselineVerdict evaluateVerdict(GateInput input) {
+        var planDiagnostics = input.parsedBuild().diagnostics().stream()
+                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, input.worktreeRoot()).diagnostic())
+                .toList();
+        var baseRoot = input.baseWorktreeRoot() != null ? input.baseWorktreeRoot() : input.worktreeRoot();
+        @Nullable List<Diagnostic> baseDiagnostics = input.baseDiagnostics() == null ? null
+                : input.baseDiagnostics().stream()
+                .map(diagnostic -> DiagnosticPaths.relativize(diagnostic, baseRoot).diagnostic())
+                .toList();
+        return BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(planDiagnostics)
+                .baseDiagnostics(baseDiagnostics)
+                .coverageFailures(input.coverageFailures())
+                .build());
     }
 
     private static boolean unattributedFailingTests(GateInput input, BaselineVerdict verdict) {
