@@ -55,9 +55,10 @@ class ConfigFileKindPinTest {
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
-     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, for
-     * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
+     * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
+     * per PLAN-PV-06 deliverable 1 and R13, for {@code review-draft.schema.json} in place under version 1 per
+     * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
+     * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
      * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
@@ -67,7 +68,7 @@ class ConfigFileKindPinTest {
      * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
      * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22).
      */
-    private static final String PIN = "fd6dedfd713479f260128146fbf8409a583b303e3d0318e4b3414b72de2e7a31";
+    private static final String PIN = "99571acc440b30f6e803a0ed7c68b986984e149e958eb77e6cac38f5a4c0dfbe";
 
     private static final int COUNT = 72;
 

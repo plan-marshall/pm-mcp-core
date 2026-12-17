@@ -72,7 +72,21 @@ class GitHubOperationTest {
             case RUNS_CANCEL -> Map.of("actions", "write");
             case GRANTED_READ -> Map.of("metadata", "read", "contents", "read");
             case LABELS_READ -> Map.of("issues", "read", "metadata", "read");
+            case CODE_SCANNING_READ -> Map.of("security_events", "read");
+            case CODE_SCANNING_DISMISS -> Map.of("security_events", "write");
         };
+    }
+
+    @Test
+    @DisplayName("asks for security_events read only on the code scanning read class")
+    void codeScanningReadCarriesNoWrite() {
+        var permissions = GitHubOperation.CODE_SCANNING_READ.permissions();
+
+        assertAll("the code scanning read permission set",
+                () -> assertEquals(Map.of("security_events", "read"), permissions,
+                        "the read carries security_events read alone"),
+                () -> assertFalse(permissions.containsValue("write"),
+                        "the code scanning read carries no write permission"));
     }
 
     @ParameterizedTest

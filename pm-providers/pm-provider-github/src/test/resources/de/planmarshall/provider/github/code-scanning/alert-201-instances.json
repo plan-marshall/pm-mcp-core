@@ -1,0 +1,16 @@
+[
+  {
+    "ref": "refs/heads/main",
+    "commit_sha": "2222222222222222222222222222222222222222",
+    "state": "open",
+    "message": { "text": "Untrusted HTML reaches innerHTML" },
+    "location": { "path": "web/app.js", "start_line": 21, "end_line": 21 }
+  },
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "state": "open",
+    "message": { "text": "Untrusted HTML reaches innerHTML" },
+    "location": { "path": "web/app.js", "start_line": 21, "end_line": 21 }
+  }
+]

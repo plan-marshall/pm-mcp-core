@@ -617,6 +617,38 @@ link:../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.
 link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
 link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012]
 
+[#PM-WF-9]
+=== PM-WF-9: Composite Wait States, Short-Circuit Failure Handling & Finalize Providers
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-9[PM-WF-9]
+
+Implementation (the GitHub code scanning code analysis provider of the finalize providers: the adapter
+`github-code-scanning` of `pm-provider-github` implementing the code analysis contract of `pm-core`, its code scanning
+reads and dismissal, and the configuration key `integrations.github-code-scanning` with its non-empty tools list):
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubCodeScanningProvider.java[GitHubCodeScanningProvider],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubClient.java[GitHubClient],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/CodeScanningAlert.java[CodeScanningAlert],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/CodeScanningRead.java[CodeScanningRead],
+link:../pm-providers/pm-provider-github/src/main/java/de/planmarshall/provider/github/GitHubOperation.java[GitHubOperation],
+link:../pm-core/src/main/resources/de/planmarshall/core/config/config-project.schema.json[config-project.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys]
+
+Verified by: link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubCodeScanningProviderTest.java[GitHubCodeScanningProviderTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubClientTest.java[GitHubClientTest],
+link:../pm-providers/pm-provider-github/src/test/java/de/planmarshall/provider/github/GitHubOperationTest.java[GitHubOperationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectConfigurationSchemaParityTest.java[ProjectConfigurationSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+
+Documentation: link:../pm-providers/pm-provider-github/doc/developer/provider-github.adoc#_the_code_scanning_provider[Provider GitHub Developer Guide § The GitHub Code Scanning Provider],
+link:../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows § Code Scanning Alerts as a Code Analysis Provider],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[ADR provider-github/003],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[ADR provider-github/004],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[ADR provider-github/005],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[ADR provider-github/006],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[ADR provider-github/007],
+link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integration_key[`core.config` Developer Guide § The GitHub Code Scanning Integration Key],
+link:../pm-core/doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]
+
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
 
