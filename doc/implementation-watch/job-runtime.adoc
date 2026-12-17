@@ -597,9 +597,8 @@ _Kept: the pure schema-validated `FailureEnvelope` / `FailureEnvelopeCodec` / `E
 link:../../pm-core/src/test/java/de/planmarshall/core/store/FailureEnvelopeSchemaParityTest.java[FailureEnvelopeSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/store/EvidenceDirectoryTest.java[EvidenceDirectoryTest], and
 link:../../pm-core/src/test/java/de/planmarshall/core/build/FailureGatheringTest.java[FailureGatheringTest]. What remains
-owed outside `pm-core` is the runtime wiring in settlement (`PLAN-AR-11`), out-of-process `log_parser` invocation fault
-fallback, and failure-class gathering for `ci`, `review`, `analysis`, `merge_conflict`, and `qgate` (`PLAN-CL-41`),
-so the item stays for that remainder._
+owed outside `pm-core` is out-of-process `log_parser` invocation fault fallback and failure-class gathering for `ci`,
+`review`, `analysis`, `merge_conflict`, and `qgate` (`PLAN-CL-41`), so the item stays for that remainder._
 Source:: design review.
 
 [#PM-WATCH-JOB-37]
@@ -648,16 +647,16 @@ records `stale_report`; the changed lines are read from the changed-line set the
 with its job record, never from the current working tree, so an edit after the start adds no line; a changed file with two uncovered ranges renders those two ranges and no line of an unchanged file. Matched control: the same change with every
 changed executable line run records an empty list with no cause.
 _Kept: line-level record extraction in JaCoCo, Cobertura, and LCOV (`CoverageLineRecords`), `ChangedLineSet`,
-`UncoveredChanges.join` (`derived` ranges and `not_derived` reasons `file_not_reported`, `no_line_data`, `stale_report`),
-and `gate_facts.uncovered_changes` schema parity are delivered and covered by
+`UncoveredChanges.join` (`derived` ranges and `not_derived` reasons `file_not_reported`, `no_line_data`, `stale_report`,
+`not_computed`), the settlement's staleness check against the job's start and the report-entry predicate for production
+and test source, and `gate_facts.uncovered_changes` schema parity are delivered and covered by
 link:../../pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java[UncoveredChangesTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/JacocoReportParserTest.java[JacocoReportParserTest],
 link:../../pm-core/src/test/java/de/planmarshall/core/build/CoberturaReportParserTest.java[CoberturaReportParserTest], and
 link:../../pm-core/src/test/java/de/planmarshall/core/build/LcovReportParserTest.java[LcovReportParserTest]. What remains
-owed outside `pm-core` is capturing `changed_lines` at job start, checking coverage artifact modification timestamps
-(`stale_report`), and bounded rendering when the line verdict fails (`PLAN-AR-11`), so the item stays for that
-remainder._
+owed outside `pm-core` is capturing `changed_lines` at job start and bounded rendering when the line verdict fails, so
+the item stays for that remainder._
 Source:: Article analysis `agentic-frontend-qa` of plan-marshall-documentation: the team hands its agent a compact
 coverage diff, and the join with the change is where an empty result can mean a miss.
 

@@ -22,6 +22,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.BaselineRedRow;
+import de.planmarshall.core.build.BaselineVerdict;
 import de.planmarshall.core.build.BaselineVerdictEngine;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
@@ -29,6 +30,7 @@ import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.DiagnosticPaths;
+import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GateFactsWriter;
@@ -257,7 +259,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
                 .outcome(ChangeLedgerRecord.Outcome.SUCCEEDED).head(derived.head()).dirtyPaths(derived.dirtyPaths())
-                .testFiles(derived.testFiles()).failedTests(derived.failedTests())
+                .testFiles(derived.testFiles()).failedTests(derived.failedTests()).modules(derived.modules())
                 .recordedAt(Instant.now(clock)).build();
         append(row);
         return new Outcome.Done("gate_facts persisted; fresh build row stamped for " + input.gateKind()
@@ -281,10 +283,20 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var factsText = String.join("; ", verdict.facts());
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty() || verdict.baseline().isEmpty()) {
+            if (!verdict.failClosed() && verdict.planCaused().isEmpty()
+                    && verdict.planCausedCoverageFailures().isEmpty() && verdict.baseline().isEmpty()
+                    && !verdict.baselineDebt().isEmpty()) {
+                return new Outcome.Done("gate_facts persisted; baseline debt only recorded without a baseline_red row: "
+                        + baselineDebtReport(verdict) + "; " + factsText);
+            }
+            var remainder = verdict.planCaused().stream()
+                    .map(diagnostic -> FailureFingerprint.of(diagnostic)).sorted().toList();
+            var coverageModules = verdict.planCausedCoverageFailures().stream()
+                    .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
             return new Outcome.Done("gate_facts persisted; plan-caused red recorded without a baseline_red row: "
-                    + "plan-caused diagnostics: " + verdict.planCaused().size() + ", plan-caused coverage failures: "
-                    + verdict.planCausedCoverageFailures().size() + ", baseline_debt: " + verdict.baselineDebt().size()
-                    + "; " + factsText);
+                    + "plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
+                    + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
+                    + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
         var rows = ledgerRows();
         boolean alreadyStamped = rows.stream().anyMatch(row -> row.kind() == Kind.BASELINE_RED
@@ -298,7 +310,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return new Outcome.Done("gate_facts persisted; baseline_red row "
                 + (maybeRow.isPresent() ? "stamped" : "already present") + " for " + input.gateKind()
                 + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
-                + verdict.baseline().size() + "; baseline_debt: " + verdict.baselineDebt().size() + "; " + factsText);
+                + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+    }
+
+    private static String baselineDebtReport(BaselineVerdict verdict) {
+        var debtModules = verdict.baselineDebt().stream().map(BaselineVerdict.BaselineDebt::module).toList();
+        return "baseline_debt: " + verdict.baselineDebt().size() + " " + debtModules;
     }
 
     private List<ChangeLedgerRecord> ledgerRows() {

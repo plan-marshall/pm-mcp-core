@@ -2672,6 +2672,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/SkippedTestTest.java[Sk
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureEnvelopeFingerprintParityTest.java[FailureEnvelopeFingerprintParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
@@ -2715,10 +2716,10 @@ uncovered changed lines of `pm-core` packages `core.build` and `core.store`: pur
 `LockKey.evidenceFailures`; `ExcerptValidator`, `TailParser` (`unknown`), and `FailureGathering` across `compile`,
 `test`, `quality_gate`, `arch_gate`, and `unparsed`; per-file line records in `JacocoReportParser`,
 `CoberturaReportParser`, and `LcovReportParser` (`CoverageLineRecords`), `ChangedLineSet`, `UncoveredChanges` (`derived`
-ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`), and required `uncovered_changes` in
-`GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`: runtime settlement wiring in
-`PLAN-AR-11`, changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate`
-gatherings in `PLAN-CL-41`): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`, `not_computed`), and required
+`uncovered_changes` in `GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`:
+changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate` gatherings in
+`PLAN-CL-41`; the runtime settlement is delivered by `ChangeLedgerRowStep` in this plan): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
 link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
 link:../pm-core/src/main/java/de/planmarshall/core/build/BuildRowMembers.java[BuildRowMembers],
 link:../pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelope.java[FailureEnvelope],

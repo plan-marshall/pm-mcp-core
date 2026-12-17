@@ -184,8 +184,11 @@ public class BaselineWorktreePlan {
         Objects.requireNonNull(observation, "observation");
         var path = path(planId, mergeBase);
         if (!observation.planActive()) {
-            return observation.exists() ? new Decision(Action.REMOVE, path, path, "plan_ended")
-                    : Decision.of(Action.NONE, path, null);
+            if (!observation.exists()) {
+                return Decision.of(Action.NONE, path, null);
+            }
+            var existing = path(planId, Objects.requireNonNull(observation.mergeBase(), "mergeBase"));
+            return new Decision(Action.REMOVE, existing, existing, "plan_ended");
         }
         if (!observation.exists()) {
             return Decision.of(Action.CREATE, path, "absent");

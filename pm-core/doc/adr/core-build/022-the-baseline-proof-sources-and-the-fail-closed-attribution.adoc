@@ -49,5 +49,5 @@ and the assembly). A failure on an unobtainable base stays plan-caused until a b
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]; link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#worktree-lifecycle[Filesystem Layout § Worktree Lifecycle]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Tests: `BaselineWorktreePlanTest`

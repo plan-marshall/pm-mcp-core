@@ -113,13 +113,20 @@ class BaselineWorktreePlanTest {
         void removeWhenPlanEnded() {
             var plan = planId();
             var mergeBase = commit();
+            var oldTreeBase = commit();
             var remove = BaselineWorktreePlan.decide(plan, mergeBase,
                     new Observation(true, mergeBase, true, false));
+            var removeMovedTree = BaselineWorktreePlan.decide(plan, mergeBase,
+                    new Observation(true, oldTreeBase, true, false));
             var none = BaselineWorktreePlan.decide(plan, mergeBase, Observation.absent(false));
 
             assertAll("remove row",
                     () -> assertEquals(Action.REMOVE, remove.action(), "ended plan removes the tree"),
                     () -> assertEquals("plan_ended", remove.reason(), "the reason names the ended plan"),
+                    () -> assertEquals(path(plan, oldTreeBase), removeMovedTree.path(),
+                            "the existing tree path is removed, not the new base path"),
+                    () -> assertEquals(path(plan, oldTreeBase), removeMovedTree.removePath(),
+                            "the removal path names the existing tree"),
                     () -> assertEquals(Action.NONE, none.action(), "no tree and ended plan does nothing"));
         }
 

@@ -98,7 +98,9 @@ public interface SettlementStep {
         }
 
         /**
-         * The step failed; the settlement stops, and no later step runs.
+         * The step failed; a failed fate stops every later step, while after the fate is recorded only the remaining
+         * cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still run and the report names every
+         * failed step.
          *
          * @param reason why the step failed
          * @since 0.1

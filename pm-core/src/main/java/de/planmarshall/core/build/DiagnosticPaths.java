@@ -65,6 +65,10 @@ public class DiagnosticPaths {
             root = root.substring(0, root.length() - 1);
         }
         String normalizedFile = slashes(file);
+        boolean absolute = normalizedFile.startsWith("/") || normalizedFile.matches("^[A-Za-z]:/.*");
+        if (!absolute) {
+            return new Relativized(diagnostic, false);
+        }
         String prefix = "/".equals(root) ? "/" : root + "/";
         if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
             return new Relativized(diagnostic, true);

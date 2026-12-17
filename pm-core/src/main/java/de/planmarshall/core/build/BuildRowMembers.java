@@ -23,6 +23,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.domain.BuildMapRole;
@@ -54,6 +55,7 @@ public class BuildRowMembers {
      * @param testFiles   the test files the plan changed against {@code base_ref}, sorted by path, with their diff
      *                    digests
      * @param failedTests the distinct identities of the failed tests of the parsed build result
+     * @param modules     the module scope of the run; empty for a whole-tree run
      * @since 0.1
      */
     @Builder
@@ -61,7 +63,8 @@ public class BuildRowMembers {
     String head,
     List<String> dirtyPaths,
     List<TestFile> testFiles,
-    List<String> failedTests) {
+    List<String> failedTests,
+    @Nullable List<String> modules) {
 
         /**
          * Validates and freezes the derived build-row members.
@@ -77,6 +80,7 @@ public class BuildRowMembers {
             dirtyPaths = List.copyOf(Objects.requireNonNull(dirtyPaths, "dirtyPaths"));
             testFiles = List.copyOf(Objects.requireNonNull(testFiles, "testFiles"));
             failedTests = List.copyOf(Objects.requireNonNull(failedTests, "failedTests"));
+            modules = modules == null ? List.of() : List.copyOf(modules);
             for (String path : dirtyPaths) {
                 if (path == null || path.isEmpty()) {
                     throw new IllegalArgumentException("a dirty path must not be blank");
@@ -85,6 +89,11 @@ public class BuildRowMembers {
             for (String identity : failedTests) {
                 if (identity == null || identity.isBlank()) {
                     throw new IllegalArgumentException("a failed test identity must not be blank");
+                }
+            }
+            for (String module : modules) {
+                if (module == null || module.isBlank()) {
+                    throw new IllegalArgumentException("a module scope entry must not be blank");
                 }
             }
         }
@@ -146,7 +155,7 @@ public class BuildRowMembers {
             }
         }
 
-        return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed));
+        return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed), List.of());
     }
 
     private static String sha256Hex(String value) {

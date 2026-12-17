@@ -49,5 +49,5 @@ The persistence of `gate_facts` after the fate is durable uses `JobRecordStore.w
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification]; link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_whole_tree_verification_gates_triage_required_routing[Phase Workflows § Whole-Tree Verification Gates]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Tests: `ChangeLedgerRowStepTest`

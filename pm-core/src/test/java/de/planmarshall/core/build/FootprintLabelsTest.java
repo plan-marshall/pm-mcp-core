@@ -162,8 +162,8 @@ class FootprintLabelsTest {
     }
 
     @Test
-    @DisplayName("returns UNKNOWN when two distinct projects map to the same label (:a:core and :b:core)")
-    void returnsUnknownWhenDistinctProjectsCollideOnOneLabel() {
+    @DisplayName("nested Gradle projects keep distinct full-path labels while colliding Jest packages yield UNKNOWN")
+    void nestedGradleProjectsStayDistinct() {
         var measured = ExaminedPopulation.of(List.of("packages"));
         var aCore = ModuleInput.gradle(":a:core");
         var bCore = ModuleInput.gradle(":b:core");

@@ -148,9 +148,9 @@ named none.
 `UNKNOWN`, decided by plain label comparison against caller-mapped footprint labels.
 
 |link:{src}/FootprintLabels.java[`FootprintLabels`]
-|Pure settlement helper mapping module discovery facts (`Maven` project name, `Gradle` last project segment, `Jest` and
-`pytest` first test-path segment) to examined-population labels, failing closed to `Unknown` on underivable, unmatchable,
-or colliding labels.
+|Pure settlement helper mapping module discovery facts (`Maven` project name, `Gradle` full project path with the
+leading colon removed, `Jest` and `pytest` first test-path segment) to examined-population labels, failing closed to
+`Unknown` on underivable, unmatchable, or colliding labels.
 
 |link:{src}/ArtifactPatternTable.java[`ArtifactPatternTable`]
 |The compiled table of build output, dependency caches and tool caches that a gate's side state drops.
@@ -801,14 +801,17 @@ the differential test are owed to `plan-marshall/plan-marshall-mcp`, PLAN-PV-01)
 command and starts no process.
 
 The filter drops every path that matches an entry of the compiled `ArtifactPatternTable` — `target`, `build`, `dist`,
-`.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under
-`.marshall/`, the runtime's own store. An entry matches a segment at any depth, so the check grades a path by what it is,
-not by where a worker put it. The exclusion and the de-duplication read the complete normalised path (a leading `./` and a
-trailing separator removed, whitespace inside a non-blank name preserved, because a git path may begin with a space), so a
-truncation can never turn a kept path into a cache lookalike or merge two distinct paths; only the recorded value is cut
-at the schema's 1024 characters, without splitting a surrogate pair. The remainder is recorded in the listing's order, at
-most `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts & Budgets) with the total
-count of the distinct complete paths, so the count still names the paths beyond the bound. A null or blank element names
+`.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under the
+root `.marshall/`, the runtime's own store (a nested `sub/.marshall/x` is recorded). `target`, `node_modules` and the
+caches drop as a directory at any depth; a file named `target` and capitalised `Target/` or `Node_Modules/` are
+recorded; `build` and `dist` are anchored to the first path segment or directly below a module directory from the
+discovery facts, so `docs/build/local.cfg` and `src/main/dist/seed.json` are recorded. The exclusion and the
+de-duplication read the complete normalised path (a leading `./` and a trailing separator removed, whitespace inside a
+non-blank name preserved, because a git path may begin with a space), so a truncation can never turn a kept path into a
+cache lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters, without
+splitting a surrogate pair. The remainder is sorted and recorded at most `GateFacts.SideState.MAX_PATHS` (100, the
+schema's bound and the fixed constant of Timeouts & Budgets) with the total count of the distinct complete paths, so the
+first 100 do not depend on the source order and the count names the paths beyond the bound. A null or blank element names
 nothing, and neither does one that normalises to blank; a deep path is a legal ignored path, so the filter records or
 drops it rather than failing the gate. A collapsed ignored directory costs one entry, and a cache with ten thousand files
 never fills the record. The record
@@ -885,7 +888,8 @@ excerpt via `UnparsedEvidence`, checks `ExcerptValidator`, and drops the excerpt
 hit data (`FileLines.empty()`) so an Istanbul summary alone yields `no_line_data`. `UncoveredChanges.join`
 intersects `CoverageLineRecords` with a `ChangedLineSet`, resolving exact paths or unique `/` suffix matches (for
 example JaCoCo package paths), merging contiguous uncovered lines into `[start, end]` ranges, and failing closed to
-`not_derived` (`file_not_reported`, `no_line_data`, `stale_report`) whenever any changed file cannot be joined.
+`not_derived` (`file_not_reported`, `no_line_data`, `stale_report`, or the default `not_computed`) when a required
+source file cannot be joined.
 `GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's

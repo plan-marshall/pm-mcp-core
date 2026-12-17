@@ -153,6 +153,19 @@ class DiagnosticPathsTest {
     }
 
     @Test
+    @DisplayName("an already relative file path is left as it is and not called outside")
+    void relativePathStaysRelative() {
+        var diagnostic = new Diagnostic("src/App.java", 1, null, "src/App.java:1 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, Path.of("/worktree/one"));
+
+        assertAll("relative path",
+                () -> assertEquals(diagnostic, result.diagnostic(), "the relative diagnostic is unchanged"),
+                () -> assertFalse(result.pathOutsideRoot(), "a relative path is not outside the root"));
+    }
+
+    @Test
     @DisplayName("a diagnostic without a file is unchanged")
     void unlocatedDiagnosticIsUnchanged() {
         var diagnostic = new Diagnostic(null, null, null, "boom", Category.COMPILATION_ERROR, Severity.ERROR, null);

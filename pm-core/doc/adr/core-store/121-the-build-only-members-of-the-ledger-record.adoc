@@ -52,5 +52,5 @@ only for a footprint it covers.
 == Source
 
 * Specification: link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Tests: `ChangeLedgerTest`, `ChangeLedgerSchemaParityTest`

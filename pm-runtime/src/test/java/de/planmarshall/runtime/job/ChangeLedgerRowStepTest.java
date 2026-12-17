@@ -299,6 +299,22 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("a fresh row records the module scope of the run")
+    void freshRowRecordsModuleScope() {
+        var scoped = BuildRowMembers.Derived.builder().head(derived().head()).dirtyPaths(List.of())
+                .testFiles(List.of()).failedTests(List.of()).modules(List.of("mod/core")).build();
+        var input = inputBuilder(passingBuild()).derived(scoped).build();
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("module scope",
+                () -> assertEquals(1, rows.size(), "one fresh row is stamped"),
+                () -> assertEquals(List.of("mod/core"), rows.getFirst().modules(),
+                        "the fresh row records the module scope"));
+    }
+
+    @Test
     @DisplayName("a lint-only log with a measured population does not satisfy a module-tests gate")
     void lintOnlyLogDoesNotSatisfyModuleTestsGate() {
         gateKind = "module-tests";
