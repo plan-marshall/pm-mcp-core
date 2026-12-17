@@ -1,0 +1,76 @@
+= ADR runtime-start/032: The overdue hold is derived beside the stall
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+A scope resting in a stall-watched wait is never `stalled`, because the stall detector requires a scope that awaits
+nothing; its wait has no deadline of its own, so a run nobody picks up, a provider that keeps deferring or check runs
+that keep changing hold the scope for days without a signal. The specification names two clocks for the hold `overdue`:
+no observed change for the overdue factor (3) times the expected duration recorded with the wait, or the wait lasting
+the long-wait factor (10) times it, whatever changed; time a provider deferred counts toward both. The hold record
+`Hold` and its kind `overdue` with the causes `no_change` and `long_running` are declared by PLAN-CL-17; the CI-wait
+record of PLAN-CL-18 supplies the expected duration, the beginning, the last observed change and the deferral.
+
+== Decision
+
+1. `OverdueWaitDetector` is a detector class of its own beside `StalledScopeDetector`, with its own `OperatorPort`,
+   because the stall's precondition is the opposite (a scope that awaits no event). The stall's detector is not
+   extended. Both detectors derive their holds on read and keep their open episodes in memory, keyed by project, scope
+   type and scope id.
+2. The detector derives the hold from the scope's view and the wait's spans; a scope is never overdue when it is
+   paused or pausing, in an operator wait, under an integrity hold, in a terminal phase, or outside a plan or epic.
+   The time a provider deferred counts toward both spans (`deferredByProvider` is added to the span since the last
+   observed change and to the span since the wait began).
+3. Three rules where the specification is silent: the value exactly at a threshold is overdue, following the stalled
+   threshold's rule (`StalledScopeDetector` holds from the threshold on); when both conditions hold, the cause is
+   `long_running`; and a change of cause continues the same episode and appends no second `plan_overdue` record.
+4. The first detection of an episode appends one `plan_overdue` transition record with outcome `warning` and the
+   details `scope_type`, `scope_id`, `state`, `cause`, `wait_reason`, `awaited` and `overdue_since`, with the
+   correlation ids that apply; `awaited` is encoded as the nested object the hold record carries (`kind`, `id`,
+   `since`, `duration` in whole seconds, `last_change`), and its `overdue_since` is the instant the first satisfied
+   condition crossed its threshold (the episode's `since`). The release of a hold that clears by itself announces
+   `plan.hold_released`.
+5. `OverdueNeedsOperator` implements `NeedsOperatorSource` for the kind `overdue` over the open holds, contributing
+   one entry with the count of overdue holds and the local-API address of the first, and none at zero.
+
+The encoding of a nested `awaited` object widened `AuditRecord` and `AuditCodec` details to admit a nested object of
+strings, integers, booleans, string lists or further nested objects; the schema already declares `details` as an open
+object, so no documented format version changes.
+
+The real wiring reads the expected duration, the beginning, the last observed change and the deferral from the
+scope's `CiWaitRecord` keyed by its current state in `status.ci_waits`, and computes the spans on awake time through
+`SleepSpanObserver` and `ProgressAwakeClock` (`ProgressAwakeStamps`); the time a provider deferred is subtracted from
+the awake spans and passed as `deferredByProvider` so that it counts once. The comparison is `>=`, so the value
+exactly at a threshold is overdue; the first satisfied condition that crossed earliest supplies `overdue_since` when an
+episode opens, and the episode keeps that instant across a change of cause.
+
+== Alternatives Considered
+
+Extending `StalledScopeDetector` with an overdue branch: rejected because the stall's precondition is the opposite and
+the two holds have different episodes and causes. Storing the hold or its causes in the workflow status: rejected
+because a hold is never workflow state and the status gains no member. Giving a wait the cause `no_change` when both
+conditions hold: rejected because `long_running` says the wait itself outlived its bound regardless of changes, which
+is the condition that ends only with the wait. Encoding `awaited` as flat `awaited_*` details: rejected because the
+specification names the detail `awaited` as the hold record carries it.
+
+== Consequences
+
+The route of the wait is unchanged and nothing is decided by time. `overdue`, its causes, the expected duration and
+`plan_overdue` remain out of every model-facing representation. The acts `observe_now` and `cancel_run` are built
+over the ports `WaitObservation` and `RunCancelPort`; the provider adapters and the endpoints are owed to the
+assembly (`plan-marshall-mcp`). `OverdueNeedsOperator` remains a port consumer of PLAN-CL-24 with no edge.
+
+== Source
+
+PLAN-CL-19 of the epic `pm-mcp-core-closure`; Runtime Lifecycle Specification § Overdue Waits
+(`doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc`); Timeouts & Budgets Specification
+§ Overdue Factor and § Long-Wait Factor; State Catalogue § Holds and Their Acts; Store Schemas § Audit Log, Stall and
+overdue records.
