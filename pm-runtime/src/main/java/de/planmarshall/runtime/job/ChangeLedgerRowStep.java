@@ -233,7 +233,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     private static Instant jobStarted(JobRecord job) {
-        return job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
+        var spawnedAt = job.spawnedAt();
+        return spawnedAt != null ? spawnedAt : job.createdAt();
     }
 
     private static @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
