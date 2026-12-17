@@ -33,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -134,6 +135,33 @@ class SanityTeamFilesTest {
                         "the dependencies schema is closed"),
                 () -> assertEquals(Boolean.FALSE, markers.get("additionalProperties"),
                         "the markers schema is closed"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"format_version\": 1.0, \"accepted\": []}",
+            "{\"format_version\": 1e0, \"accepted\": []}"})
+    @DisplayName("schema-valid numeric spellings of version 1 are accepted")
+    void numericVersionSpellingsAreAccepted(String document, @TempDir Path root) throws Exception {
+        write(root, SanityTeamFiles.MARKERS_FILE, document);
+
+        var reading = SanityTeamFiles.readMarkers(root);
+
+        assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, reading,
+                "the numeric spelling of version 1 is accepted");
+    }
+
+    @Test
+    @DisplayName("the writer refuses an oversized document before replacing the previous file")
+    void writerRefusesOversizedDocument(@TempDir Path root) {
+        SanityTeamFiles.writeMarkers(root, new SanityTeamFiles.Markers(Set.of("TODO")));
+        var oversized = new SanityTeamFiles.Markers(Set.of("a".repeat((int) SanityTeamFiles.MAX_BYTES)));
+
+        assertAll("The oversized document is refused and the previous file stays",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SanityTeamFiles.writeMarkers(root, oversized),
+                        "the oversized document is refused before writing"),
+                () -> assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class,
+                        SanityTeamFiles.readMarkers(root), "the previous markers stay readable"));
     }
 
     @Test

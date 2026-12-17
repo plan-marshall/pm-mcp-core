@@ -101,7 +101,8 @@ class AddedLinesStepTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69",
-            "String s = \"\\u200B\";", "ordinary text with tab\tkept", "text with \u00E4\u00F6\u00FC"})
+            "heart \u2764\uFE0F\u200D\uD83D\uDD25", "String s = \"\\u200B\";", "ordinary text with tab\tkept",
+            "text with \u00E4\u00F6\u00FC"})
     @DisplayName("matched hidden-character negative controls are no item")
     void hiddenCharacterNegativeControls(String line) {
         var result = new AddedLinesStep().run(input(files("src/Main.java", line), false, null, List.of()));
@@ -110,6 +111,32 @@ class AddedLinesStepTest {
                 () -> assertEquals(SanityStepResult.State.CLEAN, result.state(),
                         "the hidden-character negative control is clean"),
                 () -> assertTrue(result.items().isEmpty(), "the negative control produces no item"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"smile \uD83D\uDE00\u180B", "a\uFE0F"})
+    @DisplayName("a variation selector outside an emoji sequence is an item")
+    void variationSelectorOutsideEmojiSequenceIsAnItem(String line) {
+        var result = new AddedLinesStep().run(input(files("src/Main.java", line), false, null, List.of()));
+
+        assertAll("The selector is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "a selector outside an emoji sequence is an item"),
+                () -> assertEquals(1, result.items().size(), "the selector gives one item"));
+    }
+
+    @Test
+    @DisplayName("two identical affected lines in one file give two distinct items")
+    void duplicateAffectedLinesGiveDistinctItems() {
+        var result = new AddedLinesStep().run(input(files("a.java", "a\u200Bb", "a\u200Bb"), false, null,
+                List.of()));
+
+        assertAll("The duplicate lines give distinct items",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the duplicate hidden lines give items"),
+                () -> assertEquals(2, result.items().size(), "one item per affected line"),
+                () -> assertEquals(2, result.items().stream().map(SanityItem::key).distinct().count(),
+                        "the duplicate lines carry distinct keys"));
     }
 
     @Test
@@ -277,7 +304,7 @@ class AddedLinesStepTest {
     }
 
     static Stream<Arguments> providerPrefixes() {
-        return expectedProviderPrefixes().stream().map(Arguments::of);
+        return AddedLinesStep.PROVIDER_PREFIXES.stream().map(Arguments::of);
     }
 
     @Test
@@ -328,6 +355,28 @@ class AddedLinesStepTest {
                         "the evidence names the registry pattern"),
                 () -> assertFalse(evidence.stream().anyMatch(text -> text.contains(registered)),
                         "no evidence carries the value"));
+    }
+
+    @Test
+    @DisplayName("a credential value in a file path never appears in the item key or evidence")
+    void credentialValueInPathIsRedacted() {
+        var registered = "path-secret-value-99";
+        var commit = new CommitAdditions("7777777777777777777777777777777777777777",
+                List.of(new FileAdditions("dir/" + registered + "/a.txt",
+                        List.of(new AddedLine(1, "value " + registered)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of(registered)));
+
+        assertAll("The path value is redacted from the item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the registry value in the path is an item"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.key().contains(registered)),
+                        "the item key never carries the value"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(registered)),
+                        "the item evidence never carries the value"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("[redacted]")),
+                        "the evidence names the redacted path"));
     }
 
     @Test

@@ -46,8 +46,10 @@ four shipped steps (`SanityStepRegistry.defaults()`): `dependencies`, `markers`,
 
 An indeterminate step is re-run within the compiled server-rule retry budget of `2` retries
 (`SanityRun.SERVER_RULE_RETRY_BUDGET`); a spent budget returns an indeterminate run with the retries spent, never
-clean. Otherwise `ItemDecisions` filters an item answered `accept` or `accept_kind`; an item answered `fix` stays.
-`Result.question()` groups the remaining items by step, in step order, with their evidence.
+clean. Otherwise `ItemDecisions` filters an item answered `accept` or `accept_kind`; an item answered `fix` stays in
+the step results and never enters the question. `Result.question()` groups the undecided items by step, in step order,
+with their evidence; a run whose only remaining items are fix-answered reports `fix_open` (the caller applies its
+`fix_budget`).
 
 == The Shipped Steps
 
@@ -61,37 +63,44 @@ the baseline does not hold is a `dependency_added` item. A transitive item carri
 in its `group` (and names it in its evidence), so the operator reads one entry per direct dependency with its transitive
 items below it. A baseline coordinate the build no longer resolves is `dependency_removed`. A changed version is a
 removed and an added item of the same module and scope. `accepted(listing)` turns the listing into the baseline the
-server writes on the operator's `accept_kind`. A failed listing or a missing port is `indeterminate`.
+server writes on the operator's `accept_kind`; a `ListedCoordinate` refuses a blank group, artifact or version where
+the listing is built (an unscoped package needs the listing adapter's non-empty group encoding). The comparison keys
+and item identities are length-prefixed, so delimiter characters in coordinates do not collide. A failed listing or a
+missing port is `indeterminate`.
 
 |`markers`
 |`MarkersStep` scans the added lines per file for the literal `MARKERS` list of the specification (suppression
 markers, skipped tests and the four focus/skip call markers) the project has not accepted in `markers.json`. The four
 call markers `xit(`, `xdescribe(`, `fit(` and `fdescribe(` match only where a word starts, so `exit(` and `benefit(`
-are no item. Each occurrence is a `marker` item keyed by file, marker and the SHA-256 digest of the line's text,
-supporting `accept_kind`.
+are no item. Each occurrence is a `marker` item keyed by file, marker and the SHA-256 digest of the line's text, with
+an occurrence suffix when identical lines repeat in one file, supporting `accept_kind`.
 
 |`added-lines`
 |`AddedLinesStep` runs the three stages. Hidden characters: the `HiddenCharacters` table (the same table the ledger text
-check applies, with the sanity check's own exceptions): a variation selector after an emoji base or a zero-width joiner
-(`U+200D`) between emoji bases is no item, and a byte-order mark at the start of a file is exempt; one
-`hidden_characters` item per affected line naming the code points and positions. The ledger's free text keeps the
-table's refusal with no exception (`LedgerTextCheck`, `PM-WATCH-DISP-73`). Instructions to a model: the
-`InstructionRules` port over the NFKC copy of each added line, only when the plan read untrusted text; a
-`model_instruction` item naming the rule.
+check applies, with the sanity check's own exceptions): an emoji variation selector (`U+FE0E`/`U+FE0F`) after an emoji
+base, a zero-width joiner (`U+200D`) between emoji components (with an optional emoji variation selector before the
+joiner) and a byte-order mark at the start of a file are exempt; other variation selectors, including the Mongolian and
+supplementary ones, remain items. Each affected line gives one `hidden_characters` item naming the code points and
+positions, with a distinct occurrence key when identical lines repeat. The ledger's free text keeps the table's refusal
+with no exception (`LedgerTextCheck`, `PM-WATCH-DISP-73`). Instructions to a model: the `InstructionRules` port over
+the NFKC copy of each added line, only when the plan read untrusted text; a `model_instruction` item naming the rule.
 Credential-shaped values: the lines each commit adds and each commit message, scanned for a token of the compiled
 `PROVIDER_PREFIXES` table (each prefix with its length and alphabet), a PEM private-key header and the exact values of
-the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. The
-`DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan without the rule
-port is `indeterminate`.
+the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. Redaction
+values are removed from any displayed path and the item identity hashes the path, so a value in a file path is never
+carried either. The `DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan
+without the rule port is `indeterminate`.
 
 |`fix-proof`
 |`FixProofStep` checks every `fix` criterion verified by `test` of the intent record for its own proving red run in the
 change ledger: a `build` row that ended `failed` before the last green run, run by a task of a deliverable whose
 `satisfies` names the criterion (the row's `deliverable_id` names a deliverable of the `OutlineRecord`, `D<n>`,
 `D-<n>` or `<n>`), with at least one failed test of a listed test file whose diff digest is unchanged in the green row.
-Where none exists it yields a `fix_red_missing` item keyed by the criterion. The items go in a task of their own that
-runs first (`TASK_ORDER`) and commits nothing (`COMMITS_NOTHING`). An unreadable ledger or a missing intent or outline
-record is `indeterminate`.
+`BuildRowMembers` resolves a diagnostic's simple class file name to the row's repository-relative test path when
+exactly one test file matches, so a surefire-style failed test identity is comparable. Where none exists it yields a
+`fix_red_missing` item keyed by the criterion. The step declares the task ordering (`TASK_ORDER`, the task runs first)
+and that the task commits nothing (`COMMITS_NOTHING`) for the assembly's `sanity.fix` task, which is owed outside. An
+unreadable ledger or a missing intent or outline record is `indeterminate`.
 |===
 
 == The Team Files

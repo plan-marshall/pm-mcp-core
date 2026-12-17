@@ -11,8 +11,10 @@ package de.planmarshall.workflow.sanity;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -172,76 +174,114 @@ public final class AddedLinesStep implements SanityStep {
                     "the instruction-rule port is missing for a plan that read untrusted text");
         }
         var items = new LinkedHashMap<String, SanityItem>();
-        markAddedLines(items, input);
-        markCommits(items, input);
+        var occurrences = new HashMap<String, Integer>();
+        markAddedLines(items, occurrences, input);
+        markCommits(items, occurrences, input);
         return items.isEmpty() ? SanityStepResult.clean(STEP_ID)
                 : SanityStepResult.items(STEP_ID, List.copyOf(items.values()));
     }
 
-    private static void markAddedLines(LinkedHashMap<String, SanityItem> items, SanityRun.Input input) {
+    private static void markAddedLines(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
+            SanityRun.Input input) {
         for (var file : input.git().files()) {
+            var displayPath = redacted(file.path(), input.redactionValues());
             for (var line : file.lines()) {
-                addHiddenCharacters(items, file.path(), line);
+                addHiddenCharacters(items, occurrences, displayPath, line);
                 if (input.readUntrustedText()) {
-                    addInstructions(items, input, file.path(), line);
+                    addInstructions(items, occurrences, input, displayPath, line);
                 }
             }
         }
     }
 
-    private static void markCommits(LinkedHashMap<String, SanityItem> items, SanityRun.Input input) {
+    private static void markCommits(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
+            SanityRun.Input input) {
         for (var commit : input.git().commits()) {
             for (var file : commit.files()) {
+                var displayPath = redacted(file.path(), input.redactionValues());
+                var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
+                    var identity = distinguish(occurrences,
+                            "line:" + commit.commit() + ":" + pathDigest + ":" + SanityRun.digest(line.text()));
                     addCredentialShaped(items, input, line.text(),
-                            file.path() + ":" + line.line() + " (commit " + commit.commit() + ")",
-                            "line:" + commit.commit() + ":" + file.path() + ":" + SanityRun.digest(line.text()));
+                            displayPath + ":" + line.line() + " (commit " + commit.commit() + ")", identity);
                 }
             }
+            var messageIdentity = "message:" + commit.commit() + ":" + SanityRun.digest(commit.message());
             addCredentialShaped(items, input, commit.message(), "commit message of " + commit.commit(),
-                    "message:" + commit.commit() + ":" + SanityRun.digest(commit.message()));
+                    messageIdentity);
         }
+    }
+
+    private static String distinguish(Map<String, Integer> occurrences, String baseIdentity) {
+        var count = occurrences.merge(baseIdentity, 1, Integer::sum);
+        return count == 1 ? baseIdentity : baseIdentity + "#" + count;
+    }
+
+    private static String redacted(String text, List<String> redactionValues) {
+        var result = text;
+        for (var value : redactionValues) {
+            if (value != null && !value.isEmpty()) {
+                result = result.replace(value, "[redacted]");
+            }
+        }
+        return result;
     }
 
     private static final int ZERO_WIDTH_JOINER = 0x200D;
 
-    private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, String path,
-            SanityRun.AddedLine line) {
-        var occurrences = HiddenCharacters.detect(line.text()).stream()
+    private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
+            String path, SanityRun.AddedLine line) {
+        var hidden = HiddenCharacters.detect(line.text()).stream()
                 .filter(occurrence -> !insideEmojiSequence(line.text(), occurrence))
                 .filter(occurrence -> !isFileStartByteOrderMark(line, occurrence)).toList();
-        if (occurrences.isEmpty()) {
+        if (hidden.isEmpty()) {
             return;
         }
         var named = new ArrayList<String>();
-        for (var occurrence : occurrences) {
+        for (var occurrence : hidden) {
             named.add("U+%04X at %d".formatted(occurrence.codePoint(), occurrence.position()));
         }
-        var item = SanityItem.of(STEP_ID, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()),
+        var identity = distinguish(occurrences, "hidden-characters:" + path + ":" + SanityRun.digest(line.text()));
+        var item = SanityItem.of(STEP_ID, identity,
                 KIND_HIDDEN_CHARACTERS, path + ":" + line.line() + " " + String.join(", ", named), false);
         items.putIfAbsent(item.key(), item);
     }
 
     private static boolean insideEmojiSequence(String text, HiddenCharacters.Occurrence occurrence) {
-        var variationSelector = occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR;
-        var joiner = occurrence.codePoint() == ZERO_WIDTH_JOINER;
-        if (!variationSelector && !joiner) {
-            return false;
-        }
         var position = occurrence.position();
         if (position == 0) {
             return false;
         }
-        var previous = text.codePointBefore(text.offsetByCodePoints(0, position));
-        if (!joiner) {
-            return isEmojiBase(previous);
+        var previous = codePointAt(text, position - 1);
+        if (occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR) {
+            return isEmojiVariationSelector(occurrence.codePoint()) && isEmojiBase(previous);
+        }
+        if (occurrence.codePoint() != ZERO_WIDTH_JOINER) {
+            return false;
+        }
+        if (!isEmojiBase(previous)) {
+            if (!isEmojiVariationSelector(previous) || position < 2) {
+                return false;
+            }
+            previous = codePointAt(text, position - 2);
+            if (!isEmojiBase(previous)) {
+                return false;
+            }
         }
         var length = text.codePointCount(0, text.length());
         if (position + 1 >= length) {
             return false;
         }
-        var next = text.codePointAt(text.offsetByCodePoints(0, position + 1));
-        return isEmojiBase(previous) && isEmojiBase(next);
+        return isEmojiBase(codePointAt(text, position + 1));
+    }
+
+    private static int codePointAt(String text, int codePointIndex) {
+        return text.codePointAt(text.offsetByCodePoints(0, codePointIndex));
+    }
+
+    private static boolean isEmojiVariationSelector(int codePoint) {
+        return codePoint == 0xFE0E || codePoint == 0xFE0F;
     }
 
     private static boolean isEmojiBase(int codePoint) {
@@ -254,15 +294,16 @@ public final class AddedLinesStep implements SanityStep {
         return line.line() == 1 && occurrence.position() == 0 && occurrence.codePoint() == 0xFEFF;
     }
 
-    private static void addInstructions(LinkedHashMap<String, SanityItem> items, SanityRun.Input input, String path,
-            SanityRun.AddedLine line) {
+    private static void addInstructions(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
+            SanityRun.Input input, String path, SanityRun.AddedLine line) {
         var nfkc = Normalizer.normalize(line.text(), Normalizer.Form.NFKC);
         for (var rule : input.instructionRules().match(nfkc)) {
             if (rule == null) {
                 continue;
             }
-            var item = SanityItem.of(STEP_ID,
-                    "model-instruction:" + path + ":" + SanityRun.digest(line.text()) + ":" + rule,
+            var identity = distinguish(occurrences,
+                    "model-instruction:" + path + ":" + SanityRun.digest(line.text()) + ":" + rule);
+            var item = SanityItem.of(STEP_ID, identity,
                     KIND_MODEL_INSTRUCTION, rule + " in " + path + ":" + line.line(), false);
             items.putIfAbsent(item.key(), item);
         }

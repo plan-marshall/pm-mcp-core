@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
@@ -52,9 +53,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 class LedgerTextCheckTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"\uDB40\uDC41", "\uFE0F", "\u200B", "\uE000", "\u0378", "\u0007", "\uD800", "\u001B[31m"})
+    @EnumSource(HiddenCharacters.Kind.class)
     @DisplayName("every class of the hidden-character table is refused with its field and position")
-    void everyHiddenClassIsRefused(String hidden) {
+    void everyHiddenClassIsRefused(HiddenCharacters.Kind kind) {
+        var hidden = representativeOf(kind);
         var text = "ab" + hidden + "cd";
 
         var refusal = LedgerTextCheck.check("rows.done_when", text).orElseThrow();
@@ -66,6 +68,19 @@ class LedgerTextCheckTest {
                         "The detail code names hidden_characters"),
                 () -> assertEquals("rows.done_when", refusal.field(), "The field is the one checked"),
                 () -> assertEquals(2, refusal.position(), "The position is the hidden character's"));
+    }
+
+    private static String representativeOf(HiddenCharacters.Kind kind) {
+        return switch (kind) {
+            case TAG_BLOCK -> "\uDB40\uDC41";
+            case VARIATION_SELECTOR -> "\uFE0F";
+            case FORMAT -> "\u200B";
+            case PRIVATE_USE -> "\uE000";
+            case UNASSIGNED -> "\u0378";
+            case CONTROL -> "\u0007";
+            case LONE_SURROGATE -> "\uD800";
+            case ANSI_SEQUENCE -> "\u001B[31m";
+        };
     }
 
     @Test

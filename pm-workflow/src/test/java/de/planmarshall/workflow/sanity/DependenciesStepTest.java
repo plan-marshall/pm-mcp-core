@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -210,6 +211,34 @@ class DependenciesStepTest {
 
         assertEquals(SanityStepResult.State.INDETERMINATE, result.state(),
                 "a missing listing port is indeterminate");
+    }
+
+    @Test
+    @DisplayName("a listing coordinate with an empty group is refused where the listing is built")
+    void emptyGroupIsRefusedAtListingConstruction() {
+        assertThrows(IllegalArgumentException.class,
+                () -> coordinate("", "lib", "1.0.0", "compile", false, null),
+                "an empty group is refused by the listed coordinate");
+    }
+
+    @Test
+    @DisplayName("coordinate keys with delimiter characters do not collide")
+    void coordinateKeysWithDelimitersDoNotCollide() {
+        var baseline = new SanityTeamFiles.Dependencies(Map.of("pm-core",
+                List.of(baselineCoordinate("a:b", "c", "1", "x"))));
+        var listing = new Listing(List.of(new ModuleListing("pm-core",
+                List.of(coordinate("a", "b:c", "1", "x", false, null)))), null);
+
+        var result = new DependenciesStep().run(input(listing, baseline));
+
+        assertAll("The distinct coordinates give added and removed items",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the distinct coordinates are not equal"),
+                () -> assertEquals(2, result.items().size(), "one added and one removed item"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> DependenciesStep.KIND_ADDED.equals(
+                        item.kind())), "the listed coordinate is added"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> DependenciesStep.KIND_REMOVED.equals(
+                        item.kind())), "the baseline coordinate is removed"));
     }
 
     @Test

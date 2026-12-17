@@ -16,12 +16,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.BuildStatus;
+import de.planmarshall.core.build.Category;
+import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.ExaminedPopulation;
+import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.Severity;
+import de.planmarshall.core.discovery.BuildMap;
+import de.planmarshall.core.discovery.BuildMapEntry;
+import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
@@ -303,6 +317,40 @@ class FixProofStepTest {
                         "a missing outline is indeterminate"),
                 () -> assertTrue(missingIntent.cause().contains("intent"),
                         "the cause names the missing record"));
+    }
+
+    @Test
+    @DisplayName("a surefire diagnostic naming a simple class file proves the fix through its row")
+    void surefireSimpleClassNameIdentityProvesFix() {
+        var path = "pm-core/src/test/java/de/planmarshall/core/build/FooTest.java";
+        var diff = "@@ -1 +1 @@\n+assertTrue(true);\n";
+        var parsed = ParsedBuild.builder()
+                .diagnostics(List.of(Diagnostic.builder().file("FooTest.java").message("expected: <a> but was: <b>")
+                        .category(Category.TEST_FAILURE).severity(Severity.ERROR).build()))
+                .status(BuildStatus.FAILURE).successMarker(false).noTestsRan(false).skippedTests(List.of())
+                .examinedPopulation(ExaminedPopulation.unknown()).build();
+        var precedence = new RoutePrecedence(new BuildMap(Map.of("java", List.of(
+                new BuildMapEntry(new BuildMapRoute("*/src/test/*", BuildMapRole.TEST), BuildClass.MODULE_TESTS)))));
+        var derived = BuildRowMembers.derive("8888888888888888888888888888888888888888", List.of(), Map.of(path, diff),
+                precedence, parsed);
+        var rows = List.of(
+                ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
+                        .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(Outcome.FAILED)
+                        .testFiles(derived.testFiles()).failedTests(derived.failedTests()).deliverableId("D1")
+                        .recordedAt(Instant.EPOCH).build(),
+                ChangeLedgerRecord.builder().kind(ChangeLedgerRecord.Kind.BUILD).worktreeSha("0".repeat(64))
+                        .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).outcome(Outcome.SUCCEEDED)
+                        .testFiles(derived.testFiles()).failedTests(List.of()).deliverableId("D1")
+                        .recordedAt(Instant.EPOCH).build());
+
+        var result = new FixProofStep().run(input(intent(CriterionKind.FIX, VerifiedBy.TEST),
+                outline(deliverable(1, "AC-1")), rows));
+
+        assertAll("The surefire diagnostic proves the fix",
+                () -> assertEquals(List.of(path + ":expected: <a> but was: <b>"), derived.failedTests(),
+                        "the identity carries the repository-relative test path"),
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(),
+                        "the row derived from surefire output proves the fix"));
     }
 
     @Test

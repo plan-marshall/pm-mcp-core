@@ -14,10 +14,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.IntentRecord;
@@ -36,8 +38,9 @@ import org.jspecify.annotations.Nullable;
  * {@code indeterminate}, never {@code clean}; the run re-runs only the indeterminate steps, at most
  * {@link #SERVER_RULE_RETRY_BUDGET} times, and returns the final results with the retries spent. Otherwise an item is
  * filtered out when the {@link ItemDecisions} port answers {@code accept} or {@code accept_kind} for its key; an item
- * answered {@code fix} stays in the result and in the question. The question groups every remaining item by step, in
- * step order, with its evidence. The engine reads no model, no network and no git: the git read adapter is owed to
+ * answered {@code fix} stays in the step results and never enters the question. The question groups every undecided item
+ * by step, in step order, with its evidence. A run whose only outstanding items are the fix-answered ones reports
+ * {@link State#FIX_OPEN}. The engine reads no model, no network and no git: the git read adapter is owed to
  * {@code plan-marshall-mcp}.
  *
  * @since 0.1
@@ -57,11 +60,14 @@ public class SanityRun {
      */
     public enum State {
 
-        /** Every step was clean and no item stayed undecided. */
+        /** Every step was clean and no item stayed undecided or fix-answered. */
         CLEAN("clean"),
 
-        /** At least one undecided item or fix-answered item stayed. */
+        /** At least one undecided item stayed for the one question. */
         ITEMS("items"),
+
+        /** The only remaining items are fix-answered ones; they drive the fix path, never the question. */
+        FIX_OPEN("fix_open"),
 
         /** At least one step could not read what it needs; never clean. */
         INDETERMINATE("indeterminate");
@@ -289,9 +295,10 @@ public class SanityRun {
     /**
      * One resolved coordinate of a module's offline build listing.
      *
-     * @param group     the group or scope
-     * @param artifact  the artifact name
-     * @param version   the resolved version
+     * @param group     the group or scope, non-empty (an unscoped package needs the listing adapter's non-empty
+     *                  encoding)
+     * @param artifact  the artifact name, non-empty
+     * @param version   the resolved version, non-empty
      * @param scope     the dependency scope, empty when the build tool reports none
      * @param plugin    whether the coordinate is a build plugin
      * @param broughtBy for a transitive dependency, the {@code group:artifact} of the direct dependency that brings
@@ -303,13 +310,17 @@ public class SanityRun {
     @Nullable String broughtBy) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if group, artifact or version is empty
          */
         public ListedCoordinate {
             Objects.requireNonNull(group, "group");
             Objects.requireNonNull(artifact, "artifact");
             Objects.requireNonNull(version, "version");
             Objects.requireNonNull(scope, "scope");
+            if (group.isEmpty() || artifact.isEmpty() || version.isEmpty()) {
+                throw new IllegalArgumentException("a listed coordinate's group, artifact and version are non-empty");
+            }
         }
 
         /** @return the coordinate identity {@code group:artifact} */
@@ -477,17 +488,23 @@ public class SanityRun {
         Objects.requireNonNull(input, "input");
         var executed = execute(steps, input);
         var filtered = filterDecided(executed.results(), input);
-        var cause = indeterminateCause(filtered);
+        var cause = indeterminateCause(filtered.stepResults());
         if (cause.isPresent()) {
-            return Result.builder().state(State.INDETERMINATE).stepResults(filtered).question(List.of())
-                    .cause(cause.get()).retriesUsed(executed.retriesUsed()).build();
+            return Result.builder().state(State.INDETERMINATE).stepResults(filtered.stepResults())
+                    .question(List.of()).cause(cause.get()).retriesUsed(executed.retriesUsed()).build();
         }
-        var question = question(filtered);
-        return Result.builder().state(question.isEmpty() ? State.CLEAN : State.ITEMS).stepResults(filtered)
+        var question = question(filtered.stepResults(), filtered.fixKeys());
+        var state = question.isEmpty() ? filtered.stepResults().stream().anyMatch(result -> !result.items().isEmpty()) ? State.FIX_OPEN
+                : State.CLEAN
+                : State.ITEMS;
+        return Result.builder().state(state).stepResults(filtered.stepResults())
                 .question(question).retriesUsed(executed.retriesUsed()).build();
     }
 
     private record Executed(List<SanityStepResult> results, int retriesUsed) {
+    }
+
+    private record Filtered(List<SanityStepResult> stepResults, Set<String> fixKeys) {
     }
 
     private static Executed execute(List<SanityStep> steps, Input input) {
@@ -508,16 +525,26 @@ public class SanityRun {
         return new Executed(List.copyOf(results), retriesUsed);
     }
 
-    private static List<SanityStepResult> filterDecided(List<SanityStepResult> results, Input input) {
+    private static Filtered filterDecided(List<SanityStepResult> results, Input input) {
         var filtered = new ArrayList<SanityStepResult>();
+        var fixKeys = new HashSet<String>();
         for (var result : results) {
-            filtered.add(filterDecided(result, input));
+            filtered.add(filterDecided(result, input, fixKeys));
         }
-        return List.copyOf(filtered);
+        return new Filtered(List.copyOf(filtered), Set.copyOf(fixKeys));
     }
 
-    private static SanityStepResult filterDecided(SanityStepResult result, Input input) {
-        var remaining = result.items().stream().filter(item -> !decided(input, item)).toList();
+    private static SanityStepResult filterDecided(SanityStepResult result, Input input, Set<String> fixKeys) {
+        var remaining = new ArrayList<SanityItem>();
+        for (var item : result.items()) {
+            var answer = input.decisions() == null ? Optional.<Answer>empty() : input.decisions().answer(item.key());
+            if (answer.isEmpty()) {
+                remaining.add(item);
+            } else if (answer.get() == Answer.FIX) {
+                remaining.add(item);
+                fixKeys.add(item.key());
+            }
+        }
         var state = result.state();
         if (state == SanityStepResult.State.ITEMS && remaining.isEmpty()) {
             state = SanityStepResult.State.CLEAN;
@@ -526,11 +553,12 @@ public class SanityRun {
                 .cause(result.cause()).build();
     }
 
-    private static List<QuestionGroup> question(List<SanityStepResult> filtered) {
+    private static List<QuestionGroup> question(List<SanityStepResult> filtered, Set<String> fixKeys) {
         var question = new ArrayList<QuestionGroup>();
         for (var result : filtered) {
-            if (!result.items().isEmpty()) {
-                question.add(new QuestionGroup(result.step(), result.items()));
+            var undecided = result.items().stream().filter(item -> !fixKeys.contains(item.key())).toList();
+            if (!undecided.isEmpty()) {
+                question.add(new QuestionGroup(result.step(), undecided));
             }
         }
         return List.copyOf(question);
@@ -558,11 +586,4 @@ public class SanityRun {
         }
     }
 
-    private static boolean decided(Input input, SanityItem item) {
-        if (input.decisions() == null) {
-            return false;
-        }
-        var answer = input.decisions().answer(item.key());
-        return answer.isPresent() && answer.get() != Answer.FIX;
-    }
 }

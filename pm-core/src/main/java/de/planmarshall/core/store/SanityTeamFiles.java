@@ -134,11 +134,20 @@ public class SanityTeamFiles {
     private static final String PARAM_DEPENDENCIES = "dependencies";
     private static final String PARAM_MARKERS = "markers";
     private static final String PARAM_PROJECT_ROOT = "projectRoot";
+    private static final String SCHEMA_PROPERTIES = "properties";
+    private static final String SCHEMA_REQUIRED = "required";
+    private static final String SCHEMA_ADDITIONAL_PROPERTIES = "additionalProperties";
+    private static final String SCHEMA_ITEMS = "items";
 
-    private static final Set<String> DEPENDENCIES_ROOT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, MODULES);
-    private static final Set<String> MODULE_MEMBERS = Set.of(COORDINATES);
-    private static final Set<String> COORDINATE_MEMBERS = Set.of(GROUP, ARTIFACT, VERSION, SCOPE);
-    private static final Set<String> MARKERS_ROOT_MEMBERS = Set.of(FORMAT_VERSION_MEMBER, ACCEPTED);
+    private static final SchemaShape SCHEMAS = SchemaShape.load();
+    private static final Set<String> DEPENDENCIES_ROOT_MEMBERS = SCHEMAS.dependenciesRootMembers();
+    private static final List<String> DEPENDENCIES_ROOT_REQUIRED = SCHEMAS.dependenciesRootRequired();
+    private static final Set<String> MODULE_MEMBERS = SCHEMAS.moduleMembers();
+    private static final List<String> MODULE_REQUIRED = SCHEMAS.moduleRequired();
+    private static final Set<String> COORDINATE_MEMBERS = SCHEMAS.coordinateMembers();
+    private static final List<String> COORDINATE_REQUIRED = SCHEMAS.coordinateRequired();
+    private static final Set<String> MARKERS_ROOT_MEMBERS = SCHEMAS.markersRootMembers();
+    private static final List<String> MARKERS_ROOT_REQUIRED = SCHEMAS.markersRootRequired();
 
     /**
      * The kind of sanity-check team file.
@@ -439,7 +448,8 @@ public class SanityTeamFiles {
      *
      * @param projectRoot  the project root
      * @param dependencies the baseline to write
-     * @throws UncheckedIOException if the file cannot be written
+     * @throws IllegalArgumentException if the serialized document exceeds {@link #MAX_BYTES}
+     * @throws UncheckedIOException     if the file cannot be written
      */
     public static void writeDependencies(Path projectRoot, Dependencies dependencies) {
         Objects.requireNonNull(dependencies, PARAM_DEPENDENCIES);
@@ -451,7 +461,8 @@ public class SanityTeamFiles {
      *
      * @param projectRoot the project root
      * @param markers     the accepted markers to write
-     * @throws UncheckedIOException if the file cannot be written
+     * @throws IllegalArgumentException if the serialized document exceeds {@link #MAX_BYTES}
+     * @throws UncheckedIOException     if the file cannot be written
      */
     public static void writeMarkers(Path projectRoot, Markers markers) {
         Objects.requireNonNull(markers, PARAM_MARKERS);
@@ -535,6 +546,74 @@ public class SanityTeamFiles {
         }
     }
 
+    @Builder
+    private record SchemaShape(Set<String> dependenciesRootMembers, List<String> dependenciesRootRequired,
+    Set<String> moduleMembers, List<String> moduleRequired, Set<String> coordinateMembers,
+    List<String> coordinateRequired, Set<String> markersRootMembers, List<String> markersRootRequired) {
+
+        static SchemaShape load() {
+            var dependencies = schema("dependencies", DEPENDENCIES_SCHEMA);
+            var dependenciesProperties = properties(dependencies, "dependencies root");
+            var modules = object(member(dependenciesProperties, MODULES), "modules");
+            var module = object(member(modules, SCHEMA_ADDITIONAL_PROPERTIES), "module");
+            var moduleProperties = properties(module, "module");
+            var coordinates = object(member(moduleProperties, COORDINATES), "coordinates");
+            var coordinate = object(member(coordinates, SCHEMA_ITEMS), "coordinate");
+            var markers = schema("markers", MARKERS_SCHEMA);
+            var markersProperties = properties(markers, "markers root");
+            return new SchemaShape(Set.copyOf(dependenciesProperties.keySet()),
+                    required(dependencies, "dependencies root"), Set.copyOf(moduleProperties.keySet()),
+                    required(module, "module"), Set.copyOf(properties(coordinate, "coordinate").keySet()),
+                    required(coordinate, "coordinate"), Set.copyOf(markersProperties.keySet()),
+                    required(markers, "markers root"));
+        }
+
+        private static Map<String, JsonValue> schema(String name, String resource) {
+            try (var stream = SanityTeamFiles.class.getClassLoader().getResourceAsStream(resource)) {
+                if (stream == null) {
+                    throw new IllegalStateException("the " + name + " schema resource " + resource
+                            + " is not on the class path");
+                }
+                return object(JsonValue.parse(stream.readAllBytes()), name + " schema");
+            } catch (IOException e) {
+                throw new IllegalStateException("the " + name + " schema resource " + resource + " cannot be read", e);
+            }
+        }
+
+        private static Map<String, JsonValue> properties(Map<String, JsonValue> schema, String context) {
+            return object(member(schema, SCHEMA_PROPERTIES), context + " properties");
+        }
+
+        private static Map<String, JsonValue> object(JsonValue value, String name) {
+            if (value instanceof JsonObject(var members)) {
+                return members;
+            }
+            throw new IllegalStateException("the " + name + " is not an object");
+        }
+
+        private static JsonValue member(Map<String, JsonValue> members, String name) {
+            var value = members.get(name);
+            if (value == null) {
+                throw new IllegalStateException("the schema carries no " + name);
+            }
+            return value;
+        }
+
+        private static List<String> required(Map<String, JsonValue> schema, String context) {
+            if (!(member(schema, SCHEMA_REQUIRED) instanceof JsonList(var items))) {
+                throw new IllegalStateException("the " + context + " required member is not an array");
+            }
+            var names = new ArrayList<String>();
+            for (var item : items) {
+                if (!(item instanceof JsonString(var name))) {
+                    throw new IllegalStateException("a " + context + " required entry is not a string");
+                }
+                names.add(name);
+            }
+            return List.copyOf(names);
+        }
+    }
+
     private static Loaded load(Path projectRoot, String relative) {
         Path file;
         try {
@@ -594,15 +673,19 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new DependenciesReading.Refused(undeclared.get());
         }
-        if (!members.containsKey(FORMAT_VERSION_MEMBER)) {
-            return refusedDependencies(relative, MISSING_FORMAT_VERSION, "the document carries no format_version");
-        }
-        var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
-        if (versionRefusal.isPresent()) {
-            return new DependenciesReading.Refused(new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
-        }
-        if (!members.containsKey(MODULES)) {
-            return refusedDependencies(relative, MISSING_MEMBER, "the document carries no modules");
+        for (var required : DEPENDENCIES_ROOT_REQUIRED) {
+            if (!members.containsKey(required)) {
+                return refusedDependencies(relative,
+                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
+                        "the document carries no " + required);
+            }
+            if (FORMAT_VERSION_MEMBER.equals(required)) {
+                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
+                if (versionRefusal.isPresent()) {
+                    return new DependenciesReading.Refused(
+                            new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
+                }
+            }
         }
         if (!(members.get(MODULES) instanceof JsonObject(var moduleEntries))) {
             return refusedDependencies(relative, WRONG_MEMBER_TYPE, "modules is not an object");
@@ -634,9 +717,12 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new ModuleResult(List.of(), undeclared);
         }
-        if (!members.containsKey(COORDINATES)) {
-            return new ModuleResult(List.of(), Optional.of(
-                    new Refusal(relative, MISSING_MEMBER, moduleLabel(moduleName) + " carries no coordinates")));
+        for (var required : MODULE_REQUIRED) {
+            if (!members.containsKey(required)) {
+                return new ModuleResult(List.of(), Optional.of(
+                        new Refusal(relative, MISSING_MEMBER,
+                                moduleLabel(moduleName) + " carries no " + required)));
+            }
         }
         if (!(members.get(COORDINATES) instanceof JsonList(var elements))) {
             return new ModuleResult(List.of(), Optional.of(
@@ -673,7 +759,7 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new CoordinateResult.Refused(undeclared.get());
         }
-        for (var required : List.of(GROUP, ARTIFACT, VERSION, SCOPE)) {
+        for (var required : COORDINATE_REQUIRED) {
             if (!members.containsKey(required)) {
                 return new CoordinateResult.Refused(
                         new Refusal(relative, MISSING_MEMBER, "a coordinate carries no " + required));
@@ -706,15 +792,19 @@ public class SanityTeamFiles {
         if (undeclared.isPresent()) {
             return new MarkersReading.Refused(undeclared.get());
         }
-        if (!members.containsKey(FORMAT_VERSION_MEMBER)) {
-            return refusedMarkers(relative, MISSING_FORMAT_VERSION, "the document carries no format_version");
-        }
-        var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
-        if (versionRefusal.isPresent()) {
-            return new MarkersReading.Refused(new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
-        }
-        if (!members.containsKey(ACCEPTED)) {
-            return refusedMarkers(relative, MISSING_MEMBER, "the document carries no accepted");
+        for (var required : MARKERS_ROOT_REQUIRED) {
+            if (!members.containsKey(required)) {
+                return refusedMarkers(relative,
+                        FORMAT_VERSION_MEMBER.equals(required) ? MISSING_FORMAT_VERSION : MISSING_MEMBER,
+                        "the document carries no " + required);
+            }
+            if (FORMAT_VERSION_MEMBER.equals(required)) {
+                var versionRefusal = validFormatVersion(members.get(FORMAT_VERSION_MEMBER));
+                if (versionRefusal.isPresent()) {
+                    return new MarkersReading.Refused(
+                            new Refusal(relative, UNKNOWN_FORMAT_VERSION, versionRefusal.get()));
+                }
+            }
         }
         if (!(members.get(ACCEPTED) instanceof JsonList(var elements))) {
             return refusedMarkers(relative, WRONG_MEMBER_TYPE, "accepted is not an array");
@@ -733,7 +823,7 @@ public class SanityTeamFiles {
     }
 
     private static Optional<String> validFormatVersion(JsonValue value) {
-        if (!(value instanceof JsonNumber(var number, boolean integral)) || !integral
+        if (!(value instanceof JsonNumber(var number, var _))
                 || number.compareTo(BigDecimal.valueOf(FORMAT_VERSION)) != 0) {
             return Optional.of("the format_version is not the integer " + FORMAT_VERSION);
         }
@@ -761,6 +851,10 @@ public class SanityTeamFiles {
 
     private static void write(Path projectRoot, String fileName, String content) {
         Objects.requireNonNull(projectRoot, PARAM_PROJECT_ROOT);
+        var bytes = content.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_BYTES) {
+            throw new IllegalArgumentException("the sanity team file exceeds " + MAX_BYTES + " bytes");
+        }
         var directory = projectRoot.resolve(RELATIVE_DIRECTORY);
         var marshall = projectRoot.resolve(".marshall");
         try {
@@ -776,8 +870,7 @@ public class SanityTeamFiles {
             checkInside(canonicalRoot, canonicalDirectory);
             var temporary = Files.createTempFile(canonicalDirectory, fileName, ".tmp");
             try {
-                Files.writeString(temporary, content, StandardCharsets.UTF_8, StandardOpenOption.WRITE,
-                        StandardOpenOption.TRUNCATE_EXISTING);
+                Files.write(temporary, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
                 try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                     channel.force(true);
                 }

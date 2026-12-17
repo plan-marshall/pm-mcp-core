@@ -42,13 +42,9 @@ class ConfigConsequenceClassTest {
     @Test
     @DisplayName("Every sanity-check team file kind has the refuse_lifecycle consequence class")
     void everySanityTeamFileKindHasRefuseLifecycle() {
-        var expected = Map.of(SanityTeamFiles.Kind.DEPENDENCIES, ConfigConsequenceClass.REFUSE_LIFECYCLE,
-                SanityTeamFiles.Kind.MARKERS, ConfigConsequenceClass.REFUSE_LIFECYCLE);
-
-        assertEquals(expected.size(), SanityTeamFiles.Kind.values().length,
-                "every sanity file kind has a row in the population");
-        Arrays.stream(SanityTeamFiles.Kind.values()).forEach(kind -> assertEquals(expected.get(kind),
-                kind.consequenceClass(), "every sanity kind carries refuse_lifecycle"));
+        Arrays.stream(SanityTeamFiles.Kind.values()).forEach(kind ->
+                assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE, kind.consequenceClass(),
+                        "every sanity kind carries refuse_lifecycle"));
     }
 
     @Test

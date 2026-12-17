@@ -1844,9 +1844,11 @@ least one failed test of its listed test files and the file's diff digest unchan
 one — and yields a `fix_red_missing` item keyed by the criterion where none exists; a compile error, a
 `failed_unparsed` run, a red run after the last green, a red run of another test, a red run of another criterion's
 deliverable and a test changed between the runs prove nothing, and an unreadable ledger or a missing intent or outline
-record is `indeterminate` (`FixProofStepTest`). The items go in a task of their own that runs first and commits
-nothing. Remaining (owed to `plan-marshall-mcp`): the `fix_test_changed` item for a test file whose plan diff digest
-changes after its red run, the remediation task's revert, red run and tree restoration, and the `expect: red` rule.
+record is `indeterminate` (`FixProofStepTest`); `BuildRowMembers` resolves a simple surefire class name to the row's
+test path. The step declares the task ordering (`TASK_ORDER`) and that the task commits nothing (`COMMITS_NOTHING`);
+the `sanity.fix` task creation that consumes them is remaining work owed to `plan-marshall-mcp`. Remaining (owed to
+`plan-marshall-mcp`): the `fix_test_changed` item for a test file whose plan diff digest changes after its red run, the
+remediation task's revert, red run and tree restoration, the `sanity.fix` task creation, and the `expect: red` rule.
 Source:: Article analysis `ai-native-sdlc-playbook-anthropic` of plan-marshall-documentation (the failing test committed
 before the fix, which the agent may not rewrite).
 

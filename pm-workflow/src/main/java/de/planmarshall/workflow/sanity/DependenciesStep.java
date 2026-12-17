@@ -169,12 +169,13 @@ public final class DependenciesStep implements SanityStep {
         String evidence;
         String group = null;
         if (coordinate.broughtBy() != null) {
-            identity = "added:" + module + ":" + coordinate.broughtBy() + ":" + coordinateKey;
+            identity = "added:" + component(module) + ":" + component(coordinate.broughtBy()) + ":"
+                    + component(coordinateKey);
             evidence = module + " " + coordinate.id() + ":" + coordinate.version() + " via "
                     + coordinate.broughtBy() + " added";
             group = coordinate.broughtBy();
         } else {
-            identity = "added:" + module + ":" + coordinateKey;
+            identity = "added:" + component(module) + ":" + component(coordinateKey);
             var kind = coordinate.plugin() ? " build plugin" : "";
             var scope = coordinate.scope().isEmpty() ? "" : " (" + coordinate.scope() + ")";
             evidence = module + " " + coordinate.id() + ":" + coordinate.version() + kind + scope + " added";
@@ -186,12 +187,16 @@ public final class DependenciesStep implements SanityStep {
     private static void addRemoved(TreeMap<String, SanityItem> items, String module,
             SanityTeamFiles.Coordinate coordinate) {
         var coordinateKey = key(coordinate.group(), coordinate.artifact(), coordinate.version(), coordinate.scope());
-        var item = SanityItem.of(STEP_ID, "removed:" + module + ":" + coordinateKey, KIND_REMOVED,
+        var item = SanityItem.of(STEP_ID, "removed:" + component(module) + ":" + component(coordinateKey), KIND_REMOVED,
                 module + " " + coordinate.id() + ":" + coordinate.version() + " removed", true);
         items.putIfAbsent(item.key(), item);
     }
 
     private static String key(String group, String artifact, String version, String scope) {
-        return group + ":" + artifact + ":" + version + ":" + scope;
+        return component(group) + component(artifact) + component(version) + component(scope);
+    }
+
+    private static String component(String value) {
+        return value.length() + ":" + value;
     }
 }

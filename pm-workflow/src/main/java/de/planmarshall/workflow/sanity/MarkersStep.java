@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.sanity;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -59,14 +60,18 @@ public final class MarkersStep implements SanityStep {
             return SanityStepResult.indeterminate(STEP_ID, input.git().unreadable());
         }
         var items = new LinkedHashMap<String, SanityItem>();
+        var occurrences = new HashMap<String, Integer>();
         for (var file : input.git().files()) {
             for (var line : file.lines()) {
                 for (var marker : MARKERS) {
                     if (input.markers().accepts(marker) || !occurs(marker, line.text())) {
                         continue;
                     }
-                    var item = SanityItem.of(STEP_ID,
-                            "marker:" + file.path() + ":" + marker + ":" + SanityRun.digest(line.text()), KIND,
+                    var baseIdentity = "marker:" + file.path() + ":" + marker + ":"
+                            + SanityRun.digest(line.text());
+                    var count = occurrences.merge(baseIdentity, 1, Integer::sum);
+                    var identity = count == 1 ? baseIdentity : baseIdentity + "#" + count;
+                    var item = SanityItem.of(STEP_ID, identity, KIND,
                             file.path() + ":" + line.line() + " " + marker, true);
                     items.putIfAbsent(item.key(), item);
                 }

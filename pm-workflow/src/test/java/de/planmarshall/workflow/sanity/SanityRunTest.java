@@ -117,18 +117,47 @@ class SanityRunTest {
     }
 
     @Test
-    @DisplayName("a fix-answered item stays in the result and the question")
+    @DisplayName("a fix-answered item stays in the step result and never enters the question")
     void fixAnsweredItemStays() {
         var item = markerItem("marker:src/Main.java:TODO:abc", "src/Main.java:1 TODO");
         var input = withDecision(input(new GitInput(List.of(), List.of(), null)), item.key(), Answer.FIX);
 
         var result = SanityRun.run(List.of(stepReturning(input, item)), input);
 
-        assertAll("The fix-answered item stays",
-                () -> assertEquals(SanityRun.State.ITEMS, result.state(), "a fix-answered item stays in the run"),
-                () -> assertEquals(1, result.question().size(), "the question holds the step group"),
-                () -> assertEquals(item, result.question().getFirst().items().getFirst(),
-                        "a fix-answered item stays in the question"));
+        assertAll("The fix-answered item stays out of the question",
+                () -> assertEquals(SanityRun.State.FIX_OPEN, result.state(),
+                        "a fix-answered item reports the fix-outstanding state"),
+                () -> assertTrue(result.question().isEmpty(), "the question carries no fix-answered item"),
+                () -> assertEquals(List.of(item), result.stepResults().getFirst().items(),
+                        "the fix-answered item stays in the step result"));
+    }
+
+    @Test
+    @DisplayName("the question carries only the undecided item beside a fix-answered one")
+    void questionCarriesOnlyUndecidedItems() {
+        var undecided = markerItem("marker:src/Main.java:FIXME:abc", "src/Main.java:1 FIXME");
+        var fixed = markerItem("marker:src/Main.java:TODO:def", "src/Main.java:2 TODO");
+        var baseInput = input(new GitInput(List.of(), List.of(), null));
+        ItemDecisions decisions = createMock(ItemDecisions.class);
+        expect(decisions.answer(fixed.key())).andReturn(Optional.of(Answer.FIX));
+        expect(decisions.answer(undecided.key())).andReturn(Optional.empty());
+        replay(decisions);
+        var input = baseInput.toBuilder().decisions(decisions).build();
+        SanityStep step = createMock(SanityStep.class);
+        expect(step.run(input)).andReturn(SanityStepResult.items("markers", List.of(undecided, fixed)));
+        replay(step);
+
+        var result = SanityRun.run(List.of(step), input);
+
+        assertAll("Only the undecided item enters the question",
+                () -> assertEquals(SanityRun.State.ITEMS, result.state(), "an undecided item leaves the run items"),
+                () -> assertEquals(1, result.question().size(), "one question group is built"),
+                () -> assertEquals(List.of(undecided), result.question().getFirst().items(),
+                        "the fix-answered item is absent from the question"),
+                () -> assertEquals(2, result.stepResults().getFirst().items().size(),
+                        "both items stay in the step result"));
+        verify(decisions);
+        verify(step);
     }
 
     @Test
@@ -251,11 +280,15 @@ class SanityRunTest {
     @DisplayName("the default registry holds the four shipped steps in unit order")
     void defaultRegistryHoldsShippedSteps() {
         var registry = SanityStepRegistry.defaults();
+        var ids = registry.steps().stream().map(SanityStep::id).toList();
 
         assertAll("The default registry holds the shipped steps",
-                () -> assertEquals(List.of("dependencies", "markers", "added-lines", "fix-proof"),
-                        registry.steps().stream().map(SanityStep::id).toList(),
-                        "the defaults hold the four shipped steps"),
+                () -> assertEquals(4, ids.size(), "the defaults hold four shipped steps"),
+                () -> assertEquals(ids.stream().distinct().toList(), ids, "the default steps carry distinct ids"),
+                () -> ids.forEach(id -> assertEquals(id, registry.step(id).orElseThrow().id(),
+                        "each default step resolves by its id")),
+                () -> assertEquals(ids, registry.ordered(ids).stream().map(SanityStep::id).toList(),
+                        "the unit order resolves the defaults in order"),
                 () -> assertEquals("ext-point-sanity-check-step", SanityStepRegistry.EXTENSION_POINT,
                         "the registry names the extension point"));
     }

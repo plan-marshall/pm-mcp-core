@@ -39,7 +39,9 @@ import de.planmarshall.core.store.ChangeLedgerRecord.TestFile;
  * values; no {@code git} command runs here. Each test file identified by {@link BuildMapRole#TEST} carries the
  * lower-case SHA-256 hex digest of the plan's own diff of that file. Failed test identities are extracted from
  * {@link Category#TEST_FAILURE} diagnostics as {@code "<file>:<message>"} when a file is present or {@code "<message>"}
- * otherwise, preserving first-seen order without duplicates.
+ * otherwise, preserving first-seen order without duplicates; a file name the diagnostic names only by its simple
+ * class file name is resolved to its repository-relative test path when exactly one test file of the row matches it,
+ * so the identity names the same test file the row's {@code test_files} records.
  *
  * @since 0.1
  */
@@ -150,13 +152,19 @@ public class BuildRowMembers {
         for (Diagnostic diagnostic : parsedBuild.diagnostics()) {
             if (diagnostic.category() == Category.TEST_FAILURE) {
                 String identity = diagnostic.file() != null
-                        ? diagnostic.file() + ":" + diagnostic.message()
+                        ? resolveTestPath(diagnostic.file(), testFiles) + ":" + diagnostic.message()
                         : diagnostic.message();
                 failed.add(identity);
             }
         }
 
         return new Derived(head, List.copyOf(normalizedDirty), testFiles, List.copyOf(failed), List.of());
+    }
+
+    private static String resolveTestPath(String file, List<TestFile> testFiles) {
+        var matches = testFiles.stream().map(TestFile::path)
+                .filter(path -> path.equals(file) || path.endsWith("/" + file)).toList();
+        return matches.size() == 1 ? matches.getFirst() : file;
     }
 
     private static String sha256Hex(String value) {

@@ -32,13 +32,16 @@ stage 4), which `pm-workflow` may not depend on.
 * An item's key is the step id plus the item's identity (`<step>:<identity>`), never a line number; the marker,
   hidden-character and credential keys include the SHA-256 digest of the line's text instead. An item never carries a
   credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
-* The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (emoji-sequence
-  variation selector/joiner, file-start byte-order mark); the ledger's free text keeps `LedgerTextCheck`'s refusal with
-  no exception. The `fix-proof` step matches a red run to the criterion through its deliverable's `satisfies` (the
-  ledger row's `deliverable_id` against the `OutlineRecord`).
+* The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (an emoji
+  variation selector `U+FE0E`/`U+FE0F` after an emoji base, a joiner between emoji components, the file-start
+  byte-order mark); the ledger's free text keeps `LedgerTextCheck`'s refusal with no exception. The `fix-proof` step
+  matches a red run to the criterion through its deliverable's `satisfies` (the ledger row's `deliverable_id` against
+  the `OutlineRecord`); `BuildRowMembers` resolves a diagnostic's simple class file name to the row's test path when
+  one test file matches.
 * A decided item (an `accept` or `accept_kind` answer, or a decision-log record at `sanity.item`) is filtered out of
   the run and the question through the `ItemDecisions` port; an item answered `fix` that the run still finds stays in
-  the result and the question. The question groups every undecided item by step, with its evidence.
+  the step results, never enters the question, and a run whose only remaining items are fix-answered reports
+  `fix_open`. The question groups every undecided item by step, with its evidence.
 * `SanityStepRegistry` is the registry of `ext-point-sanity-check-step`: it registers the four compiled steps and the
   steps a domain extension contributes, refuses a duplicate or unknown step id and resolves a unit's step list by id.
 * `SurfacerSelection.select` selects the self-review surfacers and retrospective aspects of the domains detected over

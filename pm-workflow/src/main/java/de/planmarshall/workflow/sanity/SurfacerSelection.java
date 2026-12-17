@@ -41,7 +41,9 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  * Neither {@code not_covered} nor {@code not_run} is ever clean or passed, and the reasons are a pure function of the
  * inputs, so a re-round at an unchanged {@code HEAD} records the same outcome and reason. AsciiDoc paths
- * ({@code *.adoc}) form their own content class {@code asciidoc}, never {@code other}.
+ * ({@code *.adoc}) form their own content class {@code asciidoc}, never {@code other}; a footprint whose paths all
+ * fall in {@code other} has no applicable surfacer, and a mixed footprint keeps its uncovered classes beside an
+ * applicable surfacer.
  *
  * @since 0.1
  */
@@ -224,22 +226,26 @@ public class SurfacerSelection {
                     .outcome(Outcome.NOT_RUN).reason(Reason.NO_DOMAIN_SURFACER)
                     .uncoveredContentClasses(footprint).build();
         }
-        var applicable = domainSurfacers.stream()
-                .filter(surfacer -> !surfacer.detectors().isEmpty()
-                        && surfacer.contentClasses().stream().anyMatch(footprint::contains))
-                .toList();
-        if (!applicable.isEmpty()) {
-            return Selection.builder().surfacers(domainSurfacers).aspects(selectedAspects).applicable(applicable)
-                    .outcome(Outcome.REVIEWED).reason(null).uncoveredContentClasses(Set.of()).build();
-        }
         var covered = new TreeSet<String>();
         for (var surfacer : domainSurfacers) {
-            var intersection = new TreeSet<String>(surfacer.contentClasses());
-            intersection.retainAll(footprint);
-            covered.addAll(intersection);
+            for (var contentClass : surfacer.contentClasses()) {
+                if (!OTHER.equals(contentClass) && footprint.contains(contentClass)) {
+                    covered.add(contentClass);
+                }
+            }
         }
         var uncovered = new TreeSet<String>(footprint);
         uncovered.removeAll(covered);
+        var applicable = domainSurfacers.stream()
+                .filter(surfacer -> !surfacer.detectors().isEmpty()
+                        && surfacer.contentClasses().stream()
+                        .anyMatch(contentClass -> !OTHER.equals(contentClass)
+                                && footprint.contains(contentClass)))
+                .toList();
+        if (!applicable.isEmpty()) {
+            return Selection.builder().surfacers(domainSurfacers).aspects(selectedAspects).applicable(applicable)
+                    .outcome(Outcome.REVIEWED).reason(null).uncoveredContentClasses(uncovered).build();
+        }
         var reason = covered.isEmpty() ? Reason.NO_COVERED_CONTENT_CLASS : Reason.ZERO_DETECTORS;
         return Selection.builder().surfacers(domainSurfacers).aspects(selectedAspects).applicable(List.of())
                 .outcome(Outcome.NOT_COVERED).reason(reason).uncoveredContentClasses(uncovered).build();

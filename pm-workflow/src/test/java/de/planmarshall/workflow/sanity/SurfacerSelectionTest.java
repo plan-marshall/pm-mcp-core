@@ -136,6 +136,40 @@ class SurfacerSelectionTest {
     }
 
     @Test
+    @DisplayName("a mixed footprint keeps its uncovered class beside the applicable surfacer")
+    void mixedFootprintKeepsUncoveredClass() {
+        var registered = List.of(surfacer("java", Set.of("java"), List.of("restated-set")));
+
+        var selection = SurfacerSelection.select(registered, List.of(), Set.of("java"),
+                Set.of("java", "asciidoc"));
+
+        assertAll("The mixed footprint keeps the uncovered class",
+                () -> assertEquals(Outcome.REVIEWED, selection.outcome(),
+                        "the applicable Java surfacer still runs"),
+                () -> assertEquals(1, selection.applicable().size(), "one surfacer is applicable"),
+                () -> assertEquals(Set.of("asciidoc"), selection.uncoveredContentClasses(),
+                        "the uncovered AsciiDoc class is preserved"));
+    }
+
+    @Test
+    @DisplayName("a footprint whose paths all fall in other has no applicable surfacer")
+    void otherOnlyFootprintIsNotCovered() {
+        var registered = List.of(surfacer("java", Set.of("java", "other"), List.of("restated-set")));
+
+        var selection = SurfacerSelection.select(registered, List.of(), Set.of("java"),
+                Set.of(SurfacerSelection.OTHER));
+
+        assertAll("The other-only footprint is not covered",
+                () -> assertEquals(Outcome.NOT_COVERED, selection.outcome(),
+                        "an other-only footprint has no applicable surfacer"),
+                () -> assertEquals(Reason.NO_COVERED_CONTENT_CLASS, selection.reason(),
+                        "the reason names no covered content class"),
+                () -> assertEquals(Set.of(SurfacerSelection.OTHER), selection.uncoveredContentClasses(),
+                        "the other class is uncovered"),
+                () -> assertFalse(selection.cleanOrPassed(), "not_covered is never clean or passed"));
+    }
+
+    @Test
     @DisplayName("a re-round at an unchanged head records the same outcome and reason")
     void reRoundAtUnchangedHeadIsInvariant() {
         var registered = List.of(surfacer("java", Set.of("java", "markdown"), List.of("restated-set")));

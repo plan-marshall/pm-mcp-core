@@ -58,7 +58,25 @@ class MarkersStepTest {
     }
 
     static Stream<Arguments> markers() {
-        return expectedMarkers().stream().map(Arguments::of);
+        return MarkersStep.MARKERS.stream().map(Arguments::of);
+    }
+
+    @Test
+    @DisplayName("two identical affected lines in one file give two distinct items")
+    void duplicateAffectedLinesGiveDistinctItems() {
+        var input = Input.builder().git(new GitInput(List.of(new FileAdditions("a.java",
+                List.of(new AddedLine(1, "// TODO one"), new AddedLine(2, "// TODO one")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build();
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("The duplicate lines give distinct items",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the duplicate marker lines give items"),
+                () -> assertEquals(2, result.items().size(), "one item per occurrence"),
+                () -> assertEquals(2, result.items().stream().map(SanityItem::key).distinct().count(),
+                        "the duplicate lines carry distinct keys"));
     }
 
     @Test
