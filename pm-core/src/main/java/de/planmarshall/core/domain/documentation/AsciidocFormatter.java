@@ -279,19 +279,11 @@ public final class AsciidocFormatter {
     }
 
     private static boolean isDescriptionListTerm(String stripped) {
-        var index = 0;
+        var index = 1;
         while (index < stripped.length() - 1) {
-            var character = stripped.charAt(index);
-            if (index > 0 && (character == ':' || character == ';')
-                    && stripped.charAt(index + 1) == character
-                    && !Character.isWhitespace(stripped.charAt(index - 1))) {
-                var end = index + 1;
-                while (end < stripped.length() && stripped.charAt(end) == character) {
-                    end++;
-                }
-                var run = end - index;
-                var validDelimiter = character == ':' ? run >= 2 && run <= 4 : run == 2;
-                if (validDelimiter && (end == stripped.length() || Character.isWhitespace(stripped.charAt(end)))) {
+            if (startsDescriptionDelimiter(stripped, index)) {
+                var end = delimiterEnd(stripped, index);
+                if (isValidDescriptionDelimiter(stripped, index, end)) {
                     return true;
                 }
                 index = end;
@@ -300,6 +292,29 @@ public final class AsciidocFormatter {
             }
         }
         return false;
+    }
+
+    private static boolean startsDescriptionDelimiter(String stripped, int index) {
+        var character = stripped.charAt(index);
+        return (character == ':' || character == ';')
+                && stripped.charAt(index + 1) == character
+                && !Character.isWhitespace(stripped.charAt(index - 1));
+    }
+
+    private static int delimiterEnd(String stripped, int index) {
+        var character = stripped.charAt(index);
+        var end = index + 1;
+        while (end < stripped.length() && stripped.charAt(end) == character) {
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean isValidDescriptionDelimiter(String stripped, int start, int end) {
+        var character = stripped.charAt(start);
+        var run = end - start;
+        var validRun = character == ':' ? run >= 2 && run <= 4 : run == 2;
+        return validRun && (end == stripped.length() || Character.isWhitespace(stripped.charAt(end)));
     }
 
     private static boolean isBlockMacroOrConditional(String stripped) {
