@@ -219,6 +219,20 @@ class AsciidocFormatterTest {
                             "The blank line is inserted before the list"));
         }
 
+        @Test
+        @DisplayName("still inserts a blank before a list inside a table-cell paragraph")
+        void paragraphInsideTableCellNeedsBlankLine() {
+            var source = "|===\n|Cell start\ncell paragraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "table-cell.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The table-cell paragraph",
+                    () -> assertEquals(1, blanks.size(), "The list boundary inside the table is reported"),
+                    () -> assertEquals(4, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("cell paragraph\n\n* item"),
+                            "The blank line is inserted inside the table cell"));
+        }
+
         @ParameterizedTest(name = "{1} after {0}")
         @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#nonParagraphLines")
         @DisplayName("does not treat table cell, description term, macro and conditional lines as paragraphs")

@@ -243,14 +243,11 @@ public final class AsciidocFormatter {
     }
 
     private static boolean isParagraph(String line, boolean insideTable) {
-        if (insideTable) {
-            return false;
-        }
         var stripped = line.strip();
         return !(stripped.isEmpty() || startsBlock(line) || isBlockTitle(stripped) || stripped.startsWith("[")
                 || stripped.startsWith(":") || stripped.startsWith("//") || stripped.startsWith("=")
-                || stripped.startsWith("|") || isDescriptionListTerm(stripped)
-                || isBlockMacroOrConditional(stripped));
+                || stripped.startsWith("|") || insideTable && isTableCellLine(stripped)
+                || isDescriptionListTerm(stripped) || isBlockMacroOrConditional(stripped));
     }
 
     private static boolean isBlockTitle(String stripped) {
@@ -259,6 +256,27 @@ public final class AsciidocFormatter {
 
     private static boolean startsBlock(String line) {
         return isListItem(line) || BlockTracker.isDelimiter(line);
+    }
+
+    private static boolean isTableCellLine(String stripped) {
+        var separator = stripped.indexOf('|');
+        if (separator < 0) {
+            return false;
+        }
+        var styleLetters = 0;
+        for (int index = 0; index < separator; index++) {
+            var character = stripped.charAt(index);
+            if (Character.isDigit(character) || character == '.' || character == '+' || character == '*'
+                    || character == '<' || character == '>' || character == '^') {
+                continue;
+            }
+            if ("adehlmrsv".indexOf(character) >= 0 && styleLetters == 0) {
+                styleLetters++;
+                continue;
+            }
+            return false;
+        }
+        return true;
     }
 
     private static boolean isDescriptionListTerm(String stripped) {
