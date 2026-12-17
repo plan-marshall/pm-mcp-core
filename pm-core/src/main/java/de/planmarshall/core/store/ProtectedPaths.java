@@ -252,21 +252,19 @@ public final class ProtectedPaths {
         }
         var segments = new ArrayList<String>();
         for (var segment : normalized.split(SEPARATOR, -1)) {
-            if (segment.isEmpty() || ".".equals(segment)) {
-                continue;
-            }
-            if ("..".equals(segment)) {
-                if (segments.isEmpty()) {
-                    return Optional.empty();
+            if (!segment.isEmpty() && !".".equals(segment)) {
+                if ("..".equals(segment)) {
+                    if (segments.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    segments.removeLast();
+                } else {
+                    segments.add(segment);
                 }
-                segments.removeLast();
-                continue;
             }
-            segments.add(segment);
         }
         return Optional.of(segments.isEmpty() ? "." : String.join(SEPARATOR, segments));
     }
-
 
     private static boolean admittedSanityTeamFile(String originalPath, String lowerPath, MatchInputs inputs) {
         if (!lowerPath.startsWith(MARSHALL_SANITY) || !lowerPath.endsWith(".json")) {
