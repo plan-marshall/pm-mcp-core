@@ -244,7 +244,7 @@ A verdict is evidence for a separately authorized decision. It never directly au
 [#role-grading]
 ==== Role Configurations against the Verification Corpus (`PM-WORK-6`)
 
-The same harness frame grades role configurations: `pm-operator roles qualify <role>` (link:../model-work/01-roles-and-configuration.adoc#grading[Model Work Specification, Grading]) runs the role's topics of the model verification corpus `test/model/verification/` as tasks of the role's configuration through the task protocol, and the frame's rules apply to it:
+The same harness frame grades role configurations: `pm-operator roles qualify <role>` (link:../model-work/01-roles-and-configuration.adoc#grading[Model Work Specification, Grading]) runs the role's topics of the model verification corpus (the module `pm-corpus`) as tasks of the role's configuration through the task protocol, and the frame's rules apply to it:
 
 * *Items, not prose*: Every item carries its reference answer, its accepted alternatives, and its review status; only items with `review.status` `draft` or `confirmed` are scored (`contested` and `retired` items are not, link:../model-work/01-roles-and-configuration.adoc#qualification-topics[Model Work Specification, Corpus Topics of a Role]), and open answers are scored against listed items (seeded defects, essential properties), never against a prose rubric alone.
 * *Per item, warm and fresh*: Every item is answered once in the fresh form and once in the warm form (a `zero_tool` role fresh only), and scored per item; the record keeps every item's answer, score, tokens used, and time, the agreement per form and topic, and the warm-fresh gap.

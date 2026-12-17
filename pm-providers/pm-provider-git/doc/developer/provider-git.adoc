@@ -15,8 +15,8 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06
 
 Package `de.planmarshall.provider.git` holds the git contract of PM-MCP, `GitOperations`, and its native variant on JGit, `JGitOperations`.
 This guide covers the contract and its variants and the cache repository operations on the contract. The git part of
-the fetch of the corpus sources is not here: it lives in the unshipped module `pm-corpus-sources`, on the repository
-operations of `git-core` (see link:../../../../pm-corpus-sources/doc/developer/corpus-sources.adoc[`corpus-sources.adoc`]).
+the fetch of the corpus sources is not here: it lives in the repository `pm-mcp-verification`, on the repository
+operations of `git-core` (see https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[its ADR 001]).
 
 The operations are on the shared contract, with typed inputs and closed outcomes, rather than in a separate fetch client (link:../adr/provider-git/001-cache-repository-operations-on-the-shared-git-contract.adoc[ADR 001]).
 Like every operation of `JGitOperations`, they run in process: the repository is opened on the library's `RefusingFS`, so no hook, filter driver or other process ever starts.
@@ -353,7 +353,7 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/06
 [horizontal]
 `initCache`:: Creates a bare repository at the path (an empty directory is accepted), or opens the bare repository there. Calling it again is idempotent. The library creates and opens it.
 `fetchCommit`:: Fetches exactly one commit by its full id into the ref `refs/pinned/<id>`, which keeps it reachable, without tags and with the fetched objects checked. The policy is checked against the URL before the transport opens and again against the effective URL after `insteadOf` rewriting. The library's transport timeout bounds the connect and every read. No credential is sent. A commit already in the cache is answered without contacting the remote. A remote that answers but refuses the wanted object is `UNSERVED`, never a fallback to a ref; the library recognises the refusal by its own closed set of transport messages. Any other unreachable remote is `UNREACHABLE`, a refused authentication `CREDENTIALS_INVALID`.
-`readFile`:: Reads the raw blob of the path through the object reader, from a bare cache repository. No smudge filter runs, so a file kept in Git LFS is read as its pointer; the object of a corpus source comes over HTTP from `LfsBatchClient` of `pm-corpus-sources`. A working repository's git directory, which the library refuses as no bare cache, is served by the module's own path (`readFileOfWorkingRepository`), because the contract has always served it and two tests pin the behaviour. The read opens that git directory itself (`CommitPathRefusals.openGitDirectory`) and never the working repository that encloses it: an absent cache path, or a directory that holds no `HEAD`, answers `NOT_A_REPOSITORY`.
+`readFile`:: Reads the raw blob of the path through the object reader, from a bare cache repository. No smudge filter runs, so a file kept in Git LFS is read as its pointer; the object of a corpus source comes over HTTP from `LfsBatchClient` of the import in the repository `pm-mcp-verification`. A working repository's git directory, which the library refuses as no bare cache, is served by the module's own path (`readFileOfWorkingRepository`), because the contract has always served it and two tests pin the behaviour. The read opens that git directory itself (`CommitPathRefusals.openGitDirectory`) and never the working repository that encloses it: an absent cache path, or a directory that holds no `HEAD`, answers `NOT_A_REPOSITORY`.
 
 The library names `NOT_FOUND` and `UNSERVED` for `readFile` and `fetchCommit`.
 

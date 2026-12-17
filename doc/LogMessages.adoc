@@ -26,9 +26,3 @@ include::log-messages/pm-runtime.adoc[]
 Holder: `de.planmarshall.workflow.log.WorkflowLogMessages`. The purpose and component of each record are its Javadoc in link:../pm-workflow/src/main/java/de/planmarshall/workflow/log/WorkflowLogMessages.java[`WorkflowLogMessages`].
 
 include::log-messages/pm-workflow.adoc[]
-
-== `pm-corpus-sources`: `CorpusSourcesLogMessages` (`PM_CORPUS_SOURCES`)
-
-Holder: `de.planmarshall.corpus.sources.log.CorpusSourcesLogMessages`. The module is not shipped: only the local verification of plan-marshall-mcp runs it. The purpose and component of each record are its Javadoc in link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/log/CorpusSourcesLogMessages.java[`CorpusSourcesLogMessages`].
-
-include::log-messages/pm-corpus-sources.adoc[]
