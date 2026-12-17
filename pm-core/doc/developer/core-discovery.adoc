@@ -14,7 +14,9 @@ link:../adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abo
 link:../adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
 link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
 link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
-link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
+link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
+link:../adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
+link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010]
 |===
 
 == Purpose
@@ -131,8 +133,10 @@ The entry's `input_digest` is the crawl's descriptor tree hash: the cache key of
 needs no crawl. It is not the discovery-job cache key of `DiscoveryJobKey`, which covers the build system's own descriptor
 set, the template, the build environment and the user settings file; a write that carries a job's result keys the entry by
 the tree hash, the template and that job key together (§ The Discovery Jobs), so a changed job key refreshes the stored
-value although no descriptor byte moved. The value of an entry the store held before travels into the crawl's write, so
-the two write paths never drop each other's job facts.
+value although no descriptor byte moved. The merge (both the crawl's write and a discovery job's write) reads the
+previous value before the store's lock and carries the entries of the other write path into the value it writes, so
+serially written jobs keep each other's facts while two writes that overlap can lose one writer's entry; the next run
+repairs it, and the input digest keeps the lost write retryable (see § The Discovery Jobs).
 
 The per-module `descriptor_hash` is the SHA-256 over the module's descriptor paths and content hashes; a module without
 a descriptor (a Gradle `include`, the documentation, a plugin bundle without a manifest) carries the hash of no bytes.
@@ -239,10 +243,76 @@ The build map is the team file `.marshall/config/build-map.json`: a domain-keyed
   claims, and a `none` path whose domain declares no validating verb, is listed in `unverified`, never passed. The plan is
   a returned value, never a stored record.
 
-A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and a
-path with no owning module widens the same way. The command list is deduplicated over the union of the paths, ordered by
-domain, scope, module, verb and kind, and an empty list is no error. The reading's refusal is returned unchanged, so an
-unseeded or invalid map refuses the derivation instead of returning an empty verification set.
+A domain named in `widenedDomains` — one whose discovery job could not run — has its paths scoped to the whole tree, and
+a path with no owning module widens the same way. A `none` path in a widened domain routes to the validating verbs of
+its domain as whole-tree commands, the same as any domain verb, and builds nothing. The command list is deduplicated
+over the union of the paths, ordered by domain, scope (whole tree before module), module (nulls first), verb
+(alphabetical: `compile`, `module-tests`, `test-compile`, `verify`) and kind, and an empty list is no error. The
+reading's refusal is returned unchanged, so an unseeded or invalid map refuses the derivation instead of returning an
+empty verification set.
+
+== The Architecture Queries
+
+`ArchitectureQueries` is the read-only service behind the `pm://architecture/*` resources (Domain Extensions §
+Architecture Query Resources). It is built from `ArchitectureQueries.Inputs`: the project root, the discovered
+`DiscoveredModuleFacts`, the `DerivationMerge.DerivationMergeResult`, the `OwningModule`, the `BuildMapReader.Reading`,
+the `FileInventorySource`, the `DomainCatalog`, the `module_discovery` fact value, the widened build-map domains, the
+validating verbs per domain and the `EnrolmentCheck` port the assembly answers. The resource routing, the URI parsing
+and the TOON encoding stay with the assembly (`plan-marshall-mcp`).
+
+Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payload and the `Provenance` of its facts
+(fact and source), `Indeterminate<T>` carries a reason, provenance and the Axis-C resolver status reports,
+`NotFound<T>` names an unknown module, `Unattributed<T>` names a path no module root and no path claim bounds, and
+`Refused<T>` carries the closed code `project_not_enrolled`. A read of a project that is not enrolled answers
+`Refused` and never an empty payload. The capability vocabularies (`derivable`/`not_derivable` and
+`available`/`unavailable`) are never mixed in one answer.
+
+* `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
+  applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
+  did not run reports its `NOT_RUN` reason here, for example the `lsp` resolver's reason.
+* `module(moduleId)` — the discovered facts of one module with its activated profiles per applicable domain, its
+  resolved `skill://` URIs (the union of the core and activated-profile skills of the applicable domains) and its
+  persisted enrichment read as an opaque `JsonValue`; an unknown module id answers `NotFound`.
+* `files()` — the tier-0 file inventory through the `FileInventorySource` seam (the tracked and ignored paths and the
+  measured exclusions the assembly supplies). It carries the content-class and file-type counts and the coverage block
+  `{files_scanned, excluded{reason: n}, complete}` with the exclusion reasons `git-ignored`, `binary`, `size-capped`
+  and `unreadable`; an exclusion reason the source marks unmeasured is omitted from the map, never reported as `0`. The
+  content classes are `code`, `configuration`, `documentation` and `other`; non-module document trees (`docs/`,
+  `workflow/` and any other tracked markdown tree) are counted in `documentation`. A zero count is honest only when
+  `files_scanned > 0` and `complete: true`; otherwise the category renders `FileInventory.Count.Indeterminate`, never
+  `0`.
+* `whichModule(path)` — the owning module through `OwningModule` (the longest prefix over the module roots and the
+  surviving claims of `PathAttributionMerge`, a module root winning a tie) and the matching `RoutePrecedence.Claim` of
+  the build map; a path no root and no claim bounds answers `Unattributed`.
+* `graph()` — the merged Axis-C graph (`MergedDependencyEdge[]` with their `resolverIds`) and its topological layers
+  (`ModuleGraph.Layer`, dependencies first, each layer sorted). With at least two modules and zero edges it answers
+  `Indeterminate` with the resolver status reports; a single-module project with zero edges answers an empty edge set
+  (PM-WATCH-EXT-5).
+* `neighbours(moduleId)` — the direct upstream dependencies and direct downstream consumers with their resolver ids,
+  the `Indeterminate` answer of an empty multi-module graph, or `NotFound` for an unknown module id.
+* `fileNeighbours(path)` — the file-level neighbours: the paired test or production file by the owning build system's
+  source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
+  `src/test/<language>` or `src/integrationTest/<language>`, the integration-test direction Gradle-only; `none` when
+  the paired file is absent from the module's discovered files and tracked listing after spelling normalization), the
+  `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph (adjacent modules
+  indeterminate where the graph is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose
+  own `mayDeriveEdgesFor` scope covers the module has no clean report — a build-system resolver for the module's build
+  system, the markdown resolver over every module, or the project-script resolver, whose absent script is clean but
+  whose failure is unknown). No import scanner runs and no content search.
+* `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
+  the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
+  test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
+  or `RepositoryTest.java`, matched in the discovered files or the tracked listing) and the `VerificationPlan`
+  `derive-verification` derives over the closure's paths (or the footprint paths). An empty graph over two or more
+  modules, or a nonempty graph with any resolver that may cover a module lacking a clean report, makes the answer
+  `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
+* `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
+  `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
+  cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry
+  carrying discovery job facts (`job_facts`, which cover the plugin lists), and a module whose facts beyond the
+  digest (test directory, file sets, declared dependencies, build systems, coordinates, parent, component
+  references, packaging) differ. An uncertifiable comparison is `Indeterminate`, never `changed`, and a
+  byte-identical baseline reports neither.
 
 == Invariants and Failure Modes
 
@@ -269,6 +339,17 @@ unseeded or invalid map refuses the derivation instead of returning an empty ver
   of `core.domain` restates its comparison.
 * `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
   job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
+* A path that leaves the repository (a `..` segment or an absolute spelling, a leading `/` or a drive letter, a bare
+  slash or backslash included) is owned by no module, attributed to no claim and returned unverified by
+  `derive-verification`, never as passed and never verified on a module guessed from the spelling;
+  `PathAttributionMerge.isRepositoryRelative` is the one policy for the claim side, the lookup and the owning module,
+  and `..` is never collapsed. The lookup normalizes only the spelling `PathAttributionMerge.normalizeSpelling`
+  normalizes: a leading slash of an absolute spelling is kept while trailing slashes are removed, so an absolute root
+  spelling never becomes the empty relative spelling; an interior `//` and a case variant of a module root are kept as
+  distinct spellings. A `//` inside the root's spelling, or a case variant of the root, matches no such root; a `//`
+  after the complete root spelling still matches, because the segment test accepts the `/` after the root. The
+  `unverified` list holds the normalized spelling, so `./x` and `x` yield one entry; a `null` path element raises
+  `NullPointerException` and a blank domain key or validating verb raises `IllegalArgumentException`.
 
 == Extending the Crawl
 
@@ -290,6 +371,12 @@ diagnostics through the crawl.
   path, an unclaimed path, a domain verb named like a canonical verb, the owning-module union with its tie, its segment
   boundary and the root module, the widening of a build system
   whose job could not run, the union of two path lists, an empty list, and an absent map as the reader's own refusal.
+* `ArchitectureQueriesOverviewTest`, `ArchitectureQueriesGraphTest`, `ArchitectureQueriesFileNeighboursTest` and
+  `ArchitectureQueriesImpactDriftTest` — the overview, module, files, which-module, graph, module-neighbours,
+  file-neighbours, impact and drift queries of `ArchitectureQueries` over fixture projects, including the provenance of
+  every answer, the honest-zero rule, the closed unattributed and not-found outcomes, the empty-graph indeterminate
+  rule, the source-set pairing of two build systems, the repository-wide test closure and the uncertifiable drift
+  comparison.
 
 == Related Documentation
 

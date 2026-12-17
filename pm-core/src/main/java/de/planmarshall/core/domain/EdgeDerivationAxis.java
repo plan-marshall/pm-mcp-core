@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.domain;
 
+import java.util.List;
+
 /**
  * Axis C: the directed module dependency edges one resolver derives (Domain Extensions § Sealed Java Interfaces for
  * Axes A–D).
@@ -44,4 +46,34 @@ public sealed interface EdgeDerivationAxis
      *                           continues with the sibling resolvers
      */
     ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) throws ResolverException;
+
+    /**
+     * States the scope of the resolver, derived from the resolver's own applicability: whether it can contribute an edge
+     * incident to the given module. The default applies to resolvers that filter the workspace modules by the build
+     * system whose name is their resolver id; a resolver over a wider corpus overrides it.
+     *
+     * @param module the discovered module facts
+     * @return whether the resolver can contribute an edge incident to the module
+     */
+    default boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return module.hasBuildSystem(resolverId());
+    }
+
+    /**
+     * @return whether a {@link ResolverStatus#NOT_RUN} report with {@link NonRunReason#ABSENT} proves that the resolver
+     *         has no possible edge in this workspace because its prerequisite is not configured, rather than that an
+     *         applicable module's prerequisite is missing
+     */
+    default boolean absentIsClean() {
+        return false;
+    }
+
+    /**
+     * @return the eight Axis-C resolvers, one instance per permitted type
+     */
+    static List<EdgeDerivationAxis> all() {
+        return List.of(new DocumentationCrossRefResolver(), new GradleEdgeResolver(), new LspSymbolEdgeResolver(),
+                new MarkdownCrossRefResolver(), new MavenEdgeResolver(), new NpmEdgeResolver(),
+                new ProjectScriptEdgeResolver(), new PyprojectEdgeResolver());
+    }
 }

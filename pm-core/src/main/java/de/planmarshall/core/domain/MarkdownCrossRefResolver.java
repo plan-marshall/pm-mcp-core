@@ -41,6 +41,11 @@ public final class MarkdownCrossRefResolver implements EdgeDerivationAxis {
     }
 
     @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return true;
+    }
+
+    @Override
     public ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) throws ResolverException {
         Objects.requireNonNull(context, "context");
         var modules = context.modules();

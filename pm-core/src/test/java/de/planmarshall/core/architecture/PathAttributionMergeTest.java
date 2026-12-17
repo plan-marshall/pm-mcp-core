@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -152,6 +153,9 @@ class PathAttributionMergeTest {
                 'a/./b'     | a/./b
                 'a/../b'    | a/../b
                 '/a'        | /a
+                '/'         | /
+                '///'       | /
+                '\\'        | /
                 'a//b'      | a//b
                 """)
         @DisplayName("trims, folds backslashes, strips leading ./ runs and trailing slashes only")
@@ -328,6 +332,38 @@ class PathAttributionMergeTest {
                             "A path below the prefix resolves"),
                     () -> assertEquals(module, table.attributePath(".marshall").orElseThrow().targetModule(),
                             "The prefix itself resolves"));
+        }
+
+        @ParameterizedTest(name = "refuses {0}")
+        @CsvSource(textBlock = """
+                .marshall/../outside/X.java
+                ../x
+                /x
+                C:/x
+                C:\\x
+                /
+                ///
+                \\
+                """)
+        @DisplayName("refuses a repository-escaping path (.marshall fixture contract)")
+        void refusesARepositoryEscapingPath(String path) throws Exception {
+            var module = word();
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(".marshall", module)))));
+
+            assertTrue(table.attributePath(path).isEmpty(),
+                    "A path that leaves the repository is refused");
+        }
+
+        @Test
+        @DisplayName("keeps the matched control below the claim that resolves")
+        void resolvesTheMatchedControl() throws Exception {
+            var module = word();
+            var table = merge.buildTable(Set.of(module),
+                    List.of(call(word(), claimsOf(claim(".marshall", module)))));
+
+            assertEquals(module, table.attributePath(".marshall/X.java").orElseThrow().targetModule(),
+                    "The matched control still resolves the path");
         }
 
         @Test

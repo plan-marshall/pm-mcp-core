@@ -85,10 +85,12 @@ public final class ModuleDiscoveryFact {
     }
 
     /**
-     * Stores one crawl as the {@code module_discovery} fact under the store's own lock: the entry's input digest is the
+     * Stores one crawl as the {@code module_discovery} fact through the store's refresh: the entry's input digest is the
      * snapshot's descriptor tree hash, so a second write of an unchanged tree is the store's no-op. The job facts of the
      * entries the store held before are carried into the new value, so a crawl write after a discovery job's write does
-     * not drop the job's facts.
+     * not drop the job's facts. The merge reads the previous value before the store's lock, so a crawl write that
+     * overlaps a discovery job's write (or another crawl's) can lose one writer's entry; the next run repairs it, and
+     * the input digest keeps the lost write retryable.
      *
      * @param store    the derived facts store of the project
      * @param snapshot the crawl to store
