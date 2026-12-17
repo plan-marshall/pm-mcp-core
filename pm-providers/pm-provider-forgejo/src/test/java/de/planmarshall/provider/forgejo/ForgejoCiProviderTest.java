@@ -15,9 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 
@@ -92,6 +97,8 @@ class ForgejoCiProviderTest {
     private static final String OTHER_ORIGIN = "https://forgejo.example";
     /** The credential value (contract: a bearer token). */
     private static final String TOKEN = "forgejo-token";
+    /** The provider guide whose operation table declares the unsupported markers. */
+    private static final Path GUIDE = Path.of("../pm-provider-ci/doc/developer/provider-ci.adoc");
 
     /** The answers that carry generated data, keyed by method and target, and the requests seen. */
     private final Routing routing = new Routing();
@@ -854,9 +861,12 @@ class ForgejoCiProviderTest {
     }
 
     @Test
-    @DisplayName("every operation Forgejo does not implement answers the closed unsupported value")
+    @DisplayName("the operations Forgejo cannot perform answer the closed unsupported value")
     void everyUnimplementedOperationIsUnsupported() {
-        Set<String> implemented = Set.of("id", "whoami", "issueView", "issueComment", "prView", "prObserve");
+        Set<String> implemented = Set.of("id", "whoami", "issueView", "issueComment", "prView", "prObserve",
+                "merge", "enqueue", "queueMembership", "checks", "createPullRequest", "editPullRequestBody",
+                "findPullRequests", "closePullRequest", "orgRepos", "repoFile", "labels");
+        Set<String> expectedUnsupported = guideUnsupportedMethods();
         var unimplemented = new TreeSet<String>();
         var unsupported = new TreeSet<String>();
         for (Method method : CiProvider.class.getMethods()) {
@@ -870,8 +880,35 @@ class ForgejoCiProviderTest {
         }
 
         assertAll("the unsupported answers",
-                () -> assertFalse(unimplemented.isEmpty(), "the interface declares unimplemented operations"),
+                () -> assertFalse(expectedUnsupported.isEmpty(),
+                        "the guide marks the Forgejo unsupported operations"),
+                () -> assertEquals(expectedUnsupported, unimplemented,
+                        "only the guide-marked operations are unimplemented"),
                 () -> assertEquals(unimplemented, unsupported, "every unimplemented operation is unsupported"));
+    }
+
+    private static Set<String> guideUnsupportedMethods() {
+        try {
+            var lines = Files.readAllLines(GUIDE);
+            var methods = new TreeSet<String>();
+            for (var index = 0; index < lines.size(); index++) {
+                var line = lines.get(index).strip();
+                if (!Pattern.matches("\\|`ci\\.[a-z][a-z0-9-]*`", line) || index + 2 >= lines.size()) {
+                    continue;
+                }
+                var owner = lines.get(index + 2).strip();
+                if (!owner.toLowerCase(Locale.ROOT).contains("unsupported: forgejo")) {
+                    continue;
+                }
+                var matcher = Pattern.compile("CiProvider#([A-Za-z][A-Za-z0-9]*)\\s*\\(").matcher(owner);
+                while (matcher.find()) {
+                    methods.add(matcher.group(1));
+                }
+            }
+            return methods;
+        } catch (IOException exception) {
+            throw new UncheckedIOException("the guarded guide cannot be read: " + GUIDE, exception);
+        }
     }
 
     /**

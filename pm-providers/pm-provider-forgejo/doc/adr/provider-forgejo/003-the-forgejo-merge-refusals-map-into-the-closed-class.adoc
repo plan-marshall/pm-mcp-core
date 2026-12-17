@@ -1,0 +1,48 @@
+= ADR 003: The Forgejo Merge Refusals Map into the Closed Class
+:nofooter:
+
+== Status
+
+Accepted. No recorded Forgejo merge refusal response exists in this repository: every Forgejo row is an assumption,
+taken from the Gitea/Forgejo refusal wording, and an unmapped refusal falls to `unknown`, never to a guessed class.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+`ci.merge` is a head-bound write: Forgejo accepts `POST /repos/{owner}/{repo}/pulls/{index}/merge` with `Do` (the merge
+style) and `head_commit_id` (the expected head). Its refusals must reach the closed class of twelve of
+`finalize.merge-refused` (`MergeRefusal`) like GitHub's and GitLab's, and the refused answer is an `OK`-valued
+`MergeOutcome.NOT_MERGEABLE` member, never a `Result.REJECTED` failure (ADR `provider-ci/008`, `provider-ci/017`).
+
+== Decision
+
+* The head bind travels in the merge request itself (`head_commit_id`); a `409` or a moved-head marker text answers
+  `MergeOutcome.HEAD_MOVED`, never a merge and with no follow-up read.
+* Forgejo's table rows live in `MergeRefusal` under the forge id `forgejo`: `405`/`422` conflict, `405` behind, required
+  check pending and failing, review required, draft, method not allowed and blocked; the failing-check row precedes the
+  pending row as on GitHub.
+* A status-and-text match maps by the first matching row. An unmapped `405`/`422` takes one pull-request re-read: a
+  closed pull request is `closed`, a merged one `merged`; an open one is `unknown`. Any other unmapped refusal status is
+  `unknown` without a read.
+* An accepted merge answers `MergeOutcome.ACCEPTED` with the optional `merge_commit_sha`; it never answers `merged`,
+  which only `ci.pr-observe` derives.
+
+== Alternatives Considered
+
+* *Invent a Forgejo-specific refusal class.* Rejected: the twelve are the specification's closed class and the routing
+  reads them.
+* *Guess a class for an unmapped refusal.* Rejected: `unknown` is the contract's non-waivable hand-back.
+* *Map a refused merge to `Result.REJECTED`.* Rejected: the outcome members are `OK` values (ADR `provider-ci/008`).
+
+== Consequences
+
+Every Forgejo refusal text not matched falls to `unknown` until a row is added; the table-walk tests walk the Forgejo
+rows like the GitHub and GitLab ones.
+
+== Source
+
+PLAN-PV-08 deliverable 1; `MergeRefusal`; ADR `provider-ci/017`, `provider-ci/019`; Gitea/Forgejo merge API
+documentation.
