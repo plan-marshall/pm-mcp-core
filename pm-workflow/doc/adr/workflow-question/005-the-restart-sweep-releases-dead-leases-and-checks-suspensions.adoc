@@ -1,0 +1,42 @@
+= ADR 005: The Restart Sweep Releases Dead Leases and Checks Suspensions
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+Model Work § Continuing after a Question (*Fencing and restarts*) states that a runtime restart keeps a `suspended` task
+suspended, since its session lies with the harness, and ends a hold as every held task ends at a restart. The queue task
+protocol holds the lease and the continuation; after a restart no generation of the previous process exists, so a lease
+naming one is a record that no worker can acknowledge or end.
+
+== Decision
+
+`TaskProtocol.restartSweep(generationAlive, currentFacts, suspendedHarnessVersions, at)` runs in one queue transaction.
+A task whose lease names a generation that is no longer alive releases the lease, keeps its continuation, ends an open
+attempt with `restart` and returns to `queued`; no task keeps a lease to a dead generation. A `suspended` task with a
+resume continuation is checked by `ResumeGate`; a refusal closes it `asked` with the reason recorded and moves any
+delivered answer to the next task of its scope and role, while an intact suspension stays suspended with no lease.
+
+== Alternatives Considered
+
+Falling every held task back was rejected: a restart ends a hold like any attempt that ended without a result, and the
+fence/requeue path keeps its continuation and the re-offer budget semantics. Re-validating a suspension without the
+gate's values was rejected: the gate is the one owner of the refusal order and the runtime hands the values in.
+
+== Consequences
+
+The restart sweep is idempotent: a second run finds no dead lease and the same refusal state. A held answer still
+reaches the successor, and a suspension refused by a changed configuration, harness or worktree closes `asked` before
+a new generation is started for it.
+
+== Source
+
+`PLAN-CL-72` deliverable 2; `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Continuing after a
+Question; `pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java`.

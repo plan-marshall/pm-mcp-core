@@ -120,6 +120,11 @@ final class LaunchFixtures {
     /**
      * @return the fixture document with a shell metacharacter in the template element that carries {@code {{tools}}}
      */
+    static String documentWithInlineSettings(String inlineSettings) {
+        return document().replace("\"agent_mode\": \"inline\",",
+                "\"agent_mode\": \"inline\",\n                    \"inline_settings\": " + inlineSettings + ",");
+    }
+
     static String documentWithMetacharacterInArgv() {
         return document().replace("\"--allowedTools\", \"{{tools}}\"", "\"--allowedTools\", \"{{tools}} ;\"");
     }

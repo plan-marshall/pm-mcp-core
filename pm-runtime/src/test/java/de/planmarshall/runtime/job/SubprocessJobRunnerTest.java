@@ -1985,6 +1985,25 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
+        @DisplayName("the budget deadline excludes the time a hold paused the clock")
+        void budgetExcludesTheHold() {
+            var job = job();
+            var base = Instant.parse("2026-12-16T10:00:00Z");
+            job.pauseBudget(base.plusSeconds(10));
+            job.pauseBudget(base.plusSeconds(15));
+            var duringHold = job.budgetDeadline(base, base.plusSeconds(25));
+            job.resumeBudget(base.plusSeconds(40));
+            job.resumeBudget(base.plusSeconds(45));
+            var afterHold = job.budgetDeadline(base, base.plusSeconds(50));
+
+            assertAll(
+                    () -> assertEquals(base.plusSeconds(45), duringHold,
+                            "the running hold adds its elapsed pause to the deadline"),
+                    () -> assertEquals(base.plusSeconds(60), afterHold,
+                            "a repeated pause and resume count the hold interval once"));
+        }
+
+        @Test
         @DisplayName("a running job without its record is refused, naming the parameter latest")
         void refusesMissingRecord() {
             var budget = new JobBudget(BUDGET_KEY, 30, FLOOR);
