@@ -90,6 +90,68 @@ class HarnessProfileRendererRefusalTest {
                         "the reason is an unclosed token"));
     }
 
+    static Stream<Arguments> literalOpeningBraces() {
+        return Stream.of(
+                Arguments.of("unclosed", "literal {{ is reserved", "{{ is reserved",
+                        RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN),
+                Arguments.of("closed unknown", "literal {{not_a_token}} is reserved", "{{not_a_token}}",
+                        RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("literalOpeningBraces")
+    @DisplayName("a literal {{ has no escape and refuses the render")
+    void refusesALiteralOpeningBraces(String label, String template, String token,
+            RenderOutcome.RenderRefusal.Reason reason) {
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(reason, refusal.reason(), "the literal opening braces are refused"),
+                () -> assertEquals(token, refusal.token(), "the refusal names the literal token"));
+    }
+
+    @Test
+    @DisplayName("an unclosed placeholder near the start of a large template keeps a bounded token")
+    void boundsTheTokenOfAnUnclosedPlaceholder() {
+        // the bound the refusal carries is the contract: 256 characters, never the whole remainder
+        var tokenBound = 256;
+        var template = "{{" + "x".repeat(4_096) + " tail";
+        var boundedToken = template.substring(0, tokenBound);
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN, refusal.reason(),
+                        "the large template is refused as an unclosed token"),
+                () -> assertEquals(boundedToken, refusal.token(), "the refusal keeps the bounded token"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                ERROR.TEMPLATE_DEFECT.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR,
+                "Template '" + TEMPLATE + "' refused at '" + boundedToken + "': unclosed_token");
+    }
+
+    @Test
+    @DisplayName("a large closed token keeps a bounded token in the refusal and the log")
+    void boundsTheTokenOfALargeClosedToken() {
+        var tokenBound = 256;
+        var template = "{{" + "x".repeat(4_096) + "}}";
+        var boundedToken = template.substring(0, tokenBound);
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER, refusal.reason(),
+                        "the large closed token is refused as unknown"),
+                () -> assertEquals(boundedToken, refusal.token(), "the refusal keeps the bounded closed token"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                ERROR.TEMPLATE_DEFECT.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR,
+                "Template '" + TEMPLATE + "' refused at '" + boundedToken + "': unknown_placeholder");
+    }
+
     @Test
     @DisplayName("a token that carries another token is a nested-token refusal")
     void refusesANestedToken() {

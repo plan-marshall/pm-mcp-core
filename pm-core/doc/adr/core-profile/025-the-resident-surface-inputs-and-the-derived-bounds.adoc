@@ -29,16 +29,18 @@ follows the profile's injection mechanism: `TOOL_SCHEMA` counts where `skill_loa
 skills never count. The population is recorded as the served set's count under the closed criterion
 `served_set_after_domain_filtering`.
 
-`SurfaceBound.derive(SurfaceDistribution)` computes the bounds from the distribution's `count`, `mean`, `median`,
-`maximum`, the share of the bytes held by the largest components, its measured `maximumLines` and its
-`controlCharacters`. The length bound is four times the median rounded up
-to the next multiple of sixteen, and the minimum is a quarter of the median; the median is the robust centre of a
-right-skewed distribution. The shape bound comes from the measured shape of the set: the most lines a description was
-measured to have, and whether any measured description carried a control character. The bound carries
-its `Derivation` — the distribution and the rule each bound came by — and a bound constructed without a derivation, or
-with a blank rule, is refused. `SurfaceBound.check(String)` is the pure check: a description and its bound in, a
-`DescriptionVerdict` out, no I/O. The build-time test that runs it over the served set is owed to `plan-marshall-mcp`
-`worker-surface-tools`.
+`SurfaceBound.derive(SurfaceDistribution, DescriptionShapeRule)` reads only three fields of the distribution: the
+median, the measured maximum line count and the control-character count. The length bound is four times the median
+rounded up to the next multiple of sixteen, and the minimum is a quarter of the median; the median is the robust centre
+of a right-skewed distribution. The shape bound comes from the measured shape of the set: the most lines a description
+was measured to have, and whether any measured description carried a control character. The derivation records the
+whole distribution — `count`, `mean`, `median`, `maximum`, the share of the bytes held by the largest components,
+`maximumLines` and `controlCharacters` — and the rule each bound came by, so the count, mean, maximum and largest share
+are carried for the audit and do not enter the arithmetic. The shape bound and the derivation also carry the
+`DescriptionShapeRule` naming the runtimes and models the shape bound was reasoned about; a shape bound or derivation
+constructed without one, a bound constructed without a derivation, or a blank rule, is refused.
+`SurfaceBound.check(String)` is the pure check: a description and its bound in, a `DescriptionVerdict` out, no I/O. The
+build-time test that runs it over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`.
 
 == Alternatives Considered
 
@@ -46,7 +48,11 @@ with a blank rule, is refused. `SurfaceBound.check(String)` is the pure check: a
   module that reads model-facing content from another repository's tree would break the package's confinement. The input
   is a measured set, handed in.
 * *Bound the length by the maximum*: not taken. The maximum is one outlier away from the next measurement; four times
-  the median is stable over the same population and still admits the whole measured set.
+  the median is stable over the same population and deliberately refuses the measured outliers: at the
+  PM-WATCH-CLIENT-3 fixture (median 119, maximum 721 bytes) the derived maximum is 480, so the eight largest measured
+  components (501 to 721 bytes) lie over it and a test feeds the distribution's own maximum and asserts the refusal.
+  The outliers are accepted as lost to the bound's stability; a caller that measures the served set sees the count in
+  its derivation's distribution.
 * *Bound by the mean*: not taken. The mean is pulled by the long descriptions, so the bound would move when one
   description grows, which is exactly what a bound should not do.
 * *Let a bound be constructed without a derivation*: refused. A number whose derivation is not recorded cannot be

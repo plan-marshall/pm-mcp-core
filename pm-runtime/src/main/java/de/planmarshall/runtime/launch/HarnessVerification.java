@@ -17,7 +17,7 @@ package de.planmarshall.runtime.launch;
 public sealed interface HarnessVerification permits HarnessVerification.Accepted, HarnessVerification.Refused {
 
     /**
-     * The build that may host the worker.
+     * The build that may run the worker.
      *
      * @param enrolment the enrolment of the verified build
      * @since 0.1
