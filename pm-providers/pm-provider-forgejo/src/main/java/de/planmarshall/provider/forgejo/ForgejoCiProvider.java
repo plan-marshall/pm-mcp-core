@@ -10,11 +10,14 @@
 package de.planmarshall.provider.forgejo;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
@@ -26,6 +29,7 @@ import de.planmarshall.provider.ci.IssueComment;
 import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.MergeOutcome;
+import de.planmarshall.provider.ci.MergeRefusal;
 import de.planmarshall.provider.ci.OrganisationRepositories;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestClosure;
@@ -62,10 +66,11 @@ import org.jspecify.annotations.Nullable;
  * {@code ci.whoami} reads {@code GET /user} and answers the token kind {@code forgejo_access_token}; Forgejo has no
  * GitHub App, so the identity carries no operator login and the login the read reports is the operator's.
  * <p>
- * Every other operation of the closed list — the merge, the enqueue, the queue membership, the check read, the
- * pull-request creation, body edit, find, close and run cancel of PLAN-PV-03 and PLAN-PV-04, and the four granted reads
- * of PLAN-PV-07 — answers the contract's closed {@link UnsupportedOperation unsupported} value until PLAN-PV-08 maps
- * it: this provider never answers one of them with an empty success or a failure of its own.
+ * The finalize operations of PLAN-PV-03 and PLAN-PV-04 — merge, enqueue, queue membership, checks, pull-request
+ * creation, body edit, find and close — and the granted reads of PLAN-PV-07 — org-repos, repo-file and labels — are
+ * implemented by their Forgejo mappings above. {@code ci.cancel-run} (no known run-cancel endpoint) and
+ * {@code ci.code-search} (no known instance search API) answer the contract's closed
+ * {@link UnsupportedOperation unsupported} value.
  *
  * @since 0.1
  */
@@ -200,70 +205,387 @@ public final class ForgejoCiProvider implements CiProvider {
                 .build());
     }
 
+    /** The statuses with which Forgejo refuses a merge and whose body the follow-up read decides. */
+    private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
+    /** The refusal texts with which Forgejo answers that the head moved since the barrier evaluated it. */
+    private static final List<String> HEAD_MOVED_MARKERS =
+            List.of("head branch was modified", "expected head oid", "head_commit_id", "head was modified");
+
     @Override
     public Result<MergeOutcome> merge(PullRequestRef pullRequest, String expectedHeadSha, MergeMethod method) {
-        return UnsupportedOperation.of("ci.merge");
+        Optional<String> refusal = refusalFor(pullRequest.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        Result<ForgejoClient.MergeAnswer> answer = client(pullRequest.repository())
+                .merge(pullRequest.number(), expectedHeadSha, method);
+        if (!answer.isOk()) {
+            return answer.asFailure();
+        }
+        ForgejoClient.MergeAnswer value = Objects.requireNonNull(answer.value());
+        if (value.accepted()) {
+            return Result.ok(MergeOutcome.accepted(value.mergeCommitSha()));
+        }
+        if (headMoved(value.status(), value.reason())) {
+            return Result.ok(MergeOutcome.headMoved());
+        }
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, value.status(), value.reason());
+        if (row.isPresent()) {
+            return Result.ok(MergeOutcome.notMergeable(row.get()));
+        }
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(value.status())) {
+            Result<ForgejoClient.PullRequestPayload> reread = client(pullRequest.repository())
+                    .pullRequest(pullRequest.number());
+            if (reread.isOk()) {
+                PullRequest.State state = Objects.requireNonNull(reread.value()).state();
+                if (state == PullRequest.State.CLOSED) {
+                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.CLOSED));
+                }
+                if (state == PullRequest.State.MERGED) {
+                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.MERGED));
+                }
+            }
+        }
+        return Result.ok(MergeOutcome.notMergeable(MergeRefusal.UNKNOWN));
+    }
+
+    private static boolean headMoved(int status, String reason) {
+        if (status == 409) {
+            return true;
+        }
+        String lowered = reason.toLowerCase(Locale.ROOT);
+        return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
     }
 
     @Override
     public Result<MergeOutcome> enqueue(PullRequestRef pullRequest, String expectedHeadSha) {
-        return UnsupportedOperation.of("ci.enqueue");
+        Optional<String> refusal = refusalFor(pullRequest.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (expectedHeadSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the expected head is never blank");
+        }
+        // Forgejo has no merge queue: the dispatch chose a queue the forge does not have, which no retry repairs.
+        return Result.ok(MergeOutcome.notMergeable(MergeRefusal.BLOCKED));
     }
 
     @Override
     public Result<QueueMembership> queueMembership(PullRequestRef pullRequest) {
-        return UnsupportedOperation.of("ci.queue-membership");
+        Optional<String> refusal = refusalFor(pullRequest.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        // Forgejo has no merge queue, so the queue is empty and the read is complete without a request.
+        return Result.ok(QueueMembership.absent(true));
     }
 
     @Override
     public Result<CheckRuns> checks(RepositoryRef repository, String commitSha) {
-        return UnsupportedOperation.of("ci.checks");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        Result<ForgejoClient.StatusesRead> read = client(repository).commitStatuses(commitSha);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        ForgejoClient.StatusesRead value = Objects.requireNonNull(read.value());
+        List<CheckRuns.Check> checks = value.statuses().stream()
+                .map(status -> new CheckRuns.Check(status.context(), stateOf(status.status()),
+                        conclusionOf(status.status())))
+                .toList();
+        CheckRuns result = value.pageCap()
+                ? new CheckRuns(checks, CheckRuns.Completeness.PAGE_CAP, "the check read reached its page cap")
+                : CheckRuns.complete(checks);
+        return Result.ok(result, result.completeness().complete());
+    }
+
+    private static CheckRuns.State stateOf(String status) {
+        return switch (status.toLowerCase(Locale.ROOT)) {
+            case "pending", "running", "in_progress" -> CheckRuns.State.QUEUED;
+            case "success", "failure", "error", "warning" -> CheckRuns.State.COMPLETED;
+            default -> CheckRuns.State.UNKNOWN;
+        };
+    }
+
+    private static CheckRuns.Conclusion conclusionOf(String status) {
+        return switch (status.toLowerCase(Locale.ROOT)) {
+            case "success" -> CheckRuns.Conclusion.SUCCESS;
+            case "failure", "error" -> CheckRuns.Conclusion.FAILURE;
+            case "warning" -> CheckRuns.Conclusion.NEUTRAL;
+            default -> CheckRuns.Conclusion.NONE;
+        };
     }
 
     @Override
     public Result<PullRequestCreation.Created> createPullRequest(PullRequestCreation creation) {
-        return UnsupportedOperation.of("ci.pr-create");
+        Optional<String> refusal = refusalFor(creation.repository());
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (creation.draft()) {
+            return Result.of(Result.Outcome.REJECTED,
+                    "Forgejo creates a draft only through a configured title prefix");
+        }
+        RepositoryRef repository = creation.repository();
+        ForgejoClient client = client(repository);
+        Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests();
+        if (!existing.isOk()) {
+            return existing.asFailure();
+        }
+        ForgejoClient.PullRequestRowsRead rows = Objects.requireNonNull(existing.value());
+        if (!rows.complete()) {
+            return Result.of(Result.Outcome.FAILED,
+                    "the existing-pull-request read reached its page cap");
+        }
+        String owner = repository.ownerOrPath();
+        boolean openExists = rows.rows().stream()
+                .anyMatch(row -> row.state() == PullRequest.State.OPEN
+                        && row.headRef().equals(creation.headBranch()) && headOwnerMatches(row, owner));
+        if (openExists) {
+            return Result.of(Result.Outcome.REJECTED, "an open pull request already exists for the branch");
+        }
+        Result<ForgejoClient.CreatedPullRequest> created = client.createPullRequest(creation.headBranch(),
+                creation.baseBranch(), creation.title(), creation.body(), creation.draft());
+        if (!created.isOk()) {
+            return created.asFailure();
+        }
+        ForgejoClient.CreatedPullRequest value = Objects.requireNonNull(created.value());
+        return Result.ok(new PullRequestCreation.Created(new PullRequestRef(repository, value.number()),
+                value.url()));
     }
 
     @Override
     public Result<PullRequestCreation.Created> editPullRequestBody(PullRequestRef pullRequest, String body) {
-        return UnsupportedOperation.of("ci.pr-create");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository());
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        Result<ForgejoClient.CreatedPullRequest> edited = client(repository)
+                .editPullRequest(pullRequest.number(), body);
+        if (!edited.isOk()) {
+            return edited.asFailure();
+        }
+        ForgejoClient.CreatedPullRequest value = Objects.requireNonNull(edited.value());
+        return Result.ok(new PullRequestCreation.Created(new PullRequestRef(repository, value.number()),
+                value.url()));
     }
 
     @Override
     public Result<PullRequestLookup> findPullRequests(RepositoryRef repository, String headBranch,
             @Nullable String headOwner) {
-        return UnsupportedOperation.of("ci.pr-find");
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (headBranch.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
+        }
+        String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
+        Result<ForgejoClient.PullRequestRowsRead> read = client(repository).pullRequests();
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        ForgejoClient.PullRequestRowsRead rows = Objects.requireNonNull(read.value());
+        var entries = rows.rows().stream()
+                .filter(row -> row.headRef().equals(headBranch) && headOwnerMatches(row, owner))
+                .map(row -> new PullRequestLookup.Entry(new PullRequestRef(repository, row.number()), row.state()))
+                .toList();
+        var lookup = new PullRequestLookup(entries, rows.complete());
+        return Result.ok(lookup, lookup.complete());
+    }
+
+    private static boolean headOwnerMatches(ForgejoClient.PullRequestRow row, String headOwner) {
+        return ownerOf(row).equalsIgnoreCase(headOwner);
+    }
+
+    private static String ownerOf(ForgejoClient.PullRequestRow row) {
+        @Nullable String fullName = row.headRepository();
+        if (fullName != null) {
+            int slash = fullName.indexOf('/');
+            if (slash > 0) {
+                return fullName.substring(0, slash);
+            }
+        }
+        return "";
     }
 
     @Override
     public Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason) {
-        return UnsupportedOperation.of("ci.pr-close");
+        RepositoryRef repository = Objects.requireNonNull(pullRequest.repository());
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (reason.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the reason is never blank");
+        }
+        ForgejoClient client = client(repository);
+        Result<ForgejoClient.PullRequestPayload> read = client.pullRequest(pullRequest.number());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        return switch (Objects.requireNonNull(read.value()).state()) {
+            case MERGED -> Result.of(Result.Outcome.REJECTED, "is merged");
+            case CLOSED -> Result.ok(PullRequestClosure.alreadyClosed());
+            case OPEN -> commentThenClose(client, pullRequest.number(), reason);
+        };
+    }
+
+    private static Result<PullRequestClosure> commentThenClose(ForgejoClient client, int number, String reason) {
+        Result<List<ForgejoClient.CommentRow>> existing = client.issueComments(number);
+        if (!existing.isOk()) {
+            return existing.asFailure();
+        }
+        Optional<String> existingId = Objects.requireNonNull(existing.value()).stream()
+                .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
+                .map(ForgejoClient.CommentRow::id)
+                .findFirst();
+        String commentId;
+        if (existingId.isPresent()) {
+            commentId = existingId.get();
+        } else {
+            Result<String> comment = client.pullRequestComment(number, PullRequestClosure.markedReason(reason));
+            if (!comment.isOk()) {
+                return comment.asFailure();
+            }
+            commentId = Objects.requireNonNull(comment.value());
+        }
+        Result<Boolean> close = client.closePullRequest(number);
+        return close.isOk() ? Result.ok(PullRequestClosure.closed(commentId))
+                : Result.ok(PullRequestClosure.commentPostedCloseFailed(commentId));
     }
 
     @Override
     public Result<RunCancellation> cancelRun(RepositoryRef repository, String commitSha) {
+        Optional<String> refusal = refusalFor(repository);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        if (commitSha.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the commit is never blank");
+        }
+        // Forgejo's API offers no endpoint to cancel an actions run.
         return UnsupportedOperation.of("ci.cancel-run");
     }
 
     @Override
     public Result<OrganisationRepositories> orgRepos(GrantedTarget target) {
-        return UnsupportedOperation.of("ci.org-repos");
+        if (!(target instanceof GrantedTarget.Organisation organisation)) {
+            return Result.of(Result.Outcome.REJECTED, "the read names an organisation, not one repository");
+        }
+        if (organisation.name().contains("/")) {
+            return Result.of(Result.Outcome.REJECTED, "a Forgejo organisation is one name");
+        }
+        Result<ForgejoClient.OrganisationRead> read = new ForgejoClient(http)
+                .organisationRepositories(organisation.name());
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        ForgejoClient.OrganisationRead value = Objects.requireNonNull(read.value());
+        var repositories = new ArrayList<RepositoryRef>();
+        for (ForgejoClient.OrganisationRow row : value.repositories()) {
+            try {
+                repositories.add(RepositoryRef.builder().forge(PROVIDER_ID).origin(origin)
+                        .ownerOrPath(row.owner()).name(row.name()).build());
+            } catch (IllegalArgumentException _) {
+                return Result.of(Result.Outcome.FAILED, "a read named no repository path");
+            }
+        }
+        var answer = new OrganisationRepositories(repositories, value.completeness());
+        return Result.ok(answer, answer.completeness().complete());
     }
 
     @Override
     public Result<CodeSearch> codeSearch(GrantedTarget target, String query) {
+        if (!(target instanceof GrantedTarget.Organisation organisation)) {
+            return Result.of(Result.Outcome.REJECTED, "the read names an organisation, not one repository");
+        }
+        if (organisation.name().contains("/")) {
+            return Result.of(Result.Outcome.REJECTED, "a Forgejo organisation is one name");
+        }
+        if (query.isBlank()) {
+            return Result.of(Result.Outcome.REJECTED, "the search text is never blank");
+        }
+        // Forgejo offers no instance-wide code-search API.
         return UnsupportedOperation.of("ci.code-search");
     }
 
     @Override
     public Result<RepositoryFile> repoFile(GrantedTarget target, String path, String ref) {
-        return UnsupportedOperation.of("ci.repo-file");
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        RepositoryRef addressed = Objects.requireNonNull(repository.value());
+        Optional<String> refusal = RepositoryFile.readRefusal(path, ref);
+        if (refusal.isPresent()) {
+            return Result.of(Result.Outcome.REJECTED, refusal.get());
+        }
+        Result<ForgejoClient.ContentEntry> read = client(addressed).contents(path, ref);
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        ForgejoClient.ContentEntry entry = Objects.requireNonNull(read.value());
+        switch (entry.type()) {
+            case "file" -> {
+                @Nullable String objectId = entry.objectId();
+                if (objectId == null || objectId.isBlank()) {
+                    return Result.of(Result.Outcome.FAILED, "the file answer carries no identity");
+                }
+                if (entry.encoding() == null || entry.content() == null) {
+                    var cap = RepositoryFile.builder().path(path).ref(ref).objectId(objectId).content("")
+                            .completeness(CheckRuns.Completeness.PROVIDER_RESULT_CAP).build();
+                    return Result.ok(cap, false);
+                }
+                return RepositoryFile.read(path, ref, objectId, entry.encoding(), entry.content());
+            }
+            case "dir" -> {
+                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.DIRECTORY.detail());
+            }
+            case "symlink" -> {
+                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SYMBOLIC_LINK.detail());
+            }
+            case "submodule" -> {
+                return Result.of(Result.Outcome.REJECTED, RepositoryFile.Refusal.SUBMODULE.detail());
+            }
+            default -> {
+                return Result.of(Result.Outcome.FAILED, "the contents answer carries an unknown type");
+            }
+        }
     }
 
     @Override
     public Result<RepositoryLabels> labels(GrantedTarget target) {
-        return UnsupportedOperation.of("ci.labels");
+        Result<RepositoryRef> repository = oneRepository(target);
+        if (!repository.isOk()) {
+            return repository.asFailure();
+        }
+        Result<ForgejoClient.LabelsRead> read = client(Objects.requireNonNull(repository.value())).labels();
+        if (!read.isOk()) {
+            return read.asFailure();
+        }
+        ForgejoClient.LabelsRead value = Objects.requireNonNull(read.value());
+        var labels = new RepositoryLabels(value.labels(), value.complete()
+                ? CheckRuns.Completeness.COMPLETE : CheckRuns.Completeness.PAGE_CAP);
+        return Result.ok(labels, labels.completeness().complete());
+    }
+
+    private Result<RepositoryRef> oneRepository(GrantedTarget target) {
+        if (target instanceof GrantedTarget.Repository(RepositoryRef repository)) {
+            Optional<String> refusal = refusalFor(repository);
+            return refusal.isPresent() ? Result.of(Result.Outcome.REJECTED, refusal.get())
+                    : Result.ok(repository);
+        }
+        return Result.of(Result.Outcome.REJECTED, "the read names one repository, not an organisation");
     }
 
     /**

@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -38,6 +40,7 @@ import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.PagedResult;
 import de.planmarshall.provider.http.Response;
+import de.planmarshall.provider.http.ResponseWithHeaders;
 import de.planmarshall.provider.http.Result;
 
 /**
@@ -97,6 +100,7 @@ public final class GitHubClient {
     /** The member of an issue answer that marks a pull request. */
     private static final String PULL_REQUEST = "pull_request";
     private static final String ISSUES = "/issues/";
+    private static final String COMMENTS = "/comments?per_page=100";
     private static final String NOT_JSON = "the issue response is not JSON";
     /** The branch-rules read of GitHub's REST API. */
     private static final String RULES = "/rules/branches";
@@ -138,6 +142,8 @@ public final class GitHubClient {
 
     /** The statuses with which GitHub refuses a merge for its own reason, kept apart from a credential refusal. */
     private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
+    /** The {@code Link} relation carrying GitHub's last comment page (the newest comments). */
+    private static final Pattern LAST_LINK = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?last\"?");
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -147,6 +153,7 @@ public final class GitHubClient {
 
     private final HttpClient http;
     private final String graphqlPath;
+    private final boolean appInstallationCredential;
 
     /**
      * The App's own identity, from {@code GET /app}.
@@ -353,8 +360,18 @@ public final class GitHubClient {
      *                    {@code ../graphql} for an Enterprise base {@code /api/v3/})
      */
     public GitHubClient(HttpClient http, String graphqlPath) {
+        this(http, graphqlPath, false);
+    }
+
+    /**
+     * @param http                      the HTTP base on the API endpoint, authenticated with an App installation token
+     * @param graphqlPath               the GraphQL path relative to the API base
+     * @param appInstallationCredential whether the credential is a GitHub App installation token
+     */
+    GitHubClient(HttpClient http, String graphqlPath, boolean appInstallationCredential) {
         this.http = Objects.requireNonNull(http, "http");
         this.graphqlPath = Objects.requireNonNull(graphqlPath, "graphqlPath");
+        this.appInstallationCredential = appInstallationCredential;
     }
 
     /**
@@ -665,34 +682,100 @@ public final class GitHubClient {
     }
 
     /**
-     * Lists comments on an issue or pull request ({@code GET /repos/{owner}/{repo}/issues/{number}/comments}),
-     * bounded by {@value #MAX_RUN_PAGES} pages.
+     * Lists recent comments on an issue or pull request newest-first ({@code GET
+     * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the read follows the
+     * {@code Link: rel="last"} page, which carries the newest comments, keeps the already-read first page beside it so
+     * a marker on the first page survives a page rollover, and returns each page in reverse (newest-first) order. A
+     * first page with no last link is the whole list (module ADR {@code provider-ci/021}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
      * @param number the issue or pull request number
-     * @return the comments, with {@link Result#complete()} {@code false} if the page cap cut the read
+     * @return the newest comments, with {@link Result#complete()} {@code true}; {@code FAILED} when the last-page link
+     *         lies outside the origin or a page is not a JSON array or an entry lacks its id
      */
+    @SuppressWarnings("java:S1075") // GitHub's fixed REST path grammar, not a configurable endpoint
     public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
-        PagedResult pages = http.getAll(REPOS + owner + "/" + name + ISSUES + number + "/comments?per_page=100",
-                MAX_RUN_PAGES);
-        if (pages.pages().isEmpty() || !pages.last().isOk()) {
-            return Result.failed(pages.last());
+        String firstPath = REPOS + owner + "/" + name + ISSUES + number + COMMENTS;
+        var first = http.getWithHeaders(firstPath);
+        if (!first.response().isOk()) {
+            return Result.failed(first.response());
+        }
+        Result<List<CommentRow>> firstPage = commentRows(first.response().body());
+        if (!firstPage.isOk()) {
+            return firstPage;
+        }
+        Optional<URI> last = lastPage(first);
+        if (last.isEmpty()) {
+            if (first.header("link").isPresent()) {
+                return Result.of(Result.Outcome.FAILED, "the comment read carries no last page");
+            }
+            return firstPage;
+        }
+        if (!http.endpoint().sameOrigin(last.get())) {
+            return Result.of(Result.Outcome.FAILED, "the comment read's last page lies outside the origin");
+        }
+        Response lastResponse = http.get(last.get().toString());
+        if (!lastResponse.isOk()) {
+            return Result.failed(lastResponse);
+        }
+        Result<List<CommentRow>> lastPage = commentRows(lastResponse.body());
+        if (!lastPage.isOk()) {
+            return lastPage;
+        }
+        var comments = new ArrayList<>(lastPage.value());
+        comments.addAll(firstPage.value());
+        return Result.ok(List.copyOf(comments), coversWholeList(last.get()));
+    }
+
+    /**
+     * @param last the {@code rel="last"} page URI
+     * @return whether the last page is the second page (the first and last pages then cover the whole list); a later
+     *         page, a cursor without a page number or a malformed page number leaves pages omitted and is incomplete
+     */
+    private static boolean coversWholeList(URI last) {
+        String query = last.getRawQuery();
+        if (query == null) {
+            return false;
+        }
+        for (String pair : query.split("&")) {
+            if (pair.startsWith("page=")) {
+                try {
+                    return Integer.parseInt(pair.substring("page=".length())) <= 2;
+                } catch (NumberFormatException _) {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param answer one page answer
+     * @return the {@code rel="last"} URI of the {@code Link} header, empty when the answer carries no last link
+     */
+    private static Optional<URI> lastPage(ResponseWithHeaders answer) {
+        Optional<String> link = answer.header("link");
+        if (link.isEmpty()) {
+            return Optional.empty();
+        }
+        Matcher matcher = LAST_LINK.matcher(link.get());
+        return matcher.find() ? Optional.of(URI.create(matcher.group(1))) : Optional.empty();
+    }
+
+    private static Result<List<CommentRow>> commentRows(String body) {
+        if (!(Json.parseOrNull(body).orElse(null) instanceof List<?> comments)) {
+            return Result.of(Result.Outcome.FAILED, "a comment list page is not a JSON array");
         }
         var rows = new ArrayList<CommentRow>();
-        for (String page : pages.pages()) {
-            if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> comments)) {
-                return Result.of(Result.Outcome.FAILED, "a comment list page is not a JSON array");
+        for (Object comment : comments) {
+            Optional<String> id = text(comment, "id");
+            if (id.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
             }
-            for (Object comment : comments) {
-                Optional<String> id = text(comment, "id");
-                if (id.isEmpty()) {
-                    return Result.of(Result.Outcome.FAILED, "a comment entry carries no id");
-                }
-                rows.add(new CommentRow(id.get(), Json.string(comment, "body").orElse("")));
-            }
+            rows.add(new CommentRow(id.get(), Json.string(comment, "body").orElse("")));
         }
-        return Result.ok(List.copyOf(rows), pages.complete());
+        return Result.ok(List.copyOf(rows.reversed()));
     }
 
     /**
@@ -1323,7 +1406,37 @@ public final class GitHubClient {
         if (reported.isOk() && listed >= Objects.requireNonNull(reported.value())) {
             return Result.ok(CheckRuns.Completeness.COMPLETE);
         }
+        if (appInstallationCredential) {
+            return installationCompleteness(listed);
+        }
         return Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
+    }
+
+    /**
+     * The App installation's own proof of the whole visible set: the installation's repository read answers
+     * {@code repository_selection} and {@code total_count}. Only a selection of {@code all} whose total the listed
+     * repositories reach proves the visible set is the whole set the credential can read; a selected subset, an
+     * absent member and a total above the list all stay {@code NOT_VISIBLE} (module ADR {@code provider-ci/023}).
+     *
+     * @param listed the number of repositories the organisation list named
+     * @return {@code COMPLETE}, {@code NOT_VISIBLE}, or a failed read (a rate limit keeps its own outcome)
+     */
+    private Result<CheckRuns.Completeness> installationCompleteness(int listed) {
+        Response response = http.get("installation/repositories?per_page=100");
+        if (!response.isOk()) {
+            if (response.outcome() == Response.Outcome.RATE_LIMITED) {
+                return Result.failed(response);
+            }
+            return Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
+        }
+        Object json = Json.parseOrNull(response.body()).orElse(null);
+        Optional<String> selection = Json.string(json, "repository_selection").filter(value -> !value.isBlank());
+        Optional<Integer> total = Json.string(json, "total_count").flatMap(GitHubClient::count);
+        if (selection.isEmpty() || total.isEmpty() || !"all".equalsIgnoreCase(selection.get())) {
+            return Result.ok(CheckRuns.Completeness.NOT_VISIBLE);
+        }
+        return Result.ok(listed >= total.get() ? CheckRuns.Completeness.COMPLETE
+                : CheckRuns.Completeness.NOT_VISIBLE);
     }
 
     /**
