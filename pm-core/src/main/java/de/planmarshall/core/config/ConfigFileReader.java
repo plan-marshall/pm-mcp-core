@@ -57,6 +57,13 @@ public class ConfigFileReader {
     private static final Set<String> NULLABLE_KEYS =
             Set.of("local-config.integrations.provenance.credential_key");
 
+    /**
+     * Registered object keys whose schema node is open, so their members are not configuration keys and the reader
+     * keeps the whole object as one value without descending.
+     */
+    private static final Set<String> OPEN_OBJECT_KEYS =
+            Set.of("workflow.plan.phase-6-finalize.steps.*.params");
+
     /** The three configuration files whose nodes are configuration values. */
     public enum Kind {
 
@@ -249,7 +256,7 @@ public class ConfigFileReader {
                             .consequenceClass(kind.consequenceClass()).build());
                 } else {
                     values.put(childPath, child);
-                    if (child.isObject()) {
+                    if (child.isObject() && !OPEN_OBJECT_KEYS.contains(registered.get().key())) {
                         walk(kind, file, child, childPath, childPointer, values, findings);
                     }
                 }

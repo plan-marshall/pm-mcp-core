@@ -190,4 +190,22 @@ class ConfigFileReaderTest {
                 Stream.of(ConfigFileReader.Kind.values()).map(ConfigFileReader.Kind::consequenceClass).toList(),
                 "The kinds should carry the consequence class of their row");
     }
+
+    @Test
+    @DisplayName("Should keep an open object node as one value without descending")
+    void shouldKeepAnOpenObjectNodeAsOneValue() {
+        // the wire shape of a schema-valid workflow file with a finalize step's open params object
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.WORKFLOW,
+                "{\"format_version\":1,\"plan\":{\"phase-6-finalize\":{\"steps\":{\"default:adr-propose\":{"
+                        + "\"params\":{\"free\":{\"deeply\":\"nested\"}}}}}}}");
+
+        assertEquals(ConfigFileReader.Status.VALID, reading.status(),
+                "A schema-valid params member should be accepted");
+        assertTrue(reading.values().containsKey(
+                        "workflow.plan.phase-6-finalize.steps.default:adr-propose.params"),
+                "The open params object should be kept as its registered key");
+        assertFalse(reading.values().containsKey(
+                        "workflow.plan.phase-6-finalize.steps.default:adr-propose.params.free"),
+                "The reader should not descend into the open object");
+    }
 }

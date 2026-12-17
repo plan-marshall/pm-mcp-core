@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -115,19 +116,54 @@ class EffectiveConfigurationResolverTest {
     }
 
     @Test
-    @DisplayName("Should never resolve one key from both chains")
+    @DisplayName("Should resolve every key of the table from its own single chain")
     void shouldNeverResolveOneKeyFromBothChains() {
-        var resolution = EffectiveConfigurationResolver.resolve(
-                List.of(project("{\"format_version\":1,\"branch_prefix\":\"trunk/\"}"),
-                        workflow("{\"format_version\":1,\"landing\":\"landing.main\"}")),
-                operator("{\"format_version\":1,\"revision\":0,\"epic\":{\"auto_start\":false}}"),
-                Map.of(), Map.of(), Map.of());
-        var keys = resolution.entries().stream().map(EffectiveEntry::key).collect(Collectors.toSet());
+        var team = new LinkedHashMap<String, JsonNode>();
+        var operator = new LinkedHashMap<String, JsonNode>();
+        for (var key : EffectiveConfigKeys.all()) {
+            var concrete = key.key().replace("*", "example");
+            if (concrete.startsWith("local-config.")) {
+                operator.put(concrete, JsonNode.string("operator"));
+                team.put(concrete, JsonNode.string("team"));
+            } else {
+                team.put(concrete, JsonNode.string("team"));
+                operator.put(concrete, JsonNode.string("operator"));
+            }
+        }
+        var projectReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.PROJECT)
+                .file("project.json").status(ConfigFileReader.Status.VALID)
+                .values(team.entrySet().stream().filter(entry -> entry.getKey().startsWith("project."))
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .findings(List.of()).build();
+        var workflowReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.WORKFLOW)
+                .file("workflow.json").status(ConfigFileReader.Status.VALID)
+                .values(team.entrySet().stream().filter(entry -> entry.getKey().startsWith("workflow."))
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .findings(List.of()).build();
+        var operatorReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.LOCAL_CONFIG)
+                .file("local-config.json").status(ConfigFileReader.Status.VALID).values(operator)
+                .findings(List.of()).build();
 
-        assertEquals(keys.size(), resolution.entries().size(), "Every key should resolve exactly once");
-        assertTrue(keys.stream().allMatch(key -> key.startsWith("project.") || key.startsWith("workflow.")
-                        || key.startsWith("local-config.")),
-                "Every key should name one of the three file stems");
+        var resolution = EffectiveConfigurationResolver.resolve(List.of(projectReading, workflowReading),
+                operatorReading, Map.of(), Map.of(), Map.of());
+        var byKey = resolution.entries().stream().collect(Collectors.toMap(EffectiveEntry::key, entry -> entry));
+
+        for (var key : EffectiveConfigKeys.all()) {
+            var concrete = key.key().replace("*", "example");
+            var entry = byKey.get(concrete);
+            assertTrue(entry != null, "Every table key should resolve an entry: " + concrete);
+            if (concrete.startsWith("local-config.")) {
+                assertEquals(EffectiveConfigurationResolver.Source.PROJECT, entry.source(),
+                        "An operator key should resolve from the operator chain alone: " + concrete);
+                assertEquals("operator", entry.value().text().orElseThrow(),
+                        "An operator key should carry the operator value: " + concrete);
+            } else {
+                assertEquals(EffectiveConfigurationResolver.Source.TEAM, entry.source(),
+                        "A team key should resolve from the team chain alone: " + concrete);
+                assertEquals("team", entry.value().text().orElseThrow(),
+                        "A team key should carry the team value: " + concrete);
+            }
+        }
     }
 
     @Test

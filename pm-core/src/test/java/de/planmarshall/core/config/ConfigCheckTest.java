@@ -114,4 +114,68 @@ class ConfigCheckTest {
         assertEquals(1, findings.size(), "The port finding should be appended");
         assertEquals("plan.pmwf", findings.getFirst().file(), "The port finding should keep its file");
     }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should report a dangling configuration file link as a finding")
+    void shouldReportADanglingFileLink() throws Exception {
+        Files.createDirectories(root.resolve(".marshall/config"));
+        Files.createSymbolicLink(root.resolve(".marshall/config/project.json"), root.resolve("absent.json"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> "project.json".equals(finding.file())),
+                "A dangling file link should be a finding");
+    }
+
+    @Test
+    @DisplayName("Should report a directory named as a configuration file")
+    void shouldReportADirectoryNamedAsAConfigFile() throws Exception {
+        Files.createDirectories(root.resolve(".marshall/config/project.json"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> "project.json".equals(finding.file())
+                        && finding.reason().contains("not a regular file")),
+                "A directory entry should be reported as no regular file");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should report a configuration directory that leaves the checkout")
+    void shouldReportADirectoryThatLeavesTheCheckout(@TempDir Path outside) throws Exception {
+        Files.createDirectories(outside.resolve("config"));
+        Files.createDirectories(root.resolve(".marshall"));
+        Files.createSymbolicLink(root.resolve(".marshall/config"), outside.resolve("config"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> finding.reason().contains("leaves the checkout")),
+                "An escaping configuration directory should be a finding");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should report an unresolvable checkout root as a finding")
+    void shouldReportAnUnresolvableCheckout(@TempDir Path temp) throws Exception {
+        var link = temp.resolve("checkout-link");
+        Files.createSymbolicLink(link, temp.resolve("missing-target"));
+
+        var findings = ConfigCheck.check(link);
+
+        assertTrue(findings.stream().anyMatch(finding -> finding.file().contains(".marshall/config")),
+                "An unresolvable checkout should raise a finding");
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should report a dangling .marshall link as a finding")
+    void shouldReportADanglingMarshallLink() throws Exception {
+        Files.createSymbolicLink(root.resolve(".marshall"), root.resolve("missing-marshall"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> finding.reason().contains("symbolic link")),
+                "A dangling .marshall link should be a finding");
+    }
 }
