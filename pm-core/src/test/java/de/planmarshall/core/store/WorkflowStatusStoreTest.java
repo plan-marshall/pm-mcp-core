@@ -321,7 +321,7 @@ class WorkflowStatusStoreTest {
             var oldAfterCrash = new WorkflowStatusStore(JournalScope.plan(base, PROJECT, PLAN)).read().orElseThrow();
             assertAll(
                     () -> assertEquals(Optional.of(previous), Optional.of(oldAfterCrash),
-                            "the old content is readable after the crash before the rename"),
+                            "old content is readable before the rename"),
                     () -> assertTrue(store.read().map(status -> status.ciWaits().isEmpty()).orElse(false),
                             "the old status carries no CI-wait record"));
             recover();

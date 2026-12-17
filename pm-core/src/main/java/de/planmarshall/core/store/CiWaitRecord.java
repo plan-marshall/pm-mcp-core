@@ -119,7 +119,7 @@ public record CiWaitRecord(Duration expectedDuration, Instant since, Instant las
         var lastChange = changed ? observedAt : lastObservedChange;
         var deferral = statedRetryAfter == null ? null
                 : statedRetryAfter.isAfter(observedAt.plus(RETRY_AFTER_CAP)) ? observedAt.plus(RETRY_AFTER_CAP)
-                        : statedRetryAfter;
+                : statedRetryAfter;
         return new CiWaitRecord(expectedDuration, since, lastChange, observedAt, deferral);
     }
 
