@@ -35,7 +35,10 @@ documentation. The read and the fixtures make these assumptions, none of them sh
   permission refusal and any other `404` a `not found` failure.
 * An analysis object carries `tool.name`, `commit_sha` and a required `error` string (empty when no error), and an
   alert object carries `number`, `tool.name`, `rule.id`, `rule.severity`, `rule.security_severity_level`, `rule.help`
-  and `most_recent_instance` with `location.path`, `location.start_line` and `message.text`.
+  and `most_recent_instance` with `location.path`, `location.start_line` and `message.text`. The alerts list schema
+  permits a null `rule.id`; the read filters alerts by `tool.name` against the configured tools before validating the
+  remaining members, so an unconfigured alert is skipped even with a null rule id, while a configured alert without a
+  rule id or any alert without a tool name fails the read.
 * The `security_events` permission names (read for the reads, write for the dismissal) and the App permission list are
   the statements of Credentials & Enrolment 01, not a recorded response.
 

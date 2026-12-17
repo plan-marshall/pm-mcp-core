@@ -298,8 +298,9 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
 
     private IssueAnswer readIssues(FindingScope target) {
         int prNumber = Objects.requireNonNull(target.prNumber(), "pr_number");
+        Set<String> configured = Set.copyOf(tools);
         Result<CodeScanningRead> alertsRead = reader.codeScanningAlerts(repository.ownerOrPath(), repository.name(),
-                pullRequestRef(prNumber));
+                pullRequestRef(prNumber), configured);
         if (!alertsRead.isOk()) {
             return new IssueFailure(outcomeOf(alertsRead));
         }
@@ -309,7 +310,6 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
         var availableAlerts = (CodeScanningRead.Available<List<CodeScanningAlert>>) alertsRead.value();
         boolean complete = availableAlerts.complete();
         var findings = new ArrayList<Finding>();
-        Set<String> configured = Set.copyOf(tools);
         for (CodeScanningAlert alert : availableAlerts.value()) {
             if (!configured.contains(alert.tool())) {
                 continue;

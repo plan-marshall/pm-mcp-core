@@ -398,18 +398,20 @@ It is bound to one GitHub repository, the configured tool names (`project.json`
 tool, and the only write it performs is the dismissal of a finding in a later section.
 
 *The reads.* `GitHubClient` reads the open alerts of a pull request's reference
-(`codeScanningAlerts(owner, name, ref)`, querying `state=open&ref=refs/pull/<n>/merge`), the instances of one alert
-(`codeScanningAlertInstances(owner, name, alertNumber)`) and the analyses of a commit for one tool
+(`codeScanningAlerts(owner, name, ref, tools)`, querying `state=open&ref=refs/pull/<n>/merge`; alerts whose
+`tool.name` is not one of `tools` are skipped before their remaining members are validated), the instances of one
+alert (`codeScanningAlertInstances(owner, name, alertNumber)`) and the analyses of a commit for one tool
 (`codeScanningAnalyses(owner, name, ref, toolName)`). Each read follows the shared `Link` pagination up to
 `MAX_CODE_SCANNING_PAGES` (10) pages; a cut list is `CodeScanningRead.Available` with `complete=false` and the result
 incomplete. A `403` whose message says GitHub Advanced Security or code scanning is not enabled is
 `CodeScanningRead.NotEnabled`, its own answer and never an empty list; a `404` saying that no analysis was found is an
 empty complete list. A page that is not a JSON array, or an alert, instance or analysis without a required member
-(alert number, tool, rule id, location and message for an alert; ref and commit for an instance; tool, commit and the
-error member for an analysis), is `FAILED`.
+(alert number, tool, rule id, location and message for a configured alert; ref and commit for an instance; tool,
+commit and the error member for an analysis), is `FAILED`; an alert without a `tool.name` cannot be matched to the
+configured tools and is also `FAILED`.
 
-*Issues.* `analysis.issues` reads the alerts of the pull request's reference and keeps only the configured tools.
-An alert is kept only when the first instance of its instances list lies on the pull request
+*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools and keeps only
+alerts whose first instance lies on the pull request
 (`refs/pull/<n>/merge` or `refs/pull/<n>/head`); a base-branch alert and an unconfigured tool's alert are absent from
 the issue set. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
 `ruleId` is `<tool>/<rule id>`, `providerRef.prNumber` the pull request and `providerRef.issueKey` the alert number

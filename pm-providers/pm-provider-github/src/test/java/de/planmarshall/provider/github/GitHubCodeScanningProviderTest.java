@@ -97,6 +97,7 @@ class GitHubCodeScanningProviderTest {
     private static final String HEAD = "1111111111111111111111111111111111111111";
     private static final String TOOL_A = "tool-a";
     private static final String TOOL_B = "tool-b";
+    private static final List<String> CONFIGURED_TOOLS = List.of(TOOL_A, TOOL_B);
     private static final Instant AT = Instant.parse("2026-12-16T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
@@ -167,7 +168,7 @@ class GitHubCodeScanningProviderTest {
         writeHttp = new HttpClient(HttpGenerators.endpointAt(base).next(), () -> Optional.of(writeToken),
                 InstallationTokens.HEADERS);
         ci = createMock(CiProvider.class);
-        provider = new GitHubCodeScanningProvider(repository, List.of(TOOL_A, TOOL_B),
+        provider = new GitHubCodeScanningProvider(repository, CONFIGURED_TOOLS,
                 new GitHubClient(readHttp, GitHubClient.GRAPHQL_PATH),
                 new GitHubClient(writeHttp, GitHubClient.GRAPHQL_PATH), ci, planId, CLOCK);
     }
@@ -219,7 +220,7 @@ class GitHubCodeScanningProviderTest {
         }
         var numbers = new ArrayList<Integer>();
         for (Object alert : alerts) {
-            if (!Set.of(TOOL_A, TOOL_B).contains(Json.string(alert, "tool", "name").orElse(""))) {
+            if (!CONFIGURED_TOOLS.contains(Json.string(alert, "tool", "name").orElse(""))) {
                 continue;
             }
             Json.string(alert, "number").map(Integer::valueOf).ifPresent(numbers::add);
@@ -511,6 +512,30 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(List.of("101", "102", "103", "104", "105", "106", "107"),
                             result.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
                             "the findings keep the alert order"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("ignores an unconfigured alert with a null rule id before validating it")
+        void unconfiguredAlertWithNullRuleIdIsIgnored() {
+            String alerts = "[{\"number\":101,\"tool\":{\"name\":\"tool-a\"},"
+                    + "\"rule\":{\"id\":\"java/sql-injection\"},"
+                    + "\"most_recent_instance\":{\"location\":{\"path\":\"src/main/java/App.java\","
+                    + "\"start_line\":42},\"message\":{\"text\":\"Unsanitized input\"}}},"
+                    + "{\"number\":301,\"tool\":{\"name\":\"tool-b-extra\"},\"rule\":{\"id\":null}}]";
+            onJson(alertsTarget(), 200, alerts);
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the unconfigured null-rule alert",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the issues call is ok"),
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(),
+                            "the issues read is complete"),
+                    () -> assertEquals(1, result.value().size(), "only the configured tool's alert remains"),
+                    () -> assertEquals("101", issueKey(result.value().getFirst()),
+                            "the configured alert is reported"),
                     () -> verify(ci));
         }
 

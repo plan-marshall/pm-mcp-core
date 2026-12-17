@@ -1358,13 +1358,16 @@ public final class GitHubClient {
      * @param owner the repository owner
      * @param name  the repository name
      * @param ref   the Git reference, for example {@code refs/pull/12/merge}
-     * @return the open alerts with the completeness of the read; {@code FAILED} when a page is no JSON array or an
-     *         alert lacks a required member
+     * @param tools the configured tool names to keep; alerts of other tools are skipped before their members are
+     *              validated
+     * @return the open alerts of the configured tools with the completeness of the read; {@code FAILED} when a page
+     *         is no JSON array or a configured alert lacks a required member
      */
-    public Result<CodeScanningRead> codeScanningAlerts(String owner, String name, String ref) {
+    public Result<CodeScanningRead> codeScanningAlerts(String owner, String name, String ref, Set<String> tools) {
         if (ref.isBlank()) {
             return Result.of(Result.Outcome.REJECTED, "the code scanning ref is never blank");
         }
+        Objects.requireNonNull(tools, "tools");
         String target = REPOS + owner + "/" + name + CODE_SCANNING + "alerts?state=open&ref="
                 + URLEncoder.encode(ref, StandardCharsets.UTF_8) + PER_PAGE_100;
         PagedResult pages = http.getAll(target, MAX_CODE_SCANNING_PAGES);
@@ -1376,7 +1379,7 @@ public final class GitHubClient {
         }
         var alerts = new ArrayList<CodeScanningAlert>();
         for (String page : pages.pages()) {
-            Result<List<CodeScanningAlert>> parsed = alertPage(page);
+            Result<List<CodeScanningAlert>> parsed = alertPage(page, tools);
             if (!parsed.isOk()) {
                 return parsed.asFailure();
             }
@@ -1386,12 +1389,19 @@ public final class GitHubClient {
         return Result.ok(answer, pages.complete());
     }
 
-    private static Result<List<CodeScanningAlert>> alertPage(String page) {
+    private static Result<List<CodeScanningAlert>> alertPage(String page, Set<String> tools) {
         if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> alerts)) {
             return Result.of(Result.Outcome.FAILED, "a code-scanning alert page is not a JSON array");
         }
         var parsed = new ArrayList<CodeScanningAlert>();
         for (Object alert : alerts) {
+            Optional<String> tool = text(alert, "tool", MEMBER_NAME);
+            if (tool.isEmpty()) {
+                return Result.of(Result.Outcome.FAILED, "a code-scanning alert carries no tool name");
+            }
+            if (!tools.contains(tool.get())) {
+                continue;
+            }
             Result<CodeScanningAlert> one = alertOf(alert);
             if (!one.isOk()) {
                 return one.asFailure();

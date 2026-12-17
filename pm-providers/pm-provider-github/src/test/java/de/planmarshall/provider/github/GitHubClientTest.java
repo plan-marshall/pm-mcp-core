@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Builder;
 import mockwebserver3.MockResponse;
@@ -591,6 +592,7 @@ class GitHubClientTest {
 
         private static final String REF = "refs/pull/12/merge";
         private static final String HEAD = "1111111111111111111111111111111111111111";
+        private static final Set<String> TOOLS = Set.of("tool-a", "tool-b");
 
         ModuleDispatcherElement getModuleDispatcher() {
             return dispatcher();
@@ -627,18 +629,19 @@ class GitHubClientTest {
         }
 
         @Test
-        @DisplayName("parses the recorded-shape alerts of two tools and an unconfigured tool")
+        @DisplayName("parses the configured tools' recorded-shape alerts and skips an unconfigured tool")
         void readsAlerts() {
             on("GET", alertsTarget(), json(200, fixture("two-tools-alerts.json")));
 
-            var result = client.codeScanningAlerts(owner, repository, REF);
+            var result = client.codeScanningAlerts(owner, repository, REF, TOOLS);
 
             assertAll("the code scanning alerts",
                     () -> assertTrue(result.isOk(), "the alerts read should succeed"),
                     () -> assertTrue(result.complete(), "the alerts read should be complete"),
                     () -> assertInstanceOf(CodeScanningRead.Available.class, result.value(),
                             "the answer should carry alerts"),
-                    () -> assertEquals(9, availableAlerts(result).size(), "the fixture holds nine alerts"),
+                    () -> assertEquals(8, availableAlerts(result).size(),
+                            "the fixture's alerts of the two configured tools are read"),
                     () -> assertEquals(101, availableAlerts(result).getFirst().number(),
                             "the first alert number is read"),
                     () -> assertEquals("tool-a", availableAlerts(result).getFirst().tool(),
@@ -720,6 +723,32 @@ class GitHubClientTest {
         }
 
         @Test
+        @DisplayName("filters configured tools before validating an alert's members")
+        void filtersConfiguredToolsBeforeValidatingAlertMembers() {
+            String mixed = "[{\"number\":501,\"tool\":{\"name\":\"tool-b\"},\"rule\":{\"id\":null}},"
+                    + "{\"number\":502,\"tool\":{\"name\":\"tool-a\"},\"rule\":{\"id\":\"r\",\"severity\":\"error\"},"
+                    + "\"most_recent_instance\":{\"location\":{\"path\":\"src/A.java\",\"start_line\":1},"
+                    + "\"message\":{\"text\":\"m\"}}}]";
+            on("GET", alertsTarget(), json(200, mixed));
+            on("GET", alertsTarget(), json(200, mixed));
+            on("GET", alertsTarget(), json(200, "[{\"number\":501,\"rule\":{\"id\":\"r\"}}]"));
+
+            var kept = client.codeScanningAlerts(owner, repository, REF, Set.of("tool-a"));
+            var configured = client.codeScanningAlerts(owner, repository, REF, Set.of("tool-b"));
+            var noTool = client.codeScanningAlerts(owner, repository, REF, Set.of("tool-a"));
+
+            assertAll("the tool filter before validation",
+                    () -> assertTrue(kept.isOk(), "an unconfigured alert with a null rule id is skipped"),
+                    () -> assertEquals(1, availableAlerts(kept).size(), "only the configured tool's alert is kept"),
+                    () -> assertEquals(502, availableAlerts(kept).getFirst().number(),
+                            "the configured alert is the one kept"),
+                    () -> assertEquals(Result.Outcome.FAILED, configured.outcome(),
+                            "a configured alert with a null rule id is refused"),
+                    () -> assertEquals(Result.Outcome.FAILED, noTool.outcome(),
+                            "an alert without a tool name is refused"));
+        }
+
+        @Test
         @DisplayName("refuses a response without its required member")
         void refusesMissingRequiredMember() {
             on("GET", alertsTarget(), json(200, "[{\"number\":501,\"rule\":{\"id\":\"r\"},"
@@ -729,7 +758,7 @@ class GitHubClientTest {
             on("GET", analysesTarget(HEAD, "tool-a"), json(200, "[{\"tool\":{\"name\":\"tool-a\"},"
                     + "\"commit_sha\":\"" + HEAD + "\"}]"));
 
-            var alerts = client.codeScanningAlerts(owner, repository, REF);
+            var alerts = client.codeScanningAlerts(owner, repository, REF, TOOLS);
             var instances = client.codeScanningAlertInstances(owner, repository, 501);
             var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
 
@@ -750,8 +779,8 @@ class GitHubClientTest {
             on("GET", analysesTarget(HEAD, "tool-a"),
                     json(403, fixture("code-scanning-not-enabled.json")));
 
-            var notEnabled = client.codeScanningAlerts(owner, repository, REF);
-            var empty = client.codeScanningAlerts(owner, repository, REF);
+            var notEnabled = client.codeScanningAlerts(owner, repository, REF, TOOLS);
+            var empty = client.codeScanningAlerts(owner, repository, REF, TOOLS);
             var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
 
             assertAll("the code scanning absent answers",
@@ -771,7 +800,7 @@ class GitHubClientTest {
             on("GET", instancesTarget(501), json(404, "{\"message\":\"no analysis found\"}"));
             on("GET", analysesTarget(HEAD, "tool-a"), json(404, "{\"message\":\"no analysis found\"}"));
 
-            var alerts = client.codeScanningAlerts(owner, repository, REF);
+            var alerts = client.codeScanningAlerts(owner, repository, REF, TOOLS);
             var instances = client.codeScanningAlertInstances(owner, repository, 501);
             var analyses = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
 
@@ -786,7 +815,7 @@ class GitHubClientTest {
         @Test
         @DisplayName("refuses blank inputs and an invalid dismissal without sending a request")
         void refusesInvalidArguments() {
-            var blankRef = client.codeScanningAlerts(owner, repository, " ");
+            var blankRef = client.codeScanningAlerts(owner, repository, " ", TOOLS);
             var zeroAlert = client.codeScanningAlertInstances(owner, repository, 0);
             var blankAnalysisRef = client.codeScanningAnalyses(owner, repository, " ", "tool-a");
             var blankTool = client.codeScanningAnalyses(owner, repository, HEAD, " ");
@@ -822,8 +851,8 @@ class GitHubClientTest {
             on("GET", analysesTarget(HEAD, "tool-a"), json(200, "[{\"tool\":{\"name\":\"tool-a\"},"
                     + "\"commit_sha\":\"" + HEAD + "\"}]"));
 
-            var alertPage = client.codeScanningAlerts(owner, repository, REF);
-            var alertEntry = client.codeScanningAlerts(owner, repository, REF);
+            var alertPage = client.codeScanningAlerts(owner, repository, REF, TOOLS);
+            var alertEntry = client.codeScanningAlerts(owner, repository, REF, TOOLS);
             var instancePage = client.codeScanningAlertInstances(owner, repository, 501);
             var instanceEntry = client.codeScanningAlertInstances(owner, repository, 501);
             var analysisPage = client.codeScanningAnalyses(owner, repository, HEAD, "tool-a");
@@ -854,7 +883,7 @@ class GitHubClientTest {
             routing.on("GET", "/repos/" + owner + "/" + repository + "/code-scanning/alerts?page=2",
                     request -> response(200, "[]", Map.of("Content-Type", "application/json", "Link", link)));
 
-            var result = client.codeScanningAlerts(owner, repository, REF);
+            var result = client.codeScanningAlerts(owner, repository, REF, TOOLS);
 
             assertAll("the cut code scanning read",
                     () -> assertTrue(result.isOk(), "a cut read is still an ok result"),
