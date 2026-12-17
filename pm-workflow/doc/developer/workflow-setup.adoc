@@ -112,3 +112,22 @@ machine state rather than admitting a start.
   a project's onboarding consults the gate before it inspects the checkout.
 * link:../adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR workflow-setup/003]: the `setup_run`
   is derived from the entry and server facts, and a recorded run is kept.
+
+== The Start Gate and the Creation Re-check
+
+`de.planmarshall.workflow.primitive.StartGate` is the gate of `start.open` / `start-epic.open` and the re-check of
+`start.create-scope` before its first write
+(link:../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.open[State Catalogue §
+`start.open`]; link:../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.create[§
+`start.create`]; link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_configuration_recovery_guard[Phase
+Workflows § Configuration Recovery Guard]). The gate always decides the machine's onboarding through `SetupGate`
+(`machine_not_onboarded`), then the project's readiness (`project_not_ready`), then the configuration state
+(`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`). The re-check adds the identifier free through
+`PlanLocationPort` (`plan_id_taken`; a tombstone `deleted` is taken), the lifecycle fact (`lifecycle_closed`), the
+epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened sources, the unclaimed
+lesson (the `LessonStore.claim` refusal mapped without a new state), the pull request head, the local-changes capture
+and the landing (`landing_not_committing` for `landing.files`). A dirty configuration refuses a plan from a
+description and is admitted for a plan from local changes. The gate is pure and writes nothing; the `LifecycleGate`
+call is wired by `PLAN-CL-13` through the `lifecycle` fact. See
+link:workflow-primitive.adoc[`workflow-primitive`] and
+link:../adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001].

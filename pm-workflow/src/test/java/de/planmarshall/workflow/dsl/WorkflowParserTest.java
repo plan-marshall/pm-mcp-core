@@ -430,7 +430,7 @@ class WorkflowParserTest {
                             guard(new GuardExpr.And(new GuardExpr.And(IN_WORKTREE, OPEN_FINDINGS), ALL_TASKS)),
                             "setup.leave", to("left", "setup.left"))));
             var expected = new WorkflowDefinition(frontmatter("Parser session unit",
-                    "A session-driven workspace unit written for the parser tests.", UnitType.SYSTEM, "unit.start"),
+                    "A workspace unit written for the parser tests.", UnitType.SYSTEM, "unit.start"),
                     "setup.session",
                     2, WorkflowScope.WORKSPACE, null, null, Map.of(), Map.of(),
                     1, UnitOrigin.DEFAULT, Map.of(), "setup.choose", Map.of(), List.of(),

@@ -1,0 +1,217 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.primitive;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.spi.EpicQueueRowPort;
+import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.core.store.SourceManifest.Kind;
+import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
+import de.planmarshall.core.store.SourceManifest.Trust;
+import de.planmarshall.workflow.primitive.StartGate.Act;
+import de.planmarshall.workflow.primitive.StartGate.ConfigFacts;
+import de.planmarshall.workflow.primitive.StartGate.ConfigState;
+import de.planmarshall.workflow.primitive.StartGate.Integration;
+import de.planmarshall.workflow.primitive.StartGate.LifecycleState;
+import de.planmarshall.workflow.primitive.StartGate.ProjectFacts;
+import de.planmarshall.workflow.primitive.StartGate.RecheckInput;
+import de.planmarshall.workflow.primitive.StartGate.Refused;
+import de.planmarshall.workflow.setup.MachineOnboarding;
+
+/**
+ * The start gate of {@code start.open} / {@code start-epic.open} and the re-check of {@code start.create-scope}: the
+ * machine's onboarding is decided through {@code SetupGate}, the project and configuration causes are reported in
+ * order, and the re-check refuses each changed cause while writing nothing.
+ */
+@DisplayName("Start gate and creation re-check")
+class StartGateTest {
+
+    private static final String SHA = "a".repeat(64);
+
+    private static MachineOnboarding incomplete() {
+        return MachineOnboarding.builder().firstRunCompleted(false).state("onboard.harnesses")
+                .pendingSteps(List.of("harnesses")).completedSteps(Set.of("language")).build();
+    }
+
+    private static MachineOnboarding complete() {
+        return MachineOnboarding.builder().firstRunCompleted(true).state("onboard.completed")
+                .pendingSteps(List.of()).completedSteps(Set.of("language", "harnesses")).build();
+    }
+
+    private static ProjectFacts readyProject() {
+        return ProjectFacts.builder().enrolled(true).setupComplete(true)
+                .integrations(List.of(new Integration("git", true))).build();
+    }
+
+    private static RecheckInput.RecheckInputBuilder recheck() {
+        return RecheckInput.builder().act(Act.START_PLAN).onboarding(complete()).project(readyProject())
+                .config(ConfigFacts.clean()).planId("plan-one").planLocation(PlanLocationPort.free())
+                .epicQueueRows(EpicQueueRowPort.empty()).fromEpicRow(false).lifecycle(LifecycleState.ADMITTED)
+                .manifest(SourceManifest.empty()).missingSourceIds(Set.of()).localChangesEmpty(false)
+                .landing("landing.pull-request");
+    }
+
+    private static Refused refused(StartGate.Decision decision) {
+        return assertInstanceOf(Refused.class, decision, "The gate should refuse the start");
+    }
+
+    @Test
+    @DisplayName("Should refuse a plan and an epic start until machine onboarding completes")
+    void refusesWhileMachineOnboardingIncomplete() {
+        var project = readyProject();
+        var config = ConfigFacts.clean();
+
+        var planRefused = refused(StartGate.open(Act.START_PLAN, incomplete(), project, config));
+        var epicRefused = refused(StartGate.open(Act.START_EPIC, incomplete(), project, config));
+        var admittedPlan = StartGate.open(Act.START_PLAN, complete(), project, config);
+        var admittedEpic = StartGate.open(Act.START_EPIC, complete(), project, config);
+
+        assertEquals(StartGate.MACHINE_NOT_ONBOARDED, planRefused.reason(),
+                "An incomplete machine should refuse a plan start");
+        assertEquals(StartGate.MACHINE_NOT_ONBOARDED, epicRefused.reason(),
+                "An incomplete machine should refuse an epic start");
+        assertInstanceOf(StartGate.Ready.class, admittedPlan, "A complete machine should admit a plan start");
+        assertInstanceOf(StartGate.Ready.class, admittedEpic, "A complete machine should admit an epic start");
+    }
+
+    @Test
+    @DisplayName("Should refuse an unready project and an invalid integration")
+    void refusesProjectNotReady() {
+        var notEnrolled = refused(StartGate.open(Act.START_PLAN, complete(),
+                ProjectFacts.builder().enrolled(false).setupComplete(true).integrations(List.of()).build(),
+                ConfigFacts.clean()));
+        var invalidIntegration = refused(StartGate.open(Act.START_PLAN, complete(),
+                ProjectFacts.builder().enrolled(true).setupComplete(true)
+                        .integrations(List.of(new Integration("git", false))).build(),
+                ConfigFacts.clean()));
+
+        assertEquals(StartGate.PROJECT_NOT_READY, notEnrolled.reason(),
+                "An unenrolled project should not be ready");
+        assertEquals("git", invalidIntegration.detail(),
+                "An invalid integration should be named in the refusal");
+    }
+
+    @Test
+    @DisplayName("Should name the configuration cause and its file")
+    void refusesEachConfigurationCause() {
+        var dirty = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
+                ConfigFacts.of(ConfigState.DIRTY, ".marshall/config/project.json")));
+        var invalid = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
+                ConfigFacts.of(ConfigState.INVALID, ".marshall/config/workflow.json")));
+        var outdated = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
+                ConfigFacts.of(ConfigState.FORMAT_OUTDATED, ".marshall/config/project.json")));
+        var newer = refused(StartGate.open(Act.START_PLAN, complete(), readyProject(),
+                ConfigFacts.of(ConfigState.FORMAT_NEWER, ".marshall/config/project.json")));
+
+        assertEquals(StartGate.CONFIG_DIRTY, dirty.reason(), "A dirty configuration should refuse");
+        assertEquals(StartGate.CONFIG_INVALID, invalid.reason(), "An invalid configuration should refuse");
+        assertEquals(StartGate.FORMAT_OUTDATED, outdated.reason(), "An outdated format should refuse");
+        assertEquals(StartGate.FORMAT_NEWER, newer.reason(), "A newer format should refuse");
+        assertEquals(".marshall/config/workflow.json", invalid.file(),
+                "The refusal should name the invalid file");
+    }
+
+    @Test
+    @DisplayName("Should refuse dirty configuration for a description and admit local changes")
+    void dirtyConfigurationExceptionForLocalChanges() {
+        var dirty = ConfigFacts.of(ConfigState.DIRTY, ".marshall/config/project.json");
+        var description = refused(StartGate.recheck(recheck().config(dirty).fromLocalChanges(false).build()));
+        var localChanges = StartGate.recheck(recheck().config(dirty).fromLocalChanges(true)
+                .landing("landing.pull-request").build());
+
+        assertEquals(StartGate.CONFIG_DIRTY, description.reason(),
+                "A description plan should refuse a dirty configuration");
+        assertInstanceOf(StartGate.Ready.class, localChanges,
+                "A local-changes plan should admit a dirty configuration");
+    }
+
+    @Test
+    @DisplayName("Should refuse a non-terminal epic row and admit a terminal row")
+    void refusesNonTerminalEpicRow() {
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andReturn(Set.of("plan-taken"));
+        replay(rows);
+        var refusedMismatch = refused(StartGate.recheck(recheck().planId("plan-taken")
+                .epicQueueRows(rows).build()));
+        verify(rows);
+        EpicQueueRowPort terminalRows = createMock(EpicQueueRowPort.class);
+        expect(terminalRows.nonTerminalPlanIds()).andReturn(Set.of());
+        replay(terminalRows);
+        var admitted = StartGate.recheck(recheck().planId("plan-free").epicQueueRows(terminalRows).build());
+        verify(terminalRows);
+
+        assertEquals(StartGate.EPIC_POINTER_MISMATCH, refusedMismatch.reason(),
+                "A non-terminal epic row should refuse the plan id");
+        assertInstanceOf(StartGate.Ready.class, admitted,
+                "A terminal row should leave the plan id free");
+    }
+
+    @Test
+    @DisplayName("Should refuse a deleted plan id through the plan-location port")
+    void refusesDeletedPlanId() {
+        PlanLocationPort location = createMock(PlanLocationPort.class);
+        expect(location.locate("plan-gone")).andReturn(PlanLocationPort.State.DELETED);
+        replay(location);
+
+        var refusedDeleted = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location)
+                .build()));
+
+        verify(location);
+        assertEquals(StartGate.PLAN_ID_TAKEN, refusedDeleted.reason(),
+                "A deleted plan id should be taken and refused");
+    }
+
+    @Test
+    @DisplayName("Should refuse each remaining re-check cause and write nothing")
+    void refusesEachRecheckCause() {
+        var manifest = new SourceManifest(1, List.of(new Source("description_1", Kind.DESCRIPTION,
+                "description-1.md", "operator", Trust.TRUSTED,
+                List.of(new SourceFile("description-1.md", 1, SHA)), Instant.EPOCH, null, null)));
+        var configFile = ".marshall/config/project.json";
+
+        var lifecycle = refused(StartGate.recheck(recheck().lifecycle(LifecycleState.LIFECYCLE_CLOSED).build()));
+        var missingSource = refused(StartGate.recheck(recheck().manifest(manifest)
+                .missingSourceIds(Set.of("description_1")).build()));
+        var lesson = refused(StartGate.recheck(recheck().lessonRefusal("claimed").build()));
+        var emptyChanges = refused(StartGate.recheck(recheck().fromLocalChanges(true).localChangesEmpty(true)
+                .build()));
+        var landingFiles = refused(StartGate.recheck(recheck().fromLocalChanges(true).landing("landing.files")
+                .build()));
+        var invalidConfig = refused(StartGate.recheck(recheck().config(ConfigFacts.of(ConfigState.INVALID,
+                configFile)).build()));
+        var repeated = refused(StartGate.recheck(recheck().config(ConfigFacts.of(ConfigState.INVALID,
+                configFile)).build()));
+
+        assertEquals(StartGate.LIFECYCLE_CLOSED, lifecycle.reason(), "A closed lifecycle should refuse");
+        assertEquals(StartGate.SOURCE_MISSING, missingSource.reason(), "A missing source should refuse");
+        assertEquals("claimed", lesson.reason(), "A claimed lesson should refuse with its mapped cause");
+        assertEquals(StartGate.NO_LOCAL_CHANGES, emptyChanges.reason(),
+                "An empty local-changes capture should refuse");
+        assertEquals(StartGate.LANDING_NOT_COMMITTING, landingFiles.reason(),
+                "Landing files should refuse a local-changes plan");
+        assertEquals(invalidConfig, repeated, "A repeated check should change nothing");
+    }
+}
