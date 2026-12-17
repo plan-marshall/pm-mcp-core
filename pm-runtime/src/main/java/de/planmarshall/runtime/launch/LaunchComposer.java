@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -62,8 +63,8 @@ public final class LaunchComposer {
     private static final List<String> EFFORT_SCALE = List.of("low", "medium", "high", "max");
     private static final String RESULT_SCHEMA_FILE = "result-schema.json";
     private static final String CWD = "cwd";
-    private static final String MEMBER_AGENT = "agent";
-    private static final String MEMBER_MCP = "mcp";
+    private static final String MEMBER_AGENT = ProfileValidator.INLINE_SETTINGS_AGENT_KEY;
+    private static final String MEMBER_MCP = ProfileValidator.INLINE_SETTINGS_MCP_KEY;
     private static final String EPHEMERAL_FLAG = "no-session-persistence";
     private static final String RELAY = "pm-job";
 
@@ -325,6 +326,10 @@ public final class LaunchComposer {
         slots.put("mcp_config", mcp.slot());
         slots.put(MEMBER_AGENT, block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model,
                 effort, tools, mcp.relay()) : null);
+        if (block.inlineSettings() != null && rendered.stream().noneMatch(argument -> argument.contains("{{agent}}"))) {
+            throw new CompositionException("inline_settings need {{agent}} in the argument template of '%s'"
+                    .formatted(roleClass.wireName()));
+        }
         slots.put("session_id", request.resumeSessionId());
         var filled = fill(rendered, slots);
         if (filled.isEmpty()) {

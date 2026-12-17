@@ -123,6 +123,11 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         var at = supervisor.environment().clock().instant();
         var detection = detection(generation);
+        if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            // A call after the answer was delivered is the answer's acknowledgement: the job budget paused at the
+            // ask runs again from here (ADR runtime-worker/039).
+            resumeBudget(generation);
+        }
         if (!detection.firstCallMade()) {
             // Every call is a heartbeat, and a wait is a call: a generation whose first call is its wait owes the same
             // first-call record and guard clear as one that began with another call.
@@ -193,6 +198,9 @@ public final class SupervisorCalls implements WorkerCalls {
         var updated = generation.withContextTokens(WorkerState.ContextTokens.measured(contextTokens));
         // A turn reported while the generation holds leaves the hold as it is: the recycling decides the hold's budget
         // on that turn, and the generation holds until its hold ends or the end path runs.
+        if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            resumeBudget(generation);
+        }
         var next = generation.lifecycle() == WorkerLifecycle.HOLDING ? updated : executing(updated);
         supervisor.replaced(next);
         recycling.afterTurnCompleted(next);
@@ -211,8 +219,8 @@ public final class SupervisorCalls implements WorkerCalls {
         if (generation.lifecycle() == WorkerLifecycle.HOLDING) {
             // A closed task ends the hold as well: its wait closes, so the silence limit counts again from here.
             detection(generation).waitClosed(at);
-            resumeBudget(generation);
         }
+        resumeBudget(generation);
         supervisor.replaced(next);
         recycling.afterTaskClosed(next, roleDigests.get(generationId));
     }

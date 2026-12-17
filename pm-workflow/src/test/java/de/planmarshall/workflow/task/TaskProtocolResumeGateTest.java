@@ -169,7 +169,7 @@ class TaskProtocolResumeGateTest {
         protocol.answer(QUESTION, answer(), AT.plusSeconds(4));
         protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
 
-        var closed = protocol.resumeUnacknowledged(TASK, AT.plusSeconds(10)).orElseThrow();
+        var closed = protocol.resumeUnacknowledged(TASK, TaskFixtures.SUCCESSOR, AT.plusSeconds(10)).orElseThrow();
 
         assertAll(
                 () -> assertEquals(Status.CLOSED, closed.status(), "the unacknowledged task closes"),
@@ -233,6 +233,39 @@ class TaskProtocolResumeGateTest {
                 () -> assertTrue(sweep.fellBack().isEmpty(), "unknown facts refuse nothing"),
                 () -> assertEquals(Status.SUSPENDED, queue.read(TASK).orElseThrow().status(),
                         "the suspension stays suspended without compare values"));
+    }
+
+    @Test
+    @DisplayName("a repeated wait before acknowledgement keeps the carried answer")
+    void repeatedWaitKeepsTheCarriedAnswer(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        var held = assertInstanceOf(CallResult.Accepted.class,
+                protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2)),
+                "the acknowledged task holds").task();
+        var delivered = answer();
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(3));
+        protocol.fallback(TaskFixtures.call(held), FallbackReason.HOLD_EXPIRED, AT.plusSeconds(4));
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+
+        var first = assertInstanceOf(WaitAnswer.Offered.class,
+                protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5)),
+                "the next task is offered with its answer");
+        var repeated = assertInstanceOf(WaitAnswer.Offered.class,
+                protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6)),
+                "the repeated wait returns the same offer");
+
+        assertAll(
+                () -> assertEquals(delivered, first.answers(), "the first offer carries the answer"),
+                () -> assertEquals(delivered, repeated.answers(),
+                        "the repeated offer keeps the carried answer until acknowledgement"),
+                () -> assertEquals(OTHER, repeated.task().queueTaskId(), "the same task stays offered"));
     }
 
     @Test

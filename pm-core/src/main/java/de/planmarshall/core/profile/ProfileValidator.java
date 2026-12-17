@@ -97,6 +97,13 @@ public class ProfileValidator {
     private static final String NAME_AGENT_MODE = "agent_mode";
     private static final String NAME_MCP_CONFIG = "mcp_config";
     private static final String NAME_INLINE_SETTINGS = "inline_settings";
+    /** The top-level inline configuration key the launch renders for the agent definition. */
+    public static final String INLINE_SETTINGS_AGENT_KEY = "agent";
+    /** The top-level inline configuration key the launch renders for the job relay's MCP configuration. */
+    public static final String INLINE_SETTINGS_MCP_KEY = "mcp";
+    /** The server-rendered top-level keys an inline-settings object may not overwrite. */
+    public static final Set<String> INLINE_SETTINGS_SERVER_KEYS =
+            Set.of(INLINE_SETTINGS_AGENT_KEY, INLINE_SETTINGS_MCP_KEY);
     private static final String NAME_CLASSES = "classes";
     private static final String NAME_CAPABILITIES = "capabilities";
     private static final String NAME_OUTPUT = "output";
@@ -875,7 +882,7 @@ public class ProfileValidator {
                 return;
             }
             object(settings, pointer, NAME_INLINE_SETTINGS);
-            for (var reserved : List.of("agent", "mcp")) {
+            for (var reserved : INLINE_SETTINGS_SERVER_KEYS) {
                 if (settings.members().containsKey(reserved)) {
                     throw invalid(pointer + "/" + escape(reserved),
                             "'%s' is rendered by the server and may not be overwritten by inline settings"

@@ -28,8 +28,9 @@ is refused when the instant is after `resume_until`; equality is still inside th
 names the post-admission reason `resume_unacknowledged`.
 
 `TaskProtocol.checkResume` applies the gate to a suspended continuation and records a refusal through the same
-`applyFallback` path as every other fallback; `TaskProtocol.resumeUnacknowledged` closes an offered suspension with
-`resume_unacknowledged` and releases its lease. The runtime's start path starts a generation from a stored session
+`applyFallback` path as every other fallback; `TaskProtocol.resumeUnacknowledged` closes an offered suspension leased
+to the named generation with `resume_unacknowledged` and releases its lease. The runtime's start path starts a
+generation from a stored session
 through the existing `WorkerStartRequest.resumeSessionId` and `LaunchComposer.mayResume` path; the adapter that hands
 the stored suspension facts and the current facts in as values and calls `checkResume` before starting it is the
 assembly's (`plan-marshall-mcp`). The runtime's restart sweep entry is `TaskProtocol.restartSweep` (ADR 005); the

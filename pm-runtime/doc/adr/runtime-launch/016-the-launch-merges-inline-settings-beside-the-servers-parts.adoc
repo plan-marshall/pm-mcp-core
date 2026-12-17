@@ -39,9 +39,10 @@ launch-time value.
 == Consequences
 
 A profile with settings carries one resolved inline configuration document; a collision is refused at profile validation
-and at composition for an unvalidated tree. The launch's composed-vector check still parses the JSON slot back and checks
-the server's `agent` and `mcp` members. The checked OpenCode 2.x values remain owed to `pm-api` and the measurement
-(`PM-WATCH-CLIENT-17`).
+for the literal reserved names and at composition for unresolved or provider-resolved collisions; a template that
+carries no `{{agent}}` slot is refused at composition so the settings are never silently dropped. The launch's
+composed-vector check still parses the JSON slot back and checks the server's `agent` and `mcp` members. The checked
+OpenCode 2.x values remain owed to `pm-api` and the measurement (`PM-WATCH-CLIENT-17`).
 
 == Source
 

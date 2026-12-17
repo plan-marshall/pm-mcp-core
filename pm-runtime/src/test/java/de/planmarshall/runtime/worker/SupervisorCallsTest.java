@@ -454,6 +454,33 @@ class SupervisorCallsTest {
     }
 
     @Test
+    @DisplayName("a closed task after the answer acknowledges it and resumes the job budget")
+    void anAnswerAcknowledgedByTaskCloseResumesTheBudget() {
+        var generation = holdingGeneration();
+
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        calls.taskClosed(generation.generationId(), TASK);
+
+        assertAll(
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the task close acknowledges the answer and resumes the budget"),
+                () -> assertTrue(supervisor.generation(generation.generationId()).orElseThrow().leasedTask() == null,
+                        "the closed task no longer leases the generation"));
+    }
+
+    @Test
+    @DisplayName("a wait after the answer acknowledges it and resumes the job budget")
+    void anAnswerAcknowledgedByWaitResumesTheBudget() {
+        var generation = holdingGeneration();
+
+        calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
+        calls.waitOpened(generation.generationId(), "", generation.configurationDigest());
+
+        assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                "the next wait acknowledges the answer and resumes the budget");
+    }
+
+    @Test
     @DisplayName("a wrong-task answer leaves the hold open and arms no acknowledgement deadline")
     void aWrongTaskAnswerArmsNothing() {
         var holding = holdingGeneration();

@@ -141,6 +141,18 @@ class LaunchComposerTest {
     }
 
     @Test
+    @DisplayName("inline settings without the agent slot in the template are refused")
+    void inlineSettingsNeedTheAgentSlot() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace(", \"--agents\", \"{{agent}}\"", "");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = requestWithBlock(block, LaunchFixtures.writer(skills));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the launch refuses settings its template cannot carry");
+    }
+
+    @Test
     @DisplayName("inline settings with flags-mode agent rendering are refused rather than dropped")
     void inlineSettingsRequireInlineAgentMode() {
         var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
