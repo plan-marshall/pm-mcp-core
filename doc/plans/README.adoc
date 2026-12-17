@@ -341,8 +341,8 @@ The register of everything this repository owes to, or waits for from, another r
 |Milestone 10
 
 |link:commit-boundary.adoc[`commit-boundary`]
-|The commit boundary: the protected-path decision at the commit check and the lift removal (a path the outline declares lifts no protection)
-|`open`
+|The commit boundary: the protected-path decision at the commit check (every protected family in `ProtectedPaths`, the compiled and pinned `HarnessIntegrationTable`, `ProtectedDiffAcceptance`, and the footprint check's hold of a plan's commit) and the lift removal (a path the outline declares lifts no protection); the operator's `accept`/`refuse` route, the `fix` task, the question's text and the `CommitSite` implementation are owed outside
+|`done`
 |nothing
 |Milestone 10
 

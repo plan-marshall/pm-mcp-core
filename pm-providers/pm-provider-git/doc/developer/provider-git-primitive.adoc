@@ -33,7 +33,8 @@ contract of this module, which `pm-workflow` must not see
 
 |link:{src}/CommitSite.java[`CommitSite`]
 |The port the assembly implements: the target checkout, the scope, the dirty paths, the stored trailer and identities,
-the diff summary and the two footprint breaches the site observes (<<_the_commit_site>>).
+the diff summary and the footprint check's inputs — the two breaches and the protected-path inputs the site observes
+(<<_the_commit_site>>).
 
 |link:{src}/CommitTrailer.java[`CommitTrailer`]
 |The trailer of a server commit, its constraints, and its resolution per half with the `TrailerSource`.
@@ -93,6 +94,16 @@ provider credential, the committer; each empty while none resolves.
 `diffSummary`:: The facts of `git.diff-summary`: changed file count, module scope (`null` across several modules) and
 suggested types.
 `pinnedFilesChanged`, `mainCheckoutBreaches`:: Checks 2 and 3 of the footprint check (<<_the_staging_set_and_the_footprint_check>>).
+`changedPathDiffs`:: Every path of the commit with the digest of that path's diff, compared with an accepted
+`ProtectedDiffAcceptance`; a later different change carries another digest and asks again.
+`changedPathContentDigests`:: The digest of the current content of every changed path, by path, so an admitted
+server-written file matches exactly the content the server wrote.
+`acceptedProtectedDiffs`:: The operator's accepted protected diffs for the scope, each a path and the digest of its
+accepted diff. No store of this repository keeps them; the assembly hands them in.
+`effectiveHooksDirectory`:: The effective `core.hooksPath` directory as a value (empty when none is set); the matcher
+reads no file.
+`admittedServerFiles`:: The server-written files admitted under `.marshall/sanity/<check>.json`, each a path and the
+digest of the content the server wrote.
 
 *Hand-off.* `pm-provider-git` implements none of it. The implementation per scope — the dirty paths through the git
 contract, the `local-config.json` values with their fallbacks to `machine-config.json`, the `agent_identity` of the
@@ -163,11 +174,23 @@ outside stays outside. The site is the one that expands an untracked directory t
 |`PROJECT` |None: every dirty path is outside.
 |===
 
-`FootprintBoundary.check(stagingSet, pinnedFilesChanged, mainCheckoutBreaches)` judges the three checks of Stage 4:
-(1) the `outside` paths of the staging set, (2) the pinned build files that changed and (3) the main-checkout paths a
-plan changed. Check 1 is decided here; checks 2 and 3 are the site's answers, treated alike
-(link:{adr}/006-the-primitive-checks-the-boundary-half.adoc[ADR 006]). The verdict is `Within`, or `Violated` with the
-sorted offending files, at most `OFFENDING_FILES_LIMIT` (50), and the count of all of them.
+`FootprintBoundary.check(stagingSet, pinnedFilesChanged, mainCheckoutBreaches, scopeType, protectedPaths)` judges the
+four checks of Stage 4: (1) the `outside` paths of the staging set, (2) the pinned build files that changed, (3) the
+main-checkout paths a plan changed and (4) for a plan's commit only, a changed protected path without an acceptance
+covering its current diff. Check 1 is decided here; checks 2 to 4 are the site's inputs, treated alike; check 4 is the
+plan-scope rule of F-2 (link:{adr}/006-the-primitive-checks-the-boundary-half.adoc[ADR 006],
+link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014]). The verdict is `Within`, or
+`Violated` with the sorted offending files, at most `OFFENDING_FILES_LIMIT` (50), the count of all of them, the breach
+kind (`boundary` or `protected_path`) and — for the protected paths among the bounded files — the diff digest of each.
+A path the outline declares lifts nothing: the check takes no declaration.
+
+Check 4 applies to a plan's commit only (`ScopeType.PLAN`): an epic commit of `.marshall/epics/**` and a workspace
+commit of `.marshall/config/**` pass. `ProtectedPaths` decides the matched paths over `ProtectedPathInputs`
+(`changedPathDiffs`, `changedPathContentDigests`, `effectiveHooksDirectory`, `admittedServerFiles`), and a matched path
+breaches unless an accepted `ProtectedDiffAcceptance` names that path and the digest of its current diff, so the
+operator's `accept` covers exactly the accepted diff and a later different change asks again
+(link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014]). Where the acceptance is kept is the
+assembly's; no store here keeps it.
 
 Check 3 is conditional: it holds only for a plan on a platform that confines no job (`confinement: unavailable`).
 Under enforced confinement `CommitSite.mainCheckoutBreaches` answers empty. Confinement removes the project root and
@@ -272,7 +295,8 @@ The reasons of `failed` are the closed enum `GitStageAndCommitPrimitive.Reason`
 |===
 |Reason |Condition |Facts
 
-|`footprint_violation` |`footprint_violation` |`offending_files` (at most 50), `offending_count`
+|`footprint_violation` |`footprint_violation` |`offending_files` (at most 50), `offending_count`; for a protected-path
+breach also `kind: protected_path` and `protected_path_diffs` (path to diff digest, bounded like the offending files)
 |`message_refused` |none |`rule`, `line` (0 for the whole message)
 |`commit_failed` |none |`git_outcome`, `detail`, where the detail is the contract's with the checkout's absolute root
 made repository-relative, or the code of the git outcome where the contract states no detail or a detail that still
@@ -342,7 +366,7 @@ shares them, in `JGitOperationsPathTest`.
 link:../../src/test/java/de/planmarshall/provider/git/CommitPathsTest.java[`CommitPathsTest`]:: The textual rule the commit and the staging set share: a
 pathspec magic, a backslash, a control character, a non-normal segment and a directory entry are refused, while a glob
 character, an option-shaped name and a plain relative name are literal commit paths.
-link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`) and the bound of the offending files.
+link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three boundary checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`), the protected-path check of a plan's commit (breach with its diff digest, accepted diff passing, declared path still raising, later different change raising again, nothing staged), the scope controls (epic and workspace commits pass), the hooks directory and admitted sanity file reaching the check, the offending-files bound and the violation invariants.
 link:{test}/GitResolveMessagePrimitiveTest.java[`GitResolveMessagePrimitiveTest`]:: A case per mode and per presence of
 `message` and the clean-tree route; every `ready` message passes `CommitMessages.validate`.
 link:{test}/GitResolveMessagePrimitiveCallSiteTest.java[`GitResolveMessagePrimitiveCallSiteTest`]:: The fixed message of
@@ -356,9 +380,10 @@ link:{test}/CommitMessageEvaluatePrimitiveTest.java[`CommitMessageEvaluatePrimit
 submitted message.
 link:{test}/GitStageAndCommitPrimitiveTest.java[`GitStageAndCommitPrimitiveTest`]:: Against the real `JGitOperations` on a
 temporary repository: a plan commits exactly the listed files and leaves an unrelated dirty file, a path outside the
-worktree is a footprint violation before any staging, an epic stages `.marshall/archived-epics/**` only while it
-archives, a bound path outside the staging set is dropped, a clean tree is `nothing_to_commit` before a message is read
-and a non-empty set without one is `commit_failed`.
+worktree is a footprint violation before any staging, a protected path of a plan's commit fails with
+`footprint_violation` kind `protected_path` and its diff digest before staging while an accepted diff commits, an epic
+stages `.marshall/archived-epics/**` only while it archives, a bound path outside the staging set is dropped, a clean
+tree is `nothing_to_commit` before a message is read and a non-empty set without one is `commit_failed`.
 link:{test}/GitStageAndCommitPrimitiveMessageTest.java[`GitStageAndCommitPrimitiveMessageTest`]:: Exactly one trailer with
 author and committer read back through `GitOperations.log`, a trailer line and a header without type are
 `message_refused`, and a missing commit identity is `commit_failed`.
@@ -394,4 +419,5 @@ link:{adr}/010-the-specification-follows-the-closed-reason-of-the-missing-identi
 link:{adr}/011-the-host-path-introducer-is-the-complement-of-the-path-name-characters.adoc[ADR 011],
 link:{adr}/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR 012],
 link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013],
+link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014],
 link:../../../../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify 043]
