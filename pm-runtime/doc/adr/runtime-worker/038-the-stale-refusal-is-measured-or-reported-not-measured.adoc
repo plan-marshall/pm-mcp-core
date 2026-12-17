@@ -22,16 +22,18 @@ a harness whose limit is hours or days continues the session. `ResumabilityEvalu
 == Decision
 
 On the operator's selection of option A (2026-12-15), `ResumabilityEvaluation` carries `staleMeasured`: the stale
-form is `not_measured` whenever the stale job continued the session — its outcome was `SUCCEEDED`, it reported the
-first job's session id and its output named the canary — and a stale refusal is required only when the stale form was
-measured. An observed refusal is still credited. The stage reports `stale_not_measured` on a `PASSED` stage with a
-measured resume and a refused missing session; a measured stale form that did not refuse still fails with
-`resume_did_not_fail`, so a stale job that hung, or one that succeeded on another session or without the canary, is not
-excused. The missing-session requirement and the resume declaration rules are unchanged.
+form is `not_measured` whenever the stale job continued the session — its outcome was `SUCCEEDED` and it reported the
+first job's session id, whether or not its output named the canary, because the stale task asks for none — and a
+stale refusal is required only when the stale form was measured. An observed refusal is still credited. The stage
+reports `stale_not_measured` on a `PASSED` stage with a measured resume and a refused missing session; a measured
+stale form that did not refuse still fails with `resume_did_not_fail`, so a stale job that hung, one that merely
+exited zero without the session id, or one that succeeded on another session, is not excused. The missing-session
+requirement and the resume declaration rules are unchanged.
 
-`ResumabilityStage.verdict` sets `staleMeasured` to `false` only when the stale observation continued the first job's
-session and named the canary, and `true` otherwise (a failed job, a hung job, a succeeded job on another session, or a
-missing observation); `ResumabilityEvaluation.status()` and `code()` read the new component.
+`ResumabilityStage.verdict` sets `staleMeasured` to `false` only when the stale observation succeeded on the first
+job's session (the canary is not required), and `true` otherwise (a failed job, a hung job, a succeeded job without
+the session id or on another session, or a missing observation); `ResumabilityEvaluation.status()` and `code()` read
+the new component.
 
 == Alternatives Considered
 

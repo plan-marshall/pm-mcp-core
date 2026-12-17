@@ -21,7 +21,7 @@ import java.util.Objects;
  * construction.
  * <p>
  * A step reports what it did as an {@link Outcome}; a failure it can name is a {@link Outcome.Failed}, never an
- * exception. A failed step stops the recovery of its project only.
+ * exception. A failed step stops the recovery of its scope only.
  *
  * @since 0.1
  */

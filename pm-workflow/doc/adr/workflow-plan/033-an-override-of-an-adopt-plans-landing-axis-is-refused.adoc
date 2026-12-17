@@ -1,0 +1,59 @@
+= ADR workflow-plan 033: An Override of an Adopt Plan's Landing Axis Is Refused
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The specification says an `adopt` plan binds `landing.pull-request` and no level and no override of the landing
+applies to it: the plan-level override write refuses an override of its landing axis with `axis_bound` and writes
+nothing (Workflow DSL § Plan Behaviour Axes, item 1; § Plan Overrides, item 1). `PlanSettingsChange` validated a
+landing variant against the project and refused `landing_variant_refused` and `base_branch_fixed`, but its
+`Validation` facts did not carry the plan's lane, so an override naming the landing axis on a plan of the `adopt`
+lane passed validation and composed a new version.
+
+== Decision
+
+* *The plan's lane is a validation fact.* `PlanSettingsChange.Validation` carries `PlanInstanceHeader.Lane lane`,
+  `null` where the plan's lane is not known.
+* *The refusal comes before composition and the write.* `PlanSettingsChange.validateAxes` refuses a document whose
+  `axes` names `PlanOverrides.Axis.LANDING` on an `adopt` plan with `PlanSettingsChange.Refusal.AXIS_BOUND`
+  (`axis_bound`), the detail naming the axis `landing`; nothing is composed and nothing is written. The value of the
+  override does not matter.
+* *Every other override keeps its behaviour.* Another axis of an `adopt` plan and every axis of a plan of another
+  lane compose a new version as before.
+* *The route's HTTP status is the client's.* The engine names the refusal `axis_bound`; the mapping to status `409`
+  belongs to the route in `plan-marshall-mcp`.
+
+== Alternatives Considered
+
+* *Checking the lane inside `EngineComposition`.* Refused: the `InstanceComposition` seam is the caller's and may be
+  implemented without the engine adapter, and the refusal must precede any store read or composition for every
+  caller; the facts the change is validated against are where the other pre-composition refusals live.
+* *Carrying a status on `PlanSettingsChange.Refusal`.* Refused: the engine names wire reasons, not HTTP statuses; the
+  other refusals of the class carry none and the route owns the mapping.
+
+== Consequences
+
+* An `adopt` plan's settings change that names the landing axis answers `axis_bound` and leaves `overrides.json` at
+  its previous revision, whatever variant it names.
+* The caller that builds `PlanSettingsChange.Validation` supplies the plan's lane from the version in force; an
+  unknown lane is `null` and is not refused as an adopt plan.
+* The route in `plan-marshall-mcp` maps `axis_bound` to status `409`; the operator channel's text is
+  `pm-mcp-clients`'.
+
+== Source
+
+* PLAN-CL-94 deliverable 1; work package `doc/plans/plan-and-epic-control.adoc` (plan settings).
+* link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[Workflow DSL § Plan Behaviour
+  Axes, item 1].
+* link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL § Plan
+  Overrides, item 1].
+* link:032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032].

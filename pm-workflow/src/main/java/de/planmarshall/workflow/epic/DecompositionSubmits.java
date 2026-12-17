@@ -35,7 +35,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Validates the submits of the decompose entity and returns the changed decomposition draft — or, in a re-cut, the
- * changed proposal — never the ledger (Model Work § Epic Tasks, § The Decomposition Is Reviewed).
+ * changed proposal — never the ledger (Model Work § Epic Tasks, § The Decomposition Is Reviewed). Each submit is a
+ * pure function: it receives no store, no lock and no path, so it cannot write the ledger or the draft store; the
+ * caller persists the returned draft through the stores under the epic lock.
  * <p>
  * The submits are {@code intent}, {@code workstream}, {@code spec_section}, {@code stage} and, in a re-cut,
  * {@code drop} and {@code reorder}. Every submit checks its bounds and its hidden characters; {@code stage} checks the

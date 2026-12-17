@@ -125,24 +125,6 @@ assembly `pm-mcp-server` (`plan-marshall-mcp`) stamps the drive loop's heartbeat
 a hung drive loop leaves its one thread dump while the sweep keeps stamping.
 Source:: design review (liveness guarantee).
 
-[#PM-WATCH-LIFE-5]
-=== PM-WATCH-LIFE-5: An onboarding entry recovers like a project, and every ended job leaves no private directory
-
-Anchor:: link:../specification/runtime-lifecycle/01-startup-recovery-drain.adoc#per-project-recovery[Runtime Lifecycle § Per-Project Recovery],
-link:../specification/filesystem-layout/02-machine-runtime.adoc#machine-scope-home[Filesystem Layout § Machine Scope & Onboarding Entries],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7]
-Hazard:: The recovery runs over the enrolled projects and the machine scope only, so an onboarding entry that a crash
-interrupted keeps a journal that is never rolled forward and job records left `queued` or `running`, and the
-job-private directory of its harness probe, with the copy of the harness's login in it, waits for the periodic sweep;
-or the removal of job-private directories covers workers only and leaves those of ended probes and `speech` jobs
-behind.
-Guard:: A crash fixture kills the runtime while an onboarding entry runs a harness probe; the next start rolls the
-entry's journal forward, settles the probe `killed`, and removes its job-private directory and the login copy in it
-before the entry is served again. A project's ended probe and ended `speech` job leave no job-private directory after
-the project's recovery. Matched control: an entry whose journal is complete and whose jobs all ended is left as it was,
-apart from the removed directories.
-Source:: design review.
-
 == Server-Driven Scopes
 
 [#PM-WATCH-RUN-2]
