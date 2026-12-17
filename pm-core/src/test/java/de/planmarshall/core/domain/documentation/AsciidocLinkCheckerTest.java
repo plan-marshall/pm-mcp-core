@@ -405,11 +405,11 @@ class AsciidocLinkCheckerTest {
             var resolution = Class.forName(
                     "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Resolution");
             var path = Arrays.stream(resolution.getRecordComponents())
-                    .filter(component -> component.getName().equals("path")).findFirst().orElseThrow();
+                    .filter(component -> "path".equals(component.getName())).findFirst().orElseThrow();
             var lookup = Class.forName(
                     "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$AnchorLookup");
             var failure = Arrays.stream(lookup.getRecordComponents())
-                    .filter(component -> component.getName().equals("failure")).findFirst().orElseThrow();
+                    .filter(component -> "failure".equals(component.getName())).findFirst().orElseThrow();
 
             assertAll("The internal record components",
                     () -> assertEquals(Path.class, path.getType(), "The resolution path is a Path, not an Optional"),

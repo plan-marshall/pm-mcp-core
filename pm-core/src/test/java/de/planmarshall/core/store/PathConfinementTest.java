@@ -577,7 +577,7 @@ class PathConfinementTest {
 
         @Test
         @DisplayName("reports a symlink loop as a canonicalization failure")
-        void symlinkLoopIsCanonicalizationFailure() throws IOException {
+        void symlinkLoopIsCanonicalizationFailure() throws Exception {
             Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));
             Files.createSymbolicLink(root.resolve("loop-b"), root.resolve("loop-a"));
 
@@ -592,7 +592,7 @@ class PathConfinementTest {
 
         @Test
         @DisplayName("reports a denied probe as PROBE_DENIED")
-        void deniedProbeIsTyped() throws IOException {
+        void deniedProbeIsTyped() throws Exception {
             var locked = Files.createDirectories(base.resolve("locked"));
             Files.writeString(locked.resolve("target.txt"), content());
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));

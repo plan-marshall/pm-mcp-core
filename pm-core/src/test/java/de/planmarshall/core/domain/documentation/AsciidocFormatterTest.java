@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -187,7 +186,7 @@ class AsciidocFormatterTest {
 
             assertAll("The comment and passthrough content",
                     () -> assertEquals("////\ncomment\n////\n++++\npass  \n++++\n", result.text(),
-                            "Comment content is stripped and passthrough content stays verbatim"),
+                            "Comment is stripped and passthrough stays verbatim"),
                     () -> assertEquals(1, trailing.size(), "Only the comment line is reported"),
                     () -> assertEquals(List.of(2), trailing.stream().map(DocumentFinding::line).toList(),
                             "The finding names the comment line"));

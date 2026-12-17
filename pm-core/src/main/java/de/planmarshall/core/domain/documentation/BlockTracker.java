@@ -29,7 +29,7 @@ import java.util.Optional;
  */
 final class BlockTracker {
 
-    private enum Kind { LITERAL_STYLE, COMPOUND, TABLE }
+    private enum Kind {LITERAL_STYLE, COMPOUND, TABLE}
 
     private record Delimiter(char marker, int length, Kind kind) {
     }
