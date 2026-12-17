@@ -129,6 +129,8 @@ class WorkerParametersTest {
             assertAll("silence grace refusal",
                     () -> assertEquals("/worker/silence_grace_seconds", refusal.pointer(),
                             "the refusal names the missing silence grace"),
+                    () -> assertEquals("an eligible harness declares its 'silence_grace_seconds'", refusal.detail(),
+                            "the refusal names the eligible harness"),
                     () -> assertEquals(ProfileRefusal.Outcome.PROFILE_INVALID, refusal.outcome(),
                             "the missing value refuses the profile"));
         }
@@ -159,6 +161,8 @@ class WorkerParametersTest {
             assertAll("acknowledgement form refusal",
                     () -> assertEquals("/worker/ack_informational", refusal.pointer(),
                             "the refusal names the missing acknowledgement form"),
+                    () -> assertEquals("an eligible harness declares its 'ack_informational'", refusal.detail(),
+                            "the refusal names the eligible harness"),
                     () -> assertEquals(ProfileRefusal.Outcome.PROFILE_INVALID, refusal.outcome(),
                             "the missing value refuses the profile"));
         }

@@ -533,7 +533,7 @@ class ProfileValidatorTest {
                     Arguments.of(ProfileFixtures.valid().set("/connection/transport", "http"),
                             "/connection/transport", "a transport that is not stdio"),
                     Arguments.of(ProfileFixtures.valid().set("/headless", null),
-                            "/worker/eligible", "an eligible worker host without a headless block"),
+                            "/worker/eligible", "an eligible harness without a headless block"),
                     Arguments.of(ProfileFixtures.valid().set("/worker/ack_informational", true),
                             "/worker/ack_deadline_seconds", "an informational acknowledgement without a deadline"),
                     Arguments.of(ProfileFixtures.valid().set("/worker/restricted_models", null),
@@ -707,6 +707,21 @@ class ProfileValidatorTest {
                                     "the loaded bounded wait is the idle timeout")),
                     () -> assertEquals(3_600, connectionValue(longWait, "bounded_wait_seconds"),
                             "the longest bounded wait loads with progress"));
+        }
+
+        @Test
+        @DisplayName("an eligible harness without a headless block is refused naming the harness")
+        void headlessBlockRefusalWording() {
+            var fixture = ProfileFixtures.valid().set("/headless", null);
+            var bytes = fixture.bytes();
+            var rules = ProfileRules.none();
+
+            var refusal = assertThrows(ProfileRefusal.class,
+                    () -> ProfileValidator.validate(bytes, DOCUMENT, rules),
+                    "An eligible harness without a headless block is refused");
+
+            assertEquals("an eligible harness has a headless block", refusal.detail(),
+                    "the refusal names the harness, not a host");
         }
 
         @Test
