@@ -1,0 +1,15 @@
+[
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "analysis_key": "refs/pull/12/merge:tool-a",
+    "environment": "production",
+    "error": "The analysis failed to load two rules",
+    "results_count": 0,
+    "rules_count": 0,
+    "id": 9004,
+    "tool": { "name": "tool-a", "version": "1.2.3" },
+    "deletable": false,
+    "warning": ""
+  }
+]

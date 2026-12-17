@@ -11,20 +11,29 @@ package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.networknt.schema.Schema;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.QualificationSettings;
 import de.planmarshall.core.store.SchemaParity;
 
@@ -35,6 +44,7 @@ import de.planmarshall.core.store.SchemaParity;
  * are the file's. The four other configuration files have no codec yet; their tests are the task of the package that
  * builds it.
  */
+@EnableGeneratorController
 @DisplayName("Project configuration schema parity")
 class ProjectConfigurationSchemaParityTest {
 
@@ -96,6 +106,76 @@ class ProjectConfigurationSchemaParityTest {
                         () -> new QualificationSettings(101, QualificationSettings.DEFAULT_ALLOWED_GAP, List.of(),
                                 false),
                         "the settings refuse a level above the maximum"));
+    }
+
+    @Nested
+    @DisplayName("The GitHub code scanning integration")
+    class CodeScanningIntegration {
+
+        private static Schema projectSchema() {
+            return SchemaValidation.compile(SchemaResource.text(DIRECTORY + "config-project.schema.json"));
+        }
+
+        private static String projectConfig(String toolsJson) {
+            return "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{\"tools\":" + toolsJson + "}}}";
+        }
+
+        @Test
+        @DisplayName("accepts the integration with a non-empty tools list")
+        void acceptsNonEmptyTools() {
+            String tool = Generators.letterStrings(3, 12).next();
+            var schema = projectSchema();
+            var document = projectConfig("[\"" + tool + "\"]");
+            var errors = SchemaValidation.validate(schema, document);
+            var reading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, document);
+
+            assertAll("The valid code scanning configuration",
+                    () -> assertTrue(errors.isEmpty(), "a non-empty tools list should validate"),
+                    () -> assertTrue(reading.usable(), "the closed reader should accept the key"));
+        }
+
+        @Test
+        @DisplayName("counts the tool-name limit in Unicode code points")
+        void countsToolNameLimitInCodePoints() {
+            String emoji = new String(Character.toChars(0x1F600));
+            String acceptedDocument = projectConfig("[\"" + emoji.repeat(128) + "\"]");
+            String refusedDocument = projectConfig("[\"" + emoji.repeat(129) + "\"]");
+            var schema = projectSchema();
+
+            assertAll("The code point tool-name bound",
+                    () -> assertTrue(SchemaValidation.validate(schema, acceptedDocument).isEmpty(),
+                            "128 emoji code points are schema valid"),
+                    () -> assertTrue(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, acceptedDocument).usable(),
+                            "the closed reader accepts 128 emoji code points"),
+                    () -> assertFalse(SchemaValidation.validate(schema, refusedDocument).isEmpty(),
+                            "129 emoji code points are refused by the schema"),
+                    () -> assertFalse(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, refusedDocument).usable(),
+                            "the closed reader refuses 129 emoji code points"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{\"tools\":[]}}}",
+                "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{}}}",
+                "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{\"tools\":[\"CodeQL\"],"
+                        + "\"unknown\":true}}}",
+                "{\"format_version\":1,\"integrations\":{\"github-code-scanning\":{\"tools\":[42]}}}"})
+        @DisplayName("refuses an invalid shape and accepts the matched control")
+        void refusesInvalidShape(String invalid) {
+            String tool = Generators.letterStrings(3, 12).next();
+            var schema = projectSchema();
+            var invalidErrors = SchemaValidation.validate(schema, invalid);
+            var controlDocument = projectConfig("[\"" + tool + "\"]");
+            var controlErrors = SchemaValidation.validate(schema, controlDocument);
+            var invalidReading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, invalid);
+            var controlReading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, controlDocument);
+
+            assertAll("The invalid code scanning configuration",
+                    () -> assertFalse(invalidErrors.isEmpty(), "the invalid document should be refused"),
+                    () -> assertFalse(invalidReading.usable(), "the closed reader should refuse the shape"),
+                    () -> assertTrue(controlErrors.isEmpty(), "the matched valid document should validate"),
+                    () -> assertTrue(controlReading.usable(), "the closed reader accepts the control"));
+        }
     }
 
     @Test

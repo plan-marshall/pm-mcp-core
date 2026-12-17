@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -171,6 +172,25 @@ class EffectiveConfigKeysTest {
                     "A longer form should find none");
             assertFalse(EffectiveConfigKeys.find("local-config.nothing").isPresent(),
                     "An unknown path should find none");
+        }
+
+        @Test
+        @DisplayName("Should find the GitHub code scanning integration keys")
+        void shouldFindCodeScanningIntegrationKeys() {
+            var integration = EffectiveConfigKeys.find("project.integrations.github-code-scanning");
+            var tools = EffectiveConfigKeys.find("project.integrations.github-code-scanning.tools");
+
+            assertAll("The code scanning integration keys",
+                    () -> assertTrue(integration.isPresent(), "the code scanning integration key exists"),
+                    () -> assertEquals(new ConfigValueDomain.Object(), integration.orElseThrow().domain(),
+                            "the integration key carries the object domain"),
+                    () -> assertTrue(tools.isPresent(), "the code scanning tools key exists"),
+                    () -> assertEquals(new ConfigValueDomain.ListOf(new ConfigValueDomain.Text()),
+                            tools.orElseThrow().domain(), "the tools key carries a list of text domain"),
+                    () -> assertFalse(integration.orElseThrow().hasCompiledDefault(),
+                            "the integration key has no compiled default"),
+                    () -> assertFalse(tools.orElseThrow().hasCompiledDefault(),
+                            "the tools key has no compiled default"));
         }
 
         @Test
