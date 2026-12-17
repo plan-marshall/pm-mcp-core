@@ -54,12 +54,26 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     }
 
     /**
-     * @param module the discovered module facts
-     * @return whether the module carries a repository-wide test source
+     * @param module       the discovered module facts
+     * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
+     * @return whether the module carries a repository-wide test source in the tracked listing
      */
-    public static boolean isRepositoryWideTestModule(DiscoveredModuleFacts module) {
+    public static boolean isRepositoryWideTestModule(DiscoveredModuleFacts module, Set<String> trackedPaths) {
         Objects.requireNonNull(module, "module");
-        return module.files().stream().anyMatch(ImpactClosure::isRepositoryWideTestFile);
+        Objects.requireNonNull(trackedPaths, "trackedPaths");
+        var modulePath = module.path().replace('\\', '/');
+        var prefix = modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
+        for (var path : trackedPaths) {
+            var normalized = path.replace('\\', '/');
+            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
+                continue;
+            }
+            var relative = prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
+            if (isRepositoryWideTestFile(relative)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -75,18 +89,9 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     }
 
     /**
-     * @param modules the discovered modules
-     * @return the ids of the repository-wide test modules, sorted
-     */
-    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules) {
-        return repositoryWideTestModules(modules, Set.of());
-    }
-
-    /**
      * @param modules      the discovered modules
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
-     * @return the ids of the repository-wide test modules whose discovered facts or tracked paths carry a matching test
-     *         source, sorted
+     * @return the ids of the repository-wide test modules whose tracked paths carry a matching test source, sorted
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths) {
@@ -94,26 +99,10 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         Objects.requireNonNull(trackedPaths);
         var ids = new TreeSet<String>();
         for (var module : modules) {
-            if (isRepositoryWideTestModule(module) || trackedTestUnder(module, trackedPaths)) {
+            if (isRepositoryWideTestModule(module, trackedPaths)) {
                 ids.add(module.moduleId());
             }
         }
         return List.copyOf(ids);
-    }
-
-    private static boolean trackedTestUnder(DiscoveredModuleFacts module, Set<String> trackedPaths) {
-        var modulePath = module.path().replace('\\', '/');
-        var prefix = modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
-        for (var path : trackedPaths) {
-            var normalized = path.replace('\\', '/');
-            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
-                continue;
-            }
-            var relative = prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
-            if (isRepositoryWideTestFile(relative)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -275,10 +275,13 @@ and the TOON encoding stay with the assembly (`plan-marshall-mcp`).
 
 Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payload and the `Provenance` of its facts
 (fact and source), `Indeterminate<T>` carries a reason, provenance and the Axis-C resolver status reports,
-`NotFound<T>` names an unknown module, `Unattributed<T>` names a path no module root and no path claim bounds, and
-`Refused<T>` carries the closed code `project_not_enrolled`. A read of a project that is not enrolled answers
-`Refused` and never an empty payload. The capability vocabularies (`derivable`/`not_derivable` and
-`available`/`unavailable`) are never mixed in one answer.
+`NotFound<T>` names an unknown module and carries the wire code `module_not_found`, `Unattributed<T>` names a path no
+module root and no path claim bounds and carries the wire code `path_unattributed`, and `Refused<T>` carries the closed
+code `project_not_enrolled`. A read of a project that is not enrolled answers `Refused` and never an empty payload.
+The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
+The queries that read source files take them from the tracked listing of the `FileInventorySource` seam and name
+`file_listing` as their source; the ones that need only module facts (the module roots and descriptor probe names)
+name `module_discovery`.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
@@ -306,19 +309,25 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
 * `fileNeighbours(path)` — the file-level neighbours: the paired test or production file by the owning build system's
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
   `src/test/<language>` or `src/integrationTest/<language>`, the integration-test direction Gradle-only; `none` when
-  the paired file is absent from the module's discovered files and tracked listing after spelling normalization), the
-  `ModuleDescriptor` of the owning module, and the `AdjacentModule` entries of the module graph (adjacent modules
-  indeterminate where the graph is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose
-  own `mayDeriveEdgesFor` scope covers the module has no clean report — a build-system resolver for the module's build
-  system, the markdown resolver over every module, or the project-script resolver, whose absent script is clean but
-  whose failure is unknown). No import scanner runs and no content search.
+  the paired file is absent from the tracked listing after spelling normalization), the `ModuleDescriptor` of the
+  owning module, and the `AdjacentModule` entries of the module graph (adjacent modules indeterminate where the graph
+  is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose own `mayDeriveEdgesFor` scope
+  covers the module has no clean report — a build-system resolver for the module's build system, the markdown resolver
+  over every module, or the project-script resolver, whose absent script is clean but whose failure is unknown). No
+  import scanner runs and no content search. Its paired file reads the tracked listing (`file_listing`), its owning
+  module the discovery facts (`module_discovery`); a listing the source marks incomplete answers `Indeterminate` with
+  `file_listing_incomplete`.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`, matched in the discovered files or the tracked listing) and the `VerificationPlan`
-  `derive-verification` derives over the closure's paths (or the footprint paths). An empty graph over two or more
-  modules, or a nonempty graph with any resolver that may cover a module lacking a clean report, makes the answer
-  `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
+  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives
+  over the closure's tracked paths (or the footprint paths). The verification paths and the repository-wide tests
+  read the tracked listing (`file_listing`), the module roots and the closure the discovery facts
+  (`module_discovery`), and the build-map routes the `build_map`; a listing the source marks incomplete answers
+  `Indeterminate` with `file_listing_incomplete`, never an empty plan that reads as a successful derivation. An empty
+  graph over two or more modules, or a nonempty graph with any resolver that may cover a module lacking a clean report,
+  makes the answer `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or
+  `graph_edges_unknown`).
 * `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
   `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
   cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry
@@ -366,10 +375,11 @@ Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payloa
 
 == Extending the Crawl
 
-A new build system is one parser that returns its declared facts and one branch in `ModuleDiscovery.crawl` that merges
-them under its build-system value. The build-system values are the closed `build_systems` enumeration of the schema. A
-new file-tree module is a scan class beside `DocumentationScan`; it issues no child process and reports its own
-diagnostics through the crawl.
+A new build system is one parser in `DiscoveryParsers` that returns its declared facts and a record in
+`catalogues/build-systems.json` that names it through `discovery`; `ModuleDiscovery` reads the descriptor names from the
+records' `classify_globs` and the parser from the record. The build-system values of a module carry the id grammar of
+the schema, not a closed enumeration. A new file-tree module is a scan class beside `DocumentationScan`; it issues no
+child process and reports its own diagnostics through the crawl.
 
 == Testing
 

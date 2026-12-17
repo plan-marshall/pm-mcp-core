@@ -188,7 +188,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         productionToTest(relative, gradle).forEach(candidates::add);
         testToProduction(relative, gradle).ifPresent(candidates::add);
         for (var candidate : candidates) {
-            if (module.files().contains(candidate) || trackedPaths.contains(modulePrefix + candidate)) {
+            if (trackedPaths.contains(modulePrefix + candidate)) {
                 return Optional.of(modulePrefix + candidate);
             }
         }
@@ -272,7 +272,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     private static List<QueryResult.Provenance> provenance() {
         return List.of(new QueryResult.Provenance("owning_module", "module_discovery"),
-                new QueryResult.Provenance("paired_file", "source_set_convention"),
+                new QueryResult.Provenance("paired_file", "file_listing"),
                 new QueryResult.Provenance("adjacent_modules", "derivation_merge"));
     }
 }

@@ -132,11 +132,13 @@ class ArchitectureQueriesFileNeighboursTest {
             var mavenPath = "services/" + mavenId;
             var gradlePath = "libs/" + gradleId;
             var modules = List.of(
-                    module(mavenId, mavenPath, Set.of("maven"),
-                            Set.of("src/main/java/X.java", "src/test/java/XTest.java")),
+                    module(mavenId, mavenPath, Set.of("maven"), Set.of("pom.xml", "src/main/java", "src/test/java")),
                     module(gradleId, gradlePath, Set.of("gradle"),
-                            Set.of("src/main/kotlin/Y.kt", "src/test/kotlin/YTest.kt")));
-            var queries = queries(root, modules, List.of());
+                            Set.of("settings.gradle", "src/main/kotlin", "src/test/kotlin")));
+            var source = FileInventorySource.of(Set.of(
+                    mavenPath + "/src/main/java/X.java", mavenPath + "/src/test/java/XTest.java",
+                    gradlePath + "/src/main/kotlin/Y.kt", gradlePath + "/src/test/kotlin/YTest.kt"), Set.of());
+            var queries = queries(root, modules, List.of(), source);
 
             var mavenProduction = answered(queries.fileNeighbours(
                     mavenPath + "/src/main/java/X.java")).value();
@@ -164,9 +166,11 @@ class ArchitectureQueriesFileNeighboursTest {
             var id = moduleId();
             var path = "libs/" + id;
             var modules = List.of(module(id, path, Set.of("gradle"),
-                    Set.of("src/main/kotlin/Z.kt", "src/integrationTest/kotlin/ZTest.kt")));
+                    Set.of("settings.gradle", "src/main/kotlin", "src/integrationTest/kotlin")));
+            var source = FileInventorySource.of(Set.of(
+                    path + "/src/main/kotlin/Z.kt", path + "/src/integrationTest/kotlin/ZTest.kt"), Set.of());
 
-            var neighbours = answered(queries(root, modules, List.of())
+            var neighbours = answered(queries(root, modules, List.of(), source)
                     .fileNeighbours(path + "/src/main/kotlin/Z.kt")).value();
 
             assertEquals(path + "/src/integrationTest/kotlin/ZTest.kt", neighbours.pairedFileAnswer(),
@@ -178,7 +182,7 @@ class ArchitectureQueriesFileNeighboursTest {
         void pairsThroughTheTrackedListingAndNormalizes(@TempDir Path root) {
             var id = moduleId();
             var path = "services/" + id;
-            var modules = List.of(module(id, path, Set.of("maven"), Set.of()));
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var source = FileInventorySource.of(Set.of(path + "/src/main/java/X.java",
                     path + "/src/test/java/XTest.java"), Set.of());
 
@@ -199,8 +203,7 @@ class ArchitectureQueriesFileNeighboursTest {
         void keepsModuleRelativeCandidateForSrcModule(@TempDir Path root) {
             var id = moduleId();
             var path = "src";
-            var modules = List.of(module(id, path, Set.of("maven"),
-                    Set.of("src/main/java/X.java", "src/test/java/XTest.java")));
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var source = FileInventorySource.of(Set.of("src/src/main/java/X.java", "src/src/test/java/XTest.java"),
                     Set.of());
 
@@ -217,9 +220,11 @@ class ArchitectureQueriesFileNeighboursTest {
             var id = moduleId();
             var path = "services/" + id;
             var modules = List.of(module(id, path, Set.of("maven"),
-                    Set.of("src/main/java/X.java", "src/integrationTest/java/XTest.java")));
+                    Set.of("pom.xml", "src/main/java", "src/integrationTest/java")));
+            var source = FileInventorySource.of(Set.of(
+                    path + "/src/main/java/X.java", path + "/src/integrationTest/java/XTest.java"), Set.of());
 
-            var integrationTest = answered(queries(root, modules, List.of())
+            var integrationTest = answered(queries(root, modules, List.of(), source)
                     .fileNeighbours(path + "/src/integrationTest/java/XTest.java")).value();
 
             assertEquals("none", integrationTest.pairedFileAnswer(),
@@ -227,14 +232,57 @@ class ArchitectureQueriesFileNeighboursTest {
         }
 
         @Test
+        @DisplayName("answers indeterminate when the tracked listing is incomplete")
+        void answersIndeterminateForAnIncompleteListing(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
+            var incomplete = new FileInventorySource(Set.of(path + "/src/main/java/X.java"), Set.of(), false);
+
+            var result = queries(root, modules, List.of(), incomplete)
+                    .fileNeighbours(path + "/src/main/java/X.java");
+
+            var indeterminate = indeterminate(result);
+            assertAll("An incomplete listing leaves the file neighbours indeterminate",
+                    () -> assertEquals(ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON, indeterminate.reason(),
+                            "The answer names the incomplete-listing cause"),
+                    () -> assertTrue(indeterminate.provenance().stream()
+                                    .anyMatch(entry -> "file_listing".equals(entry.fact())),
+                            "The answer names the tracked listing source"));
+        }
+
+        @Test
+        @DisplayName("names the source of its paired-file, owning-module and adjacency facts")
+        void namesItsSources(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/X.java"), Set.of());
+
+            var answer = answered(queries(root, modules, List.of(), source)
+                    .fileNeighbours(path + "/src/main/java/X.java"));
+
+            assertAll("The file-neighbours answer names its sources",
+                    () -> assertTrue(answer.provenance().contains(
+                            new QueryResult.Provenance("paired_file", "file_listing")),
+                            "The paired file names the tracked listing"),
+                    () -> assertTrue(answer.provenance().contains(
+                            new QueryResult.Provenance("owning_module", "module_discovery")),
+                            "The owning module names the module discovery facts"),
+                    () -> assertTrue(answer.provenance().contains(
+                            new QueryResult.Provenance("adjacent_modules", "derivation_merge")),
+                            "The adjacency names the derivation merge"));
+        }
+
+        @Test
         @DisplayName("answers none for a file without a paired file")
         void answersNoneForAFileWithoutAPair(@TempDir Path root) {
             var id = moduleId();
             var path = "services/" + id;
-            var modules = List.of(module(id, path, Set.of("maven"),
-                    Set.of("src/main/java/Lonely.java")));
+            var modules = List.of(module(id, path, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/Lonely.java"), Set.of());
 
-            var neighbours = answered(queries(root, modules, List.of())
+            var neighbours = answered(queries(root, modules, List.of(), source)
                     .fileNeighbours(path + "/src/main/java/Lonely.java")).value();
 
             assertAll("A file without a pair answers none",
@@ -256,8 +304,8 @@ class ArchitectureQueriesFileNeighboursTest {
             var firstPath = "services/" + firstId;
             var secondPath = "services/" + secondId;
             var modules = List.of(
-                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
-                    module(secondId, secondPath, Set.of("maven"), Set.of("src/main/java/Y.java")));
+                    module(firstId, firstPath, Set.of("maven"), Set.of("pom.xml", "src/main/java")),
+                    module(secondId, secondPath, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var results = List.of(ResolverExecutionResult.ran("maven",
                     List.of(new RawEdge(firstId, secondId, null))));
 
@@ -287,8 +335,8 @@ class ArchitectureQueriesFileNeighboursTest {
             var secondId = moduleId();
             var firstPath = "services/" + firstId;
             var modules = List.of(
-                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
-                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")));
+                    module(firstId, firstPath, Set.of("maven"), Set.of("pom.xml", "src/main/java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var results = List.of(
                     ResolverExecutionResult.ran("project-script", List.of(new RawEdge(firstId, secondId, null))),
                     ResolverExecutionResult.notRun("maven", NonRunReason.FAILED_TO_START,
@@ -314,9 +362,9 @@ class ArchitectureQueriesFileNeighboursTest {
             var thirdId = moduleId();
             var firstPath = "services/" + firstId;
             var modules = List.of(
-                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
-                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")),
-                    module(thirdId, "services/" + thirdId, Set.of("maven"), Set.of("src/main/java/Z.java")));
+                    module(firstId, firstPath, Set.of("maven"), Set.of("pom.xml", "src/main/java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("pom.xml", "src/main/java")),
+                    module(thirdId, "services/" + thirdId, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var results = List.of(
                     ResolverExecutionResult.ran("maven", List.of(new RawEdge(firstId, secondId, null))),
                     ResolverExecutionResult.builder()
@@ -363,8 +411,8 @@ class ArchitectureQueriesFileNeighboursTest {
             var pluginPath = "plugins/" + pluginId;
             var targetPath = "plugins/" + targetId;
             var modules = List.of(
-                    module(pluginId, pluginPath, Set.of("marshall-plugin"), Set.of("README.md")),
-                    module(targetId, targetPath, Set.of("documentation"), Set.of("README.md")));
+                    module(pluginId, pluginPath, Set.of("marshall-plugin"), Set.of()),
+                    module(targetId, targetPath, Set.of("documentation"), Set.of()));
             var results = List.of(ResolverExecutionResult.ran("markdown",
                     List.of(new RawEdge(pluginId, targetId, null))));
 
@@ -385,8 +433,8 @@ class ArchitectureQueriesFileNeighboursTest {
             var secondId = moduleId();
             var firstPath = "services/" + firstId;
             var modules = List.of(
-                    module(firstId, firstPath, Set.of("maven"), Set.of("src/main/java/X.java")),
-                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("src/main/java/Y.java")));
+                    module(firstId, firstPath, Set.of("maven"), Set.of("pom.xml", "src/main/java")),
+                    module(secondId, "services/" + secondId, Set.of("maven"), Set.of("pom.xml", "src/main/java")));
             var results = List.of(
                     ResolverExecutionResult.ran("maven", List.of()),
                     ResolverExecutionResult.notRun("lsp", NonRunReason.ABSENT, "the language-server milestone"));
