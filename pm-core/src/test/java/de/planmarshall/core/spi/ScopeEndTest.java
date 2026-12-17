@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.planmarshall.core.spi.ScopeEnd.Channel;
 import de.planmarshall.core.spi.ScopeEnd.EpicEnd;
 import de.planmarshall.core.spi.ScopeEnd.Outcome;
+import de.planmarshall.core.spi.ScopeEnd.PlanCancel;
 import de.planmarshall.core.spi.ScopeEnd.PlanEnd;
 import de.planmarshall.core.spi.ScopeEnd.TerminalReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -147,6 +149,42 @@ class ScopeEndTest {
     }
 
     @Nested
+    @DisplayName("the hold-conditioned plan cancel")
+    class PlanCancels {
+
+        private PlanCancel request(String planId, String reason) {
+            return new PlanCancel(planId, "hold-" + planId, "stalled", Instant.EPOCH, "execute.run", List.of(),
+                    null, reason, Channel.CLI, null);
+        }
+
+        @Test
+        @DisplayName("a valid request keeps its components")
+        void valid() {
+            var planId = planId();
+            var reason = reason();
+            var request = request(planId, reason);
+
+            assertAll("the request",
+                    () -> assertEquals(planId, request.planId(), "the plan id must round-trip"),
+                    () -> assertEquals(reason, request.reason(), "the reason must round-trip"),
+                    () -> assertNull(request.deviceId(), "the device must be absent"));
+        }
+
+        @Test
+        @DisplayName("a blank reason and invalid plan id are refused")
+        void invalid() {
+            var planId = planId();
+            var reason = reason();
+
+            assertAll("the invalid request",
+                    () -> assertThrows(IllegalArgumentException.class, () -> request(planId, " "),
+                            "a blank reason must be refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> request("../other", reason),
+                            "a traversal id must be refused"));
+        }
+    }
+
+    @Nested
     @DisplayName("the epic end")
     class EpicEnds {
 
@@ -232,7 +270,7 @@ class ScopeEndTest {
                         "the ended answer must be the port's answer"),
                 () -> assertEquals(new ScopeEnd.Refused(ScopeEnd.Cause.NOT_OFFERED),
                         ScopeEnd.Result.refused(ScopeEnd.Cause.NOT_OFFERED), "a refusal keeps its cause"),
-                () -> assertEquals(List.of("unknown_scope", "already_ended", "not_offered"),
+                () -> assertEquals(List.of("unknown_scope", "already_ended", "not_offered", "hold_changed"),
                         List.of(ScopeEnd.Cause.values()).stream().map(ScopeEnd.Cause::wireName).toList(),
                         "the causes must be the specified ones"),
                 () -> assertEquals(List.of("cli", "web"),

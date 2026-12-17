@@ -23,6 +23,8 @@ import de.planmarshall.core.spi.ScopeEnd;
  */
 public final class EpicScopeEnd implements ScopeEnd {
 
+    private static final String REQUEST_ARGUMENT = "request";
+
     private final EpicCancel cancel;
 
     /**
@@ -38,7 +40,17 @@ public final class EpicScopeEnd implements ScopeEnd {
      */
     @Override
     public Result endPlan(PlanEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
+        return Result.refused(Cause.NOT_OFFERED);
+    }
+
+    /**
+     * @param request the hold-conditioned plan cancel
+     * @return the refusal {@code not_offered}
+     */
+    @Override
+    public Result cancelPlan(PlanCancel request) {
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         return Result.refused(Cause.NOT_OFFERED);
     }
 
@@ -48,7 +60,7 @@ public final class EpicScopeEnd implements ScopeEnd {
      */
     @Override
     public Result endEpic(EpicEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         if (!cancel.epicId().equals(request.epicId())) {
             return Result.refused(Cause.UNKNOWN_SCOPE);
         }
