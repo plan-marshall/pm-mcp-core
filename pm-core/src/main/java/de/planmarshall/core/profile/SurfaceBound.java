@@ -16,16 +16,20 @@ import lombok.Builder;
 
 /**
  * The length and shape bounds of a description, derived from the measured distribution of the resident surface
- * (Harness Profiles § Harness-Resident Surface Inventory, Derived Bounds): a bound is never a chosen number, it is
- * computed from the distribution and carries how it came from it.
+ * (Harness Profiles § Harness-Resident Surface Inventory, Derived Bounds): a bound is never a chosen number — the
+ * constants it chooses are named here, the factor four of the maximum, the quarter-of-the-median minimum and the
+ * rounding up to the next multiple of sixteen — and the bound is computed from the distribution and carries how it
+ * came from it.
  * <p>
- * The length bound is four times the measured median, rounded up to the next multiple of sixteen; the median is used
- * because the measured distribution is right-skewed, so the mean and the maximum are pulled by a few long descriptions.
- * The minimum is a quarter of the median, so an empty or stub description is refused too. The shape bound comes from
- * the shape the measured set has: the most lines a description was measured to have, and whether any measured
- * description carried a control character. The result record carries its {@link Derivation}: the distribution it was
- * computed from and the rule each bound came by. A bound constructed without a derivation, or with a blank rule, is
- * refused, because a bound without its derivation is a number nobody can audit.
+ * {@link #derive(SurfaceDistribution, DescriptionShapeRule)} reads only the distribution's median, maximum line count
+ * and control-character count: the median gives the length bounds and the measured shape gives the shape bound. The
+ * count, mean, maximum and largest share are carried in the {@link Derivation} so a reader audits the whole measured
+ * distribution, but they do not enter the arithmetic. The median is used because the measured distribution is
+ * right-skewed, so the mean and the maximum are pulled by a few long descriptions. The minimum is a quarter of the
+ * median, so an empty or stub description is refused too. The result record carries its {@link Derivation}: the
+ * distribution it was computed from, the rule each bound came by, and the {@link DescriptionShapeRule} naming the
+ * runtimes and models the shape bound was reasoned about. A bound or a shape bound constructed without a derivation or
+ * a naming rule, or with a blank rule, is refused, because a bound without its derivation is a number nobody can audit.
  * <p>
  * {@link #check(String)} is the pure check: a description and its bound in, a verdict out, no I/O. It is the API a
  * build-time test runs over a served set; that test is owed to {@code plan-marshall-mcp} {@code worker-surface-tools},
@@ -63,19 +67,21 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
     }
 
     /**
-     * Derives both bounds from a measured distribution.
+     * Derives both bounds from a measured distribution and the shape rule the bound is reasoned about.
      *
      * @param distribution the measured distribution of the resident surface
+     * @param rule         the shape rule naming the runtimes and models the bound was reasoned about
      * @return the bounds with their recorded derivation
      */
-    public static SurfaceBound derive(SurfaceDistribution distribution) {
+    public static SurfaceBound derive(SurfaceDistribution distribution, DescriptionShapeRule rule) {
         Objects.requireNonNull(distribution, "distribution");
+        Objects.requireNonNull(rule, "rule");
         var median = distribution.median();
         var minimum = Math.max(1, median / LENGTH_FACTOR);
         var maximum = roundUpToSixteen((long) LENGTH_FACTOR * median);
-        var shape = new ShapeBound(distribution.maximumLines(), distribution.controlCharacters() == 0);
+        var shape = new ShapeBound(distribution.maximumLines(), distribution.controlCharacters() == 0, rule);
         return new SurfaceBound(minimum, maximum, shape,
-                new Derivation(distribution, LENGTH_RULE, SHAPE_RULE));
+                new Derivation(distribution, LENGTH_RULE, SHAPE_RULE, rule));
     }
 
     private static int roundUpToSixteen(long value) {
@@ -129,15 +135,17 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
     }
 
     /**
-     * The shape bound on a description, derived from the measured shape of the set.
+     * The shape bound on a description, derived from the measured shape of the set and carrying the naming rule.
      *
      * @param maximumLines the most lines a description may have
      * @param printable    whether a description carrying a control character is refused
+     * @param rule         the shape rule naming the runtimes and models the bound was reasoned about
      */
-    public record ShapeBound(int maximumLines, boolean printable) {
+    public record ShapeBound(int maximumLines, boolean printable, DescriptionShapeRule rule) {
 
-        /** refuses a shape that admits no line. */
+        /** refuses a shape that admits no line or carries no naming rule. */
         public ShapeBound {
+            Objects.requireNonNull(rule, "rule");
             if (maximumLines < 1) {
                 throw new IllegalArgumentException("a description has at least one line");
             }
@@ -145,20 +153,25 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
     }
 
     /**
-     * How the bounds came from the measured distribution: the distribution itself and the rule each bound was computed
-     * by, so a reader audits the bound instead of trusting a number.
+     * How the bounds came from the measured distribution: the distribution itself, the rule each bound was computed
+     * by, and the shape rule naming the runtimes and models the bound was reasoned about, so a reader audits the bound
+     * instead of trusting a number.
      *
      * @param distribution the measured distribution
      * @param lengthRule   the rule the length bounds came by
      * @param shapeRule    the rule the shape bound came by
+     * @param rule         the shape rule naming the runtimes and models the bound was reasoned about
      */
-    public record Derivation(SurfaceDistribution distribution, String lengthRule, String shapeRule) {
+    @Builder
+    public record Derivation(SurfaceDistribution distribution, String lengthRule, String shapeRule,
+            DescriptionShapeRule rule) {
 
-        /** refuses an absent distribution, rule or a blank rule. */
+        /** refuses an absent distribution, naming rule or a blank rule. */
         public Derivation {
             Objects.requireNonNull(distribution, "distribution");
             Objects.requireNonNull(lengthRule, "lengthRule");
             Objects.requireNonNull(shapeRule, "shapeRule");
+            Objects.requireNonNull(rule, "rule");
             if (lengthRule.isBlank() || shapeRule.isBlank()) {
                 throw new IllegalArgumentException("a derivation names the rule each bound came by");
             }

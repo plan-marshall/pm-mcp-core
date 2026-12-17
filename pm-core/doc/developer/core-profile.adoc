@@ -323,16 +323,21 @@ files in a binary. Residency follows the injection mechanism: a `TOOL_SCHEMA` co
 `skill_loading.schema_residency` is `resident`, a `SHIM_SKILL` counts only where `skill_loading.skills_extension` is
 `false`, and a `LAUNCH_PROMPT` and a `DELIVERED_SKILL` never count, because they are measured with the task.
 
-`SurfaceBound.derive(SurfaceDistribution)` computes the length and shape bounds of a description from the measured
-distribution (`count`, `mean`, `median`, `maximum`, the share of the bytes held by the largest components, the measured
-`maximumLines` and `controlCharacters`). The length
-bound is four times the median rounded up to the next multiple of sixteen, and the minimum is a quarter of the median;
-the median is used because the measured distribution is right-skewed. The shape bound comes from the measured shape of
-the set: the most lines a description was measured to have, and whether any measured description carried a control
-character. The bound carries its `Derivation` — the distribution and the rule each bound came by — and refuses to be
-constructed without one or with a blank rule. `check(description)` is the pure check: a description and its bound in, a
+`SurfaceBound.derive(SurfaceDistribution, DescriptionShapeRule)` computes the length and shape bounds of a description
+from the measured distribution. It reads three fields of the distribution: the `median`, the measured `maximumLines`
+and the `controlCharacters`. The length bound is four times the median rounded up to the next multiple of sixteen, and
+the minimum is a quarter of the median; the median is used because the measured distribution is right-skewed. The shape
+bound comes from the measured shape of the set: the most lines a description was measured to have, and whether any
+measured description carried a control character. The derivation records the whole distribution — `count`, `mean`,
+`median`, `maximum`, the share of the bytes held by the largest components, `maximumLines` and `controlCharacters` — and
+the rule each bound came by; the count, mean, maximum and largest share are recorded for the audit only and do not
+enter the arithmetic. The shape bound and the derivation also carry the `DescriptionShapeRule` naming the runtimes and
+models the shape bound was reasoned about: a shape bound or derivation constructed without one, a bound without a
+derivation, or a blank rule, is refused. `check(description)` is the pure check: a description and its bound in, a
 `DescriptionVerdict` out, no I/O; it refuses a description that is too short, too long, above its line bound, or carrying
-a control character where the measured shape is printable.
+a control character where the measured shape is printable. The PM-WATCH-CLIENT-3 fixture's derived maximum (480 bytes
+from a median of 119) deliberately refuses the measured outliers: the eight largest measured components (501 to 721
+bytes) lie over it.
 
 The build-time test that runs the check over the served set is owed to `plan-marshall-mcp` `worker-surface-tools`, which
 holds that set; this repository proves the check over a fixture set written for the test (`ResidentSurfaceTest`,
@@ -342,7 +347,7 @@ holds that set; this repository proves the check over a fixture set written for 
 `DescriptionShapeRule` is the shape rule with the runtimes and models it was reasoned about (Harness Profiles §
 Harness-Resident Surface Inventory, Named Runtimes): the rule states that every runtime reads the descriptions
 byte-identically, so a bound measured over one runtime's reading holds for all of them, and a rule that names no runtime
-or no model is refused.
+or no model is refused. The enforced shape bound and its derivation carry the rule, and refuse to be built without one.
 
 link:../adr/core-profile/025-the-resident-surface-inputs-and-the-derived-bounds.adoc[ADR core-profile/025]: the resident
 surface is measured over a served component set, and the description bounds come from its measured distribution.
