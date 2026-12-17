@@ -1,0 +1,146 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.sanity;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.store.SanityTeamFiles;
+import de.planmarshall.workflow.sanity.SanityRun.AddedLine;
+import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
+import de.planmarshall.workflow.sanity.SanityRun.GitInput;
+import de.planmarshall.workflow.sanity.SanityRun.Input;
+import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+
+/**
+ * The {@code markers} step (Phase Workflows § Sanity Check, Steps, {@code markers}): every marker literal of the
+ * specification is found on an added line, an accepted marker kind is no item, and the four call markers refuse the
+ * negative controls {@code exit(} and {@code benefit(}.
+ */
+@EnableGeneratorController
+@DisplayName("The markers sanity-check step")
+class MarkersStepTest {
+
+    private static Input input(String path, String line, SanityTeamFiles.Markers markers) {
+        return Input.builder().git(new GitInput(List.of(new FileAdditions(path,
+                List.of(new AddedLine(1, line)))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(markers).ledger(new LedgerInput(List.of(), null))
+                .redactionValues(List.of()).build();
+    }
+
+    static Stream<Arguments> markers() {
+        return MarkersStep.MARKERS.stream().map(marker -> Arguments.of(marker));
+    }
+
+    @ParameterizedTest
+    @MethodSource("markers")
+    @DisplayName("each marker literal of the specification is found on an added line")
+    void eachMarkerIsFound(String marker) {
+        var path = Generators.letterStrings(4, 12).next() + ".java";
+        var result = new MarkersStep().run(input(path, "// " + marker + " rest", SanityTeamFiles.Markers.empty()));
+
+        assertAll("The marker occurrence is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the marker occurrence is found"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.key().contains(marker)),
+                        "the matching marker item is present"),
+                () -> assertEquals(1, result.items().stream().filter(item -> item.key().contains(marker)).count(),
+                        "each added line gives one item per marker"),
+                () -> assertEquals(MarkersStep.KIND, result.items().getFirst().kind(), "the item kind is marker"),
+                () -> assertTrue(result.items().getFirst().acceptKind(), "a marker item supports accept_kind"),
+                () -> assertTrue(result.items().getFirst().evidence().contains(marker),
+                        "the evidence names the marker"));
+    }
+
+    @Test
+    @DisplayName("an accepted marker kind is no item")
+    void acceptedMarkerKindIsNoItem() {
+        var input = input("src/Main.java", "// @Disabled for now", new SanityTeamFiles.Markers(Set.of("@Disabled")));
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("The accepted marker passes",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "an accepted kind passes"),
+                () -> assertTrue(result.items().isEmpty(), "the accepted marker gives no item"));
+    }
+
+    @Test
+    @DisplayName("an unaccepted marker of the same line is still an item")
+    void unacceptedMarkerStays() {
+        var input = input("src/Main.java", "// @Disabled TODO", new SanityTeamFiles.Markers(Set.of("@Disabled")));
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("Only the accepted kind passes",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the unaccepted marker stays an item"),
+                () -> assertEquals(1, result.items().size(), "only one item remains"),
+                () -> assertTrue(result.items().getFirst().key().contains("TODO"), "the remaining item is TODO"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("negativeControls")
+    @DisplayName("the call markers refuse exit( and benefit( as negative controls")
+    void callMarkerNegativeControls(String line) {
+        var result = new MarkersStep().run(input("src/Main.java", line, SanityTeamFiles.Markers.empty()));
+
+        assertAll("The negative control is no item",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "the negative control is no item"),
+                () -> assertTrue(result.items().isEmpty(), "the negative control produces no item"));
+    }
+
+    static Stream<String> negativeControls() {
+        return Stream.of("exit(0);", "benefit(myVar);", "profit(1);", "mexit(2);", "xfit(x);");
+    }
+
+    @Test
+    @DisplayName("the key is the same when the line number shifts")
+    void keyIsStableAcrossLineShift() {
+        var path = Generators.letterStrings(4, 12).next() + ".py";
+        var first = new MarkersStep().run(Input.builder().git(new GitInput(List.of(new FileAdditions(path,
+                List.of(new AddedLine(2, "pytest.mark.skip")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build());
+        var shifted = new MarkersStep().run(Input.builder().git(new GitInput(List.of(new FileAdditions(path,
+                List.of(new AddedLine(37, "pytest.mark.skip")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build());
+
+        assertEquals(first.items().getFirst().key(), shifted.items().getFirst().key(),
+                "the marker key is stable across a line shift");
+    }
+
+    @Test
+    @DisplayName("an unreadable git input is indeterminate")
+    void unreadableGitInputIsIndeterminate() {
+        var input = Input.builder().git(GitInput.unreadable("git read failed"))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build();
+
+        var result = new MarkersStep().run(input);
+
+        assertAll("The unreadable git input is indeterminate",
+                () -> assertEquals(SanityStepResult.State.INDETERMINATE, result.state(),
+                        "an unreadable git input is indeterminate"),
+                () -> assertEquals("git read failed", result.cause(), "the cause names the unreadable input"));
+    }
+}

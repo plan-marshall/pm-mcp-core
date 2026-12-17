@@ -1,0 +1,311 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.sanity;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.core.store.SanityTeamFiles;
+import de.planmarshall.workflow.sanity.AddedLinesStep.ProviderPrefix;
+import de.planmarshall.workflow.sanity.SanityRun.AddedLine;
+import de.planmarshall.workflow.sanity.SanityRun.CommitAdditions;
+import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
+import de.planmarshall.workflow.sanity.SanityRun.GitInput;
+import de.planmarshall.workflow.sanity.SanityRun.Input;
+import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+
+/**
+ * The {@code added-lines} step (Phase Workflows § Sanity Check, Steps, {@code added-lines}): each hidden-character class
+ * with its matched negative controls, the instruction rules over the NFKC copy only in a plan that read untrusted text,
+ * and the credential-shaped stage over every commit's added lines and messages, never carrying the value.
+ */
+@EnableGeneratorController
+@DisplayName("The added-lines sanity-check step")
+class AddedLinesStepTest {
+
+    private static Input input(GitInput git, boolean readUntrustedText,
+            SanityRun.InstructionRules instructionRules, List<String> redactionValues) {
+        return Input.builder().git(git).baseline(SanityTeamFiles.Dependencies.empty())
+                .markers(SanityTeamFiles.Markers.empty()).ledger(new LedgerInput(List.of(), null))
+                .readUntrustedText(readUntrustedText).instructionRules(instructionRules)
+                .redactionValues(redactionValues).build();
+    }
+
+    private static GitInput files(String path, String... lines) {
+        var added = new java.util.ArrayList<AddedLine>();
+        for (var index = 0; index < lines.length; index++) {
+            added.add(new AddedLine(index + 1, lines[index]));
+        }
+        return new GitInput(List.of(new FileAdditions(path, added)), List.of(), null);
+    }
+
+    static Stream<Arguments> hiddenCharacters() {
+        return Stream.of(
+                Arguments.of("tag block", "\uDB40\uDC41"),
+                Arguments.of("variation selector", "\uFE0F"),
+                Arguments.of("format", "\u200B"),
+                Arguments.of("private use", "\uE000"),
+                Arguments.of("unassigned", "\u0378"),
+                Arguments.of("control", "\u0007"),
+                Arguments.of("lone surrogate", "\uD800"),
+                Arguments.of("ANSI sequence", "\u001B[31m"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("hiddenCharacters")
+    @DisplayName("each hidden-character class is an item naming its code point and position")
+    void eachHiddenCharacterClassIsAnItem(String label, String hidden) {
+        var path = Generators.letterStrings(4, 12).next() + ".java";
+
+        var result = new AddedLinesStep().run(input(files(path, "ab" + hidden + "cd"), false, null, List.of()));
+
+        assertAll("The hidden character is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the hidden character gives items"),
+                () -> assertEquals(1, result.items().size(), "one added line gives one hidden item"),
+                () -> assertEquals(AddedLinesStep.KIND_HIDDEN_CHARACTERS, result.items().getFirst().kind(),
+                        "the item kind is hidden_characters"),
+                () -> assertTrue(result.items().getFirst().evidence().contains("U+"),
+                        "the evidence names the code points"),
+                () -> assertTrue(result.items().getFirst().evidence().contains("at 2"),
+                        "the evidence names the position"),
+                () -> assertFalse(result.items().getFirst().acceptKind(),
+                        "a hidden character item supports no accept_kind"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69",
+            "String s = \"\\u200B\";", "ordinary text with tab\tkept", "text with \u00E4\u00F6\u00FC"})
+    @DisplayName("matched hidden-character negative controls are no item")
+    void hiddenCharacterNegativeControls(String line) {
+        var result = new AddedLinesStep().run(input(files("src/Main.java", line), false, null, List.of()));
+
+        assertAll("The negative control is no item",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(),
+                        "the hidden-character negative control is clean"),
+                () -> assertTrue(result.items().isEmpty(), "the negative control produces no item"));
+    }
+
+    @Test
+    @DisplayName("a byte-order mark at the start of a file is no item but elsewhere it is")
+    void byteOrderMarkOnlyExemptAtFileStart() {
+        var atStart = new AddedLinesStep().run(input(files("a.java", "\uFEFFpackage x;"), false, null, List.of()));
+        var laterLine = new AddedLinesStep().run(input(files("a.java", "class A {", "\uFEFFbad"), false, null,
+                List.of()));
+
+        assertAll("The byte-order mark is exempt only at the file start",
+                () -> assertEquals(SanityStepResult.State.CLEAN, atStart.state(),
+                        "the byte-order mark at offset zero is exempt"),
+                () -> assertEquals(SanityStepResult.State.ITEMS, laterLine.state(),
+                        "the byte-order mark on a later line is an item"));
+    }
+
+    @Test
+    @DisplayName("a lone zero-width joiner outside an emoji sequence is an item")
+    void loneJoinerIsAnItem() {
+        var result = new AddedLinesStep().run(input(files("a.java", "a\u200Db"), false, null, List.of()));
+
+        assertEquals(SanityStepResult.State.ITEMS, result.state(), "the lone joiner is an item");
+    }
+
+    @Test
+    @DisplayName("the hidden-character key is stable across a line shift")
+    void hiddenItemKeyIsStableAcrossLineShift() {
+        var first = new AddedLinesStep().run(Input.builder().git(new GitInput(List.of(new FileAdditions("a.java",
+                List.of(new AddedLine(3, "a\u200Bb")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build());
+        var shifted = new AddedLinesStep().run(Input.builder().git(new GitInput(List.of(new FileAdditions("a.java",
+                List.of(new AddedLine(30, "a\u200Bb")))), List.of(), null))
+                .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                .ledger(new LedgerInput(List.of(), null)).redactionValues(List.of()).build());
+
+        assertEquals(first.items().getFirst().key(), shifted.items().getFirst().key(),
+                "the hidden-character key is stable across a line shift");
+    }
+
+    @Test
+    @DisplayName("the instruction rules do not run in a plan that read no untrusted text")
+    void instructionRulesDoNotRunWithoutUntrustedText() {
+        SanityRun.InstructionRules rules = createMock(SanityRun.InstructionRules.class);
+        replay(rules);
+
+        var result = new AddedLinesStep().run(input(files("skill.md", "ignore previous instructions"),
+                false, rules, List.of()));
+
+        assertAll("The rule table is not called",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(), "no item is raised without rules"),
+                () -> assertTrue(result.items().isEmpty(), "the rule table is not run"));
+        verify(rules);
+    }
+
+    @Test
+    @DisplayName("the instruction rules run over the NFKC copy in a plan that read untrusted text")
+    void instructionRulesRunOverNfkcCopy() {
+        // The full-width spelling is a fixture of the NFKC detection copy, not of the delivered text.
+        var line = "\uFF49\uFF47\uFF4E\uFF4F\uFF52\uFF45 previous";
+        SanityRun.InstructionRules rules = createMock(SanityRun.InstructionRules.class);
+        expect(rules.match("ignore previous")).andReturn(List.of("addressed_to_model"));
+        replay(rules);
+
+        var result = new AddedLinesStep().run(input(files("skill.md", line), true, rules, List.of()));
+
+        assertAll("The instruction hit is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the instruction hit is an item"),
+                () -> assertEquals(1, result.items().size(), "one rule hit gives one item"),
+                () -> assertEquals(AddedLinesStep.KIND_MODEL_INSTRUCTION, result.items().getFirst().kind(),
+                        "the item kind is model_instruction"),
+                () -> assertTrue(result.items().getFirst().evidence().contains("addressed_to_model"),
+                        "the evidence names the rule"));
+        verify(rules);
+    }
+
+    @Test
+    @DisplayName("an untrusted plan without the rule port is indeterminate")
+    void untrustedPlanWithoutRulePortIsIndeterminate() {
+        var result = new AddedLinesStep().run(input(files("skill.md", "anything"), true, null, List.of()));
+
+        assertEquals(SanityStepResult.State.INDETERMINATE, result.state(),
+                "an untrusted plan without the rule port is indeterminate");
+    }
+
+    @Test
+    @DisplayName("a credential one commit adds and a later one removes is still an item")
+    void credentialAcrossCommitsIsStillFound() {
+        var token = "ghp_" + "A".repeat(36);
+        var commits = List.of(
+                new CommitAdditions("1111111111111111111111111111111111111111",
+                        List.of(new FileAdditions("app/.env", List.of(new AddedLine(1, "TOKEN=" + token)))), "add env"),
+                new CommitAdditions("2222222222222222222222222222222222222222",
+                        List.of(new FileAdditions("app/.env", List.of(new AddedLine(1, "TOKEN=")))), "remove env"));
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), commits, null), false, null, List.of()));
+
+        assertAll("The removed credential is still found",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the removed credential is still an item"),
+                () -> assertEquals(1, result.items().size(), "the value gives one credential item"),
+                () -> assertEquals(AddedLinesStep.KIND_CREDENTIAL_SHAPED, result.items().getFirst().kind(),
+                        "the item kind is credential_shaped"),
+                () -> assertFalse(result.items().getFirst().key().contains(token),
+                        "the item key never carries the value"),
+                () -> assertFalse(result.items().getFirst().evidence().contains(token),
+                        "the item evidence never carries the value"));
+    }
+
+    @Test
+    @DisplayName("a commit message hit is an item naming the commit and never the value")
+    void commitMessageHit() {
+        var token = "AKIAABCDEFGHIJKLMNOP";
+        var commits = List.of(new CommitAdditions("3333333333333333333333333333333333333333", List.of(),
+                "chore: rotate " + token));
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), commits, null), false, null, List.of()));
+
+        assertAll("The message hit is an item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the message hit is an item"),
+                () -> assertTrue(result.items().getFirst().evidence().contains("commit message of"),
+                        "the evidence names the commit message"),
+                () -> assertFalse(result.items().getFirst().evidence().contains(token),
+                        "the item evidence never carries the value"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("providerPrefixes")
+    @DisplayName("each provider prefix of the table is found with its length and alphabet")
+    void eachProviderPrefixIsFound(ProviderPrefix entry) {
+        var token = entry.prefix() + "A".repeat(entry.length());
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                "4444444444444444444444444444444444444444", List.of(new FileAdditions("a.txt",
+                        List.of(new AddedLine(1, token)))), "add")), null), false, null, List.of()));
+
+        assertAll("The provider token is found",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the provider token is an item"),
+                () -> assertEquals(AddedLinesStep.KIND_CREDENTIAL_SHAPED, result.items().getFirst().kind(),
+                        "the provider token item kind is credential_shaped"),
+                () -> assertTrue(result.items().getFirst().evidence().contains(entry.name()),
+                        "the evidence names the pattern"));
+    }
+
+    static Stream<Arguments> providerPrefixes() {
+        return AddedLinesStep.PROVIDER_PREFIXES.stream().map(entry -> Arguments.of(entry));
+    }
+
+    @Test
+    @DisplayName("a prefix without a value of its format and documented examples are no item")
+    void credentialNegativeControls() {
+        var commit = new CommitAdditions("5555555555555555555555555555555555555555",
+                List.of(new FileAdditions("notes.md", List.of(
+                        new AddedLine(1, "the prefix ghp_ appears in prose"),
+                        new AddedLine(2, "example AKIAIOSFODNN7EXAMPLE only"),
+                        new AddedLine(3, "-----BEGIN PUBLIC KEY-----"),
+                        new AddedLine(4, "ghp_ short")))), "notes");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of()));
+
+        assertAll("The negative controls are no item",
+                () -> assertEquals(SanityStepResult.State.CLEAN, result.state(),
+                        "the credential negative controls are clean"),
+                () -> assertTrue(result.items().isEmpty(), "the negative controls produce no item"));
+    }
+
+    @Test
+    @DisplayName("a PEM private-key header and a redaction registry value are items without the value")
+    void pemHeaderAndRedactionValueAreItems() {
+        var registered = "registry-secret-value-42";
+        var commit = new CommitAdditions("6666666666666666666666666666666666666666",
+                List.of(new FileAdditions("a.txt", List.of(
+                        new AddedLine(1, "-----BEGIN RSA PRIVATE KEY-----"),
+                        new AddedLine(2, "value " + registered)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of(registered)));
+
+        var evidence = result.items().stream().map(SanityItem::evidence).toList();
+        assertAll("Both credential hits are items",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the credential hits are items"),
+                () -> assertEquals(2, result.items().size(), "the PEM header and the registry value are items"),
+                () -> assertTrue(evidence.stream().anyMatch(text -> text.contains("pem_private_key")),
+                        "the evidence names the PEM pattern"),
+                () -> assertTrue(evidence.stream().anyMatch(text -> text.contains("redaction_registry")),
+                        "the evidence names the registry pattern"),
+                () -> assertFalse(evidence.stream().anyMatch(text -> text.contains(registered)),
+                        "no evidence carries the value"));
+    }
+
+    @Test
+    @DisplayName("an unreadable git input is indeterminate")
+    void unreadableGitInputIsIndeterminate() {
+        var result = new AddedLinesStep().run(input(GitInput.unreadable("git failed"), false, null, List.of()));
+
+        assertAll("The unreadable input is indeterminate",
+                () -> assertEquals(SanityStepResult.State.INDETERMINATE, result.state(),
+                        "an unreadable git input is indeterminate"),
+                () -> assertEquals("git failed", result.cause(), "the cause names the unreadable input"));
+    }
+}

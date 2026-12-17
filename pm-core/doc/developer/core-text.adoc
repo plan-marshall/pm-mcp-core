@@ -48,3 +48,17 @@ name this package from the consumer.
 
 `HiddenCharactersTest` pins every class of the table with its position, the line feed and tab exception, the ordinary
 text that is kept, the removal of a whole ANSI escape sequence and the stability of a second removal.
+
+== The Ledger Text Check
+
+`LedgerTextCheck` (link:../adr/core-text/001-the-ledger-text-check.adoc[ADR core-text/001]) is the one code-point
+predicate the ledger writers and the `added-lines` sanity step share: `hiddenOccurrences(text)` returns the occurrences
+of the table except a variation selector whose preceding code point is an emoji base and a zero-width joiner
+(`U+200D`) whose neighbours are emoji bases. `check(field, text)` answers a refusal carrying the code
+`invalid_link_args`, the detail code `hidden_characters`, the field and the position of the first occurrence;
+`requireClean(field, text)` throws `IllegalArgumentException` with the message `<detail> in '<field>' at position
+<position>` for a writer that refuses before writing. The `pm-core` writers `EpicSpec`, `DecompositionDraftStore` and
+`ReviewDraftStore` call it before their first byte, so a refused text writes nothing.
+
+`LedgerTextCheckTest` covers every hidden-character class with its field and position, the emoji-sequence control, the
+lone joiner refusal, the throwing writer's message and the "nothing written" over the decomposition draft write.

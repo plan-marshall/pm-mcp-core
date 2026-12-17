@@ -1,0 +1,55 @@
+= ADR 001: The Ledger Text Check Shares the Hidden-Character Predicate
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17
+
+== Context
+
+Model Work § Epic Coordination forbids a hidden character in the text a model submits into the ledger, and the
+`added-lines` step of the phase `sanity-check` detects the hidden characters of a plan's added lines with the
+emoji-sequence exception. `HiddenCharacters` (ADR `core-store/106`) is the one table; both surfaces need one predicate
+over it, and the `pm-core` ledger writers (`EpicSpec`, `DecompositionDraftStore`, `ReviewDraftStore`) each checked
+`HiddenCharacters.first` directly. The hidden-character table would be applied with two different code-point policies
+without a shared predicate.
+
+== Decision
+
+* `LedgerTextCheck` in `pm-core` `core.text` beside `HiddenCharacters` holds the one code-point predicate:
+  `hiddenOccurrences(text)` returns the occurrences of the table except a variation selector whose preceding code point
+  is an emoji base and a zero-width joiner (`U+200D`) whose neighbours are emoji bases.
+* `check(field, text)` answers a refusal: the code `invalid_link_args`, the detail code `hidden_characters`, the field
+  and the position of the first occurrence in code points. `requireClean(field, text)` throws
+  `IllegalArgumentException` with the message `<detail> in '<field>' at position <position>`; the `pm-core` writers
+  call it before the first byte is written, so a refused text writes nothing.
+* The `added-lines` step calls the same predicate (`LedgerTextCheck.hiddenOccurrences`) and adds only its own
+  file-start byte-order-mark exception. The instruction-rule table of the ingestion validator stays in `pm-runtime`
+  and reaches `pm-workflow` through a port; it is not copied into `pm-core`.
+
+== Alternatives Considered
+
+* Duplicating the emoji exception in `AddedLinesStep`: rejected because the predicate would live in two modules and
+  could drift; the `added-lines` step runs in `pm-workflow`, which may depend on `pm-core`.
+* Moving `HiddenCharacters` into the check: rejected; `HiddenCharacters` stays the one table in `core.text`.
+* Catching the writers' `IllegalArgumentException` in a new exception type: rejected as a compatibility shim and
+  because the existing writers' message contract is unchanged.
+
+== Consequences
+
+* `EpicSpec`, `DecompositionDraftStore` and `ReviewDraftStore` share one predicate and one message, and the
+  `invalid_link_args` / `hidden_characters` refusal carries field and position.
+* A lone variation selector or zero-width joiner outside an emoji sequence is refused; an emoji sequence is accepted.
+* The `added-lines` step and the ledger writers stay in sync on the predicate.
+
+== Source
+
+PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` task 5 deliverable 2 (I8);
+`doc/specification/model-work/08-epic-coordination.adoc#_no_hidden_character_in_the_ledger`;
+`doc/specification/phase-workflows/09-sanity-check.adoc#sanity-step-added-lines`;
+`doc/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes`;
+`doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds`.
