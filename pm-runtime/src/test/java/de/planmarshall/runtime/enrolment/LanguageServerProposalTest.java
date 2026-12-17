@@ -53,7 +53,7 @@ class LanguageServerProposalTest {
 
     @Test
     @DisplayName("the executable is found in the first PATH entry that holds it")
-    void executableFoundInTheFirstPathEntry(@TempDir Path root) throws IOException {
+    void executableFoundInTheFirstPathEntry(@TempDir Path root) throws Exception {
         var empty = Files.createDirectory(root.resolve("empty"));
         var second = root.resolve("second");
         var third = root.resolve("third");
@@ -90,7 +90,7 @@ class LanguageServerProposalTest {
 
     @Test
     @DisplayName("never a path outside a PATH entry")
-    void neverAPathOutsideAPathEntry(@TempDir Path root) throws IOException {
+    void neverAPathOutsideAPathEntry(@TempDir Path root) throws Exception {
         executable(root, "jdtls");
         var bin = Files.createDirectory(root.resolve("bin"));
         var outside = LanguageServerRecord.builder()
@@ -113,7 +113,7 @@ class LanguageServerProposalTest {
 
     @Test
     @DisplayName("the proposal covers only the active language ids")
-    void onlyActiveLanguageIdsAreProposed(@TempDir Path root) throws IOException {
+    void onlyActiveLanguageIdsAreProposed(@TempDir Path root) throws Exception {
         executable(root.resolve("bin"), "jdtls");
         executable(root.resolve("bin"), "typescript-language-server");
 
@@ -125,7 +125,7 @@ class LanguageServerProposalTest {
 
     @Test
     @DisplayName("a found proposal becomes the enrolment binding without a new member")
-    void foundProposalBecomesTheEnrolmentBinding(@TempDir Path root) throws IOException {
+    void foundProposalBecomesTheEnrolmentBinding(@TempDir Path root) throws Exception {
         var executable = executable(root.resolve("bin"), "jdtls");
         var sha256 = "0123456789abcdef".repeat(4);
         var proposal = (Found) LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("java"),
@@ -145,7 +145,7 @@ class LanguageServerProposalTest {
 
     @Test
     @DisplayName("a disabled record answers its install hint without searching the PATH")
-    void disabledRecordIsNotProposed(@TempDir Path root) throws IOException {
+    void disabledRecordIsNotProposed(@TempDir Path root) throws Exception {
         executable(root.resolve("bin"), "jdtls");
         var disabled = LanguageServerRecord.builder()
                 .languageId("java")

@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.enrolment;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -145,7 +146,7 @@ public final class LanguageServerProposal {
             Path directory;
             try {
                 directory = Path.of(entry).normalize();
-            } catch (java.nio.file.InvalidPathException _) {
+            } catch (InvalidPathException _) {
                 continue;
             }
             var candidate = directory.resolve(executable).normalize();
