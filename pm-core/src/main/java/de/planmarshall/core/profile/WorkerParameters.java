@@ -112,7 +112,7 @@ int silenceGraceSeconds, int idleWakeups, int boundedWaitSeconds, boolean progre
             return 0;
         }
         throw refusal(profile, POINTER_FORMAT.formatted(blockName, name),
-                "an eligible worker host declares its '%s'".formatted(name));
+                "an eligible harness declares its '%s'".formatted(name));
     }
 
     private static boolean bool(String blockName, JsonNode block, String name, LoadedProfile profile,
@@ -123,7 +123,7 @@ int silenceGraceSeconds, int idleWakeups, int boundedWaitSeconds, boolean progre
                 return false;
             }
             throw refusal(profile, POINTER_FORMAT.formatted(blockName, name),
-                    "an eligible worker host declares its '%s'".formatted(name));
+                    "an eligible harness declares its '%s'".formatted(name));
         }
         return value.booleanValue().orElseThrow(
                 () -> refusal(profile, POINTER_FORMAT.formatted(blockName, name),
