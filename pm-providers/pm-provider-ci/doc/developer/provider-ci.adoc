@@ -145,7 +145,8 @@ operations those are, and who owns each of the others, is the closed list of <<c
 the module are the review operations (a comment on a pull request among them, a finding operation of the review and
 finalize slice rather than a CI operation of this contract), and the `Primitive` wrappers with the credential and origin
 resolution of the assembly (`ci.pr-view`'s among them). The Forgejo adapter, the `gh` CLI vectors (`GhCommands`) and
-the `ci_provider` derivation over the closed `HostProbe` interface land with PLAN-PV-08 (link:../../../pm-provider-forgejo/doc/developer/provider-forgejo.adoc[`provider.forgejo`],
+the `ci_provider` derivation over the closed `HostProbe` interface are landed by PLAN-PV-08
+(link:../../../pm-provider-forgejo/doc/developer/provider-forgejo.adoc[`provider.forgejo`],
 link:../../../pm-provider-github/doc/developer/provider-github.adoc[`provider.github`]).
 
 [#ci-operations]

@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
  * The closed class of a provider's refusal and its status-and-text table per forge.
  * <p>
  * Contract literals, kept by design: the twelve member names of {@code finalize.merge-refused}'s {@code facts.reason},
- * the forge ids {@code github} and {@code gitlab}, and the status codes of the recorded rows. No datum here is
- * generated: the table is data the adapters walk.
+ * the forge ids {@code github}, {@code gitlab} and {@code forgejo}, and the status codes of the recorded rows. No datum
+ * here is generated: the table is data the adapters walk.
  */
 @DisplayName("The closed refusal class and its table")
 class MergeRefusalTest {

@@ -169,4 +169,24 @@ class CiProviderDerivationTest {
                         "the outcome is the undetermined outcome"));
         verify(probe);
     }
+
+    @Test
+    @DisplayName("counts an out-of-set detected provider in the conflict without deriving a winner")
+    void outOfSetDetectedParticipatesInConflict() {
+        String host = CoreGenerators.lowerCaseWords(3, 10).next() + ".example";
+        HostProbe first = createMock(HostProbe.class);
+        HostProbe second = createMock(HostProbe.class);
+        expect(first.probe(host)).andReturn(HostProbe.detected("bitbucket"));
+        expect(second.probe(host)).andReturn(HostProbe.detected("github"));
+        replay(first, second);
+        var derivation = CiProviderDerivation.withDefaultHosts(List.of(first, second));
+
+        var result = derivation.derive(host);
+
+        assertAll("the conflict with an out-of-set answer",
+                () -> assertFalse(result.isDerived(), "a conflicting pair is never decided"),
+                () -> assertEquals(CiProviderDerivation.UNDETERMINED_OUTCOME, result.outcome(),
+                        "the conflict outcome is undetermined"));
+        verify(first, second);
+    }
 }

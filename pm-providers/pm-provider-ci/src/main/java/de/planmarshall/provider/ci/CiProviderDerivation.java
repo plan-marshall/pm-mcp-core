@@ -136,12 +136,12 @@ public final class CiProviderDerivation {
         }
         var detected = new ArrayList<String>();
         for (HostProbe probe : probes) {
-            if (probe.probe(Objects.requireNonNull(host)) instanceof HostProbe.Answer.Detected(String provider)
-                    && VALUE_SET.contains(provider)) {
+            if (probe.probe(Objects.requireNonNull(host)) instanceof HostProbe.Answer.Detected(String provider)) {
                 detected.add(provider);
             }
         }
-        return detected.size() == 1 ? derived(detected.getFirst()) : undetermined();
+        return detected.size() == 1 && VALUE_SET.contains(detected.getFirst())
+                ? derived(detected.getFirst()) : undetermined();
     }
 
     private static Derivation derived(String provider) {

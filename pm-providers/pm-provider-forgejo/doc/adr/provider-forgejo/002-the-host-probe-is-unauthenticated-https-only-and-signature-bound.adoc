@@ -81,8 +81,9 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
   because the factory is the production wiring under test and no hand-written fake stands in for it).
 * The `ci_provider` row of the specification names all three probes as unauthenticated; PLAN-PV-08 edits the row for
   the shared probe interface and the other two forges' probes.
-* The probe's outbound call has no row of the closed list yet; PLAN-PV-08 adds it, and this plan reports the request
-  shape (`GET https://<host>/api/v1/version`, no credential, one request, no redirect followed) for that row.
+* The probe's outbound call has no row of the closed list yet; the row is drafted in this plan's pull request for the
+  operator and the list is not edited here. This plan reports the request shape
+  (`GET https://<host>/api/v1/version`, no credential, no redirect followed) for that row.
 * A host behind an authentication proxy that answers a signature-less `401` is `NOT_THIS_PROVIDER`; its operator can
   override `project.json` `ci_provider`, which is the documented answer of an undetermined derivation.
 

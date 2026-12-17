@@ -67,9 +67,9 @@ import org.jspecify.annotations.Nullable;
  * GitHub App, so the identity carries no operator login and the login the read reports is the operator's.
  * <p>
  * The finalize operations of PLAN-PV-03 and PLAN-PV-04 — merge, enqueue, queue membership, checks, pull-request
- * creation, body edit, find and close — and the granted reads of PLAN-PV-07 — org-repos, repo-file, labels and
- * code-search — are implemented by their Forgejo mappings above. Only {@code ci.cancel-run} (no run-cancel endpoint)
- * and {@code ci.code-search} (no instance search API) answer the contract's closed
+ * creation, body edit, find and close — and the granted reads of PLAN-PV-07 — org-repos, repo-file and labels — are
+ * implemented by their Forgejo mappings above. {@code ci.cancel-run} (no known run-cancel endpoint) and
+ * {@code ci.code-search} (no known instance search API) answer the contract's closed
  * {@link UnsupportedOperation unsupported} value.
  *
  * @since 0.1

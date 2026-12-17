@@ -52,7 +52,7 @@ code-search API).
 unauthenticated; the 401 signature is a version header or the `/api/swagger` URL, never the message alone.
 
 |link:{src}/HostProbeResult.java[`HostProbeResult`]
-|PLAN-PV-05's module-local probe answer, kept beside the shared `HostProbe` adaptation.
+|PLAN-PV-05's module-local probe answer, kept for the module's contract tests beside the shared `HostProbe`.
 
 |===
 
@@ -178,6 +178,10 @@ stated as fact:
   head repository, not writable).
 * **The changed-file paging.** The listing is read with `limit`/`page` and ends at the first short page. Forgejo's
   documented query carries both parameters; no recorded response in this repository shows a second page.
+* **The finalize request shapes.** The merge refusal texts, the head filter and list order, the absent run-cancel and
+  code-search endpoints, the create-pull-request draft handling, the commit-status history order, the unpaged issue
+  comments and the contents-directory array are the documented Forgejo v11.0.0 shapes; no live response is recorded here
+  (module ADR `provider-forgejo/005`).
 
 == The Host Probe
 
@@ -208,8 +212,9 @@ credential, no redirect followed.
 == The Operations Forgejo Does Not Serve
 
 `ci.cancel-run` and `ci.code-search` answer the contract's closed `unsupported` value (`UnsupportedOperation.of`), never
-an empty success and never a failure of the call: Forgejo offers no run-cancel endpoint and no instance code-search API.
-All other operations of the closed list are implemented by their Forgejo mappings above.
+an empty success and never a failure of the call: no run-cancel endpoint and no instance code-search API is known for
+Forgejo (an assumption, listed above). All other operations of the closed list are implemented by their Forgejo mappings
+above.
 `ForgejoCiProviderTest.everyUnimplementedOperationIsUnsupported` pins the supported method set explicitly and asserts
 that only `cancelRun` and `codeSearch` are unimplemented and that both answer the closed unsupported value.
 
