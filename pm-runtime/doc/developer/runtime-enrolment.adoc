@@ -410,6 +410,19 @@ then does not run; any other missing name is an `IllegalArgumentException` namin
 
 The reporting of a project whose recovery failed, on stderr and in `pm-operator status`, is the assembly's.
 
+== The Language-Server Proposal
+
+`LanguageServerProposal.propose(records, activeLanguageIds, pathEntries)` is the pure proposal of a language server's
+executable from the operator's login `PATH` (Domain Extensions § Catalogues as Data, Language Servers): it takes the
+records, the `language_id`s of the project's active domains and the `PATH` entries as values, reads no environment
+variable and starts no process. For each active language it returns `Found(languageId, executablePath, args)` when the
+record's executable is an executable file inside the first `PATH` entry that holds it, or `NotFound(languageId,
+installHint)` with the record's install hint otherwise; a path outside a `PATH` entry is never returned. A found
+proposal's `binding(sha256)` is the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding,
+keyed by the `language_id` in the enrolment's `language_servers`; the pool verifies that binding before every launch
+(link:../adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR
+003]).
+
 == Known Limits
 
 * *The check-to-read window is narrowed, not closed.* The JDK has no `fstat` on an open handle, so `EnrolmentFileCheck`

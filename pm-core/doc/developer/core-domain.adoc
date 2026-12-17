@@ -47,13 +47,19 @@ uniqueness, and every string is bounded.
 
 Validation happens in two layers:
 
-* `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
-  profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
-  `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build system,
-  a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's `domain_id`
-  must be its file's name without `.json`.
-* `DomainDescriptors.validateAll(documents)` validates a whole deployment and resolves the `additive_to` links: a parent
-  no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
+* `DomainDescriptorValidator.validate(document, fileName, registries)` hands the id sets of the registries the
+  descriptor resolves against (`DomainDescriptorRegistries`: the kit registry's skills, the compiled domain verbs, edge
+  resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
+  descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
+  and the build-system-id grammar for these members, not a closed enumeration. The record carries `enabled` (default
+  true, `active()` false reports the descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem,
+  technology with parent and concerns, per-skill labels). The same call validates one document's cross-member rules: a
+  listed profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation`
+  and `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build
+  system, a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's
+  `domain_id` must be its file's name without `.json`.
+* `DomainDescriptors.validateAll(documents, registries)` validates a whole deployment and resolves the `additive_to`
+  links: a parent no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
 
 A refusal is a `DomainDescriptorRefusal` naming the file, the closed outcome code and the JSON Pointer of the failing
 member; nothing is applied partially. The outcomes are `descriptor_unreadable` (not JSON, or a broken reader bound),
@@ -320,6 +326,22 @@ the package.
 * *A detection states why it offers a set*: a set no footprint supports carries `over_provisioned_resolve`, a set that
   rests on the floor alone carries `floor_only`, and the plan's recorded domains carry a `recorded` row, so no result is
   read as a selection it is not.
+
+== Shipped Labels and Delivery
+
+Every optional skill of a descriptor carries a technology (Kits § Labels of the Shipped Skills): the technology the
+descriptor's applicability rules detect when the descriptor is a technology (`kit.technology`), or a narrower technology
+its `kit.skills.<name>` record declares. `DomainDescriptorValidator` refuses an optional skill listed in
+`skills_by_profile.<profile>.optionals` or named in `promote_optional_skills_to_default` that carries neither, naming
+the descriptor and the skill.
+
+`ShippedLabelsCheck.check(Path)` is the reusable check the assembly's build test points at the shipped descriptors: it
+reads every descriptor file of the directory and reports every violation of the label rules — the closed schema and
+optional-skill technology rule, `provides` present and unique, `refines` naming a shipped `provides`, a technology of
+its skill's ecosystem, a detection rule for every descriptor technology, and no `docs` skill with a testing activity.
+The fixture directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per
+rule. The delivery of a skill where its technology is detected on a module or introduced by a deliverable is Phase 3's
+and the assembly's; no code of `core.domain` delivers a skill.
 
 == Specification Tracing
 

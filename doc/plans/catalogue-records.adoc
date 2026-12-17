@@ -1,0 +1,30 @@
+= Package `catalogue-records`
+:toc: left
+:toclevels: 2
+:nofooter:
+
+The in-repository share of the catalogues of the document review of 2026-12-15 (decisions Z1, R4-17a and D8): the
+domain descriptors as whole-validated records with `language_servers`, `enabled` and the kit members; the build
+systems as records with the parsers they name looked up in registries; the language servers as records with the
+proposal of an executable from the login `PATH`; and the build check that every optional skill of a descriptor carries
+a technology. The generic catalogue mechanism is `core.catalogue` (`link:catalogues.adoc[catalogues]`).
+
+== Deliverable
+
+* The domain descriptor schema and validator hand the registries' ids in and validate the kit members
+  (`pm-core` `core.domain`).
+* The build-system record, its closed schema, the shipped `build-systems.json` and the three parser registries
+  (`pm-core` `core.buildsystem`, `core.discovery`, `pm-runtime` `runtime.job`).
+* The language-server record, its closed schema, the shipped `language-servers.json` and the proposal of an executable
+  (`pm-runtime` `runtime.lsp`, `runtime.enrolment`).
+* `ShippedLabelsCheck`, the reusable check over the shipped labels (`pm-core` `core.domain`).
+
+== Owed outside
+
+To `plan-marshall-mcp`: the shipped domain records with `domains.index`, the assembly-side label check with its
+fixture projects, the native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`
+(the registration of `catalogues/review-bots.json` is already in `pm-core`) and the `pm-e2e` load.
+
+== Landing
+
+Landed through PLAN-AR-15.
