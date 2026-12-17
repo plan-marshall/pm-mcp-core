@@ -305,13 +305,13 @@ class AuditCodecTest {
         @DisplayName("a nested detail object round-trips in its canonical sorted form")
         void nestedDetailRoundTrip() {
             var awaited = Map.<String, Object>of("kind", "wait", "id", "finalize.watch-ci", "duration", 600L);
-            var record = planRecord.toBuilder().details(Map.of("awaited", awaited)).build();
+            var nestedRecord = planRecord.toBuilder().details(Map.of("awaited", awaited)).build();
 
-            var line = new String(AuditCodec.writeRecord(record), UTF_8);
+            var line = new String(AuditCodec.writeRecord(nestedRecord), UTF_8);
             var read = AuditCodec.readRecord(LOG, bytes(line));
 
             assertAll(
-                    () -> assertEquals(record, read, "the nested detail reads back equal"),
+                    () -> assertEquals(nestedRecord, read, "the nested detail reads back equal"),
                     () -> assertTrue(line.contains("\"awaited\":{\"duration\":600,\"id\":\"finalize.watch-ci\","
                             + "\"kind\":\"wait\"}"), "the nested detail is written sorted"));
         }

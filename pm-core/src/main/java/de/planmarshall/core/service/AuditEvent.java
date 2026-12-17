@@ -518,8 +518,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
             @Nullable String generationId) {
         var details = new LinkedHashMap<String, Object>();
-        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
-        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
         details.put(DETAIL_STATE, Objects.requireNonNull(state, DETAIL_STATE));
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
         details.put(DETAIL_IDLE_SINCE, Objects.requireNonNull(idleSince, "idleSince").toString());
@@ -568,12 +568,12 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             String waitReason, Map<String, Object> awaited, Instant overdueSince, @Nullable String transactionId,
             @Nullable String jobId, @Nullable String queueTaskId, @Nullable String generationId) {
         var details = new LinkedHashMap<String, Object>();
-        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
-        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
         details.put(DETAIL_STATE, Objects.requireNonNull(state, DETAIL_STATE));
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
         details.put(DETAIL_WAIT_REASON, Objects.requireNonNull(waitReason, "waitReason"));
-        details.put(DETAIL_AWAITED, Map.copyOf(Objects.requireNonNull(awaited, "awaited")));
+        details.put(DETAIL_AWAITED, Map.copyOf(Objects.requireNonNull(awaited, DETAIL_AWAITED)));
         details.put(DETAIL_OVERDUE_SINCE, Objects.requireNonNull(overdueSince, "overdueSince").toString());
         putIfPresent(details, DETAIL_TRANSACTION_ID, transactionId);
         putIfPresent(details, DETAIL_JOB_ID, jobId);
@@ -768,8 +768,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             String act, String channel, @Nullable String deviceId, String reason, String outcome,
             String transactionId) {
         var details = new LinkedHashMap<String, Object>();
-        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
-        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
         details.put(DETAIL_HOLD_ID, Objects.requireNonNull(holdId, "holdId"));
         details.put(DETAIL_KIND, Objects.requireNonNull(kind, "kind"));
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));

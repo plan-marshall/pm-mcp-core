@@ -279,22 +279,22 @@ public final class OverdueWaitDetector {
             release(key);
             return new Activity(null);
         }
-        var record = found.get();
-        pruneAnchors(key, record);
+        var waitRecord = found.get();
+        pruneAnchors(key, waitRecord);
         var observation = observer.observation();
         var spans = observation.spans();
-        var sinceLastChange = awakeSpan(view.projectId(), status, record.lastObservedChange(), now, spans);
-        var sinceWaitBegan = awakeSpan(view.projectId(), status, record.since(), now, spans);
-        var deferred = deferredSpan(view.projectId(), status, record, now, spans);
+        var sinceLastChange = awakeSpan(view.projectId(), status, waitRecord.lastObservedChange(), now, spans);
+        var sinceWaitBegan = awakeSpan(view.projectId(), status, waitRecord.since(), now, spans);
+        var deferred = deferredSpan(view.projectId(), status, waitRecord, now, spans);
         var sinceLastChangeExclusive = nonNegative(sinceLastChange.minus(deferred));
         var sinceWaitBeganExclusive = nonNegative(sinceWaitBegan.minus(deferred));
         var wait = Wait.builder()
-                .expectedDuration(record.expectedDuration())
+                .expectedDuration(waitRecord.expectedDuration())
                 .sinceLastChange(sinceLastChangeExclusive)
                 .sinceWaitBegan(sinceWaitBeganExclusive)
                 .deferredByProvider(deferred)
                 .build();
-        return detect(view, wait, record.since(), record.lastObservedChange(), now);
+        return detect(view, wait, waitRecord.since(), waitRecord.lastObservedChange(), now);
     }
 
     /**
@@ -348,7 +348,8 @@ public final class OverdueWaitDetector {
         var crossing = now.minus(excess);
         var episode = overdue.get(key);
         var since = episode == null ? crossing : episode.hold().since();
-        var hold = hold(view, wait, cause, waitedSince, lastChange, since, effectiveNoChange, effectiveWait);
+        var hold = hold(view, wait, cause, waitedSince, lastChange, since,
+                new Effective(effectiveNoChange, effectiveWait));
         if (episode == null) {
             auditSink.append(overdueRecord(hold));
             overdue.put(key, new Episode(hold, false));
@@ -370,17 +371,17 @@ public final class OverdueWaitDetector {
         return List.copyOf(holds);
     }
 
-    private Duration deferredSpan(String projectId, WorkflowStatus status, CiWaitRecord record, Instant now,
+    private Duration deferredSpan(String projectId, WorkflowStatus status, CiWaitRecord waitRecord, Instant now,
             List<SleepSpan> spans) {
-        var retryAfter = record.retryAfter();
-        if (retryAfter == null || !retryAfter.isAfter(record.observedAt())) {
+        var retryAfter = waitRecord.retryAfter();
+        if (retryAfter == null || !retryAfter.isAfter(waitRecord.observedAt())) {
             return Duration.ZERO;
         }
         var end = now.isBefore(retryAfter) ? now : retryAfter;
-        if (!end.isAfter(record.observedAt())) {
+        if (!end.isAfter(waitRecord.observedAt())) {
             return Duration.ZERO;
         }
-        return awakeSpan(projectId, status, record.observedAt(), end, spans);
+        return awakeSpan(projectId, status, waitRecord.observedAt(), end, spans);
     }
 
     private static Duration nonNegative(Duration duration) {
@@ -437,13 +438,13 @@ public final class OverdueWaitDetector {
         return total;
     }
 
-    private void pruneAnchors(String key, CiWaitRecord record) {
+    private void pruneAnchors(String key, CiWaitRecord waitRecord) {
         var scopeAnchors = anchors.get(key);
         if (scopeAnchors != null) {
             var keep = new HashSet<Instant>();
-            keep.add(record.lastObservedChange());
-            keep.add(record.since());
-            keep.add(record.observedAt());
+            keep.add(waitRecord.lastObservedChange());
+            keep.add(waitRecord.since());
+            keep.add(waitRecord.observedAt());
             scopeAnchors.keySet().retainAll(keep);
         }
     }
@@ -496,14 +497,14 @@ public final class OverdueWaitDetector {
     }
 
     private static Hold hold(View view, Wait wait, Cause cause, Instant waitedSince, Instant lastChange,
-            Instant since, Duration effectiveNoChange, Duration effectiveWait) {
+            Instant since, Effective effective) {
         var status = view.status();
         var expected = wait.expectedDuration();
         var facts = new LinkedHashMap<String, String>();
         if (cause == Cause.NO_CHANGE) {
-            facts.put("since_last_change_seconds", Long.toString(effectiveNoChange.toSeconds()));
+            facts.put("since_last_change_seconds", Long.toString(effective.noChange().toSeconds()));
         } else {
-            facts.put("wait_seconds", Long.toString(effectiveWait.toSeconds()));
+            facts.put("wait_seconds", Long.toString(effective.longRunning().toSeconds()));
         }
         facts.put("expected_duration_seconds", Long.toString(expected.toSeconds()));
         var awaited = Awaited.builder()
@@ -565,6 +566,9 @@ public final class OverdueWaitDetector {
 
     private static String key(String projectId, WorkflowStatus status) {
         return projectId + "/" + status.scopeType().wireName() + "/" + status.scopeId();
+    }
+
+    private record Effective(Duration noChange, Duration longRunning) {
     }
 
     private record Episode(Hold hold, boolean announced) {

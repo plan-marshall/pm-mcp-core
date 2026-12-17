@@ -154,10 +154,13 @@ class OverdueWaitDetectorTest {
         @DisplayName("the stalled threshold block between its tags stays byte-identical to the base text")
         void stalledThresholdBlockStaysByteIdentical() throws Exception {
             // contract: the include block of Timeouts & Budgets Specification, Stalled Threshold, at d9f4aa11
-            var expected = "# tag::stalled-threshold[]\npm.runtime.stalled-threshold-seconds=600\n"
-                    + "# end::stalled-threshold[]\n";
+            var expected = """
+                    # tag::stalled-threshold[]
+                    pm.runtime.stalled-threshold-seconds=600
+                    # end::stalled-threshold[]
+                    """;
             try (var in = OverdueWaitDetectorTest.class.getResourceAsStream(RESOURCE)) {
-                assertTrue(in != null, "the limits resource must be readable");
+                assertNotNull(in, "the limits resource must be readable");
                 var text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 assertTrue(text.contains(expected), "the stalled-threshold include block stays byte-identical");
             }
@@ -223,7 +226,6 @@ class OverdueWaitDetectorTest {
             var second = planStatus();
             var shortExpected = Duration.ofSeconds(60);
             var longExpected = Duration.ofSeconds(120);
-            var span = Duration.ofSeconds(180);
 
             var shortWait = detector.detect(view(first),
                     waitFixture(shortExpected, 180, 180, Duration.ZERO), at());
@@ -488,11 +490,11 @@ class OverdueWaitDetectorTest {
             var now = at();
             var view = view(status);
 
+            var atThreshold = waitFixture(expected, threshold, threshold, Duration.ZERO);
             assertThrows(UncheckedIOException.class,
-                    () -> retrying.detect(view, waitFixture(expected, threshold, threshold, Duration.ZERO), now),
+                    () -> retrying.detect(view, atThreshold, now),
                     "the refused record fails the detection");
-            var activity = retrying.detect(view,
-                    waitFixture(expected, threshold, threshold, Duration.ZERO), now.plusSeconds(1));
+            var activity = retrying.detect(view, atThreshold, now.plusSeconds(1));
 
             assertAll(
                     () -> assertNotNull(activity.hold(), "the next detection still holds the scope"),
@@ -574,9 +576,9 @@ class OverdueWaitDetectorTest {
             return Generators.letterStrings(4, 10).next();
         }
 
-        private WorkflowStatus status(String planId, String waitId, CiWaitRecord record) {
-            return planStatus().scopeId(planId).state(waitId).updatedAt(record.since())
-                    .ciWaits(Map.of(waitId, record)).build();
+        private WorkflowStatus status(String planId, String waitId, CiWaitRecord waitRecord) {
+            return planStatus().scopeId(planId).state(waitId).updatedAt(waitRecord.since())
+                    .ciWaits(Map.of(waitId, waitRecord)).build();
         }
 
         static Stream<Arguments> expectedSources() {
@@ -596,9 +598,9 @@ class OverdueWaitDetectorTest {
             var expected = SeededWaitBudget.expectedDuration(WaitKind.CI, learned, budget).orElseThrow();
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
             var threshold = expected.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR);
 
             advanceTogether(start.plus(threshold.minusSeconds(1)));
@@ -639,11 +641,11 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            record = record.observe(start.plusSeconds(100), false, start.plusSeconds(200));
-            record = record.observe(start.plusSeconds(250), false, start.plusSeconds(300));
-            var status = status(planId, waitId, record);
+            waitRecord = waitRecord.observe(start.plusSeconds(100), false, start.plusSeconds(200));
+            waitRecord = waitRecord.observe(start.plusSeconds(250), false, start.plusSeconds(300));
+            var status = status(planId, waitId, waitRecord);
 
             advanceTogether(start.plusSeconds(299));
             var below = detector.detect(view(status), wall.get());
@@ -665,13 +667,13 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start.plusSeconds(500)).observedAt(start.plusSeconds(500)).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
 
             advanceTogether(start.plusSeconds(1_000));
             var first = detector.detect(view(status), wall.get());
-            var changed = record.observe(start.plusSeconds(1_100), true);
+            var changed = waitRecord.observe(start.plusSeconds(1_100), true);
             var statusChanged = status(planId, waitId, changed);
             advanceTogether(start.plusSeconds(1_200));
             var still = detector.detect(view(statusChanged), wall.get());
@@ -700,9 +702,9 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start.plusSeconds(700)).observedAt(start.plusSeconds(700)).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
 
             advanceTogether(start.plusSeconds(800));
             var changing = detector.detect(view(status), wall.get());
@@ -723,9 +725,9 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
 
             advanceSleep(start.plusSeconds(4_000));
             var activity = detector.detect(view(status), wall.get());
@@ -743,9 +745,9 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
             advanceTogether(start.plusSeconds(299));
             var first = detector.detect(view(status), wall.get());
             for (var index = 0; index < SleepSpanObserver.MAX_SPANS + 1; index++) {
@@ -767,9 +769,9 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            var status = status(planId, waitId, record);
+            var status = status(planId, waitId, waitRecord);
 
             advanceTogether(start.plusSeconds(300));
             var first = detector.detect(view(status), wall.get());
@@ -792,14 +794,14 @@ class OverdueWaitDetectorTest {
             var expected = Duration.ofSeconds(100);
             var waitId = waitId();
             var planId = RuntimeGenerators.planIds().next();
-            var record = CiWaitRecord.builder().expectedDuration(expected).since(start)
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
                     .lastObservedChange(start).observedAt(start).build();
-            var unchanged = record.observe(start.plusSeconds(300), false);
+            var unchanged = waitRecord.observe(start.plusSeconds(300), false);
             var status = status(planId, waitId, unchanged);
 
             advanceTogether(start.plusSeconds(300));
             var overdue = detector.detect(view(status), wall.get());
-            var changed = record.observe(start.plusSeconds(300), true);
+            var changed = waitRecord.observe(start.plusSeconds(300), true);
             var afterChange = detector.detect(view(status(planId, waitId, changed)), wall.get());
 
             assertAll(

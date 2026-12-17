@@ -100,6 +100,8 @@ public final class HoldActs {
     private static final String REBASELINE_STALE = "rebaseline_stale";
     private static final String ACT_NOT_OFFERED = "act_not_offered";
     private static final String THE_PART = "the part '";
+    private static final String STORE_UNREADABLE = "store_unreadable";
+    private static final String DIFFERS_FROM_SHOWN = "' differs from what was shown";
 
     /**
      * The holds the act surface does not derive itself, read fresh for the stale check and for the answer: the
@@ -362,7 +364,7 @@ public final class HoldActs {
             return answer;
         } catch (StoreRefusal | UncheckedIOException e) {
             auditAct(request, presented, false);
-            return refused("store_unreadable", detailOf(e));
+            return refused(STORE_UNREADABLE, detailOf(e));
         }
     }
 
@@ -595,24 +597,30 @@ public final class HoldActs {
         }
         var held = cause.get();
         if (IntegrityKind.ENROLMENT_TAMPERED.wireName().equals(held.kind())) {
-            synchronized (resolutionGuard()) {
-                if (!carries(scopeOf(presented), held)) {
-                    return new Routed(answerAfter(presented), false, false);
-                }
-                var stale = staleEnrolment(held);
-                if (stale.isPresent()) {
-                    return new Routed(refused(REBASELINE_STALE, stale.get()), false);
-                }
-                try {
-                    enrolments.rebaseline();
-                } catch (StoreRefusal e) {
-                    return new Routed(refused("store_unreadable", detailOf(e)), false);
-                } catch (UncheckedIOException e) {
-                    return new Routed(refused("store_unreadable", detailOf(e)), false);
-                }
-                return clearRouted(request, presented, held, List.of(scopeOf(presented)), null);
-            }
+            return acceptEditEnrolment(request, presented, held);
         }
+        return acceptEditStore(request, presented, held);
+    }
+
+    private Routed acceptEditEnrolment(ActRequest request, Hold presented, WorkflowStatus.Integrity held) {
+        synchronized (resolutionGuard()) {
+            if (!carries(scopeOf(presented), held)) {
+                return new Routed(answerAfter(presented), false, false);
+            }
+            var stale = staleEnrolment(held);
+            if (stale.isPresent()) {
+                return new Routed(refused(REBASELINE_STALE, stale.get()), false);
+            }
+            try {
+                enrolments.rebaseline();
+            } catch (StoreRefusal | UncheckedIOException e) {
+                return new Routed(refused(STORE_UNREADABLE, detailOf(e)), false);
+            }
+            return clearRouted(request, presented, held, List.of(scopeOf(presented)), null);
+        }
+    }
+
+    private Routed acceptEditStore(ActRequest request, Hold presented, WorkflowStatus.Integrity held) {
         var scope = scopeOf(presented);
         Outcome outcome;
         boolean audited;
@@ -632,10 +640,8 @@ public final class HoldActs {
                 verifications = ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
             } catch (IllegalArgumentException e) {
                 return new Routed(refused(REBASELINE_STALE, detailOf(e)), false);
-            } catch (StoreRefusal e) {
-                return new Routed(refused("store_unreadable", detailOf(e)), false);
-            } catch (UncheckedIOException e) {
-                return new Routed(refused("store_unreadable", detailOf(e)), false);
+            } catch (StoreRefusal | UncheckedIOException e) {
+                return new Routed(refused(STORE_UNREADABLE, detailOf(e)), false);
             }
             if (verifications.stream().anyMatch(JournalRecovery.InvariantViolation.class::isInstance)) {
                 return new Routed(new Outcome.StillHeld(presented, presented.cause()), false, false);
@@ -660,15 +666,9 @@ public final class HoldActs {
     /** @return why the store no longer holds what the cause showed, empty while it still matches */
     private Optional<String> staleStore(JournalScope scope, WorkflowStatus.Integrity held) {
         try {
-            var path = scope.resolve(held.store());
-            byte[] content;
-            try {
-                content = Files.readAllBytes(path);
-            } catch (NoSuchFileException e) {
-                content = null;
-            }
+            var content = readIfExists(scope.resolve(held.store()));
             if (staleContent(held, content)) {
-                return Optional.of(THE_PART + held.store() + "' differs from what was shown");
+                return Optional.of(THE_PART + held.store() + DIFFERS_FROM_SHOWN);
             }
             return Optional.empty();
         } catch (IOException | IllegalArgumentException e) {
@@ -678,25 +678,30 @@ public final class HoldActs {
 
     /** @return why the enrolment file no longer holds what the cause showed, empty while it still matches */
     private Optional<String> staleEnrolment(WorkflowStatus.Integrity held) {
-        var path = base.resolve("enrolments").resolve(held.store());
-        byte[] content;
+        Optional<byte[]> content;
         try {
-            content = Files.readAllBytes(path);
-        } catch (NoSuchFileException e) {
-            content = null;
+            content = readIfExists(base.resolve("enrolments").resolve(held.store()));
         } catch (IOException e) {
             return Optional.of(THE_PART + held.store() + "' cannot be read: " + detailOf(e));
         }
         return staleContent(held, content)
-                ? Optional.of(THE_PART + held.store() + "' differs from what was shown")
+                ? Optional.of(THE_PART + held.store() + DIFFERS_FROM_SHOWN)
                 : Optional.empty();
     }
 
-    private static boolean staleContent(WorkflowStatus.Integrity held, @Nullable byte[] content) {
-        if (content == null) {
+    private static Optional<byte[]> readIfExists(Path path) throws IOException {
+        try {
+            return Optional.of(Files.readAllBytes(path));
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean staleContent(WorkflowStatus.Integrity held, Optional<byte[]> content) {
+        if (content.isEmpty()) {
             return held.currentDigest() != null || held.currentSize() != null;
         }
-        var digest = StoreDigest.of(content);
+        var digest = StoreDigest.of(content.get());
         return !digest.sha256().equals(held.currentDigest())
                 || (held.currentSize() != null && digest.size() != held.currentSize());
     }
@@ -742,7 +747,7 @@ public final class HoldActs {
             SortedMap<String, String> baseline, boolean withheld) {
         for (var part : held.parts()) {
             if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
-                return Optional.of(THE_PART + part.path() + "' differs from what was shown");
+                return Optional.of(THE_PART + part.path() + DIFFERS_FROM_SHOWN);
             }
         }
         if (withheld) {

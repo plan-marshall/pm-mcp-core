@@ -407,9 +407,9 @@ class HoldActsTest {
             Files.write(scope.resolve(STORE), tampered);
         }
         if (causes.stream().anyMatch(cause -> "enrolment_tampered".equals(cause.kind()))) {
-            var enrolments = base.resolve("enrolments");
-            Files.createDirectories(enrolments);
-            Files.write(enrolments.resolve(ENROLMENT_STORE), ENROLMENT_CONTENT);
+            var enrolmentDirectory = base.resolve("enrolments");
+            Files.createDirectories(enrolmentDirectory);
+            Files.write(enrolmentDirectory.resolve(ENROLMENT_STORE), ENROLMENT_CONTENT);
         }
         return scope;
     }

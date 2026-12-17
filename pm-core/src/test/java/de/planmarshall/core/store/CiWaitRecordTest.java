@@ -235,8 +235,10 @@ class CiWaitRecordTest {
 
         private static StoreRefusal readRefused(String wait) {
             var document = WorkflowStatusCodecTest.withCiWait(wait);
+            var path = Path.of("status.json");
+            var bytes = document.getBytes(UTF_8);
             return assertThrows(StoreRefusal.class,
-                    () -> WorkflowStatusCodec.read(Path.of("status.json"), document.getBytes(UTF_8)),
+                    () -> WorkflowStatusCodec.read(path, bytes),
                     "the codec read refuses the wait record");
         }
     }
