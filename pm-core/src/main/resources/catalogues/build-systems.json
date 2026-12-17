@@ -1,0 +1,106 @@
+{
+  "format_version": 1,
+  "records": [
+    {
+      "build_system_id": "maven",
+      "served_domain": "maven",
+      "classify_globs": [
+        { "glob": "pom.xml", "role": "config", "build_class": "verify" }
+      ],
+      "wrappers": ["mvnw"],
+      "canonical_templates": {
+        "compile": ["compile"],
+        "test-compile": ["test-compile"],
+        "module-tests": ["test", ["-pl", "{module}"]],
+        "integration-tests": ["verify", "-Pintegration-tests", ["-pl", "{module}"]],
+        "verify": ["verify"],
+        "quality-gate": ["verify", "-Ppre-commit"],
+        "coverage": ["verify", "-Pcoverage"],
+        "install": ["install"],
+        "clean-install": ["clean", "install"],
+        "clean": ["clean"]
+      },
+      "discovery_templates": {
+        "modules": ["help:all-profiles", "dependency:tree", "-DoutputType=text"]
+      },
+      "discovery": "maven",
+      "log_parser": "maven",
+      "coverage_parser": "jacoco",
+      "enabled": true
+    },
+    {
+      "build_system_id": "gradle",
+      "served_domain": "gradle",
+      "classify_globs": [
+        { "glob": "settings.gradle", "role": "config", "build_class": "verify" },
+        { "glob": "settings.gradle.kts", "role": "config", "build_class": "verify" }
+      ],
+      "wrappers": ["gradlew"],
+      "canonical_templates": {
+        "compile": ["classes"],
+        "test-compile": ["testClasses"],
+        "module-tests": ["test", ["-p", "{module}"]],
+        "integration-tests": ["verify"],
+        "verify": ["check"],
+        "quality-gate": ["check"],
+        "coverage": ["check", "jacocoTestReport"],
+        "install": ["publishToMavenLocal"],
+        "clean-install": ["clean", "publishToMavenLocal"],
+        "clean": ["clean"]
+      },
+      "discovery_templates": {
+        "modules": ["properties", "dependencies", "tasks", "--console=plain"]
+      },
+      "discovery": "gradle",
+      "log_parser": "gradle",
+      "coverage_parser": "jacoco",
+      "enabled": true
+    },
+    {
+      "build_system_id": "npm",
+      "served_domain": "npm",
+      "classify_globs": [
+        { "glob": "package.json", "role": "config", "build_class": "verify" }
+      ],
+      "wrappers": [],
+      "canonical_templates": {
+        "compile": ["run", "build"],
+        "test-compile": ["run", "typecheck"],
+        "module-tests": ["test", ["--workspace", "{module}"]],
+        "integration-tests": ["run", "test:integration"],
+        "verify": ["test"],
+        "quality-gate": ["run", "lint"],
+        "coverage": ["test", "--", "--coverage"]
+      },
+      "discovery_templates": {},
+      "discovery": "npm",
+      "log_parser": "npm",
+      "coverage_parser": "istanbul",
+      "enabled": true
+    },
+    {
+      "build_system_id": "pyproject",
+      "served_domain": "pyproject",
+      "classify_globs": [
+        { "glob": "pyproject.toml", "role": "config", "build_class": "verify" }
+      ],
+      "wrappers": ["pw"],
+      "canonical_templates": {
+        "compile": ["-m", "compileall", "."],
+        "module-tests": ["-m", "pytest", ["{module}"]],
+        "integration-tests": ["-m", "pytest", "-m", "integration"],
+        "verify": ["-m", "pytest"],
+        "quality-gate": ["-m", "ruff", "check", "."],
+        "coverage": ["-m", "pytest", "--cov"],
+        "install": ["-m", "pip", "install", "-e", "."],
+        "clean-install": ["-m", "pip", "install", "-e", "."]
+      },
+      "discovery_templates": {},
+      "discovery": "pyproject",
+      "log_parser": "pyproject",
+      "coverage_parser": "cobertura",
+      "enabled": true
+    }
+  ],
+  "retired": []
+}

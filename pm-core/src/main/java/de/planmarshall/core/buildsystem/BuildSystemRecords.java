@@ -1,0 +1,182 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.buildsystem;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.build.CoverageParsers;
+import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
+import de.planmarshall.core.discovery.DiscoveryParsers;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileRefusal;
+
+/**
+ * The build-system records of a runtime, each found by its {@code build_system_id} (Domain Extensions § Catalogues as
+ * Data, Build Systems).
+ * <p>
+ * The shipped catalogue is {@code classpath:/catalogues/build-systems.json} of this module: a document of
+ * {@code {format_version, records[], retired[]}}, whose records are validated against the ids handed in through
+ * {@link Registries}. The registry is immutable after construction; an id it does not hold is answered as empty.
+ *
+ * @since 0.1
+ */
+public final class BuildSystemRecords {
+
+    /** The resource path of the shipped build-system catalogue. */
+    public static final String SHIPPED_RESOURCE = "/catalogues/build-systems.json";
+
+    /** The compiled build-log parser ids of the shipped records. */
+    public static final Set<String> COMPILED_LOG_PARSERS = Set.of("maven", "gradle", "npm", "pyproject");
+
+    private final Map<String, BuildSystemRecord> records;
+
+    private BuildSystemRecords(Map<String, BuildSystemRecord> records) {
+        this.records = Collections.unmodifiableMap(new LinkedHashMap<>(records));
+    }
+
+    /** @return the shipped build-system catalogue validated against the compiled registries */
+    public static BuildSystemRecords compiled() {
+        return shipped(compiledRegistries());
+    }
+
+    /** @return the ids the shipped records resolve against, taken from the compiled registries of this module */
+    public static Registries compiledRegistries() {
+        return new Registries(DiscoveryParsers.compiled().ids(), COMPILED_LOG_PARSERS,
+                CoverageParsers.compiled().ids());
+    }
+
+    /**
+     * @param registries the ids the shipped records resolve against
+     * @return the shipped build-system catalogue
+     * @throws BuildSystemRecordRefusal if the resource is absent or a record breaks its schema or names an unknown
+     *                                  implementation id
+     */
+    public static BuildSystemRecords shipped(Registries registries) {
+        return parse(shippedDocument(), "catalogues/build-systems.json", registries);
+    }
+
+    /**
+     * @param document   the catalogue document, UTF-8 encoded
+     * @param fileName   the document file, as a refusal names it
+     * @param registries the ids the records resolve against
+     * @return the catalogue
+     * @throws BuildSystemRecordRefusal if the document is unreadable or a record breaks its schema
+     */
+    public static BuildSystemRecords parse(byte[] document, String fileName, Registries registries) {
+        Objects.requireNonNull(registries, "registries");
+        JsonNode root;
+        try {
+            root = JsonDocument.parse(document, fileName);
+        } catch (ProfileRefusal refusal) {
+            throw BuildSystemRecordRefusal.unreadable(fileName, refusal.pointer(), refusal.detail());
+        }
+        if (!root.isObject()) {
+            throw BuildSystemRecordRefusal.invalid(fileName, "", "the catalogue is a JSON object");
+        }
+        checkMembers(root, fileName);
+        var version = root.member("format_version").orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
+                "/format_version", "the catalogue requires 'format_version'"));
+        var versionValue = version.integerValue().orElse(-1);
+        if (versionValue != BuildSystemRecordValidator.FORMAT_VERSION) {
+            throw BuildSystemRecordRefusal.invalid(fileName, "/format_version",
+                    "'format_version' is %d, not %d".formatted(versionValue,
+                            BuildSystemRecordValidator.FORMAT_VERSION));
+        }
+        var recordsNode = root.member("records").orElseThrow(() -> BuildSystemRecordRefusal.invalid(fileName,
+                "/records", "the catalogue requires 'records'"));
+        if (!recordsNode.isArray()) {
+            throw BuildSystemRecordRefusal.invalid(fileName, "/records", "'records' is a JSON array");
+        }
+        var byId = new LinkedHashMap<String, BuildSystemRecord>();
+        for (var index = 0; index < recordsNode.elements().size(); index++) {
+            var record = BuildSystemRecordValidator.validate(recordsNode.elements().get(index),
+                    fileName + "[records/" + index + "]", registries);
+            if (byId.putIfAbsent(record.buildSystemId(), record) != null) {
+                throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
+                        "the build system id '%s' occurs twice".formatted(record.buildSystemId()));
+            }
+        }
+        return new BuildSystemRecords(byId);
+    }
+
+    private static void checkMembers(JsonNode root, String fileName) {
+        for (var member : root.members().keySet()) {
+            if (!Set.of("format_version", "records", "retired").contains(member)) {
+                throw BuildSystemRecordRefusal.invalid(fileName, "/" + member,
+                        "the catalogue declares no member '%s'".formatted(member));
+            }
+        }
+        if (root.member("retired").isPresent() && !root.member("retired").get().isArray()) {
+            throw BuildSystemRecordRefusal.invalid(fileName, "/retired", "'retired' is a JSON array");
+        }
+    }
+
+    private static byte[] shippedDocument() {
+        try (InputStream stream = BuildSystemRecords.class.getResourceAsStream(SHIPPED_RESOURCE)) {
+            if (stream == null) {
+                throw new IllegalStateException("The shipped build-system catalogue is absent: " + SHIPPED_RESOURCE);
+            }
+            return stream.readAllBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException("The shipped build-system catalogue is unreadable", e);
+        }
+    }
+
+    /**
+     * @param id the build system id
+     * @return the record of that id; empty when the catalogue holds none
+     */
+    public Optional<BuildSystemRecord> find(String id) {
+        return Optional.ofNullable(records.get(id));
+    }
+
+    /**
+     * @param id the build system id
+     * @return the record of that id
+     * @throws IllegalArgumentException if the catalogue holds no record of the id
+     */
+    public BuildSystemRecord require(String id) {
+        var record = records.get(id);
+        if (record == null) {
+            throw new IllegalArgumentException("The build-system catalogue holds no record '%s'".formatted(id));
+        }
+        return record;
+    }
+
+    /** @return the records, in the catalogue's order */
+    public List<BuildSystemRecord> records() {
+        return List.copyOf(new ArrayList<>(records.values()));
+    }
+
+    /** @return the build system ids, in the catalogue's order */
+    public Set<String> ids() {
+        return records.keySet();
+    }
+
+    /**
+     * @param id the build system id
+     * @return the record when present, {@code null} otherwise; for internal callers that test the id before use
+     */
+    @Nullable
+    BuildSystemRecord orNull(String id) {
+        return records.get(id);
+    }
+}

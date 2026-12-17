@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/build-system-v1.json",
+  "title": "BuildSystemRecord",
+  "type": "object",
+  "required": [
+    "build_system_id",
+    "served_domain",
+    "classify_globs",
+    "wrappers",
+    "canonical_templates",
+    "discovery_templates",
+    "discovery",
+    "log_parser"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+    "template": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "type": "string", "minLength": 1 },
+          { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        ]
+      },
+      "description": "An argument vector in the form of the enrolled templates: literal strings and at most one module-argument group (the nested array carrying {module}); {module} appears only inside the group."
+    }
+  },
+  "properties": {
+    "build_system_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "description": "The key; the wire name of build_systems in a module record and of the build-map domain key."
+    },
+    "served_domain": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "The domain key its routes are filed under in build-map.json."
+    },
+    "classify_globs": {
+      "type": "array",
+      "description": "The routes {glob, role, build_class} the build map is seeded from.",
+      "items": {
+        "type": "object",
+        "required": ["glob", "role", "build_class"],
+        "additionalProperties": false,
+        "properties": {
+          "glob": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "enum": ["production", "test", "config"] },
+          "build_class": { "type": "string", "enum": ["compile", "module-tests", "verify", "none"] }
+        }
+      }
+    },
+    "wrappers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{0,31}$" },
+      "description": "The wrapper names an enrolment may pin at the tree's root (mvnw, gradlew, pw)."
+    },
+    "canonical_templates": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["clean", "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage",
+          "benchmark", "mutation", "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"]
+      },
+      "additionalProperties": { "$ref": "#/$defs/template" },
+      "description": "The default argument template per canonical verb, in the form of the enrolled templates."
+    },
+    "discovery_templates": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/template" },
+      "description": "The default discovery job templates by name."
+    },
+    "discovery": {
+      "$ref": "#/$defs/id",
+      "description": "The implementation id of the descriptor parser and of the reading of the discovery job's output; the closed set is the handed registry's."
+    },
+    "log_parser": {
+      "$ref": "#/$defs/id",
+      "description": "The implementation id of the build-log parser, or project-script; the closed set of compiled ids is the handed registry's."
+    },
+    "coverage_parser": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9.-]{0,63}$",
+      "description": "The implementation id of the coverage report parser, or null; the closed set is the handed registry's."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "The reserved catalogue switch; absent = true."
+    }
+  }
+}
