@@ -1,0 +1,47 @@
+= ADR 014: The GitHub Code Scanning Key Is an Integration With a Non-Empty Tools List
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+Phase Workflows § Code Scanning Alerts as a Code Analysis Provider names `project.json`
+`integrations.github-code-scanning` with `tools`, the non-empty list of SARIF tool names whose alerts count. Store
+Schemas 07 included the closed `project.json` schema with `integrations` carrying `sonar` alone and
+`additionalProperties: false`, and `EffectiveConfigKeys` held only the Sonar coordinates, so the specification named a
+key the schema refused and the key table could not resolve.
+
+== Decision
+
+The closed schema of `project.json` gains `integrations.github-code-scanning` beside `integrations.sonar`:
+`additionalProperties: false`, `required: ["tools"]`, and `tools` an array of strings with `minItems: 1`, `maxItems: 64`
+and items of `minLength: 1` and `maxLength: 128`. `EffectiveConfigKeys` gains
+`project.integrations.github-code-scanning` of domain `Object` and
+`project.integrations.github-code-scanning.tools` of domain `ListOf(Text)`, neither with a compiled default. The parity
+test reads the new block and its bounds, and `ProjectConfigurationSchemaParityTest` validates the valid shape and refuses
+an empty list, a missing `tools`, an unknown member and a non-string tool through `SchemaValidation`. The key names no
+credential and no variant: the adapter uses the effective `github` integration's.
+
+== Alternatives Considered
+
+* *A default empty list.* Rejected: an absent key already means the provider is not configured, so an empty list is
+  never a valid configuration and the key stays without a compiled default.
+* *One integration entry per tool.* Rejected: the specification names one `github-code-scanning` key with a `tools`
+  list, and the tools share the repository's credential and variant.
+
+== Consequences
+
+The GitHub code scanning adapter reads a non-empty list of tool names; an empty list, a missing `tools` or any unknown
+member is outside the schema. The key table holds 102 keys (18 of `project.json`) and the developer guide names the key.
+
+== Source
+
+* Plan `PLAN-PV-06`, deliverable 1.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider.
+* Store Schemas 07 § Team File `project.json`.

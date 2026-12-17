@@ -44,6 +44,21 @@
             "organization": { "type": "string", "minLength": 1, "maxLength": 255 },
             "project_key": { "type": "string", "minLength": 1, "maxLength": 400 }
           }
+        },
+        "github-code-scanning": {
+          "type": "object",
+          "required": ["tools"],
+          "additionalProperties": false,
+          "description": "GitHub code scanning tools whose alerts count for the project (Phase Workflows § Code Scanning Alerts as a Code Analysis Provider). The credential is the effective github integration's; this key names no credential. An alert of a tool not named here is ignored.",
+          "properties": {
+            "tools": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "description": "The non-empty list of SARIF tool names whose alerts count: at most 64 names of 1 to 128 characters each."
+            }
+          }
         }
       }
     },

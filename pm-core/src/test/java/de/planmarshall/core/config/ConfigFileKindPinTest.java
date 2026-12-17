@@ -55,9 +55,10 @@ class ConfigFileKindPinTest {
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
-     * {@code review-draft.schema.json} in place under version 1 per PLAN-CL-11, for
-     * {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version 1, with the two
-     * schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
+     * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
+     * per PLAN-PV-06 deliverable 1 and R13, for {@code review-draft.schema.json} in place under version 1 per
+     * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
+     * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
      * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
@@ -68,7 +69,7 @@ class ConfigFileKindPinTest {
      * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
      * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "7f9f5a10f831d5a5b01344a8ed32ef28c9aee11aaf86c3af333b39efc17dd839";
+    private static final String PIN = "63ad85b63557f57ae81144fe4f8a55e8a2043060e0b7e1062bc7db37fc1294eb";
 
     private static final int COUNT = 72;
 

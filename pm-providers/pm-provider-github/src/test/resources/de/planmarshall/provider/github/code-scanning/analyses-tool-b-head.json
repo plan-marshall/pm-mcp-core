@@ -1,0 +1,15 @@
+[
+  {
+    "ref": "refs/pull/12/merge",
+    "commit_sha": "1111111111111111111111111111111111111111",
+    "analysis_key": "refs/pull/12/merge:tool-b",
+    "environment": "production",
+    "error": "",
+    "results_count": 0,
+    "rules_count": 4,
+    "id": 9003,
+    "tool": { "name": "tool-b", "version": "0.9.1" },
+    "deletable": false,
+    "warning": ""
+  }
+]

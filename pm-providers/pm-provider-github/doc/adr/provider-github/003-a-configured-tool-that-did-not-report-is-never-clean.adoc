@@ -1,0 +1,49 @@
+= 003 — A Configured Tool That Did Not Report Is Never Clean
+:nofooter:
+
+Status:: Accepted
+Date:: 2026-12-16
+Layout:: workstream WS-02
+
+== Context
+
+GitHub code scanning holds the analyses of several tools in one repository, and a tool's upload can lag behind the
+head commit or fail. `analysis.status` has no way to say "clean" only for the tools that happened to upload: a
+configured tool with no analysis of the head commit is a scan that never happened, not an empty result. The status
+also has to wait for the head's CI without re-reading check runs privately, because the CI contract's `ci.checks` read
+carries the completeness rule.
+
+== Decision
+
+`GitHubCodeScanningProvider.status` reads the analyses of the head commit for every configured tool through
+`GitHubClient.codeScanningAnalyses`. An analysis that reports errors, and a repository whose code scanning is not
+enabled (`CodeScanningRead.NotEnabled`), answer `undecidable`; the provider uses the analysis result's provider-owned
+`analysis_ref` identifier to name the errored or missing tool (`analysis-errors:<tool>`,
+`missing-analysis:<tools>`), because the closed `AnalysisResult` carries no reason member of its own. A tool with no
+analysis of the head commit keeps the status `running` until `CiProvider.checks` answers a complete read whose checks
+all completed; a read that is incomplete or incomplete by its own completeness value is never CI complete. Once the
+head's CI completed, the missing tool makes the status `undecidable`, never `passed`. The provider never answers
+`not_run`. When every tool has a head analysis and the issue read is complete, an open issue of `analysis.issues` makes
+the status `findings` with a measured count, and a zero count makes it `passed`; an incomplete issue read is
+`undecidable`.
+
+== Alternatives Considered
+
+* *Treat a tool with no head analysis as no findings.* Rejected: the specification says a configured tool that did not
+  report is never read as clean.
+* *Read check runs again in the provider.* Rejected: `ci.checks` through the module's `CiProvider` owns the head's CI
+  completeness rule, including the rule that an incomplete read is never green.
+* *Report a passing status before CI completes.* Rejected: the missing analysis could still arrive with a CI run in
+  progress; only a completed CI with the tool still missing is undecidable.
+
+== Consequences
+
+A missing upload by one configured tool blocks a green analysis status with a named marker in `analysis_ref`; a
+failed check read is a transport outcome of the call, never a silent pass.
+
+== Source
+
+* PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverable 3.
+* Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, step 2.
+* Implementation watch item `PM-WATCH-PHASE-120` (handler: `GitHubCodeScanningProvider.status`,
+  `GitHubCodeScanningProviderTest.Status`).

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -204,6 +205,39 @@ class EffectiveConfigKeysSchemaParityTest {
         for (var stem : List.of("domains", "build-map")) {
             assertFalse(EffectiveConfigKeys.stems().contains(stem), "A records-only file should contribute no key");
         }
+    }
+
+    @Test
+    @DisplayName("Should read the GitHub code scanning integration block from the schema")
+    void shouldReadTheCodeScanningIntegrationBlock() {
+        var schema = SchemaResource.load(CONFIG_DIRECTORY + "config-project.schema.json");
+        var integrations = SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("properties"))
+                .get("integrations")).get("properties"));
+        var block = SchemaResource.object(integrations.get("github-code-scanning"));
+        var tools = SchemaResource.object(SchemaResource.object(block.get("properties")).get("tools"));
+        var items = SchemaResource.object(tools.get("items"));
+        var walked = walk();
+
+        assertAll("The code scanning integration schema block",
+                () -> assertEquals(List.of("tools"), SchemaResource.array(block.get("required")).stream()
+                        .map(String::valueOf).toList(), "the block requires the tools list"),
+                () -> assertEquals(Boolean.FALSE, block.get("additionalProperties"),
+                        "the block admits no unknown member"),
+                () -> assertEquals(1, ((Number) tools.get("minItems")).intValue(),
+                        "the tools list holds at least one tool"),
+                () -> assertEquals(64, ((Number) tools.get("maxItems")).intValue(),
+                        "the tools list holds at most 64 tools"),
+                () -> assertEquals("string", items.get("type"), "every tool name is a string"),
+                () -> assertEquals(1, ((Number) items.get("minLength")).intValue(),
+                        "a tool name is at least one character"),
+                () -> assertEquals(128, ((Number) items.get("maxLength")).intValue(),
+                        "a tool name is at most 128 characters"),
+                () -> assertEquals(new ConfigValueDomain.Object(),
+                        walked.get("project.integrations.github-code-scanning").domain(),
+                        "the walked block carries the object domain"),
+                () -> assertEquals(new ConfigValueDomain.ListOf(new ConfigValueDomain.Text()),
+                        walked.get("project.integrations.github-code-scanning.tools").domain(),
+                        "the walked tools node carries the list of text domain"));
     }
 
     @Test
