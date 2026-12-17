@@ -129,7 +129,9 @@ link:../pm-core/doc/adr/core-store/100-the-scope-members-are-typed-and-the-termi
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-7[PM-ARCH-7]
 
-Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below; the operator's lifecycle acts — the lifecycle state and lifecycle record with the installed version, the stop with `when` `drain`/`now` and `then` `exit`/`restart`, the withdrawable drain, the restart through `OnDemandStart` or exit `75` under the service manager, and the privileged, audited, announced operator acts — and the status report "not responding" with its pure classifier, while the routes, the operator-channel check implementation, the events' transport and the client round trip stay owed outside (link:plans/runtime-control.adoc[`runtime-control`], tasks 1 to 4, 7 and 8). Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the version state and upgrade of the lifecycle acts (the remainder of `runtime-control`, deferred): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
+Implementation (as far as the library module `pm-runtime` carries it, and, apart from the start steps, not yet wired into the runtime `pm-mcpd`: the start at login through the per-user OS service manager, with the unit file rendered, written, replaced and removed, the unit in force kept beside it and restored when a new unit does not load, and loaded and unloaded through `launchctl` and `systemctl --user`; the start steps from the singleton lock to the runtime token, which `pm-mcpd` runs before its bind, with the bounded verification of the audit chain through a seam (the verification is the one of `PM-SEC-6`, which `pm-mcpd` does not pass yet: it runs the start with `AuditChainVerification.NONE`); the drain in its order, with the drain timeout, the removal of the runtime record, the token and the socket, and the release of the singleton lock, where workers, the LSP pool and the web listener join through a seam and the jobs through their participant (below); the runtime side of the version comparison on relay connection; the per-project recovery after bind with its two triggers, the bounded wait answered `runtime_recovering`, the step order, the orphan marking of leases with the release of the model slot and the build slot of a job that carries an end fate on that evidence, each release with its `slot_released` record durable before the slot goes, the roll-forward of interrupted journals, and the cross-scope reconciliation, the recovery of onboarding entries (the
+entry's journal rolled forward, its unsettled jobs settled killed and the job-private directories of its ended jobs
+removed), and the periodic sweep with its residue-removal step, which removes the directory of a pending entry whose removal a stop cut off, by the evidence of its four stores absent from the workspace's digest sidecar and from the filesystem, and never by its age, its heartbeat stamped on every tick of a schedule whose period is derived from the heartbeat threshold, and the runtime's self-watch with the heartbeat of the drive loop through its seam, the watchdog on a thread of its own and one thread dump per late episode, where the settlement of workers and the other recovery steps are named seams and the settlement of jobs is the step below; the operator's lifecycle acts — the lifecycle state and lifecycle record with the installed version, the stop with `when` `drain`/`now` and `then` `exit`/`restart`, the withdrawable drain, the restart through `OnDemandStart` or exit `75` under the service manager, and the privileged, audited, announced operator acts — and the status report "not responding" with its pure classifier, while the routes, the operator-channel check implementation, the events' transport and the client round trip stay owed outside (link:plans/runtime-control.adoc[`runtime-control`], tasks 1 to 4, 7 and 8). Not implemented yet: the API request and the operator verbs `pm-operator runtime install|uninstall`, the bind and the ready step, the version notice of `pm-operator status` and of the clients, the verification of workflow definitions at start, the first four bullets apart from the start at login, and the version state and upgrade of the lifecycle acts (the remainder of `runtime-control`, deferred): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitFile.java[ServiceUnitFile],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceManager.java[ServiceManager],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ServiceUnitInstaller.java[ServiceUnitInstaller],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StartupSequence.java[StartupSequence],
@@ -143,6 +145,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RuntimeResponsive
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DrainTimeout.java[DrainTimeout],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RelayVersionCheck.java[RelayVersionCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ProjectRecovery.java[ProjectRecovery],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OnboardingEntries.java[OnboardingEntries],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobPrivateDirectories.java[JobPrivateDirectories],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EnrolledProjects.java[EnrolledProjects],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RecoveryStep.java[RecoveryStep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/LeaseRecoveryStep.java[LeaseRecoveryStep],
@@ -172,6 +176,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeDrainKille
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RelayVersionCheckTest.java[RelayVersionCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RelayVersionCheckKilledRuntimeIT.java[RelayVersionCheckKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ProjectRecoveryTest.java[ProjectRecoveryTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ProjectRecoveryOnboardingEntriesTest.java[ProjectRecoveryOnboardingEntriesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/ProjectRecoveryKilledRuntimeIT.java[ProjectRecoveryKilledRuntimeIT],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/LeaseRecoveryStepTest.java[LeaseRecoveryStepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lock/StaleLeaseSweepTest.java[StaleLeaseSweepTest],
@@ -184,7 +189,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RuntimeSelfWatchT
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PendingEntryRecordsSweepTest.java[PendingEntryRecordsSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StartupColdStartIT.java[StartupColdStartIT]
 
-Implementation (the jobs part of recovery step 3 and the jobs' participant of the drain, as far as the library module `pm-runtime` carries them and not yet wired into the runtime `pm-mcpd`: every job record of a project left `queued` or `running` by a previous runtime instance settled `killed` by outcome row 4, by the first matching rule, an in-process operation, a spawn before the system boot and a record without a PID settled without any signal, the last with the audit note `orphan unidentifiable`, and a live process group of this boot probed and terminated, never adopted or executed again, the slot the caller names released after the fate; the step placed as step 3 of the per-project recovery; the stop of the job runner's admission under its admission lock, the wait for the running jobs up to the drain timeout, the termination of the jobs still running settled `killed`, and every job still `queued` settled `killed` without a signal. Not implemented yet: the worker part of step 3, the fence of a worker's generation, the revocation of its token, the release of its task lease and the removal of its job-private directory, which the step reports as a seam, and the boot time and the slots of the jobs, which the caller supplies): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobRecoveryStep.java[JobRecoveryStep],
+Implementation (the jobs part of recovery step 3 and the jobs' participant of the drain, as far as the library module `pm-runtime` carries them and not yet wired into the runtime `pm-mcpd`: every job record of a project left `queued` or `running` by a previous runtime instance settled `killed` by outcome row 4, by the first matching rule, an in-process operation, a spawn before the system boot and a record without a PID settled without any signal, the last with the audit note `orphan unidentifiable`, and a live process group of this boot probed and terminated, never adopted or executed again, the slot the caller names released after the fate, and the removal of the job-private directory of every ended job, whatever its fate and kind; the step placed as step 3 of the per-project recovery; the stop of the job runner's admission under its admission lock, the wait for the running jobs up to the drain timeout, the termination of the jobs still running settled `killed`, and every job still `queued` settled `killed` without a signal. Not implemented yet: the worker part of step 3, the fence of a worker's generation, the revocation of its token and the release of its task lease, which the step reports as a seam, and the boot time and the slots of the jobs, which the caller supplies): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobRecoveryStep.java[JobRecoveryStep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobDrainParticipant.java[JobDrainParticipant],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/ProjectRecovery.java[ProjectRecovery],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner],
@@ -205,6 +210,8 @@ link:../../plan-marshall-documentation/doc/concepts/runtime-lifecycle.adoc#perio
 link:../pm-runtime/doc/developer/runtime-start.adoc#_start_drain_and_recovery[Developer Guide § Runtime Lifecycle],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_operator_s_control_of_the_runtime[Developer Guide § The Operator's Control of the Runtime],
 link:../pm-runtime/doc/adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR runtime-start/029],
+link:../pm-runtime/doc/adr/runtime-start/030-onboarding-entries-recover-with-their-jobs-and-journal.adoc[ADR runtime-start/030],
+link:../pm-runtime/doc/adr/runtime-start/031-a-withdrawal-whose-readmit-fails-returns-to-running-audited-and-announced.adoc[ADR runtime-start/031],
 link:../pm-runtime/doc/developer/runtime-lock.adoc#_the_stale_lease_sweep[Developer Guide § The Stale Lease Sweep],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#drain-timeout-seconds[User Guide § drain_timeout_seconds],
 link:../../plan-marshall-documentation/doc/user/operator.adoc#what-a-drain-does[User Guide § What a Drain Does],
@@ -889,7 +896,7 @@ link:../doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc#
 
 Implementation (the last bullet, the archived plan records readable by their id and read only in the project's machine
 store: the plan archive writer that moves a plan's directory into `archive/<plan_id>/` as one rename, the recovery of a
-move a crash cut off, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
+move a crash cut off that reports a retained journal and an unsearchable `plans/` directory as faults, and the location of a plan by its id; the finalize steps, the sanity check, the pre-merge barrier,
 the merge path and the epic archive are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanLocation.java[PlanLocation],
@@ -903,7 +910,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanArchiveRecove
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Core Store Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Core Store Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/developer/runtime-start.adoc#_the_plan_archive_step[Runtime Start Developer Guide § The Plan-Archive Step],
-link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098]
+link:../pm-core/doc/adr/core-store/098-the-plan-archive-is-a-rename-with-its-recovery.adoc[ADR core-store/098],
+link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -1936,7 +1944,8 @@ link:../pm-workflow/doc/adr/workflow-plan/022-an-unknown-project-answer-is-a-ref
 Implementation (the plan's settings and their change: each value read with the specification's source name and the
 document's revision, the per-role values resolved field by field over the plan's, the project's and the machine's level,
 a plan role configuration without a qualification record shown unqualified; the change validated — an enrolled harness, a
-model the catalogue allows, an available provider, a landing variant validated as for the project — composed by the
+model the catalogue allows, an available provider, a landing variant validated as for the project, and a landing axis
+override of an `adopt` plan refused `axis_bound` without writing — composed by the
 event `override` under the position rule before the write through the production `EngineComposition` seam over the real
 `PlanInstanceComposer` with the validated project, the values-carrying settings seam kept as the second entry point on
 the operator's decision of 2026-12-15 (option A), refused `position_not_contained` without writing, written at the
@@ -1951,7 +1960,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PlanOverridesStoreTest.
 
 Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_plans_settings[Plan Instance Developer Guide § A Plan's Settings],
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_overrides[Scope Stores Developer Guide § The Plan Overrides],
-link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032]
+link:../pm-workflow/doc/adr/workflow-plan/032-a-settings-change-composes-the-event-override.adoc[ADR workflow-plan/032],
+link:../pm-workflow/doc/adr/workflow-plan/033-an-override-of-an-adopt-plans-landing-axis-is-refused.adoc[ADR workflow-plan/033],
 link:../pm-workflow/doc/adr/workflow-plan/023-the-landing-step-states-compose-into-the-finalize-phase.adoc[ADR workflow-plan/023],
 link:../pm-workflow/doc/adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR workflow-plan/029],
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
@@ -3881,7 +3891,8 @@ detection the runtime measured on the trial's own job, so a matrix no record mea
 eligibility; the resume runs the draft's declared form with the session id the first job's structured result carries,
 after the draft's chosen delay, and an id that is no plain token leaves it unmeasured — the assembly's `session_id` fill is
 owed, see link:plans/owed-outside.adoc[the owed-outside register] — the stale form is measured when the stale job fails
-at once and is credited, while a stale job that continues the session leaves it `not_measured` (`stale_not_measured`)
+at once and is credited, while a stale job that continues the session (succeeds on the first job's session, whether
+or not it names the canary) leaves it `not_measured` (`stale_not_measured`)
 and not required, so the stage passes on a measured resume and a refused missing session; the hold is never credited and
 is reported `not_measured` for every draft, with the live hold and resume measurements owed on an operator host;
 the decoy manifest is derived from the home alone and swept before

@@ -10,6 +10,8 @@
 package de.planmarshall.runtime.start;
 
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -32,7 +34,9 @@ import de.planmarshall.core.service.AuditSink;
  * {@code then: restart}: the same record and event, and {@link RuntimeRestart} finishes the restart once the drain has
  * ended. A privileged withdrawal appends {@code runtime_stop_withdrawn} with the channel and announces
  * {@code runtime.drain_withdrawn}; a drain that cannot be withdrawn is refused with the drain's own reason and appends
- * nothing. Each accepted act announces its event once.
+ * nothing. A withdrawal whose participant failed to readmit returns the runtime to {@code running} as the accepted
+ * withdrawal it is, and both its audit record and its announcement name the failed participant under
+ * {@value #FAILED_PARTICIPANTS}. Each accepted act announces its event once.
  *
  * @since 0.1
  */
@@ -43,6 +47,9 @@ public final class RuntimeControl {
 
     /** The refusal of a stop or restart whose post-stop action conflicts with the running drain. */
     public static final String DRAIN_CONFLICT = "drain_conflict";
+
+    /** The detail name of the participants whose readmission failed on a withdrawal. */
+    public static final String FAILED_PARTICIPANTS = "failed_participants";
 
     private final RuntimeDrain drain;
     private final AuditSink audit;
@@ -96,9 +103,22 @@ public final class RuntimeControl {
     public interface EventAnnouncer {
 
         /**
+         * Announces an event with its details, such as the failed participants of a withdrawal; this is the one
+         * abstract method, so every implementation carries the details of an event.
+         *
+         * @param event   the event to announce
+         * @param details the details of the event, by name
+         */
+        void announce(EventName event, Map<String, Object> details);
+
+        /**
+         * Announces an event without details.
+         *
          * @param event the event to announce
          */
-        void announce(EventName event);
+        default void announce(EventName event) {
+            announce(event, Map.of());
+        }
     }
 
     /**
@@ -196,8 +216,13 @@ public final class RuntimeControl {
         if (!withdrawal.withdrawn()) {
             return Result.refused(withdrawal.reason());
         }
-        audit.append(stopWithdrawn(caller));
-        events.announce(EventName.RUNTIME_DRAIN_WITHDRAWN);
+        audit.append(stopWithdrawn(caller, withdrawal));
+        if (withdrawal.failedReadmit().isEmpty()) {
+            events.announce(EventName.RUNTIME_DRAIN_WITHDRAWN);
+        } else {
+            events.announce(EventName.RUNTIME_DRAIN_WITHDRAWN,
+                    Map.of(FAILED_PARTICIPANTS, List.copyOf(withdrawal.failedReadmit())));
+        }
         return Result.ok();
     }
 
@@ -209,9 +234,13 @@ public final class RuntimeControl {
                 details);
     }
 
-    private static AuditEvent stopWithdrawn(Caller caller) {
+    private static AuditEvent stopWithdrawn(Caller caller, RuntimeDrain.Withdrawal withdrawal) {
+        var details = channelDetails(caller);
+        if (!withdrawal.failedReadmit().isEmpty()) {
+            details.put(FAILED_PARTICIPANTS, List.copyOf(withdrawal.failedReadmit()));
+        }
         return new AuditEvent("runtime_stop_withdrawn", AuditEvent.CATEGORY_OPERATOR, AuditEvent.OUTCOME_SUCCEEDED,
-                channelDetails(caller));
+                details);
     }
 
     private static LinkedHashMap<String, Object> channelDetails(Caller caller) {

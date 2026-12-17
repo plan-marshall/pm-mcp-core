@@ -663,8 +663,9 @@ draft's chosen delay, and the window is the time the runtime measured between th
 proven against the fixture harness alone and the proof on a real harness is owed; an id that is no plain token never
 reaches the argument vector and leaves the resume unmeasured, and the stale refusal resumes the session the first job
 obtained once after the chosen delay and once more after a further delay plus the jobs between them; a stale job that
-fails at once is credited as a measured refusal, while a stale job that continues the session leaves the stale form
-`not_measured` (code `stale_not_measured`) and not required, so a harness whose own session limit is longer than the
+fails at once is credited as a measured refusal, while a stale job that continues the session (succeeds on the first
+job's session, whether or not it names the canary) leaves the stale form `not_measured` (code `stale_not_measured`)
+and not required, so a harness whose own session limit is longer than the
 delay passes on a measured resume and a refused missing session; a
 draft that declares no form is `not_declared`; **the hold is never credited** — nothing on the stage's
 one-shot job path asks a question, delivers an answer and sees the same generation continue, so the form is reported

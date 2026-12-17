@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.easymock.Capture;
@@ -277,6 +278,59 @@ class RuntimeControlTest {
                 () -> assertEquals(RUNTIME_STOP_WITHDRAWN, event.event(), "the record is runtime_stop_withdrawn"),
                 () -> assertEquals(CLI, event.details().get(AuditEvent.DETAIL_CHANNEL),
                         "the record carries the channel"),
+                () -> assertFalse(drain.isDraining(), "the withdrawn runtime is running again"));
+        verify(audit, events, privilege, participant);
+    }
+
+    @Test
+    @DisplayName("a withdrawal whose readmit fails records and announces the failed participant")
+    void withdrawWithFailedReadmitRecordsAndAnnounces() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var participantName = Generators.letterStrings(3, 12).next();
+        var readmitFailure = Generators.letterStrings(5, 20).next();
+        DrainParticipant participant = createMock(DrainParticipant.class);
+        expect(participant.name()).andReturn(participantName).anyTimes();
+        participant.stopAdmitting();
+        expectLastCall();
+        participant.endIdle();
+        expectLastCall();
+        expect(participant.awaitQuiet(anyObject(Instant.class))).andAnswer(() -> {
+            entered.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return true;
+        });
+        participant.readmit();
+        expectLastCall().andThrow(new IOException(readmitFailure));
+        AuditSink audit = createMock(AuditSink.class);
+        Capture<AuditEvent> captured = newCapture(CaptureType.ALL);
+        audit.append(capture(captured));
+        expectLastCall();
+        RuntimeControl.EventAnnouncer events = createMock(RuntimeControl.EventAnnouncer.class);
+        events.announce(EventName.RUNTIME_DRAIN_WITHDRAWN,
+                Map.of(RuntimeControl.FAILED_PARTICIPANTS, List.of(participantName)));
+        expectLastCall();
+        RuntimeControl.OperatorChannelCheck privilege = createMock(RuntimeControl.OperatorChannelCheck.class);
+        var caller = new RuntimeControl.Caller(CLI, null);
+        expect(privilege.permitted(caller)).andReturn(true);
+        replay(audit, events, privilege, participant);
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var control = new RuntimeControl(drain, audit, events, privilege);
+        var thread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        var result = control.withdraw(caller);
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+
+        var event = captured.getValue();
+        assertAll("the failed readmit withdrawal",
+                () -> assertTrue(result.accepted(), "the withdrawal must be accepted"),
+                () -> assertEquals(RUNTIME_STOP_WITHDRAWN, event.event(), "the record is runtime_stop_withdrawn"),
+                () -> assertEquals(List.of(participantName),
+                        event.details().get(RuntimeControl.FAILED_PARTICIPANTS),
+                        "the record names the failed participant"),
                 () -> assertFalse(drain.isDraining(), "the withdrawn runtime is running again"));
         verify(audit, events, privilege, participant);
     }

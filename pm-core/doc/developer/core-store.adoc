@@ -1659,7 +1659,8 @@ never arbitrated. A plan that is not ended stays.
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
 answered `not_live` and left, and is still reported as a double presence when an archive entry of its id exists beside
-it.
+it. A `plans/` directory that does not exist holds no candidate; one that exists and cannot be listed is a fault naming
+the directory, and the pass archives nothing and reports no silent empty plan list.
 
 === The Crash Window
 
