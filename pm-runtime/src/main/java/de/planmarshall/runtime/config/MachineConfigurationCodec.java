@@ -40,6 +40,8 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.CatalogueAudit;
+import de.planmarshall.core.catalogue.CatalogueFinding;
+import de.planmarshall.core.catalogue.CatalogueLevel;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 
@@ -135,13 +137,20 @@ public class MachineConfigurationCodec {
      *                      {@code plan_defaults} member and {@link PlanDefaults#shipped()} applies
      * @param transcribe    the machine's speech transcription value; {@code null} where the document records no
      *                      {@code transcribe} member and {@link TranscribeConfiguration#off()} applies
+     * @param findings      the findings of the read: a provider key that names no effective record is reported
+     *                      {@code unknown_catalogue_record} and skipped
      * @param revision      the {@code revision} of the document
      * @since 0.1
      */
     @Builder
     public record Document(ProviderDefaults providers, @Nullable DocumentsMode documentsMode,
     @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults,
-    @Nullable TranscribeConfiguration transcribe, long revision) {
+    @Nullable TranscribeConfiguration transcribe, List<CatalogueFinding> findings, long revision) {
+
+        /** @throws NullPointerException if the findings are {@code null} */
+        public Document {
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
     }
 
     /**
@@ -170,7 +179,7 @@ public class MachineConfigurationCodec {
         var pass = new Pass(file, Replacement.NONE, key, sink);
         pass.run(document);
         return new Document(pass.providers, pass.documentsMode, pass.cleanup, pass.planDefaults, pass.transcribe,
-                pass.readRevision);
+                pass.findings, pass.readRevision);
     }
 
     /**
@@ -588,6 +597,7 @@ public class MachineConfigurationCodec {
         private @Nullable CleanupDurations cleanup;
         private @Nullable PlanDefaults planDefaults;
         private @Nullable TranscribeConfiguration transcribe;
+        private final List<CatalogueFinding> findings = new ArrayList<>();
         private long readRevision;
         private byte @Nullable [] rewritten = null;
 
@@ -703,7 +713,7 @@ public class MachineConfigurationCodec {
         }
 
         private void copyProviders(JsonParser parser, JsonGenerator generator) throws IOException {
-            var read = providers(parser, file, integrityKey, audit);
+            var read = providers(parser, file, integrityKey, audit, findings);
             providers = read;
             if (replacement != null) {
                 writeProviders(generator, replacement);
@@ -1007,7 +1017,8 @@ public class MachineConfigurationCodec {
         }
 
         private static ProviderDefaults providers(JsonParser parser, Path file,
-                @Nullable SecretKey integrityKey, CatalogueAudit audit) throws IOException {
+                @Nullable SecretKey integrityKey, CatalogueAudit audit, List<CatalogueFinding> findings)
+                throws IOException {
             requireObject(parser, FIELD_PROVIDERS);
             var base = file.getParent();
             var catalogue = ProviderCatalogue.load(base == null ? Path.of(".") : base, null,
@@ -1016,10 +1027,17 @@ public class MachineConfigurationCodec {
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var key = nextField(parser, seen);
-                var provider = ProviderCatalogue.find(catalogue, key)
-                        .orElseThrow(() -> unreadable(
-                                "unknown_catalogue_record: provider_id '" + key + "' names no provider record"));
-                defaults.put(provider, providerDefault(parser, provider));
+                var provider = ProviderCatalogue.find(catalogue, key);
+                if (provider.isEmpty()) {
+                    findings.add(CatalogueFinding.builder()
+                            .code(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
+                            .catalogue(ProviderCatalogue.CATALOGUE).level(CatalogueLevel.MACHINE)
+                            .file(file.getFileName().toString()).pointer("/providers/" + key)
+                            .reason("the key " + key + " names no provider record").build());
+                    parser.skipChildren();
+                    continue;
+                }
+                defaults.put(provider.get(), providerDefault(parser, provider.get()));
             }
             try {
                 return new ProviderDefaults(defaults);
