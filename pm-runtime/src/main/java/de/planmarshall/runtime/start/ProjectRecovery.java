@@ -284,7 +284,7 @@ public final class ProjectRecovery {
                         auditSink, bootTime, slots, clock),
                 new JournalRollForwardStep(id -> List.of(entryScope(canonical, id)), lockManager, auditSink));
         return new ProjectRecovery(entries::entryIds, steps, executor, NO_TASK, RECOVERY_WAIT,
-                EnumSet.of(RecoveryStep.Name.JOBS_AND_WORKERS, RecoveryStep.Name.JOURNAL_ROLL_FORWARD), false);
+                EnumSet.copyOf(steps.stream().map(RecoveryStep::name).toList()), false);
     }
 
     /**

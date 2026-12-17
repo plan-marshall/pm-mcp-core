@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Objects;
 
@@ -45,7 +46,15 @@ public interface OnboardingEntries {
         Objects.requireNonNull(base, "base");
         var root = base.toAbsolutePath().normalize().resolve("onboardings");
         return () -> {
-            if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            BasicFileAttributes attributes;
+            try {
+                attributes = Files.readAttributes(root, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (NoSuchFileException _) {
+                return List.of();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Onboarding entries cannot be read: " + root, e);
+            }
+            if (!attributes.isDirectory()) {
                 return List.of();
             }
             try (var entries = Files.list(root)) {

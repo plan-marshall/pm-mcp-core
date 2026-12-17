@@ -311,11 +311,14 @@ public final class JobRecoveryStep implements RecoveryStep {
      * @return the failure of settling the job, or {@code null} when the job was handled
      */
     private @Nullable String accept(String projectId, JobRecordStore store, JobRecord job, SettlementRun run) {
-        if (job.status() == Status.ENDED) {
-            run.ended.add(job.jobId());
-            return null;
-        }
         if (job.status().isSettled()) {
+            var failure = releaseSlot(job);
+            if (failure != null) {
+                return failure;
+            }
+            if (job.status() == Status.ENDED) {
+                run.ended.add(job.jobId());
+            }
             return null;
         }
         var handling = handle(projectId, job);
@@ -339,6 +342,27 @@ public final class JobRecoveryStep implements RecoveryStep {
         }
         run.ended.add(job.jobId());
         return null;
+    }
+
+    /**
+     * Releases the slot of an already settled job through the owner-checked release of the settlement, so a release
+     * a stop cut off after the fate is recorded is completed by the next recovery. A lease another owner claimed in
+     * the meantime is left in place; a job without a slot releases nothing.
+     *
+     * @return the failure of the release, or {@code null} when no slot is owed or it was released or no longer held
+     */
+    private @Nullable String releaseSlot(JobRecord job) {
+        var slot = slots.of(job).orElse(null);
+        if (slot == null) {
+            return null;
+        }
+        try {
+            slot.store().release(slot.key(), slot.expectedOwner());
+            return null;
+        } catch (UncheckedIOException | StoreRefusal e) {
+            return "the slot %s of job %s was not released: %s".formatted(slot.key(), job.jobId(),
+                    e.getMessage());
+        }
     }
 
     /**
