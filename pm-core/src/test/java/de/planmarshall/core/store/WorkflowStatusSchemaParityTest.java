@@ -230,8 +230,7 @@ class WorkflowStatusSchemaParityTest {
     private static Set<String> requiredCiWaitMembers(List<String> emitted) {
         var required = new HashSet<String>();
         for (var member : emitted) {
-            var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"ci_waits\":{}",
-                    "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + ciWaitWithout(member) + "}");
+            var document = WorkflowStatusCodecTest.withCiWait(ciWaitWithout(member));
             try {
                 WorkflowStatusCodecTest.read(document);
             } catch (StoreRefusal _) {

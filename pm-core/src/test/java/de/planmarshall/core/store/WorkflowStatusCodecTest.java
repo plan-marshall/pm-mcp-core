@@ -107,7 +107,6 @@ class WorkflowStatusCodecTest {
             + "{\"retry_used\":0,\"fix_used\":1,\"replan_id\":\"RP-1\"},\"fix_used\":2,\"last_retry\":{\"reason\":"
             + "\"flaky\",\"fingerprints\":[\"" + "a".repeat(64) + "\"]}}},\"waiver_requests\":[]," + METADATA + ","
             + STEPS + ","
-            + "\"ci_waits\":{},"
             + "\"active_jobs\":{\"sync\":{\"job_id\":\"g-0123456789abcdef\",\"kind\":\"git\",\"status\":\"running\","
             + "\"started_at\":\"2026-10-12T10:01:00Z\"}},\"active_job\":{\"state_id\":\"finalize.merge-sync\","
             + "\"job_id\":\"g-0123456789abcdef\"},\"active_tasks\":{\"TASK-001\":{\"queue_task_id\":"
@@ -124,8 +123,7 @@ class WorkflowStatusCodecTest {
             + "\"phase\":\"workspace\",\"outcome\":null,\"terminal_reason\":null,\"instance_version\":null,"
             + "\"setup_aspect\":null,"
             + "\"state\":\"setup.entry\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
-            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,"
-            + "\"active_tasks\":{},"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},"
             + "\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     /** An epic status in the canonical form, the matched control of the epic-only {@code terminal_reason}. */
@@ -136,7 +134,7 @@ class WorkflowStatusCodecTest {
             + "\"phase\":\"epic\",\"outcome\":null,\"terminal_reason\":\"completed\",\"instance_version\":null,"
             + "\"setup_aspect\":null,"
             + "\"state\":\"epic.archived\",\"call_stack\":[],\"slots\":{},\"loop_back_iteration\":0,"
-            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,"
+            + "\"retry_counters\":{},\"commit_attempt_caps\":null,\"active_jobs\":{},\"active_job\":null,"
             + "\"active_tasks\":{},\"pending_condition\":null,\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     /** A terminal plan status; the outcome is the typed member, the reason is not a member of the schema. */
@@ -147,7 +145,7 @@ class WorkflowStatusCodecTest {
             + "\"setup_aspect\":null,\"state\":\"plan.aborted\",\"call_stack\":[],\"slots\":{},"
             + "\"loop_back_iteration\":0,\"retry_counters\":{},\"commit_attempt_caps\":null,"
             + "\"outline_loop_backs\":0,\"policy_counters\":{},\"waiver_requests\":[],"
-            + "\"ci_waits\":{},\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
+            + "\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
             + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     @Test
@@ -215,7 +213,8 @@ class WorkflowStatusCodecTest {
 
     /** @return the workspace document with one CI-wait record under the state id {@code finalize.watch-ci-and-bots} */
     static String withCiWait(String wait) {
-        return WORKSPACE.replace("\"ci_waits\":{}", "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + wait + "}");
+        return WORKSPACE.replace("\"active_jobs\":{}",
+                "\"ci_waits\":{\"finalize.watch-ci-and-bots\":" + wait + "},\"active_jobs\":{}");
     }
 
     @Nested
@@ -238,16 +237,16 @@ class WorkflowStatusCodecTest {
         }
 
         @Test
-        @DisplayName("an absent CI-wait record reads as absent and is written as an empty object")
+        @DisplayName("an absent CI-wait record reads as absent and an empty map is omitted on write")
         void absentCiWaitReadAsAbsent() {
-            var status = read(WORKSPACE.replace("\"ci_waits\":{},", ""));
+            var status = read(WORKSPACE);
 
             assertAll(
                     () -> assertTrue(status.ciWaits().isEmpty(), "the absent member reads as the empty map"),
                     () -> assertFalse(status.ciWait("finalize.watch-ci-and-bots").isPresent(),
                             "an absent wait reads as absent"),
                     () -> assertArrayEquals(bytes(WORKSPACE), WorkflowStatusCodec.write(status),
-                            "the absent member is written as an empty object"));
+                            "an empty ci_waits map is omitted on write"));
         }
 
         @Test

@@ -73,8 +73,9 @@ wait's state id (`id`), the kind is the wait kind, `expected_duration_seconds` i
 * A writer opens a record with the expected duration it is handed, calls `observe` for each observation and writes it
   under the wait's state id in the scope transaction; this package builds no writer (the writer is `PLAN-CL-55`
   deliverable 5, and the `Retry-After` provider report is `PLAN-PV-02`'s).
-* A document written before the member existed reads as an empty map, and a document with the member round-trips byte
-  for byte after the canonical writer.
+* A document written before the member existed reads as an empty map. The canonical writer omits an empty `ci_waits`
+  map, so a scope that holds no wait record is written as before and an older codec still reads it; only a status with
+  a record needs the new reader. A document with the member round-trips byte for byte after the canonical writer.
 * Format version 1 is replaced in place (R13); there is no reader for an older version.
 
 == Source

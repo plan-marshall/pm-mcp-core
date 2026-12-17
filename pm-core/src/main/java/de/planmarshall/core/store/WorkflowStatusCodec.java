@@ -79,10 +79,11 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * The writer writes every member in the order the schema declares it: the typed members from the
  * {@link WorkflowStatus}, the retained members as the raw text they were read with, so what another component wrote
  * is re-emitted byte for byte and {@code retry_counters} follows {@code counters} directly. The typed members are
- * written in one canonical form: {@code call_stack}, {@code retry_counters}, {@code ci_waits}, {@code active_jobs},
+ * written in one canonical form: {@code call_stack}, {@code retry_counters}, {@code active_jobs},
  * {@code active_tasks}, {@code active_job} and {@code pending_condition} always (the maps as {@code {}} when empty),
  * the last two as {@code null} when
- * unset, {@code title}, {@code terminal_reason} and {@code setup_aspect} always, as {@code null} for a scope that
+ * unset, {@code ci_waits} only when it holds a wait record, {@code title}, {@code terminal_reason} and
+ * {@code setup_aspect} always, as {@code null} for a scope that
  * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold, and
  * {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
@@ -298,7 +299,11 @@ public class WorkflowStatusCodec {
             case OUTLINE_LOOP_BACKS -> generator.writeNumberField(member, status.outlineLoopBacks());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
-            case CI_WAITS -> writeCiWaits(generator, status.ciWaits());
+            case CI_WAITS -> {
+                if (!status.ciWaits().isEmpty()) {
+                    writeCiWaits(generator, status.ciWaits());
+                }
+            }
             case ACTIVE_JOBS -> writeJobs(generator, status.activeJobs());
             case ACTIVE_JOB -> writeActiveJob(generator, status.activeJob());
             case ACTIVE_TASKS -> writeTasks(generator, status.activeTasks());

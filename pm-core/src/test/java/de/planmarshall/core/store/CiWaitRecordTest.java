@@ -174,6 +174,22 @@ class CiWaitRecordTest {
         }
 
         @Test
+        @DisplayName("a stated deferral below the cap is recorded exactly")
+        void deferralBelowCapRecorded() {
+            var before = sampleRecord();
+            var observedAt = before.observedAt().plusSeconds(Generators.integers(1, 600).next());
+            var stated = observedAt.plusSeconds(Generators.longs(1, 1_800).next());
+
+            var observed = before.observe(observedAt, false, stated);
+
+            assertAll(
+                    () -> assertEquals(Optional.of(stated), observed.deferral(),
+                            "a below-cap deferral is recorded exactly"),
+                    () -> assertEquals(before.lastObservedChange(), observed.lastObservedChange(),
+                            "a stated deferral leaves the last observed change unchanged"));
+        }
+
+        @Test
         @DisplayName("an observation before the previous observation is refused")
         void observationBeforePreviousRefused() {
             var before = sampleRecord();
