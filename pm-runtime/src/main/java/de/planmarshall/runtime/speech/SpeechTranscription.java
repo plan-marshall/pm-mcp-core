@@ -59,6 +59,8 @@ public final class SpeechTranscription {
      * @param duration the length of the recording
      * @since 0.1
      */
+    // java:S6218 does not apply: the compact constructor and accessor clone the WAV array on both sides.
+    @SuppressWarnings("java:S6218")
     public record Recording(byte[] wav, Duration duration) {
 
         /**

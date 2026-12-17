@@ -63,6 +63,8 @@ public final class SpeechProviderClient {
      * @since 0.1
      */
     @Builder
+    // java:S6218 does not apply: the compact constructor and accessor clone the recording array on both sides.
+    @SuppressWarnings("java:S6218")
     public record ProviderCall(String baseUrl, String modelId, @Nullable String credential, byte[] wav,
     Duration duration) {
 
