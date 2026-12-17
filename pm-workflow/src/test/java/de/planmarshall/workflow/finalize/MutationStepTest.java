@@ -286,14 +286,14 @@ class MutationStepTest {
         var setting = word() + "." + word();
         var timedOut = new SurvivingMutant(className, line(), word());
         var members = new DerivedMembers(List.of(
-                new ChangedMember(className, killedMethod, 1, 20),
-                new ChangedMember(className, noMutantMethod, 21, 40),
-                new ChangedMember(className, noViableMethod, 41, 60),
-                new ChangedMember(className, excludedMethod, 61, 80)));
+                new ChangedMember(className, killedMethod, 1, 20, null),
+                new ChangedMember(className, noMutantMethod, 21, 40, null),
+                new ChangedMember(className, noViableMethod, 41, 60, null),
+                new ChangedMember(className, excludedMethod, 61, 80, null)));
         var run = completedRun(List.of(), List.of(timedOut),
-                List.of(new MethodRun(className, killedMethod, 2, 2),
-                        new MethodRun(className, noMutantMethod, 0, 0),
-                        new MethodRun(className, noViableMethod, 2, 0)),
+                List.of(new MethodRun(className, killedMethod, 2, 2, null),
+                        new MethodRun(className, noMutantMethod, 0, 0, null),
+                        new MethodRun(className, noViableMethod, 2, 0, null)),
                 List.of(new Exclusion(excludedTarget, setting)), members, 1);
         var filed = new ArrayList<Finding>();
         var ids = new AtomicInteger();
@@ -356,13 +356,67 @@ class MutationStepTest {
     }
 
     @Test
+    @DisplayName("an underivable member set still lists a known excluded class and files it")
+    void underivableMembersKeepKnownExclusions() {
+        var className = word() + "." + word();
+        var setting = word();
+        var reason = "no language server for " + word();
+        var run = completedRun(List.of(), List.of(), List.of(), List.of(new Exclusion(className, setting)),
+                new NotDerivedMembers(reason), 0);
+        var filed = new ArrayList<Finding>();
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), filed::add,
+                instant());
+
+        assertAll(
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.NOT_DERIVED),
+                        "the not_derived marker is kept"),
+                () -> assertTrue(result.notMutated().stream()
+                                .anyMatch(entry -> entry.kind() == NotMutatedKind.EXCLUDED
+                                        && setting.equals(entry.setting())),
+                        "the known excluded class is listed with its setting"),
+                () -> assertEquals(1, filed.size(), "the known exclusion files one finding"),
+                () -> assertEquals(FindingType.NOT_MUTATED, filed.getFirst().findingType(),
+                        "the exclusion finding carries the not_mutated type"));
+    }
+
+    @Test
+    @DisplayName("overloads sharing a method name match their own method run by signature")
+    void overloadsMatchBySignature() {
+        var className = word() + "." + word();
+        var method = word();
+        var firstSignature = method + "()";
+        var secondSignature = method + "(int)";
+        var members = new DerivedMembers(List.of(
+                new ChangedMember(className, method, 1, 10, firstSignature),
+                new ChangedMember(className, method, 11, 20, secondSignature)));
+        var run = completedRun(List.of(), List.of(),
+                List.of(new MethodRun(className, method, 1, 1, firstSignature),
+                        new MethodRun(className, method, 0, 0, secondSignature)),
+                List.of(), members, 1);
+        var filed = new ArrayList<Finding>();
+
+        var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), filed::add,
+                instant());
+
+        assertAll(
+                () -> assertEquals(1, result.notMutated().size(), "the uncovered overload is listed once"),
+                () -> assertEquals(NotMutatedKind.NO_MUTANT, result.notMutated().getFirst().kind(),
+                        "the second overload has no mutant"),
+                () -> assertEquals(1, filed.size(), "the uncovered overload files one finding"),
+                () -> assertTrue(SurvivingMutantsSection.render(result).isPresent(),
+                        "the section is rendered for the uncovered overload"));
+    }
+
+    @Test
     @DisplayName("a fully mutated change lists no not-mutated entry and omits the section (matched control)")
     void fullyMutatedListsNone() {
         var className = word() + "." + word();
         var method = word();
         var run = completedRun(List.of(), List.of(),
-                List.of(new MethodRun(className, method, 2, 2)),
-                List.of(), new DerivedMembers(List.of(new ChangedMember(className, method, 1, 20))), 2);
+                List.of(new MethodRun(className, method, 2, 2, null)),
+                List.of(), new DerivedMembers(List.of(new ChangedMember(className, method, 1, 20, null))), 2);
         var filed = new ArrayList<Finding>();
 
         var result = MutationStep.complete(run, () -> "F-" + Generators.integers(1, 99).next(), filed::add,

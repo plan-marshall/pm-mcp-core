@@ -1648,15 +1648,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var cancelBeforeGroup = terminateByHandle(job.latest.jobId(), launched);
         var exit = waitFor(launched.process());
         var endedAt = clock.instant();
-        auditSurvivors(job, job.sweepTree());
-        // the end of the process is observed: the cancel door closes here and the cause it returns is the one read
-        settleEnded(job, Ended.builder()
-                .spawnedAt(spawnedAt)
-                .endedAt(endedAt)
-                .exitValue(exit.value())
-                .termination(job.closeCancelDoor().orElse(null))
-                .cancelBeforeGroup(cancelBeforeGroup)
-                .build(), observedLength);
+        try {
+            auditSurvivors(job, job.sweepTree());
+        } finally {
+            // the end of the process is observed: the cancel door closes here and the cause it returns is the one read
+            settleEnded(job, Ended.builder()
+                    .spawnedAt(spawnedAt)
+                    .endedAt(endedAt)
+                    .exitValue(exit.value())
+                    .termination(job.closeCancelDoor().orElse(null))
+                    .cancelBeforeGroup(cancelBeforeGroup)
+                    .build(), observedLength);
+        }
         return exit.interrupted();
     }
 
@@ -1868,15 +1871,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var exit = waitFor(process);
             interrupted |= exit.interrupted();
             var endedAt = clock.instant();
-            auditSurvivors(job, job.sweepTree());
-            ended = true;
-            settleEnded(job, Ended.builder()
-                    .spawnedAt(spawnedAt)
-                    .endedAt(endedAt)
-                    .exitValue(exit.value())
-                    .termination(cause)
-                    .cancelBeforeGroup(report != null && report.cancelBeforeGroup())
-                    .build(), observedLength);
+            try {
+                auditSurvivors(job, job.sweepTree());
+            } finally {
+                ended = true;
+                settleEnded(job, Ended.builder()
+                        .spawnedAt(spawnedAt)
+                        .endedAt(endedAt)
+                        .exitValue(exit.value())
+                        .termination(cause)
+                        .cancelBeforeGroup(report != null && report.cancelBeforeGroup())
+                        .build(), observedLength);
+            }
         } finally {
             try {
                 if (!ended) {

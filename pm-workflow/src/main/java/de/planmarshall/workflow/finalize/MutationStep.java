@@ -222,10 +222,13 @@ public final class MutationStep {
      * @param methodName the name of the method
      * @param startLine  the first line of the method's range, at least 1
      * @param endLine    the last line of the method's range, at least {@code startLine}
+     * @param signature  the declaration signature when known, so overloads sharing a name stay distinct; {@code null}
+     *                   otherwise
      * @since 0.1
      */
     @Builder
-    public record ChangedMember(String className, String methodName, int startLine, int endLine) {
+    public record ChangedMember(String className, String methodName, int startLine, int endLine,
+    @Nullable String signature) {
 
         /**
          * @throws NullPointerException     if the class or method name is {@code null}
@@ -296,10 +299,13 @@ public final class MutationStep {
      * @param generatedMutants how many mutants the run generated for the method, at least 0
      * @param viableMutants   how many of them compiled and ran to an outcome, at least 0 and at most
      *                        {@code generatedMutants}
+     * @param signature       the declaration signature when known, so overloads sharing a name stay distinct; {@code
+     *                        null} otherwise
      * @since 0.1
      */
     @Builder
-    public record MethodRun(String className, String methodName, int generatedMutants, int viableMutants) {
+    public record MethodRun(String className, String methodName, int generatedMutants, int viableMutants,
+    @Nullable String signature) {
 
         /**
          * @throws NullPointerException     if a name is {@code null}
@@ -343,8 +349,9 @@ public final class MutationStep {
      * The parsed result of one mutation run, taken as a value.
      *
      * @param status           the status of the run
-     * @param killedMutants    the killed count the build tool reported; a timed-out mutant the tool counted there is
-     *                         removed by {@link #complete}
+     * @param killedMutants    the killed count the build tool reported, including any timed-out mutant it counted as
+     *                         killed (the PIT killed count includes them); {@link #complete} subtracts every timed-out
+     *                         mutant from this figure
      * @param survivingMutants the surviving mutants of the run, each with its class, line and mutator
      * @param timedOutMutants  the mutants that timed out; they are never counted as killed
      * @param methodRuns       the per-method mutant counts of the tool
@@ -573,24 +580,30 @@ public final class MutationStep {
 
     private static List<NotMutated> classify(MutationRun run) {
         var notMutated = new ArrayList<NotMutated>();
+        var consumed = new LinkedHashSet<Integer>();
         switch (run.changedMembers()) {
             case NotDerivedMembers(var reason) -> notMutated.add(notDerivedEntry(reason));
-            case DerivedMembers(var members) -> collectDerived(run, members, notMutated);
+            case DerivedMembers(var members) -> collectDerived(run, members, consumed, notMutated);
         }
+        collectUnmatchedExclusions(run.exclusions(), consumed, notMutated);
         for (var mutant : run.timedOutMutants()) {
             notMutated.add(timedOutEntry(mutant));
         }
         return notMutated;
     }
 
-    private static void collectDerived(MutationRun run, List<ChangedMember> members, List<NotMutated> notMutated) {
-        var consumed = new LinkedHashSet<Integer>();
+    private static void collectDerived(MutationRun run, List<ChangedMember> members, Set<Integer> consumed,
+            List<NotMutated> notMutated) {
         for (var member : members) {
             addMemberExclusionOrClassification(run, member, consumed, notMutated);
         }
-        for (var index = 0; index < run.exclusions().size(); index++) {
+    }
+
+    private static void collectUnmatchedExclusions(List<Exclusion> exclusions, Set<Integer> consumed,
+            List<NotMutated> notMutated) {
+        for (var index = 0; index < exclusions.size(); index++) {
             if (!consumed.contains(index)) {
-                notMutated.add(unmatchedExclusion(run.exclusions().get(index)));
+                notMutated.add(unmatchedExclusion(exclusions.get(index)));
             }
         }
     }
@@ -695,7 +708,12 @@ public final class MutationStep {
 
     private static Optional<MethodRun> methodRunFor(List<MethodRun> runs, ChangedMember member) {
         return runs.stream().filter(run -> run.className().equals(member.className())
-                && run.methodName().equals(member.methodName())).findFirst();
+                && run.methodName().equals(member.methodName())
+                && signatureMatches(member.signature(), run.signature())).findFirst();
+    }
+
+    private static boolean signatureMatches(@Nullable String memberSignature, @Nullable String runSignature) {
+        return memberSignature == null || runSignature == null || memberSignature.equals(runSignature);
     }
 
     private static String summaryOf(NotMutated entry) {
