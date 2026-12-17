@@ -1,0 +1,80 @@
+= Build-System Records Developer Guide (`core.buildsystem`)
+:toc: left
+:toclevels: 3
+:sectnums:
+:nofooter:
+
+|===
+|Module |`pm-core`
+|Specification |link:../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions § Catalogues as Data, Build Systems],
+link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
+|Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001]
+|===
+
+== Purpose
+
+`de.planmarshall.core.buildsystem` holds the build-system records of the build-system catalogue, their closed schema
+and hand-written validator, the shipped `classpath:/catalogues/build-systems.json`, and the loader that hands a
+runtime the records by `build_system_id`. The records are the in-repository share of the catalogue contract
+(Domain Extensions § Catalogues as Data); the level mechanism (`core.catalogue` of PLAN-CL-93), the machine HMAC sidecar
+and the digest in `config_hash` are owed to that plan and are not called here.
+
+The three parser registries the records name live in their modules: `DiscoveryParsers` in
+`de.planmarshall.core.discovery` (discovery parsers, ids `maven`, `gradle`, `npm`, `pyproject`),
+`BuildLogParsers` in `de.planmarshall.runtime.job` (build-log parsers, the same four ids, plus the operator's
+`project-script` id) and `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers, the four format ids
+`jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `ids()` and never a default parser; an
+unknown build-log parser id is refused by `require(id)` naming the id.
+
+== Main Types
+
+[cols="1,3"]
+|===
+|Type |What it is
+
+|`BuildSystemRecord` |`build-system-v1` as values: `build_system_id`, `served_domain`, `classify_globs` (the build-map
+routes `{glob, role, build_class}`), `wrappers`, `canonical_templates`, `discovery_templates`, the implementation
+ids `discovery`, `log_parser` and `coverage_parser`, and `enabled`. `ClassifyGlob` is one route.
+
+|`BuildSystemRecordValidator` |The closed validator over the bounded JSON tree (`JsonDocument`), handed the
+`Registries(discoveryParsers, logParsers, coverageParsers)` ids. An id outside the handed set is refused as
+`unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. The templates
+are `ProjectEnrolment.Argv` values with at most one module-argument group and `{module}` only inside the group.
+
+|`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds a record by id, and lists the
+records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`.
+
+|`BuildSystemRecordRefusal` |The refusal naming the file, the JSON Pointer and the closed outcome code.
+|===
+
+== The Shipped Catalogue
+
+The shipped records carry the values compiled before the catalogue existed: the wrappers of `ProjectEnrolment`
+(`mvnw`, `gradlew`, `pw`), the discovery templates of the Maven and Gradle jobs (`help:all-profiles dependency:tree
+-DoutputType=text` and `properties dependencies tasks --console=plain`), the descriptor file names `ModuleDiscovery`
+reads (`pom.xml`, `settings.gradle`, `settings.gradle.kts`, `package.json`, `pyproject.toml`), and the parser each
+build system uses (`maven`, `gradle`, `npm`, `pyproject`; coverage `jacoco` for Maven and Gradle, `istanbul` for npm,
+`cobertura` for pyproject). `BuildSystemRecordsParityTest` pins that parity.
+
+The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` and its parser
+from the record's `discovery` id; `DiscoveryTemplates` takes the record's `discovery_templates`;
+`RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's `canonical_templates`;
+`BuildOutputParser` selects its build-log parser by the record's `log_parser` id through `BuildLogParsers`. The
+`template_source` of a build job is `enrolled`, `release` or `machine`; `Machine` is in the closed set and reached only
+when a machine-level record supplies the template (the level merge is PLAN-CL-93's).
+
+== Owed Outside
+
+Native-image registration of `catalogues/build-systems.json` and the `pm-e2e` load of the catalogue are owed outside
+to `plan-marshall/plan-marshall-mcp` (R24). A record the operator adds names a compiled parser or `project-script`;
+the per-project binding of a `project-script` log parser and the level merge are not built here.
+
+== Testing
+
+* `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, and a refusing
+  fixture per rule (unknown member, missing required member, malformed id and served domain, unknown role and build
+  class, duplicate wrapper, unknown canonical verb, module placeholder outside the group, two module groups, unknown
+  discovery, log-parser and coverage-parser ids, non-boolean switch, unreadable document), with schema parity.
+* `BuildSystemRecordsParityTest` — the shipped catalogue holds the four build systems and every member equals the
+  value compiled today; the registries' ids match the formats.
+* `BuildLogParsersTest` — the registry ids and the named refusal of an unknown id.
