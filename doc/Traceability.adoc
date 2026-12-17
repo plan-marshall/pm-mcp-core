@@ -2138,6 +2138,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/SurfaceBound.java[Sur
 link:../pm-core/src/main/java/de/planmarshall/core/profile/DescriptionShapeRule.java[DescriptionShapeRule]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererRefusalTest.java[HarnessProfileRendererRefusalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ResidentSurfaceTest.java[ResidentSurfaceTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/SurfaceBoundTest.java[SurfaceBoundTest],
@@ -3762,6 +3763,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/profile/TechniqueStates.java[
 
 Verified by (the placeholder rendering):
 link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererTest.java[HarnessProfileRendererTest],
+link:../pm-core/src/test/java/de/planmarshall/core/profile/HarnessProfileRendererRefusalTest.java[HarnessProfileRendererRefusalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/RenderingCompletenessTest.java[RenderingCompletenessTest]
 
 Documentation (the placeholder rendering):

@@ -82,6 +82,9 @@ public final class HarnessProfileRenderer {
     private static final String SKILL_LOADING = "skill_loading";
     private static final String LOAD_DIRECTIVE_TEMPLATE = "load_directive_template";
 
+    /** The most characters of a bounded refusal token; a longer opening pair is cut before it is stored and logged. */
+    private static final int MAX_TOKEN_LENGTH = 256;
+
     /** The technique-id grammar of {@code technique_preconditions.items.technique.pattern}. */
     private static final Pattern TECHNIQUE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
 
@@ -148,7 +151,19 @@ public final class HarnessProfileRenderer {
     private static String residualToken(String emitted) {
         var open = emitted.indexOf(OPEN);
         var close = emitted.indexOf(CLOSE, open + OPEN.length());
-        return close < 0 ? emitted.substring(open) : emitted.substring(open, close + CLOSE.length());
+        return boundToken(close < 0 ? emitted.substring(open) : emitted.substring(open, close + CLOSE.length()));
+    }
+
+    /** @return the token cut at {@value #MAX_TOKEN_LENGTH} characters, never splitting a surrogate pair */
+    private static String boundToken(String token) {
+        if (token.length() <= MAX_TOKEN_LENGTH) {
+            return token;
+        }
+        var end = MAX_TOKEN_LENGTH;
+        if (Character.isHighSurrogate(token.charAt(end - 1))) {
+            end--;
+        }
+        return token.substring(0, end);
     }
 
     /** Splits the template into text, placeholder and guarded-section segments. */
@@ -183,7 +198,7 @@ public final class HarnessProfileRenderer {
         var reason = remainder.startsWith(OPEN + IDIOM_OPEN_WORD) || remainder.startsWith(OPEN + IDIOM_CLOSE)
                 ? RenderOutcome.RenderRefusal.Reason.MALFORMED_IDIOM_SECTION
                 : RenderOutcome.RenderRefusal.Reason.UNCLOSED_TOKEN;
-        return Optional.of(refusal(templateName, remainder, reason));
+        return Optional.of(refusal(templateName, boundToken(remainder), reason));
     }
 
     /** Classifies one token body into a segment, or a refusal when it is no placeholder and no directive. */

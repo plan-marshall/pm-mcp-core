@@ -68,8 +68,8 @@ public sealed interface RenderOutcome permits RenderOutcome.Rendered, RenderOutc
      * well formed.
      *
      * @param template the template, as the caller names it
-     * @param token    the offending token, from its opening braces to its closing braces, or the remainder from an
-     *                 unclosed opening pair
+     * @param token    the offending token, from its opening braces to its closing braces, or the bounded remainder
+     *                 from an unclosed opening pair
      * @param reason   why the token does not resolve
      */
     record RenderRefusal(String template, String token, Reason reason) implements RenderOutcome {

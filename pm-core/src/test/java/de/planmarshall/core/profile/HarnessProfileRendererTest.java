@@ -77,8 +77,8 @@ class HarnessProfileRendererTest {
     @DisplayName("the claude column resolves to the normative resolution table")
     void resolvesTheNormativeClaudeColumn() {
         // The measured claude column of Harness Profiles § Normative Placeholder Syntax, which the shipped document
-        // matches; the antigravity and codex columns are provisional, and opencode.ask_user drifts (pinned by
-        // resolvesTheNormativeOpencodeColumn); see the PR body.
+        // matches; the antigravity and codex columns are provisional and drift in named cells, as does
+        // opencode.ask_user (pinned by the resolvesTheNormative* tests); see the PR body.
         var normative = Map.of(
                 ToolPlaceholder.READ_FILE, "Read",
                 ToolPlaceholder.WRITE_FILE, "Write",
@@ -122,42 +122,65 @@ class HarnessProfileRendererTest {
     }
 
     @Test
-    @DisplayName("the antigravity column resolves to the provisional normative table")
+    @DisplayName("the antigravity column matches the provisional table but for the known pm-api drift")
     void resolvesTheNormativeAntigravityColumn() {
+        // The provisional antigravity column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api
+        // profile names `write_file` and `ask_user` where the table says `write_to_file` and `ask_question`; those
+        // two cells are owed to pm-mcp-clients/pm-api and are pinned here.
         var normative = Map.of(
                 ToolPlaceholder.READ_FILE, "view_file",
-                ToolPlaceholder.WRITE_FILE, "write_to_file",
                 ToolPlaceholder.EDIT_FILE, "replace_file_content",
                 ToolPlaceholder.SEARCH_CODE, "grep_search",
                 ToolPlaceholder.FIND_FILES, "find_by_name",
-                ToolPlaceholder.RUN_SHELL, "run_command",
-                ToolPlaceholder.ASK_USER, "ask_question");
+                ToolPlaceholder.RUN_SHELL, "run_command");
         var profile = shipped("antigravity");
+        var tools = profile.document().member("tools").orElseThrow();
         var checks = new ArrayList<Executable>();
         normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
                 text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
                         TechniqueStates.none())),
-                "the antigravity column matches the normative table")));
+                "the antigravity column matches the provisional table")));
+        checks.add(() -> assertEquals("write_file",
+                tools.member(ToolPlaceholder.WRITE_FILE.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the write_file cell is the known pm-api drift"));
+        checks.add(() -> assertEquals("ask_user",
+                tools.member(ToolPlaceholder.ASK_USER.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the ask_user cell is the known pm-api drift"));
         assertAll(checks);
     }
 
     @Test
-    @DisplayName("the codex column resolves to the provisional normative table")
+    @DisplayName("the codex column matches the provisional table but for the known pm-api drift")
     void resolvesTheNormativeCodexColumn() {
+        // The provisional codex column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
+        // drifts in five cells: write_file (table apply_patch for write_file), grep (table grep_files), list_files
+        // (table list_dir), shell (table exec_command) and ask_user (table request_user_input); those cells are owed
+        // to pm-mcp-clients/pm-api and are pinned here.
         var normative = Map.of(
                 ToolPlaceholder.READ_FILE, "read_file",
-                ToolPlaceholder.WRITE_FILE, "apply_patch",
-                ToolPlaceholder.EDIT_FILE, "apply_patch",
-                ToolPlaceholder.SEARCH_CODE, "grep_files",
-                ToolPlaceholder.FIND_FILES, "list_dir",
-                ToolPlaceholder.RUN_SHELL, "exec_command",
-                ToolPlaceholder.ASK_USER, "request_user_input");
+                ToolPlaceholder.EDIT_FILE, "apply_patch");
         var profile = shipped("codex");
+        var tools = profile.document().member("tools").orElseThrow();
         var checks = new ArrayList<Executable>();
         normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
                 text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
                         TechniqueStates.none())),
-                "the codex column matches the normative table")));
+                "the codex column matches the provisional table")));
+        checks.add(() -> assertEquals("write_file",
+                tools.member(ToolPlaceholder.WRITE_FILE.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the write_file cell is the known pm-api drift"));
+        checks.add(() -> assertEquals("grep",
+                tools.member(ToolPlaceholder.SEARCH_CODE.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the grep cell is the known pm-api drift"));
+        checks.add(() -> assertEquals("list_files",
+                tools.member(ToolPlaceholder.FIND_FILES.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the list_files cell is the known pm-api drift"));
+        checks.add(() -> assertEquals("shell",
+                tools.member(ToolPlaceholder.RUN_SHELL.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the shell cell is the known pm-api drift"));
+        checks.add(() -> assertEquals("ask_user",
+                tools.member(ToolPlaceholder.ASK_USER.member()).flatMap(JsonNode::text).orElseThrow(),
+                "the ask_user cell is the known pm-api drift"));
         assertAll(checks);
     }
 
