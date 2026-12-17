@@ -65,9 +65,11 @@ class ConfigFileKindPinTest {
      * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
-     * place under version 1 per PLAN-CL-74.
+     * place under version 1 per PLAN-CL-74; in place under version 1 for
+     * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
+     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "b42fab0d2c93d55d676af05dbcc8c5bb9b3eaf18327e71cba578ed84d95ca7c7";
+    private static final String PIN = "63ad85b63557f57ae81144fe4f8a55e8a2043060e0b7e1062bc7db37fc1294eb";
 
     private static final int COUNT = 72;
 

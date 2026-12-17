@@ -33,7 +33,9 @@ provides path routing, yet no pure type in `core.build` evaluated freshness or d
   non-build-neutral paths. `LAST_BUILD_FAILED` and the other non-delta stale reasons keep their own causes and take
   precedence over `tree_modified_since_build`.
 * `BuildRowMembers` derives the build row's `head`, `dirty_paths`, `test_files`, and `failed_tests` purely from typed
-  parsed-build inputs in build-tool-neutral form, bounded and normalized before serialization.
+  parsed-build inputs in build-tool-neutral form, bounded and normalized before serialization; the row also carries the
+  build-only member `modules`, the module scope of the run, which the settlement step stamps from its gate inputs
+  (whole-tree rows leave it empty).
 
 == Alternatives Considered
 
@@ -55,4 +57,4 @@ provides path routing, yet no pure type in `core.build` evaluated freshness or d
 
 * Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 2
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 2

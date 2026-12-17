@@ -38,7 +38,8 @@ requires two related capabilities in `core.build`:
   yields `not_derived` (`no_line_data`) for files it reports and `file_not_reported` otherwise.
 * `ChangedLineSet` supplies changed 1-based line numbers by normalized path. `UncoveredChanges.join` merges contiguous
   uncovered changed lines into `[start, end]` ranges or fails closed with `not_derived` and reason `file_not_reported`,
-  `no_line_data`, or `stale_report`.
+  `no_line_data`, or `stale_report`; `GateFacts.derive` defaults to `not_derived` with `not_computed`, and the join
+  requires a report entry only for changed files the build map classifies as production or test source.
 * `GateFacts` gains `uncoveredChanges` as its ninth required member (`gate_facts.uncovered_changes` in
   `job-record.schema.json`), written in schema order by `GateFactsWriter`. Per standing rule R13 (pre-1.0 formats
   stay at version 1 with no reader for an earlier shape), `job-record.schema.json` keeps `format_version` `1` in
@@ -48,8 +49,9 @@ requires two related capabilities in `core.build`:
 
 * *Import `IngestionValidator` directly into `pm-core`.* Not taken: `pm-runtime` sits above `pm-core`; a port in
   `core.build` keeps module boundaries acyclic.
-* *Produce partial uncovered ranges when some changed files lack line data or are missing.* Not taken: partial derivation
-  hides blind spots in changed files; `UncoveredChanges` returns `not_derived` whenever any changed file cannot be joined.
+* *Produce partial uncovered ranges when some changed source files lack line data or are missing.* Not taken: partial
+  derivation hides blind spots in changed source files; `UncoveredChanges` returns `not_derived` whenever any changed
+  production or test source file cannot be joined.
 
 == Consequences
 
@@ -64,4 +66,4 @@ requires two related capabilities in `core.build`:
 * Implementation watch: link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-49[`PM-WATCH-JOB-49`]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts.uncovered_changes`]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], tasks 4, 5
+* Work package: the closed `build-parsers-and-gate-honesty` package, tasks 4, 5

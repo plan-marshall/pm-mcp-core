@@ -528,8 +528,8 @@ class JacocoReportParserTest {
                 </report>
                 """));
 
-        var joined = UncoveredChanges.join(report,
-                ChangedLineSet.of(Map.of("mod-b/src/main/java/com/example/Shared.java", Set.of(7))));
+        var joined = UncoveredChanges.join(report.lineRecords(),
+                ChangedLineSet.of(Map.of("mod-b/src/main/java/com/example/Shared.java", Set.of(7))), false);
 
         assertAll(
                 () -> assertEquals(UncoveredChanges.Status.NOT_DERIVED, joined.status(),

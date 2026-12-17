@@ -82,6 +82,9 @@ public final class JobRecordStore {
     /** The name of the transaction argument, as a null check reports it. */
     private static final String TRANSACTION_ARGUMENT = "transaction";
 
+    /** The message when a job id names no record of the store. */
+    private static final String JOB_HAS_NO_RECORD = "The job %s has no record";
+
     /** The mode of every directory this store creates, {@code 0700}: the job logs beside the records may hold secrets. */
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
@@ -300,6 +303,34 @@ public final class JobRecordStore {
     }
 
     /**
+     * Writes the {@code gate_facts} member of a settled build job's record under the lock of its scope, keeping every
+     * other member as stored. The change-ledger settlement step persists the server-derived gate facts through this
+     * write after the fate is durable.
+     *
+     * @param transaction the caller's transaction; the lock of the owning scope is acquired in it
+     * @param jobId       the settled build job
+     * @param gateFacts   the gate facts as one JSON object of text
+     * @throws IllegalArgumentException if the job has no record or is not a build job
+     * @throws StoreRefusal            if the record is unreadable
+     * @throws UncheckedIOException    if the record cannot be written
+     * @throws InternalFaultException  if the lock must not be acquired after the locks the transaction holds
+     */
+    public void writeGateFacts(LockTransaction transaction, JobId jobId, String gateFacts) {
+        Objects.requireNonNull(transaction, TRANSACTION_ARGUMENT);
+        Objects.requireNonNull(jobId, JOB_ID_ARGUMENT);
+        Objects.requireNonNull(gateFacts, "gateFacts");
+        var current = read(jobId).orElseThrow(
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
+        transaction.acquire(lockKey(current.scope()));
+        var underLock = read(jobId).orElseThrow(
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
+        if (underLock.kind() != JobId.Kind.BUILD) {
+            throw new IllegalArgumentException("Only a build job carries gate facts, not " + underLock.kind());
+        }
+        write(transaction, underLock.withGateFacts(gateFacts));
+    }
+
+    /**
      * Writes the protocol state of a worker at one transition of it. It replaces only the {@code worker} member of
      * the record of a queued or running worker, under the queue lock of the store the job belongs to; the status, the
      * fate and every other member stay as they are. The fate write ({@link #writeFate}) remains the only write that
@@ -321,7 +352,7 @@ public final class JobRecordStore {
         Objects.requireNonNull(worker, "worker");
         transaction.acquire(queueLock());
         var current = read(jobId).orElseThrow(
-                () -> new IllegalArgumentException("The job %s has no record".formatted(jobId)));
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
         if (current.kind() != JobId.Kind.LLM) {
             throw new IllegalArgumentException("Only a worker carries a worker state, not the job %s".formatted(jobId));
         }

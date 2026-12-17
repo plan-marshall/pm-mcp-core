@@ -25,7 +25,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.easymock.CaptureType;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
@@ -328,6 +331,10 @@ class ChangeLedgerTest {
                     .worktreeShaVersion(1).recordedAt(recordedAt)
                     .baseline(new ChangeLedgerRecord.Baseline("verify", COMMIT, COMMIT,
                             ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
+            var mismatchedBaselineGate = ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).gateKind("verify").recordedAt(recordedAt)
+                    .baseline(new ChangeLedgerRecord.Baseline("compile", COMMIT, COMMIT,
+                            ChangeLedgerRecord.Baseline.ProofSource.LOCAL_MERGE_BASE_BUILD, DIGEST, List.of(DIGEST)));
 
             assertAll("A malformed row member is refused",
                     () -> assertThrows(IllegalArgumentException.class, badSha::build,
@@ -343,7 +350,9 @@ class ChangeLedgerTest {
                     () -> assertThrows(IllegalArgumentException.class, badDuration::build,
                             "A negative duration is refused"),
                     () -> assertThrows(IllegalArgumentException.class, baselineOnAnotherKind::build,
-                            "Only a baseline-red row may carry a baseline"));
+                            "Only a baseline-red row may carry a baseline"),
+                    () -> assertThrows(IllegalArgumentException.class, mismatchedBaselineGate::build,
+                            "A baseline-red row refuses a proof for another gate"));
         }
 
         @Test
@@ -391,6 +400,209 @@ class ChangeLedgerTest {
                                             undeclared.getBytes(UTF_8)),
                                     "an undeclared test-file member should be refused").outcome(),
                             "an undeclared member of a test file is refused"));
+        }
+
+        private static final String SCHEMA_RESOURCE =
+                "de/planmarshall/core/store/change-ledger-record.schema.json";
+
+        private ChangeLedgerRecord buildRow() {
+            var testPath = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .dirtyPaths(List.of("dirty-" + Generators.letterStrings(3, 8).next() + ".java"))
+                    .testFiles(List.of(new ChangeLedgerRecord.TestFile(testPath, "c".repeat(64))))
+                    .failedTests(List.of("failure-" + Generators.letterStrings(3, 8).next()))
+                    .recordedAt(recordedAt).build();
+        }
+
+        private static Map<String, Object> document(ChangeLedgerRecord row) {
+            var document = new LinkedHashMap<String, Object>();
+            SchemaParity.document(ChangeLedgerCodec.write(row)).forEach((name, value) ->
+                    document.put(String.valueOf(name), value));
+            return document;
+        }
+
+        private static ChangeLedgerRecord read(byte[] bytes) {
+            return ChangeLedgerCodec.read(Path.of("change-ledger.jsonl"), bytes);
+        }
+
+        private static List<?> schemaErrors(Map<String, Object> document) {
+            var schema = SchemaValidation.compile(SchemaParity.text(SchemaParity.load(SCHEMA_RESOURCE)));
+            return SchemaValidation.validate(schema, SchemaParity.text(document));
+        }
+
+        @Test
+        @DisplayName("a non-build row carrying a build-only member is refused by record, codec and schema")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
+        void nonBuildRowsRefuseBuildOnlyMembers() {
+            var schemaDocument = document(ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).commitSha(COMMIT).changeOrigin(ChangeOrigin.PLAN_CHANGE)
+                    .recordedAt(recordedAt).build());
+            var withHead = new LinkedHashMap<>(schemaDocument);
+            withHead.put("head", COMMIT);
+            var withDirty = new LinkedHashMap<>(schemaDocument);
+            withDirty.put("dirty_paths", List.of("a.txt"));
+            var withTestFiles = new LinkedHashMap<>(schemaDocument);
+            withTestFiles.put("test_files", List.of(Map.of("path", "A.java", "diff_digest", "c".repeat(64))));
+            var withFailed = new LinkedHashMap<>(schemaDocument);
+            withFailed.put("failed_tests", List.of("A.java:failed"));
+
+            assertAll("build-only members are refused on another kind",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).head(COMMIT).recordedAt(recordedAt).build(),
+                            "the record refuses head on a change row"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).dirtyPaths(List.of("a.txt")).recordedAt(recordedAt).build(),
+                            "the record refuses dirty_paths on a change row"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1)
+                                    .testFiles(List.of(new ChangeLedgerRecord.TestFile("A.java", "c".repeat(64))))
+                                    .recordedAt(recordedAt).build(),
+                            "the record refuses test_files on a change row"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).failedTests(List.of("A.java:failed"))
+                                    .recordedAt(recordedAt).build(),
+                            "the record refuses failed_tests on a change row"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(withHead)),
+                            "the codec refuses head on a change row"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(withDirty)),
+                            "the codec refuses dirty_paths on a change row"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(withTestFiles)),
+                            "the codec refuses test_files on a change row"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(withFailed)),
+                            "the codec refuses failed_tests on a change row"),
+                    () -> assertEquals(List.of(), schemaErrors(schemaDocument),
+                            "an unmutated change row validates against the schema"),
+                    () -> assertFalse(schemaErrors(withHead).isEmpty(), "the schema refuses head on a change row"),
+                    () -> assertFalse(schemaErrors(withDirty).isEmpty(),
+                            "the schema refuses dirty_paths on a change row"),
+                    () -> assertFalse(schemaErrors(withTestFiles).isEmpty(),
+                            "the schema refuses test_files on a change row"),
+                    () -> assertFalse(schemaErrors(withFailed).isEmpty(),
+                            "the schema refuses failed_tests on a change row"));
+        }
+
+        @Test
+        @DisplayName("blank and duplicate paths are refused by record, codec and schema")
+        void blankAndDuplicatePathsRefused() {
+            var path = "pm-core/src/test/java/" + Generators.letterStrings(3, 10).next() + ".java";
+            var digestA = "a".repeat(64);
+            var digestB = "b".repeat(64);
+            var row = buildRow();
+            var document = document(row);
+            var blankDirty = withList(document, "dirty_paths", List.of(" "));
+            var duplicateDirty = withList(document, "dirty_paths", List.of("a.txt", "a.txt"));
+            var blankFailed = withList(document, "failed_tests", List.of(" "));
+            var duplicateFailed = withList(document, "failed_tests", List.of("f:one", "f:one"));
+            var blankTestFile = withList(document, "test_files",
+                    List.of(Map.of("path", " ", "diff_digest", digestA)));
+            var duplicateTestFile = withList(document, "test_files",
+                    List.of(Map.of("path", path, "diff_digest", digestA),
+                            Map.of("path", path, "diff_digest", digestA)));
+            var samePathDifferentDigest = withList(document, "test_files",
+                    List.of(Map.of("path", path, "diff_digest", digestA),
+                            Map.of("path", path, "diff_digest", digestB)));
+
+            assertRecordRefusals(path, digestA, digestB);
+            assertCodecRefusals(blankDirty, duplicateDirty, blankFailed, duplicateFailed, blankTestFile,
+                    duplicateTestFile, samePathDifferentDigest);
+            assertSchemaRefusals(blankDirty, duplicateDirty, blankFailed, duplicateFailed, blankTestFile,
+                    duplicateTestFile);
+        }
+
+        private void assertRecordRefusals(String path, String digestA, String digestB) {
+            assertAll("the record refuses blank and duplicate paths",
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                            builder -> builder.dirtyPaths(List.of(" "))), "the record refuses a blank dirty path"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.dirtyPaths(List.of("a.txt", "a.txt"))),
+                            "the record refuses a duplicate dirty path"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.failedTests(List.of(" "))),
+                            "the record refuses a blank failed test"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.failedTests(List.of("f:one", "f:one"))),
+                            "the record refuses a duplicate failed test"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.testFiles(
+                                            List.of(new ChangeLedgerRecord.TestFile(" ", digestA)))),
+                            "the record refuses a blank test-file path"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
+                                            new ChangeLedgerRecord.TestFile(path, digestA)))),
+                            "the record refuses a duplicate test-file path"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
+                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
+                                            new ChangeLedgerRecord.TestFile(path, digestB)))),
+                            "the record refuses one test path with two digests"));
+        }
+
+        private static void assertCodecRefusals(Map<String, Object> blankDirty, Map<String, Object> duplicateDirty,
+                Map<String, Object> blankFailed, Map<String, Object> duplicateFailed,
+                Map<String, Object> blankTestFile, Map<String, Object> duplicateTestFile,
+                Map<String, Object> samePathDifferentDigest) {
+            var blankDirtyBytes = writeDocument(blankDirty);
+            var duplicateDirtyBytes = writeDocument(duplicateDirty);
+            var blankFailedBytes = writeDocument(blankFailed);
+            var duplicateFailedBytes = writeDocument(duplicateFailed);
+            var blankTestFileBytes = writeDocument(blankTestFile);
+            var duplicateTestFileBytes = writeDocument(duplicateTestFile);
+            var samePathDifferentDigestBytes = writeDocument(samePathDifferentDigest);
+            assertAll("the codec refuses blank and duplicate paths",
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankDirtyBytes),
+                            "the codec refuses a blank dirty path"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateDirtyBytes),
+                            "the codec refuses a duplicate dirty path"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankFailedBytes),
+                            "the codec refuses a blank failed test"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateFailedBytes),
+                            "the codec refuses a duplicate failed test"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankTestFileBytes),
+                            "the codec refuses a blank test-file path"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateTestFileBytes),
+                            "the codec refuses a duplicate test-file path"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(samePathDifferentDigestBytes),
+                            "the codec refuses one test path with two digests"));
+        }
+
+        private static void assertSchemaRefusals(Map<String, Object> blankDirty, Map<String, Object> duplicateDirty,
+                Map<String, Object> blankFailed, Map<String, Object> duplicateFailed,
+                Map<String, Object> blankTestFile, Map<String, Object> duplicateTestFile) {
+            assertAll("the schema refuses blank and duplicate paths",
+                    () -> assertFalse(schemaErrors(blankDirty).isEmpty(), "the schema refuses a blank dirty path"),
+                    () -> assertFalse(schemaErrors(duplicateDirty).isEmpty(),
+                            "the schema refuses a duplicate dirty path"),
+                    () -> assertFalse(schemaErrors(blankFailed).isEmpty(), "the schema refuses a blank failed test"),
+                    () -> assertFalse(schemaErrors(duplicateFailed).isEmpty(),
+                            "the schema refuses a duplicate failed test"),
+                    () -> assertFalse(schemaErrors(blankTestFile).isEmpty(),
+                            "the schema refuses a blank test-file path"),
+                    () -> assertFalse(schemaErrors(duplicateTestFile).isEmpty(),
+                            "the schema refuses a duplicate test-file row"));
+        }
+
+        private static Map<String, Object> withList(Map<String, Object> document, String name, List<?> values) {
+            var copy = new LinkedHashMap<>(document);
+            copy.put(name, values);
+            return copy;
+        }
+
+        private static byte[] writeDocument(Map<String, Object> document) {
+            return SchemaParity.text(document).getBytes(UTF_8);
+        }
+
+        private ChangeLedgerRecord buildRowWith(
+                Consumer<ChangeLedgerRecord.ChangeLedgerRecordBuilder> change) {
+            var builder = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).gateKind("verify").outcome(Outcome.SUCCEEDED).head(COMMIT)
+                    .recordedAt(recordedAt);
+            change.accept(builder);
+            return builder.build();
         }
 
         @Test
