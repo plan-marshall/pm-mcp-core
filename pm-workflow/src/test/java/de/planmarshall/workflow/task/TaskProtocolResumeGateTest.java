@@ -168,8 +168,9 @@ class TaskProtocolResumeGateTest {
         var protocol = protocol(queue, locks);
         protocol.answer(QUESTION, answer(), AT.plusSeconds(4));
         protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
-
-        var closed = protocol.resumeUnacknowledged(TASK, TaskFixtures.SUCCESSOR, AT.plusSeconds(10)).orElseThrow();
+        var attempt = queue.read(TASK).orElseThrow().currentAttempt().orElseThrow().attempt();
+        var closed = protocol.resumeUnacknowledged(TASK, TaskFixtures.SUCCESSOR, attempt, AT.plusSeconds(10))
+                .orElseThrow();
 
         assertAll(
                 () -> assertEquals(Status.CLOSED, closed.status(), "the unacknowledged task closes"),

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
@@ -130,7 +131,7 @@ class LaunchComposerTest {
     @Test
     @DisplayName("an inline setting that would overwrite the agent or MCP configuration is refused")
     void inlineSettingsCollisionRefused() {
-        for (var reserved : List.of("agent", "mcp")) {
+        for (var reserved : ProfileValidator.INLINE_SETTINGS_SERVER_KEYS) {
             var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings(
                     "{\"" + reserved + "\": {}}")));
             var request = requestWithBlock(block, LaunchFixtures.writer(skills));
@@ -150,6 +151,21 @@ class LaunchComposerTest {
 
         assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
                 "the launch refuses settings its template cannot carry");
+    }
+
+    @Test
+    @DisplayName("inline settings on an argument removed with an absent slot are refused")
+    void inlineSettingsOnRemovedArgumentRefused() {
+        var document = LaunchFixtures.documentWithInlineSettings("{\"auto\": false}")
+                .replace("\"--agents\", \"{{agent}}\"",
+                        "\"--settings={{agent}}:{{model}}:{{result_schema}}\"");
+        var block = HeadlessBlock.of(LaunchFixtures.profile(document));
+        var request = request(block, LaunchFixtures.writer(skills), false,
+                LaunchRequest.WorkdirKind.PLAN_WORKTREE, false, LaunchFixtures.enrolment(
+                        LaunchFixtures.enrolmentPath(root), LaunchFixtures.executableDigest(), harnessVersion));
+
+        assertThrows(LaunchComposer.CompositionException.class, () -> new LaunchComposer().compose(request),
+                "the launch refuses settings in an argument removed by an absent slot");
     }
 
     @Test

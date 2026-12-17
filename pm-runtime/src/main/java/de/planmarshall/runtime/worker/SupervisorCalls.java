@@ -125,8 +125,9 @@ public final class SupervisorCalls implements WorkerCalls {
         var detection = detection(generation);
         if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
             // A call after the answer was delivered is the answer's acknowledgement: the job budget paused at the
-            // ask runs again from here (ADR runtime-worker/039).
+            // ask runs again from here and the answer's deadline is cleared (ADR runtime-worker/039).
             resumeBudget(generation);
+            detection.acknowledged(at);
         }
         if (!detection.firstCallMade()) {
             // Every call is a heartbeat, and a wait is a call: a generation whose first call is its wait owes the same
@@ -199,6 +200,7 @@ public final class SupervisorCalls implements WorkerCalls {
         // A turn reported while the generation holds leaves the hold as it is: the recycling decides the hold's budget
         // on that turn, and the generation holds until its hold ends or the end path runs.
         if (generation.lifecycle() != WorkerLifecycle.HOLDING) {
+            detection(generation).acknowledged(supervisor.environment().clock().instant());
             resumeBudget(generation);
         }
         var next = generation.lifecycle() == WorkerLifecycle.HOLDING ? updated : executing(updated);
@@ -216,10 +218,12 @@ public final class SupervisorCalls implements WorkerCalls {
         var at = supervisor.environment().clock().instant();
         var closed = generation.withServedTasks(served(generation.servedTasks(), queueTaskId)).withLeasedTask(null);
         var next = waiting(closed);
+        var detection = detection(generation);
         if (generation.lifecycle() == WorkerLifecycle.HOLDING) {
             // A closed task ends the hold as well: its wait closes, so the silence limit counts again from here.
-            detection(generation).waitClosed(at);
+            detection.waitClosed(at);
         }
+        detection.acknowledged(at);
         resumeBudget(generation);
         supervisor.replaced(next);
         recycling.afterTaskClosed(next, roleDigests.get(generationId));

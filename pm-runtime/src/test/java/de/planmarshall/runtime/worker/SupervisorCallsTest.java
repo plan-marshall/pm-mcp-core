@@ -460,12 +460,15 @@ class SupervisorCallsTest {
 
         calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
         calls.taskClosed(generation.generationId(), TASK);
+        fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS + 1));
 
         assertAll(
                 () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
                         "the task close resumes the budget after the answer"),
                 () -> assertNull(supervisor.generation(generation.generationId()).orElseThrow().leasedTask(),
-                        "the closed task no longer leases the generation"));
+                        "the closed task no longer leases the generation"),
+                () -> assertTrue(fixture.signals.isEmpty(),
+                        "the task close clears the answer acknowledgement deadline"));
     }
 
     @Test
@@ -475,9 +478,13 @@ class SupervisorCallsTest {
 
         calls.answerDelivered(generation.generationId(), TASK, fixture.clock.instant());
         calls.waitOpened(generation.generationId(), "", generation.configurationDigest());
+        fixture.advance(Duration.ofSeconds(ACK_DEADLINE_SECONDS + 1));
 
-        assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
-                "the next wait resumes the budget after the answer");
+        assertAll(
+                () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
+                        "the next wait resumes the budget after the answer"),
+                () -> assertTrue(fixture.signals.isEmpty(),
+                        "the wait clears the answer acknowledgement deadline"));
     }
 
     @Test

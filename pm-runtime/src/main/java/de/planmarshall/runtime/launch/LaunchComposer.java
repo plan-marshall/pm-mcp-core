@@ -324,14 +324,17 @@ public final class LaunchComposer {
         slots.put(MEMBER_TOOLS, tools.isEmpty() ? null : String.join(",", tools));
         slots.put("cwd", workingDirectory.toString());
         slots.put("mcp_config", mcp.slot());
-        slots.put(MEMBER_AGENT, block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model,
-                effort, tools, mcp.relay()) : null);
-        if (block.inlineSettings() != null && rendered.stream().noneMatch(argument -> argument.contains("{{agent}}"))) {
-            throw new CompositionException("inline_settings need {{agent}} in the argument template of '%s'"
-                    .formatted(roleClass.wireName()));
-        }
+        var agent = block.agentMode() == HeadlessBlock.AgentMode.INLINE ? inlineAgent(request, block, model, effort,
+                tools, mcp.relay()) : null;
+        slots.put(MEMBER_AGENT, agent);
         slots.put("session_id", request.resumeSessionId());
         var filled = fill(rendered, slots);
+        if (block.inlineSettings() != null
+                && (agent == null || filled.stream().noneMatch(argument -> argument.contains(agent)))) {
+            throw new CompositionException(
+                    "inline_settings need {{agent}} in a surviving argument of the template of '%s'"
+                            .formatted(roleClass.wireName()));
+        }
         if (filled.isEmpty()) {
             throw new CompositionException("the argument template of '%s' rendered empty".formatted(roleClass
                     .wireName()));
@@ -405,7 +408,7 @@ public final class LaunchComposer {
     private static void mergeSettings(Map<String, JsonNode> document, JsonNode settings, String provider) {
         for (var entry : settings.members().entrySet()) {
             var key = entry.getKey().replace("{{provider}}", provider);
-            if (MEMBER_AGENT.equals(key) || MEMBER_MCP.equals(key)) {
+            if (ProfileValidator.INLINE_SETTINGS_SERVER_KEYS.contains(key)) {
                 throw new CompositionException("inline_settings may not overwrite the server-rendered '%s'".formatted(key));
             }
             if (document.put(key, resolveProvider(entry.getValue(), provider)) != null) {

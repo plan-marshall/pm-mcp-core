@@ -107,6 +107,9 @@ public final class TaskProtocol {
     private record NextAnswerKey(QueueTaskRecord.Scope scope, String role) {
     }
 
+    private record PendingAnswerTransfer(String queueTaskId, NextAnswerKey key, Answers answers) {
+    }
+
     private TaskProtocol(Builder builder) {
         this.queue = builder.queue;
         this.fences = builder.fences;
@@ -234,6 +237,7 @@ public final class TaskProtocol {
         Objects.requireNonNull(at, "at");
         synchronized (answerLock) {
             var answer = new AtomicReference<WaitAnswer>();
+            var transfer = new AtomicReference<PendingAnswerTransfer>();
             queue.updateAll(records -> {
                 pruneDeliveries(records);
                 if (jobState.hasEnded(request.generationId())) {
@@ -258,22 +262,34 @@ public final class TaskProtocol {
                     return records;
                 }
                 var offered = lease(selected.get(), request, at);
-                return offer(records, selected.get(), offered, answer);
+                return offer(records, selected.get(), offered, answer, transfer);
             });
+            var pending = transfer.get();
+            if (pending != null) {
+                nextAnswers.remove(pending.key());
+                carriedAnswers.put(pending.queueTaskId(), pending.answers());
+            }
             return answer.get();
         }
     }
 
     private List<QueueTaskRecord> offer(List<QueueTaskRecord> records, QueueTaskRecord selected,
-            QueueTaskRecord offered, AtomicReference<WaitAnswer> answer) {
+            QueueTaskRecord offered, AtomicReference<WaitAnswer> answer,
+            AtomicReference<PendingAnswerTransfer> transfer) {
         var delivered = answers.get(selected.queueTaskId());
         var carried = carriedAnswers.get(selected.queueTaskId());
         Answers next = null;
         if (delivered == null && !resumable(selected)) {
-            next = carried != null ? carried : nextAnswers.remove(new NextAnswerKey(selected.scope(), selected.role()));
-        }
-        if (next != null && carried == null) {
-            carriedAnswers.put(selected.queueTaskId(), next);
+            if (carried != null) {
+                next = carried;
+            } else {
+                var key = new NextAnswerKey(selected.scope(), selected.role());
+                var pending = nextAnswers.get(key);
+                if (pending != null) {
+                    next = pending;
+                    transfer.set(new PendingAnswerTransfer(selected.queueTaskId(), key, pending));
+                }
+            }
         }
         if (delivered != null) {
             answer.set(new WaitAnswer.Answered(offered, delivered.answers()));
@@ -843,17 +859,22 @@ public final class TaskProtocol {
 
     /**
      * Records that a resumed generation did not acknowledge the offer of its suspended task within its deadline: the
-     * task closes {@code asked} with {@code resume_unacknowledged}. The offer must still be leased to that generation,
-     * so a stale timeout cannot close a later generation's offer of the same task.
+     * task closes {@code asked} with {@code resume_unacknowledged}. The offer must still be leased to that generation at
+     * the named attempt, so a stale timeout cannot close a later generation's or a later attempt's offer of the task.
      *
      * @param queueTaskId  the offered suspended task
      * @param generationId the resumed generation whose offer timed out
+     * @param attempt      the offer attempt the deadline belongs to
      * @param at           the instant of the refusal
-     * @return the closed task, empty when the task is not an offered suspension of that generation
+     * @return the closed task, empty when the task is not an offered suspension of that generation and attempt
      */
-    public Optional<QueueTaskRecord> resumeUnacknowledged(String queueTaskId, String generationId, Instant at) {
+    public Optional<QueueTaskRecord> resumeUnacknowledged(String queueTaskId, String generationId, int attempt,
+            Instant at) {
         Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
         Objects.requireNonNull(generationId, "generationId");
+        if (attempt < 1) {
+            throw new IllegalArgumentException("attempt must be at least 1: " + attempt);
+        }
         Objects.requireNonNull(at, "at");
         synchronized (answerLock) {
             var closed = new AtomicReference<QueueTaskRecord>();
@@ -861,8 +882,9 @@ public final class TaskProtocol {
                 var after = new ArrayList<QueueTaskRecord>(records.size());
                 for (var task : records) {
                     var continuation = task.continuation();
+                    var atAttempt = task.currentAttempt().map(Attempt::attempt).orElse(0) == attempt;
                     if (task.queueTaskId().equals(queueTaskId) && task.status() == Status.OFFERED
-                            && task.lease() != null && task.lease().generationId().equals(generationId)
+                            && task.lease() != null && task.lease().generationId().equals(generationId) && atAttempt
                             && continuation != null && continuation.form() == QueueTaskRecord.ContinuationForm.RESUME
                             && continuation.fallbackReason() == null) {
                         var settled = applyFallback(task, ResumeGate.unacknowledged(), at);
@@ -1139,23 +1161,25 @@ public final class TaskProtocol {
     private int endScope(ScopeType type, String scopeId, Instant at) {
         Objects.requireNonNull(scopeId, "scopeId");
         Objects.requireNonNull(at, "at");
-        var closed = new AtomicReference<>(0);
-        queue.updateAll(records -> {
-            var count = 0;
-            var after = new ArrayList<QueueTaskRecord>(records.size());
-            for (var task : records) {
-                if (isOpenTaskOfScope(task, type, scopeId)) {
-                    after.add(withdrawn(task, at));
-                    count++;
-                } else {
-                    after.add(task);
+        synchronized (answerLock) {
+            var closed = new AtomicReference<>(0);
+            var after = queue.updateAll(records -> {
+                var count = 0;
+                var updated = new ArrayList<QueueTaskRecord>(records.size());
+                for (var task : records) {
+                    if (isOpenTaskOfScope(task, type, scopeId)) {
+                        updated.add(withdrawn(task, at));
+                        count++;
+                    } else {
+                        updated.add(task);
+                    }
                 }
-            }
-            closed.set(count);
+                closed.set(count);
+                return updated;
+            });
             pruneDeliveries(after);
-            return after;
-        });
-        return closed.get();
+            return closed.get();
+        }
     }
 
     private static boolean isOpenTaskOfScope(QueueTaskRecord task, ScopeType type, String scopeId) {
