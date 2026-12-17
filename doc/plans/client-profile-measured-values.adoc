@@ -22,7 +22,7 @@ Left out: the code of the stage `resumability` (link:question-continuation.adoc[
 
 == Blocked outside
 
-The row stays `open` while PLAN-CL-72 still owns an in-repository task here: task 2, the member `headless.inline_settings` and the merge of its values by the launch. The tasks below wait on another repository, each named with what it waits for; they are what makes the later flip of the row to `blocked` mechanical.
+The row was flipped to `blocked` by PLAN-CL-72: task 2, the member `headless.inline_settings` validated by `core.profile` and merged by the launch, is built (PLAN-CL-72 deliverable 4). The tasks below wait on another repository, each named with what it waits for.
 
 * *Task 1, the `headless.resumability` values of the measured profiles*: `plan-marshall-mcp` / `question-loop-follow-up` measures them. (The stage `resumability` that checks them is built and belongs to link:question-continuation.adoc[`question-continuation`].)
 * *Task 3, a place in the schema for each finding the follow-up made*: `plan-marshall-mcp` / `question-loop-follow-up` produces those findings.

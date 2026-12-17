@@ -1148,6 +1148,34 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
+     * Excludes a running job's budget from this instant until {@link #resumeBudget(JobId)}: the hold time of a
+     * continuing worker does not count toward the worker budget (Model Work § Continuing after a Question, Budget).
+     *
+     * @param jobId the running job
+     */
+    public void pauseBudget(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        var job = running.get(jobId);
+        if (job != null) {
+            job.pauseBudget(clock.instant());
+        }
+    }
+
+    /**
+     * Resumes the budget of a running job paused by {@link #pauseBudget(JobId)}, with the remaining budget as it stood
+     * when the hold began.
+     *
+     * @param jobId the running job
+     */
+    public void resumeBudget(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        var job = running.get(jobId);
+        if (job != null) {
+            job.resumeBudget(clock.instant());
+        }
+    }
+
+    /**
      * Stops the admission of jobs for the drain: from now on a job whose start is asked for is verified and recorded
      * {@code queued}, and never spawned. The decision is taken under the admission lock, so no start admitted before
      * this call is missing from {@link #runningJobs()} after it.
@@ -1731,10 +1759,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var ended = false;
         try {
             var process = launched.process();
-            var deadline = spawnedAt.plus(job.budget.duration());
             @Nullable Termination cause = null;
             TerminationProtocol.@Nullable Report report = null;
-            var awaited = awaitEndOrCause(job, process, deadline);
+            var awaited = awaitEndOrCause(job, process, spawnedAt.plus(job.budget.duration()), spawnedAt);
             interrupted = awaited.interrupted();
             if (awaited.cause() != null) {
                 cause = awaited.cause();
@@ -1799,6 +1826,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     // settled.
     @SuppressWarnings("java:S2142")
     Awaited awaitEndOrCause(RunningJob job, Process process, Instant deadline) {
+        return awaitEndOrCause(job, process, deadline, null);
+    }
+
+    // java:S2142 does not apply: the interrupt is deferred, not swallowed — see the four-argument overload above.
+    private Awaited awaitEndOrCause(RunningJob job, Process process, Instant fallbackDeadline,
+            @Nullable Instant spawnedAt) {
         var exit = process.onExit();
         var interrupted = false;
         while (true) {
@@ -1812,7 +1845,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             if (job.cause.isDone()) {
                 return new Awaited(job.cause.join(), interrupted);
             }
-            var remaining = Duration.between(clock.instant(), deadline);
+            var now = clock.instant();
+            var deadline = spawnedAt == null ? fallbackDeadline : job.budgetDeadline(spawnedAt, now);
+            var remaining = Duration.between(now, deadline);
             if (!remaining.isPositive()) {
                 job.cause.complete(Termination.BUDGET_EXPIRED);
                 continue;
@@ -2392,6 +2427,39 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
          * replaces only a record that is not settled yet. Read and written by the one thread that settles the job.
          */
         private boolean settling;
+
+        /** When the current hold began excluding the budget, or {@code null} while the budget runs. */
+        private @Nullable Instant budgetPausedAt;
+
+        /** The budget time excluded by holds that already ended. */
+        private long budgetPausedMillis;
+
+        /**
+         * Excludes the budget from this instant until {@link #resumeBudget(Instant)}; a repeated call keeps the first
+         * instant, so overlapping notifications never double-count.
+         */
+        synchronized void pauseBudget(Instant at) {
+            if (budgetPausedAt == null) {
+                budgetPausedAt = at;
+            }
+        }
+
+        /** Resumes the budget and adds the paused interval to the excluded time. */
+        synchronized void resumeBudget(Instant at) {
+            if (budgetPausedAt != null) {
+                budgetPausedMillis += Math.max(0, Duration.between(budgetPausedAt, at).toMillis());
+                budgetPausedAt = null;
+            }
+        }
+
+        /** @return the budget's deadline with every hold interval added to the spawned instant */
+        synchronized Instant budgetDeadline(Instant spawnedAt, Instant now) {
+            var paused = budgetPausedMillis;
+            if (budgetPausedAt != null) {
+                paused += Math.max(0, Duration.between(budgetPausedAt, now).toMillis());
+            }
+            return spawnedAt.plus(budget.duration()).plusMillis(paused);
+        }
 
         /**
          * Whether the runner observed the end of the job (or found that its launch failed) and

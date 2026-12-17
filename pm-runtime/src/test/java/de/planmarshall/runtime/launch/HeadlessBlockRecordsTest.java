@@ -62,7 +62,7 @@ class HeadlessBlockRecordsTest {
         var constructed = new HeadlessBlock(executable, argv, classArgs, agentMode, mcpConfig, env, outputFormat,
                 modelTiers, modelEfforts, resourceTools, dataHome, sessionResidue, resumeArgv, capabilities,
                 updateEvidence, supportedVersions, versionProbeArgv, versionPattern, writablePaths, readablePaths,
-                usagePointers, null);
+                usagePointers, null, null);
         var built = HeadlessBlock.builder()
                 .executable(executable)
                 .argv(argv)
@@ -86,6 +86,7 @@ class HeadlessBlockRecordsTest {
                 .readablePaths(readablePaths)
                 .usagePointers(usagePointers)
                 .events(null)
+                .inlineSettings(null)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same headless block");
@@ -128,6 +129,7 @@ class HeadlessBlockRecordsTest {
                 .readablePaths(readablePaths)
                 .usagePointers(Map.of())
                 .events(null)
+                .inlineSettings(null)
                 .build();
     }
 

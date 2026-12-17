@@ -96,6 +96,14 @@ public class ProfileValidator {
     private static final String NAME_UPDATE_EVIDENCE = "update_evidence";
     private static final String NAME_AGENT_MODE = "agent_mode";
     private static final String NAME_MCP_CONFIG = "mcp_config";
+    private static final String NAME_INLINE_SETTINGS = "inline_settings";
+    /** The top-level inline configuration key the launch renders for the agent definition. */
+    public static final String INLINE_SETTINGS_AGENT_KEY = "agent";
+    /** The top-level inline configuration key the launch renders for the job relay's MCP configuration. */
+    public static final String INLINE_SETTINGS_MCP_KEY = "mcp";
+    /** The server-rendered top-level keys an inline-settings object may not overwrite. */
+    public static final Set<String> INLINE_SETTINGS_SERVER_KEYS =
+            Set.of(INLINE_SETTINGS_AGENT_KEY, INLINE_SETTINGS_MCP_KEY);
     private static final String NAME_CLASSES = "classes";
     private static final String NAME_CAPABILITIES = "capabilities";
     private static final String NAME_OUTPUT = "output";
@@ -232,9 +240,9 @@ public class ProfileValidator {
 
     private static final Set<String> HEADLESS = Set.of(NAME_EXECUTABLE, NAME_INSTALL_LOCATIONS, NAME_INSTALL_HINT, NAME_AUTH_PROBE,
             NAME_MODELS_PROBE, NAME_WEIGHTS_PROBE, NAME_MODEL_TIERS, NAME_SUPPORTED_VERSIONS, NAME_UPDATE_EVIDENCE, NAME_AGENT_MODE,
-            "argv", NAME_MCP_CONFIG, NAME_CLASSES, "env", NAME_CAPABILITIES, NAME_OUTPUT, NAME_USAGE, NAME_EVENTS, NAME_ENDPOINTS,
-            NAME_WRITABLE_PATHS, NAME_DATA_HOME, NAME_TOOL_RESULT_LIMIT_CHARS, NAME_RESOURCE_TOOLS, NAME_SESSION_RESIDUE,
-            NAME_RESUMABILITY);
+            "argv", NAME_MCP_CONFIG, NAME_CLASSES, "env", NAME_CAPABILITIES, NAME_OUTPUT, NAME_USAGE,
+            NAME_EVENTS, NAME_ENDPOINTS, NAME_WRITABLE_PATHS, NAME_DATA_HOME, NAME_TOOL_RESULT_LIMIT_CHARS,
+            NAME_RESOURCE_TOOLS, NAME_SESSION_RESIDUE, NAME_RESUMABILITY);
 
     /** The optional members of the headless block; package-private so the schema parity test compares against it. */
     static final Set<String> HEADLESS_OPTIONAL = Set.of(NAME_MODEL_EFFORTS, NAME_CONTEXT_BUDGET_TOKENS,
@@ -245,13 +253,13 @@ public class ProfileValidator {
      * {@code pm-api} cannot carry {@code readable_paths} until that repository ships it (the deviation is pinned by
      * {@code HarnessProfileSchemaParityTest}).
      */
-    static final Set<String> HEADLESS_OPTIONAL_UNTIL_API_SHIPS = Set.of(NAME_READABLE_PATHS);
+    static final Set<String> HEADLESS_OPTIONAL_UNTIL_API_SHIPS = Set.of(NAME_READABLE_PATHS, NAME_INLINE_SETTINGS);
 
     private static final Set<String> CAPABILITIES = Set.of(NAME_RESULT_SCHEMA, NAME_EPHEMERAL, "usage_fields", "cost_field",
             "exit_reliable", "project_settings_control", "extension_isolation");
 
     private static final Set<String> SLOTS = Set.of("prompt_file", "model", "effort", NAME_MCP_CONFIG, NAME_RESULT_SCHEMA,
-            NAME_TOOLS, "cwd", "agent");
+            NAME_TOOLS, "cwd", INLINE_SETTINGS_AGENT_KEY);
 
     /**
      * The slots whose value the composed-vector check holds, so an unknown slot before one of them is anchored from the
@@ -642,11 +650,19 @@ public class ProfileValidator {
                     NAME_SUPPORTED_VERSIONS, 256);
             SupportedVersions.parse(supported, document, pointer + "/supported_versions");
             updateEvidence(required(headless, pointer, NAME_UPDATE_EVIDENCE), pointer + PTR_UPDATE_EVIDENCE);
-            enumValue(required(headless, pointer, NAME_AGENT_MODE), pointer + "/agent_mode", NAME_AGENT_MODE,
-                    Set.of("inline", "flags"));
+            var agentMode = enumValue(required(headless, pointer, NAME_AGENT_MODE), pointer + "/agent_mode",
+                    NAME_AGENT_MODE, Set.of("inline", "flags"));
             launchArguments(required(headless, pointer, "argv"), pointer + PTR_ARGV, "argv", SLOTS);
             var mcpConfig = required(headless, pointer, NAME_MCP_CONFIG);
             var exclusive = mcpConfig(mcpConfig, pointer + "/mcp_config");
+            @Nullable JsonNode inlineSettings = optional(headless, NAME_INLINE_SETTINGS).orElse(null);
+            if (inlineSettings != null && !inlineSettings.isNull()) {
+                if (!"inline".equals(agentMode)) {
+                    throw invalid(pointer + "/" + NAME_INLINE_SETTINGS,
+                            "inline_settings requires agent_mode 'inline'");
+                }
+                inlineSettings(inlineSettings, pointer + "/" + NAME_INLINE_SETTINGS);
+            }
             classes(required(headless, pointer, NAME_CLASSES), pointer + "/classes", exclusive, headless, pointer);
             environment(required(headless, pointer, "env"), pointer + "/env");
             capabilities(required(headless, pointer, NAME_CAPABILITIES), pointer + "/capabilities");
@@ -850,6 +866,29 @@ public class ProfileValidator {
                 throw invalid(pointer + PTR_PATH, "the delivery slot has a null path");
             }
             return bool(required(config, pointer, NAME_EXCLUSIVE), pointer + "/exclusive", NAME_EXCLUSIVE);
+        }
+
+        /**
+         * The harness-native settings the launch merges into its inline configuration document: {@code null} for a
+         * harness without such a document, otherwise an object. The server renders the agent definition and the job
+         * relay's MCP configuration into that document itself, so a member named {@code agent} or {@code mcp} is
+         * refused: the profile cannot overwrite a server-owned part.
+         *
+         * @param settings the member
+         * @param pointer  the JSON pointer of the member
+         */
+        private void inlineSettings(JsonNode settings, String pointer) {
+            if (settings.isNull()) {
+                return;
+            }
+            object(settings, pointer, NAME_INLINE_SETTINGS);
+            for (var reserved : INLINE_SETTINGS_SERVER_KEYS) {
+                if (settings.members().containsKey(reserved)) {
+                    throw invalid(pointer + "/" + escape(reserved),
+                            "'%s' is rendered by the server and may not be overwritten by inline settings"
+                                    .formatted(reserved));
+                }
+            }
         }
 
         private void classes(JsonNode classes, String pointer, boolean exclusive, JsonNode headless,

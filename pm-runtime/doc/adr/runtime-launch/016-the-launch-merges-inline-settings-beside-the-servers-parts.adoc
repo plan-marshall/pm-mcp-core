@@ -1,0 +1,50 @@
+= ADR 016: The Launch Merges Inline Settings Beside the Server's Agent and MCP Parts
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+Harness Profiles § Inline Settings declares `headless.inline_settings` as the harness-native settings a launch merges
+into the inline configuration document it renders into `{{agent}}`, so that every bound a harness keeps is a declared
+one. The agent definition and the job relay's MCP configuration are rendered by the server and never come from the
+profile. `LaunchComposer.inlineAgent` previously produced only the bare named agent map (`{"pm-job": {...}}`), and
+`HeadlessBlock` did not project the member.
+
+== Decision
+
+`HeadlessBlock` projects `inline_settings` as a nullable tree (`null` when absent or JSON `null`). `LaunchComposer`
+keeps the bare agent map when `inline_settings` is `null`, so a profile without the member launches as before. When it is
+an object, the composer builds the inline configuration document with the server's `agent` map and, for a class with a
+connection, its `mcp` relay configuration, then merges the settings at top level. A member name `{{provider}}` is replaced
+recursively in keys by the provider of the worker's model (the substring before its first `/`; the whole model when it
+names no provider). A settings member named `agent` or `mcp` is refused, a non-null settings object on a harness whose `agent_mode` is not
+`inline` is refused at profile validation and at composition rather than silently ignored, and two keys that resolve to
+one member are refused. The profile validator refuses `agent` and `mcp` keys in `inline_settings` at profile load, and
+the vector check accepts the fuller document shape when the profile carries settings.
+
+== Alternatives Considered
+
+Merging the settings into the bare agent map was rejected: the settings are top-level harness configuration keys, and
+allowing them to replace the server's agent or MCP members would let a profile take over the server-rendered contract.
+Letting the profile carry an opaque pre-rendered document was rejected because the provider of the worker's model is a
+launch-time value.
+
+== Consequences
+
+A profile with settings carries one resolved inline configuration document; a collision is refused at profile validation
+for the literal reserved names and at composition for unresolved or provider-resolved collisions; a template that
+carries no `{{agent}}` slot is refused at composition so the settings are never silently dropped. The launch's
+composed-vector check still parses the JSON slot back and checks the server's `agent` and `mcp` members. The checked
+OpenCode 2.x values remain owed to `pm-api` and the measurement (`PM-WATCH-CLIENT-17`).
+
+== Source
+
+`PLAN-CL-72` deliverable 4; `doc/specification/harness-profiles/01-profile-schema.adoc` § Inline Settings;
+`pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java`.

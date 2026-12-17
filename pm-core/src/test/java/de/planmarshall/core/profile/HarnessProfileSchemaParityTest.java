@@ -33,11 +33,10 @@ import de.planmarshall.core.SchemaResource;
  * the validator's, and the validator's usage figures are the file's minus the one member it does not implement. The
  * file is {@code harness-profile-v1.schema.json} in {@code pm-core/src/main/resources/de/planmarshall/core/profile/},
  * read through {@link SchemaResource}. The deviations are pinned, each with its owner:
- * {@code headless.inline_settings} and {@code headless.loaded} (owned by the {@code client-profile-measured-values}
- * package) are required by the file and not implemented. {@code headless.readable_paths} is implemented: the validator
- * accepts and validates it, but does not require it until the five shipped documents of {@code pm-api} can carry it, so
- * the deviation is a requiredness one (owned by the {@code job-confinement-and-environment} package; flip the pin when
- * that repository ships the member).
+ * {@code headless.loaded} (owned by the {@code client-profile-measured-values} package) is required by the file and
+ * not implemented; {@code headless.inline_settings} is implemented (PLAN-CL-72) and, like
+ * {@code headless.readable_paths}, is accepted and validated but not yet required until the five shipped documents of
+ * {@code pm-api} can carry it (a requiredness deviation; flip the pin when that repository ships the member).
  * {@code headless.usage.accumulation} is implemented (PLAN-V2-147), and the deviation that remains in the usage block is a
  * requiredness one: the file requires {@code accumulation} and the validator accepts a document without it, because the
  * five shipped documents of {@code pm-api} omit it (ADR core-profile/020). The
@@ -59,9 +58,9 @@ class HarnessProfileSchemaParityTest {
     private static final String SCHEMA = "de/planmarshall/core/profile/harness-profile-v1.schema.json";
     private static final String ID_MEMBER = "harness_id";
     private static final String READER_ID_MEMBER = "client_id";
-    private static final Set<String> UNIMPLEMENTED_HEADLESS = Set.of("inline_settings", "loaded");
-    /** Required by the file, accepted but not required by the validator until the shipped pm-api profiles carry it. */
-    private static final Set<String> OPTIONAL_UNTIL_API_SHIPS = Set.of("readable_paths");
+    private static final Set<String> UNIMPLEMENTED_HEADLESS = Set.of("loaded");
+    /** Required by the file, accepted and validated but not required by the validator until pm-api ships them. */
+    private static final Set<String> OPTIONAL_UNTIL_API_SHIPS = Set.of("readable_paths", "inline_settings");
     private static final Set<String> UNIMPLEMENTED_USAGE = Set.of();
 
     @Test
