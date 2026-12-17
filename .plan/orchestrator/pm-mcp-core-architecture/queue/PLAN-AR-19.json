@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-AR-11",
-  "slug": "baseline-separation",
+  "id": "PLAN-AR-19",
+  "slug": "baseline-separation-leftovers",
   "workstream": "WS-03",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 11
+  "seq": 19
 }
