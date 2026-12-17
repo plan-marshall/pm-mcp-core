@@ -1,0 +1,53 @@
+= ADR 030: The change-ledger row step is the single row writer
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17
+
+== Context
+
+Gate honesty verification requires the server to apply the honesty checks and stamp the gate's `fresh` row or its
+`baseline_red` row (Job Runtime § Gate Honesty Verification, item 4; Phase Workflows § Whole-Tree Verification Gates).
+The pure derivations live in `core.build` (`FreshnessGate`, `UncoveredChanges`, `FootprintLabels`, `PopulationCheck`,
+`SideStateFilter`, `BaselineVerdictEngine`, `BaselineRedRow`); the runtime's `CHANGE_LEDGER_ROW` settlement step was a
+not-implemented seam.
+
+== Decision
+
+`ChangeLedgerRowStep` in `runtime.job` implements the `CHANGE_LEDGER_ROW` step and is registered through the
+replacement seam of `JobSettlement.of(store, lockManager, replacements)` by the assembly. It reads its gate inputs
+through the `GateInputs` seam, applies `FootprintLabels`/`PopulationCheck`, `SideStateFilter`, the uncovered-changes
+join (with the staleness flag derived from the report's modification time against the job's start) and
+`BaselineVerdictEngine`, persists the gate facts through `JobRecordStore.writeGateFacts`, and stamps exactly one row: a
+passing whole-tree gate gets its fresh `build` row once (an existing row for the same gate, tree and head is not
+stamped again), an all-baseline red gets its `baseline_red` row through `BaselineRedRow` for the same `worktree_sha`
+and completes done with `assurance_verdict: degraded`, and a red not provably baseline-only writes no baseline row and
+records its plan-caused remainder. A store failure is `Outcome.Failed`. The step is the single row writer; neither
+the pure derivations nor another settlement step stamps the row.
+
+== Alternatives Considered
+
+* *Write the row from the runner or the pure derivations.* Not taken: the derivation stays pure; one settlement step
+  owns the transaction and the row.
+* *Write a fresh row for every green run.* Not taken: a re-run must not append a second fresh row for the same gate,
+  tree and head.
+* *Treat an unmeasured test run as a pass for `module-tests`.* Not taken: a lint-only log's measured population is not
+  test evidence; the settlement reads `testCounts` and `noTestsRan` beside the population.
+
+== Consequences
+
+The assembly supplies the `GateInputs` adapter over the job log, footprint, coverage report, baseline proof and
+worktree status and registers the step; routing a plan-caused red to the remediation policy is the closure epic's.
+The persistence of `gate_facts` after the fate is durable uses `JobRecordStore.writeGateFacts`.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification]; link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_whole_tree_verification_gates_triage_required_routing[Phase Workflows § Whole-Tree Verification Gates]
+* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Tests: `ChangeLedgerRowStepTest`

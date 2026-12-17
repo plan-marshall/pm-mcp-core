@@ -1,0 +1,294 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.job;
+
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.build.BaselineRedRow;
+import de.planmarshall.core.build.BaselineVerdict;
+import de.planmarshall.core.build.BaselineVerdictEngine;
+import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
+import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.ChangedLineSet;
+import de.planmarshall.core.build.CoverageLineRecords;
+import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.FootprintLabels;
+import de.planmarshall.core.build.GateFacts;
+import de.planmarshall.core.build.GateFactsWriter;
+import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.SideStateFilter;
+import de.planmarshall.core.build.TestCounts;
+import de.planmarshall.core.build.UncoveredChanges;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.ChangeLedger;
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
+import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecord.Fate;
+import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.runtime.job.SettlementStep.Settled;
+
+/**
+ * The {@code CHANGE_LEDGER_ROW} settlement step of runtime.job (Job Runtime § Gate Honesty Verification, item 4): the
+ * server rule that applies the honesty checks and stamps the change-ledger row of a gate job.
+ * <p>
+ * The step is registered through the replacement seam of
+ * {@link JobSettlement#of(JobRecordStore, LockManager, java.util.Map)} by the assembly, which also supplies the
+ * {@link GateInputs} adapter over the job's parsed build, footprint, coverage, side state and proof sources. The step
+ * applies the examined-population check of {@link FootprintLabels}, the side-state filter, the uncovered-changes join
+ * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
+ * passing whole-tree gate gets its fresh {@code build} row once (never twice), an all-baseline red gets its
+ * {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded assurance verdict,
+ * and a red that is not provably baseline-only records its plan-caused remainder and writes no baseline row. A store
+ * failure it can name is a {@link Outcome.Failed}.
+ *
+ * @since 0.1
+ */
+public final class ChangeLedgerRowStep implements SettlementStep {
+
+    private final JobRecordStore records;
+    private final LockManager lockManager;
+    private final ChangeLedger ledger;
+    private final JournalScope ledgerScope;
+    private final AuditSink auditSink;
+    private final Clock clock;
+    private final GateInputs inputs;
+
+    /**
+     * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface GateInputs {
+
+        /**
+         * @param job the settled job record
+         * @return the gate inputs of the job, or empty when the job stamps no change-ledger row
+         */
+        Optional<GateInput> forJob(JobRecord job);
+    }
+
+    /**
+     * Everything the step reads for one gate job, supplied by the assembly's adapter over the stores and the worktree.
+     *
+     * @param gateKind                 the gate notation the row proves
+     * @param worktreeSha              the gate's working-tree digest
+     * @param proofSource              the proof source of a baseline-red row
+     * @param mergeBase                the 40-hex merge base
+     * @param baseCommit               the 40-hex base commit whose result proved the failures
+     * @param baseDiagnostics          the base run's diagnostics, or {@code null} when the base result could not be
+     *                                 obtained (fail-closed)
+     * @param parsedBuild              the parsed build output of the job
+     * @param baseFacts                the gate facts derived before the settlement's own refinements
+     * @param footprintModules         the footprint modules whose labels the population check resolves
+     * @param ignoredPaths             the worktree's ignored paths, filtered into the side state
+     * @param coverageLineRecords      the line-level coverage records for the uncovered-changes join
+     * @param changedLines             the plan's changed lines
+     * @param coverageReportModifiedAt the coverage report's modification instant, or {@code null} when no report was
+     *                                 read
+     * @param coverageFailures         the plan run's coverage threshold failures
+     * @param derived                  the build-row members of the run
+     * @since 0.1
+     */
+    @Builder
+    public record GateInput(
+    String gateKind,
+    String worktreeSha,
+    ProofSource proofSource,
+    String mergeBase,
+    String baseCommit,
+    @Nullable List<Diagnostic> baseDiagnostics,
+    ParsedBuild parsedBuild,
+    GateFacts baseFacts,
+    List<FootprintLabels.ModuleInput> footprintModules,
+    List<String> ignoredPaths,
+    CoverageLineRecords coverageLineRecords,
+    ChangedLineSet changedLines,
+    @Nullable Instant coverageReportModifiedAt,
+    List<CoverageFailure> coverageFailures,
+    BuildRowMembers.Derived derived) {
+
+        /**
+         * Validates the required members and freezes the lists.
+         *
+         * @throws NullPointerException if a required member is null
+         */
+        public GateInput {
+            Objects.requireNonNull(gateKind, "gateKind");
+            Objects.requireNonNull(worktreeSha, "worktreeSha");
+            Objects.requireNonNull(proofSource, "proofSource");
+            Objects.requireNonNull(mergeBase, "mergeBase");
+            Objects.requireNonNull(baseCommit, "baseCommit");
+            Objects.requireNonNull(parsedBuild, "parsedBuild");
+            Objects.requireNonNull(baseFacts, "baseFacts");
+            footprintModules = List.copyOf(Objects.requireNonNull(footprintModules, "footprintModules"));
+            ignoredPaths = List.copyOf(Objects.requireNonNull(ignoredPaths, "ignoredPaths"));
+            Objects.requireNonNull(coverageLineRecords, "coverageLineRecords");
+            Objects.requireNonNull(changedLines, "changedLines");
+            coverageFailures = List.copyOf(Objects.requireNonNull(coverageFailures, "coverageFailures"));
+            Objects.requireNonNull(derived, "derived");
+            if (baseDiagnostics != null) {
+                baseDiagnostics = List.copyOf(baseDiagnostics);
+            }
+        }
+    }
+
+    /**
+     * @param records     the job records of the job's store
+     * @param lockManager the lock manager of the runtime
+     * @param ledger      the change ledger of the ledger scope
+     * @param ledgerScope the scope whose lock the ledger append holds
+     * @param auditSink   where the append's audit record is delivered
+     * @param clock       the clock of the row's instant
+     * @param inputs      the gate inputs of a settled job
+     * @throws NullPointerException if a component is {@code null}
+     */
+    public ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
+            JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs) {
+        this.records = Objects.requireNonNull(records, "records");
+        this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
+        this.ledger = Objects.requireNonNull(ledger, "ledger");
+        this.ledgerScope = Objects.requireNonNull(ledgerScope, "ledgerScope");
+        this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.inputs = Objects.requireNonNull(inputs, "inputs");
+    }
+
+    @Override
+    public Name name() {
+        return Name.CHANGE_LEDGER_ROW;
+    }
+
+    @Override
+    public Outcome run(Settled settled) {
+        var job = Objects.requireNonNull(settled, "settled").job();
+        var maybeInput = Objects.requireNonNull(inputs.forJob(job), "gateInputs");
+        if (maybeInput.isEmpty()) {
+            return new Outcome.Done("no change-ledger row for this job");
+        }
+        var input = maybeInput.get();
+        try {
+            var facts = deriveFacts(job, input);
+            try (var transaction = lockManager.openTransaction()) {
+                records.writeGateFacts(transaction, job.jobId(), GateFactsWriter.write(facts));
+            }
+            return job.fate() == Fate.SUCCEEDED ? stampPassing(job, input) : stampRed(job, input);
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
+            return new Outcome.Failed("the change-ledger row of %s failed: %s".formatted(job.jobId(), e.getMessage()));
+        }
+    }
+
+    private static GateFacts deriveFacts(JobRecord job, GateInput input) {
+        var staleReport = input.coverageReportModifiedAt() != null
+                && input.coverageReportModifiedAt().isBefore(jobStarted(job));
+        var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(), staleReport);
+        return input.baseFacts()
+                .withSkippedTests(input.parsedBuild().skippedTests())
+                .withSideState(SideStateFilter.filter(input.ignoredPaths()))
+                .withUncoveredChanges(uncovered);
+    }
+
+    private static Instant jobStarted(JobRecord job) {
+        return job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
+    }
+
+    private Outcome stampPassing(JobRecord job, GateInput input) {
+        var population = FootprintLabels.evaluate(input.parsedBuild().examinedPopulation(),
+                input.footprintModules());
+        boolean testEvidence = !"module-tests".equals(input.gateKind())
+                || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
+                        && !input.parsedBuild().noTestsRan());
+        if (!population.passed() || !testEvidence) {
+            return new Outcome.Done("gate_facts persisted; gate not fresh: population "
+                    + population.verdict() + (testEvidence ? "" : "; no measured test execution"));
+        }
+        var derived = input.derived();
+        var rows = ledgerRows();
+        boolean alreadyStamped = rows.stream().anyMatch(row -> row.kind() == Kind.BUILD
+                && input.gateKind().equals(row.gateKind())
+                && ChangeLedgerRecord.Outcome.SUCCEEDED.equals(row.outcome())
+                && input.worktreeSha().equals(row.worktreeSha())
+                && Objects.equals(derived.head(), row.head()));
+        if (alreadyStamped) {
+            return new Outcome.Done("gate_facts persisted; fresh row already stamped for " + input.gateKind());
+        }
+        var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
+                .outcome(ChangeLedgerRecord.Outcome.SUCCEEDED).head(derived.head()).dirtyPaths(derived.dirtyPaths())
+                .testFiles(derived.testFiles()).failedTests(derived.failedTests())
+                .recordedAt(Instant.now(clock)).build();
+        append(row);
+        return new Outcome.Done("gate_facts persisted; fresh build row stamped for " + input.gateKind()
+                + " (assurance_verdict: full)");
+    }
+
+    private Outcome stampRed(JobRecord job, GateInput input) {
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(input.parsedBuild().diagnostics())
+                .baseDiagnostics(input.baseDiagnostics())
+                .coverageFailures(input.coverageFailures())
+                .build());
+        var factsText = String.join("; ", verdict.facts());
+        if (verdict.failClosed() || !verdict.planCaused().isEmpty()
+                || !verdict.planCausedCoverageFailures().isEmpty() || verdict.baseline().isEmpty()) {
+            return new Outcome.Done("gate_facts persisted; plan-caused red recorded without a baseline_red row: "
+                    + "plan-caused diagnostics: " + verdict.planCaused().size() + ", plan-caused coverage failures: "
+                    + verdict.planCausedCoverageFailures().size() + ", baseline_debt: " + verdict.baselineDebt().size()
+                    + "; " + factsText);
+        }
+        var rows = ledgerRows();
+        boolean alreadyStamped = rows.stream().anyMatch(row -> row.kind() == Kind.BASELINE_RED
+                && input.gateKind().equals(row.gateKind()) && input.worktreeSha().equals(row.worktreeSha()));
+        Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
+                : BaselineRedRow.fromVerdict(input.gateKind(), input.worktreeSha(), input.mergeBase(),
+                        input.baseCommit(), input.proofSource(), verdict, Instant.now(clock));
+        if (maybeRow.isPresent()) {
+            append(maybeRow.get());
+        }
+        return new Outcome.Done("gate_facts persisted; baseline_red row "
+                + (maybeRow.isPresent() ? "stamped" : "already present") + " for " + input.gateKind()
+                + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
+                + verdict.baseline().size() + "; baseline_debt: " + verdict.baselineDebt().size() + "; " + factsText);
+    }
+
+    private List<ChangeLedgerRecord> ledgerRows() {
+        var rows = new ArrayList<ChangeLedgerRecord>();
+        for (var entry : ledger.read()) {
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
+                rows.add(accepted.value());
+            }
+        }
+        return rows;
+    }
+
+    private void append(ChangeLedgerRecord row) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, ledgerScope, auditSink, clock);
+            ledger.append(scopeTransaction, row);
+            scopeTransaction.commit();
+        }
+    }
+}

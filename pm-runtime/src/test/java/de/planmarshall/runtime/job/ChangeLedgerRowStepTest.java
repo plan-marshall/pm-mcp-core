@@ -1,0 +1,316 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.job;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
+import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.Category;
+import de.planmarshall.core.build.ChangedLineSet;
+import de.planmarshall.core.build.CoverageLineRecords;
+import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.FootprintLabels.BuildFamily;
+import de.planmarshall.core.build.FootprintLabels.ModuleInput;
+import de.planmarshall.core.build.GateFacts;
+import de.planmarshall.core.build.MavenOutputParser;
+import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.Severity;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.ChangeLedger;
+import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
+import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JobRecord.BudgetDerivation;
+import de.planmarshall.core.store.JobRecord.Confinement;
+import de.planmarshall.core.store.JobRecord.Execution;
+import de.planmarshall.core.store.JobRecord.Fate;
+import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JobRecord.Status;
+import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.SettlementStep.Outcome;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+
+/**
+ * The {@code CHANGE_LEDGER_ROW} settlement step: the honesty checks, the persisted gate facts and the stamped
+ * {@code build} or {@code baseline_red} row (Job Runtime § Gate Honesty Verification, item 4).
+ */
+@EnableGeneratorController
+@DisplayName("Change ledger row settlement step")
+class ChangeLedgerRowStepTest {
+
+    @TempDir
+    Path base;
+
+    private FileLockManager lockManager;
+    private JobRecordStore records;
+    private ChangeLedger ledger;
+    private JournalScope ledgerScope;
+    private AuditSink auditSink;
+    private Clock clock;
+    private String project;
+    private String planId;
+    private Scope scope;
+    private JobId job;
+    private Instant createdAt;
+    private String gateKind;
+
+    @BeforeEach
+    void createStores() throws Exception {
+        project = "project-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        planId = RuntimeGenerators.planIds().next();
+        scope = new Scope(Scope.Type.PLAN, planId);
+        job = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        createdAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        gateKind = "quality-gate";
+        lockManager = new FileLockManager(_ -> {
+        });
+        records = JobRecordStore.ofProject(base, project);
+        ledgerScope = JournalScope.plan(base, project, planId);
+        java.nio.file.Files.createDirectories(ledgerScope.journalFile().getParent());
+        ledger = new ChangeLedger(ledgerScope);
+        auditSink = event -> {
+        };
+        clock = Clock.fixed(createdAt.plusSeconds(120), ZoneOffset.UTC);
+    }
+
+    private static String digest() {
+        return "%064x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    private static String commit() {
+        return "%040x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+    }
+
+    private JobRecord settled(Fate fate) {
+        return JobRecord.builder().jobId(job).execution(Execution.PROCESS).scope(scope).budgetKey("maven:verify")
+                .budgetSeconds(600)
+                .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
+                .argvDigest(digest()).status(Status.ENDED).fate(fate).outcomeRow(7).confinement(Confinement.UNAVAILABLE)
+                .createdAt(createdAt).spawnedAt(createdAt).endedAt(createdAt.plusSeconds(60)).childWallMs(59_000L)
+                .exitCode(0L).clampedValues(List.of()).build();
+    }
+
+    private void seedRunningJob() {
+        var ahead = settled(Fate.SUCCEEDED).toBuilder().status(Status.RUNNING).fate(null).outcomeRow(null)
+                .endedAt(null).spawnedAt(null).childWallMs(null).exitCode(null).build();
+        try (var transaction = lockManager.openTransaction()) {
+            records.writeAhead(transaction, ahead);
+        }
+        var running = ahead.toBuilder().pid(1L).processStartedAt(createdAt).spawnedAt(createdAt).build();
+        try (var transaction = lockManager.openTransaction()) {
+            records.writePostSpawn(transaction, running);
+        }
+    }
+
+    private static GateFacts baseFacts() {
+        return GateFacts.derive(List.of("quality-gate"), List.of(), List.of(), Set.of("quality-gate"),
+                Set.of("quality-gate"));
+    }
+
+    private static BuildRowMembers.Derived derived() {
+        return BuildRowMembers.Derived.builder().head(commit()).dirtyPaths(List.of()).testFiles(List.of())
+                .failedTests(List.of()).build();
+    }
+
+    private static Diagnostic diagnostic() {
+        return new Diagnostic("src/App.java", 10, null, "cannot find symbol", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+    }
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder inputBuilder(ParsedBuild parsed) {
+        return ChangeLedgerRowStep.GateInput.builder().gateKind(gateKind).worktreeSha(digest())
+                .proofSource(ProofSource.CI_BASE_RESULT).mergeBase(commit()).baseCommit(commit())
+                .parsedBuild(parsed).baseFacts(baseFacts())
+                .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).ignoredPaths(List.of())
+                .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
+                .coverageFailures(List.of()).derived(derived());
+    }
+
+    private static ParsedBuild passingBuild() {
+        return MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD SUCCESS
+                """);
+    }
+
+    private static ParsedBuild failingBuild(List<Diagnostic> diagnostics) {
+        return new ParsedBuild(diagnostics, de.planmarshall.core.build.BuildStatus.FAILURE, false, null, false);
+    }
+
+    private Outcome settle(ChangeLedgerRowStep step, Fate fate) {
+        seedRunningJob();
+        var settlement = JobSettlement.of(records, lockManager, Map.of(SettlementStep.Name.CHANGE_LEDGER_ROW, step));
+        var report = settlement.settle(new SettlementStep.Settled(settled(fate), null));
+        return report.steps().stream().filter(entry -> entry.name() == SettlementStep.Name.CHANGE_LEDGER_ROW)
+                .findFirst().orElseThrow().outcome();
+    }
+
+    private List<ChangeLedgerRecord> rows() {
+        var rows = new ArrayList<ChangeLedgerRecord>();
+        for (var entry : ledger.read()) {
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
+                rows.add(accepted.value());
+            }
+        }
+        return rows;
+    }
+
+    private ChangeLedgerRowStep step(ChangeLedgerRowStep.GateInput input) {
+        return new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+    }
+
+    @Test
+    @DisplayName("an all-baseline red writes its baseline_red row for the same worktree_sha and completes done with degraded")
+    void allBaselineRedWritesRowAndDegrades() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        var stored = records.read(job).orElseThrow();
+        assertAll("all-baseline red",
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("assurance_verdict: degraded"),
+                        "the report names the degraded assurance verdict"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(input.worktreeSha(), rows.getFirst().worktreeSha(),
+                        "the row carries the gate's worktree_sha"),
+                () -> assertNotNull(stored.gateFacts(), "gate_facts is persisted in the job record"),
+                () -> assertTrue(stored.gateFacts().contains("\"side_state\""), "gate_facts carries side_state"),
+                () -> assertTrue(stored.gateFacts().contains("\"uncovered_changes\""),
+                        "gate_facts carries uncovered_changes"));
+    }
+
+    @Test
+    @DisplayName("a failure present on the base is baseline and one baseline_debt finding per module is reported")
+    void baselineFailureAndDebtPerModule() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false),
+                        new CoverageFailure("untouched", false)))
+                .build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("baseline debt",
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline diagnostics: 1"),
+                        "the matching failure is baseline"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("baseline_debt: 1"),
+                        "one debt finding per module"));
+    }
+
+    @Test
+    @DisplayName("a red not provably baseline-only is plan-caused and writes no baseline_red row")
+    void planCausedRedWritesNoBaselineRow() {
+        var onBase = diagnostic();
+        var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var input = inputBuilder(new ParsedBuild(List.of(onBase, planOnly),
+                de.planmarshall.core.build.BuildStatus.FAILURE, false, null, false))
+                .baseDiagnostics(List.of(onBase)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("plan-caused red",
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("plan-caused"),
+                        "the report records the plan-caused remainder"));
+    }
+
+    @Test
+    @DisplayName("an unobtainable base result attributes every diagnostic to the plan and says so")
+    void unobtainableBaseIsFailClosed() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("fail-closed base",
+                () -> assertTrue(outcome instanceof SettlementStep.Outcome.Done, "the step completes done: " + outcome),
+                () -> assertTrue(rows().isEmpty(), "no baseline_red row is written"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains("could not be obtained"),
+                        "the facts say the base could not be obtained"));
+    }
+
+    @Test
+    @DisplayName("a passing whole-tree gate stamps its fresh row once, never two")
+    void passingGateStampsFreshRowOnce() {
+        var input = inputBuilder(passingBuild()).ignoredPaths(List.of("secret.txt")).build();
+        var step = step(input);
+        seedRunningJob();
+        var settlement = JobSettlement.of(records, lockManager, Map.of(SettlementStep.Name.CHANGE_LEDGER_ROW, step));
+        settlement.settle(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        var rerun = step.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        var rows = rows();
+        assertAll("fresh row once",
+                () -> assertTrue(rerun instanceof SettlementStep.Outcome.Done, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "only one fresh row is stamped"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the stamped row is a build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getFirst().outcome(),
+                        "the stamped row is a passing build row"),
+                () -> assertTrue(records.read(job).orElseThrow().gateFacts().contains("secret.txt"),
+                        "the persisted side state records the ignored path"));
+    }
+
+    @Test
+    @DisplayName("the settlement reaches PASS through mapped footprint labels and refuses an unmapped label")
+    void populationReachesPassThroughMappedLabels() {
+        var mapped = inputBuilder(passingBuild()).build();
+        var unmapped = inputBuilder(passingBuild())
+                .footprintModules(List.of(ModuleInput.maven("mod/core", null))).build();
+
+        var mappedOutcome = settle(step(mapped), Fate.SUCCEEDED);
+        var mappedRows = rows();
+        var unmappedOutcome = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(unmapped)).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        assertAll("mapped footprint label",
+                () -> assertTrue(mappedOutcome instanceof SettlementStep.Outcome.Done, "mapped gate completes done"),
+                () -> assertEquals(1, mappedRows.size(), "mapped label passes population and stamps fresh row"),
+                () -> assertEquals(Kind.BUILD, mappedRows.getFirst().kind(), "the row is a fresh build row"),
+                () -> assertTrue(unmappedOutcome instanceof SettlementStep.Outcome.Done,
+                        "unmapped gate completes done without a row"),
+                () -> assertEquals(1, rows().size(), "an unmapped footprint label stamps no fresh row"));
+    }
+}
