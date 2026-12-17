@@ -464,7 +464,7 @@ class SupervisorCallsTest {
         assertAll(
                 () -> assertEquals(List.of(generation.jobId()), fixture.resumedBudgets,
                         "the task close resumes the budget after the answer"),
-                () -> assertTrue(supervisor.generation(generation.generationId()).orElseThrow().leasedTask() == null,
+                () -> assertNull(supervisor.generation(generation.generationId()).orElseThrow().leasedTask(),
                         "the closed task no longer leases the generation"));
     }
 

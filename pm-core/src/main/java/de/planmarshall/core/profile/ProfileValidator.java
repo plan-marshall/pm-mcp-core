@@ -259,7 +259,7 @@ public class ProfileValidator {
             "exit_reliable", "project_settings_control", "extension_isolation");
 
     private static final Set<String> SLOTS = Set.of("prompt_file", "model", "effort", NAME_MCP_CONFIG, NAME_RESULT_SCHEMA,
-            NAME_TOOLS, "cwd", "agent");
+            NAME_TOOLS, "cwd", INLINE_SETTINGS_AGENT_KEY);
 
     /**
      * The slots whose value the composed-vector check holds, so an unknown slot before one of them is anchored from the

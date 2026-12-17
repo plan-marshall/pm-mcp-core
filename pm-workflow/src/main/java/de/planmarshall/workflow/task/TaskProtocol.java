@@ -268,9 +268,10 @@ public final class TaskProtocol {
             QueueTaskRecord offered, AtomicReference<WaitAnswer> answer) {
         var delivered = answers.get(selected.queueTaskId());
         var carried = carriedAnswers.get(selected.queueTaskId());
-        var next = delivered == null && !resumable(selected)
-                ? carried != null ? carried : nextAnswers.remove(new NextAnswerKey(selected.scope(), selected.role()))
-                : null;
+        Answers next = null;
+        if (delivered == null && !resumable(selected)) {
+            next = carried != null ? carried : nextAnswers.remove(new NextAnswerKey(selected.scope(), selected.role()));
+        }
         if (next != null && carried == null) {
             carriedAnswers.put(selected.queueTaskId(), next);
         }
@@ -300,9 +301,11 @@ public final class TaskProtocol {
             case OFFERED -> {
                 var delivered = answers.get(held.queueTaskId());
                 var carried = carriedAnswers.get(held.queueTaskId());
-                answer.set(delivered != null
-                        ? new WaitAnswer.Answered(held, delivered.answers())
-                        : new WaitAnswer.Offered(held, carried == null ? Answers.empty() : carried));
+                if (delivered != null) {
+                    answer.set(new WaitAnswer.Answered(held, delivered.answers()));
+                } else {
+                    answer.set(new WaitAnswer.Offered(held, carried == null ? Answers.empty() : carried));
+                }
             }
             case CONSULTING -> answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.CONSULTING));
             case AWAITING_ANSWER -> {
